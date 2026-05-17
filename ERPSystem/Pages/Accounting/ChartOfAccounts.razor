@@ -1,6 +1,7 @@
 @page "/accounting/chart-of-accounts"
 @inject HttpClient Http
 @inject ISnackbar Snackbar
+@inject IDialogService DialogService
 
 <MudText Typo="Typo.h4" Class="mb-4">دليل الحسابات</MudText>
 
@@ -16,7 +17,7 @@ else
             <MudSpacer />
             <MudTextField @bind-Value="searchString" Placeholder="بحث برمز أو اسم الحساب..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0"></MudTextField>
             <MudSpacer />
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add">حساب جديد</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenAddDialog">حساب جديد</MudButton>
         </ToolBarContent>
         <HeaderContent>
             <MudTh>رمز الحساب</MudTh>
@@ -79,5 +80,19 @@ else
         if (element.AccountCode.Contains(searchString, StringComparison.OrdinalIgnoreCase))
             return true;
         return false;
+    }
+
+    private async Task OpenAddDialog()
+    {
+        var parameters = new DialogParameters { ["ExistingAccounts"] = accounts ?? new List<AccountDto>() };
+        var options = new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<ERPSystem.Pages.Accounting.Components.AccountDialog>("إضافة حساب جديد", parameters, options);
+        var result = await dialog.Result;
+
+        if (result is not null && !result.Canceled)
+        {
+            await OnInitializedAsync();
+            StateHasChanged();
+        }
     }
 }
