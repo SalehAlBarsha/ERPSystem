@@ -1,0 +1,426 @@
+/* ========================================
+   ERP System - Modern Clean Theme
+   Inspired by modern SaaS accounting apps
+   ======================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap');
+
+:root {
+    --erp-primary: #4361ee;
+    --erp-primary-light: #6c83f2;
+    --erp-primary-dark: #2d46c7;
+    --erp-bg: #f8f9fc;
+    --erp-surface: #ffffff;
+    --erp-sidebar-bg: #ffffff;
+    --erp-topbar-bg: #ffffff;
+    --erp-dock-bg: #ffffff;
+    --erp-text: #1e293b;
+    --erp-text-secondary: #64748b;
+    --erp-border: #e2e8f0;
+    --erp-hover: #f1f5f9;
+    --erp-active-bg: rgba(67, 97, 238, 0.08);
+    --erp-active-pill: #4361ee;
+    --erp-success: #10b981;
+    --erp-danger: #ef4444;
+    --erp-warning: #f59e0b;
+    --erp-radius: 12px;
+    --erp-radius-sm: 8px;
+    --erp-shadow-sm: 0 1px 3px rgba(0,0,0,0.04);
+    --erp-shadow: 0 2px 8px rgba(0,0,0,0.06);
+    --erp-shadow-lg: 0 4px 16px rgba(0,0,0,0.08);
+    --erp-transition: all 0.2s ease;
+}
+
+/* Dark mode overrides */
+[data-theme="dark"] {
+    --erp-bg: #0f172a;
+    --erp-surface: #1e293b;
+    --erp-sidebar-bg: #1e293b;
+    --erp-topbar-bg: #1e293b;
+    --erp-dock-bg: #1e293b;
+    --erp-text: #e2e8f0;
+    --erp-text-secondary: #94a3b8;
+    --erp-border: #334155;
+    --erp-hover: #334155;
+    --erp-active-bg: rgba(67, 97, 238, 0.15);
+}
+
+/* Global */
+html, body {
+    font-family: 'Cairo', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+    background-color: var(--erp-bg) !important;
+    color: var(--erp-text);
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    height: 100vh;
+}
+
+#app {
+    height: 100vh;
+}
+
+/* Override MudBlazor fonts */
+.mud-typography, .mud-input, .mud-button, .mud-chip, .mud-tab, .mud-nav-link {
+    font-family: 'Cairo', 'Inter', sans-serif !important;
+}
+
+/* ==================
+   TOP BAR
+   ================== */
+.erp-topbar {
+    height: 56px;
+    background: var(--erp-topbar-bg) !important;
+    border-bottom: 1px solid var(--erp-border);
+    display: flex;
+    align-items: center;
+    padding: 0 20px;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 1100;
+    box-shadow: var(--erp-shadow-sm);
+}
+
+.erp-topbar-logo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--erp-primary);
+    letter-spacing: -0.3px;
+}
+
+.erp-topbar-logo .logo-icon {
+    width: 32px;
+    height: 32px;
+    background: linear-gradient(135deg, var(--erp-primary), var(--erp-primary-light));
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    font-weight: 700;
+    font-size: 14px;
+}
+
+.erp-search-bar {
+    flex: 1;
+    max-width: 500px;
+    margin: 0 auto;
+}
+
+.erp-search-bar .mud-input-control {
+    margin: 0 !important;
+}
+
+.erp-search-bar .mud-input {
+    background: var(--erp-bg) !important;
+    border-radius: 24px !important;
+    border: 1px solid var(--erp-border) !important;
+    padding: 0 16px !important;
+    font-size: 13px !important;
+    height: 38px !important;
+}
+
+.erp-search-bar .mud-input:focus-within {
+    border-color: var(--erp-primary) !important;
+    box-shadow: 0 0 0 3px rgba(67, 97, 238, 0.1) !important;
+}
+
+.erp-topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.erp-topbar-actions .mud-icon-button {
+    color: var(--erp-text-secondary) !important;
+}
+
+/* ==================
+   SIDEBAR (Right for RTL)
+   ================== */
+.erp-sidebar {
+    width: 220px;
+    background: var(--erp-sidebar-bg);
+    border-left: 1px solid var(--erp-border);
+    position: fixed;
+    top: 56px;
+    right: 0;
+    bottom: 64px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    z-index: 1000;
+    padding: 12px 0;
+}
+
+.erp-sidebar-header {
+    padding: 8px 16px 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.erp-sidebar-header .module-badge {
+    background: linear-gradient(135deg, var(--erp-primary), var(--erp-primary-light));
+    color: white;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+}
+
+.erp-sidebar-header .module-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--erp-text);
+}
+
+/* Sidebar nav items */
+.erp-nav-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px;
+    margin: 2px 8px;
+    border-radius: var(--erp-radius-sm);
+    cursor: pointer;
+    transition: var(--erp-transition);
+    text-decoration: none;
+    color: var(--erp-text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+    position: relative;
+}
+
+.erp-nav-item:hover {
+    background: var(--erp-hover);
+    color: var(--erp-text);
+}
+
+.erp-nav-item.active {
+    background: var(--erp-active-bg);
+    color: var(--erp-active-pill);
+    font-weight: 600;
+}
+
+.erp-nav-item.active::before {
+    content: '';
+    position: absolute;
+    right: 0;
+    top: 6px;
+    bottom: 6px;
+    width: 3px;
+    background: var(--erp-active-pill);
+    border-radius: 3px 0 0 3px;
+}
+
+.erp-nav-item .nav-icon {
+    font-size: 18px;
+    width: 20px;
+    text-align: center;
+    opacity: 0.7;
+}
+
+.erp-nav-item.active .nav-icon {
+    opacity: 1;
+}
+
+.erp-nav-divider {
+    height: 1px;
+    background: var(--erp-border);
+    margin: 8px 16px;
+}
+
+.erp-nav-label {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--erp-text-secondary);
+    padding: 12px 16px 4px;
+    opacity: 0.6;
+}
+
+/* ==================
+   BOTTOM DOCK
+   ================== */
+.erp-dock {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1100;
+    background: transparent;
+    padding-bottom: 8px;
+}
+
+.erp-dock-inner {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--erp-dock-bg);
+    border: 1px solid var(--erp-border);
+    border-radius: 16px;
+    padding: 8px 16px;
+    box-shadow: var(--erp-shadow-lg);
+}
+
+.erp-dock-item {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: var(--erp-transition);
+    color: var(--erp-text-secondary);
+    background: transparent;
+    border: none;
+    position: relative;
+}
+
+.erp-dock-item:hover {
+    background: var(--erp-hover);
+    color: var(--erp-text);
+    transform: translateY(-2px);
+}
+
+.erp-dock-item.active {
+    background: var(--erp-primary);
+    color: white;
+    box-shadow: 0 4px 12px rgba(67, 97, 238, 0.3);
+}
+
+.erp-dock-item .mud-icon-root {
+    font-size: 22px !important;
+}
+
+.erp-dock-tooltip {
+    position: absolute;
+    bottom: 52px;
+    background: var(--erp-text);
+    color: white;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 11px;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+}
+
+.erp-dock-item:hover .erp-dock-tooltip {
+    opacity: 1;
+}
+
+/* ==================
+   MAIN CONTENT
+   ================== */
+.erp-main {
+    margin-top: 56px;
+    margin-right: 220px;
+    margin-bottom: 72px;
+    padding: 24px 32px;
+    background: var(--erp-bg);
+    min-height: calc(100vh - 56px - 72px);
+    overflow-y: auto;
+}
+
+/* ==================
+   CARDS & TABLES
+   ================== */
+.mud-paper, .mud-card {
+    border-radius: var(--erp-radius) !important;
+    border: 1px solid var(--erp-border) !important;
+    box-shadow: var(--erp-shadow-sm) !important;
+}
+
+.mud-table {
+    border-radius: var(--erp-radius) !important;
+}
+
+.mud-table .mud-table-head .mud-table-row .mud-table-cell {
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.5px !important;
+    color: var(--erp-text-secondary) !important;
+    border-bottom: 1px solid var(--erp-border) !important;
+}
+
+.mud-table .mud-table-body .mud-table-row .mud-table-cell {
+    font-size: 13px !important;
+    border-bottom: 1px solid var(--erp-border) !important;
+    padding: 12px 16px !important;
+}
+
+.mud-table .mud-table-body .mud-table-row:hover {
+    background: var(--erp-hover) !important;
+}
+
+/* Chips */
+.mud-chip {
+    border-radius: 6px !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    height: 24px !important;
+}
+
+/* Buttons */
+.mud-button-filled {
+    border-radius: var(--erp-radius-sm) !important;
+    text-transform: none !important;
+    font-weight: 600 !important;
+    letter-spacing: 0 !important;
+    box-shadow: none !important;
+}
+
+.mud-button-outlined {
+    border-radius: var(--erp-radius-sm) !important;
+    text-transform: none !important;
+}
+
+/* Dialogs */
+.mud-dialog {
+    border-radius: var(--erp-radius) !important;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+    width: 6px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--erp-border);
+    border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: var(--erp-text-secondary);
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .erp-sidebar {
+        display: none;
+    }
+    .erp-main {
+        margin-right: 0;
+    }
+}

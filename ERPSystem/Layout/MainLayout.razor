@@ -7,49 +7,100 @@
 <MudPopoverProvider />
 
 <MudRTLProvider RightToLeft="true">
-    <MudLayout>
-        <MudAppBar Elevation="1" Color="Color.Primary" Fixed="true">
-            <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="@((e) => DrawerToggle())" />
-            <MudText Typo="Typo.h5" Class="ml-3">نظام التخطيط المؤسسي ERP</MudText>
-            <MudSpacer />
-            <MudIconButton Icon="@Icons.Material.Filled.Brightness4" Color="Color.Inherit" OnClick="@((e) => DarkModeToggle())" />
-        </MudAppBar>
-        
-        <MudDrawer @bind-Open="_drawerOpen" Elevation="2" ClipMode="DrawerClipMode.Always" Variant="DrawerVariant.Responsive">
-            <MudDrawerHeader>
-                <MudText Typo="Typo.h6">قائمة @GetModuleName()</MudText>
-            </MudDrawerHeader>
-            <NavMenu />
-        </MudDrawer>
-        
-        <MudMainContent Class="pb-16">
-            <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="pa-6">
-                @Body
-            </MudContainer>
-        </MudMainContent>
+    @* ===== TOP BAR ===== *@
+    <div class="erp-topbar">
+        <div class="erp-topbar-logo">
+            <div class="logo-icon">E</div>
+            <span>ERP</span>
+        </div>
 
-        <MudAppBar Bottom="true" Fixed="true" Color="Color.Surface" Elevation="4" Style="top: auto; bottom: 0;">
-            <MudToolBar Class="w-100 d-flex justify-space-around px-0">
-                <MudButton Color="@(_selectedModule == "dashboard" ? Color.Primary : Color.Default)" OnClick="@(() => NavigateTo(""))" StartIcon="@Icons.Material.Filled.Dashboard">لوحة التحكم</MudButton>
-                <MudButton Color="@(_selectedModule == "accounting" ? Color.Primary : Color.Default)" OnClick="@(() => NavigateTo("accounting"))" StartIcon="@Icons.Material.Filled.AccountBalance">المحاسبة</MudButton>
-                <MudButton Color="@(_selectedModule == "sales" ? Color.Primary : Color.Default)" OnClick="@(() => NavigateTo("sales"))" StartIcon="@Icons.Material.Filled.ShoppingCart">المبيعات</MudButton>
-                <MudButton Color="@(_selectedModule == "inventory" ? Color.Primary : Color.Default)" OnClick="@(() => NavigateTo("inventory"))" StartIcon="@Icons.Material.Filled.Inventory">المخزون</MudButton>
-                <MudButton Color="@(_selectedModule == "settings" ? Color.Primary : Color.Default)" OnClick="@(() => NavigateTo("settings"))" StartIcon="@Icons.Material.Filled.Settings">النظام</MudButton>
-            </MudToolBar>
-        </MudAppBar>
-    </MudLayout>
+        <div class="erp-search-bar">
+            <MudTextField @bind-Value="_searchText" Placeholder="ابحث أو اكتب أمراً..."
+                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                          Variant="Variant.Text" Margin="Margin.Dense" />
+        </div>
+
+        <div class="erp-topbar-actions">
+            <MudIconButton Icon="@Icons.Material.Filled.Brightness4" Size="Size.Small"
+                           OnClick="@((e) => _isDarkMode = !_isDarkMode)" />
+            <MudIconButton Icon="@Icons.Material.Outlined.Notifications" Size="Size.Small" />
+            <MudIconButton Icon="@Icons.Material.Filled.Settings" Size="Size.Small" />
+        </div>
+    </div>
+
+    @* ===== SIDEBAR ===== *@
+    <div class="erp-sidebar">
+        <div class="erp-sidebar-header">
+            <div class="module-badge">
+                <MudIcon Icon="@GetModuleIcon()" Size="Size.Small" />
+            </div>
+            <span class="module-title">@GetModuleName()</span>
+        </div>
+        <NavMenu />
+    </div>
+
+    @* ===== MAIN CONTENT ===== *@
+    <div class="erp-main">
+        @Body
+    </div>
+
+    @* ===== BOTTOM DOCK ===== *@
+    <div class="erp-dock">
+        <div class="erp-dock-inner">
+            <button class="erp-dock-item @(_selectedModule == "dashboard" ? "active" : "")"
+                    @onclick="@(() => NavigateTo(""))">
+                <span class="erp-dock-tooltip">لوحة التحكم</span>
+                <MudIcon Icon="@Icons.Material.Filled.GridView" />
+            </button>
+            <button class="erp-dock-item @(_selectedModule == "sales" ? "active" : "")"
+                    @onclick="@(() => NavigateTo("sales"))">
+                <span class="erp-dock-tooltip">المبيعات</span>
+                <MudIcon Icon="@Icons.Material.Filled.ShoppingCart" />
+            </button>
+            <button class="erp-dock-item @(_selectedModule == "accounting" ? "active" : "")"
+                    @onclick="@(() => NavigateTo("accounting"))">
+                <span class="erp-dock-tooltip">المحاسبة</span>
+                <MudIcon Icon="@Icons.Material.Filled.AccountBalance" />
+            </button>
+            <button class="erp-dock-item @(_selectedModule == "finance" ? "active" : "")"
+                    @onclick="@(() => NavigateTo("finance"))">
+                <span class="erp-dock-tooltip">المالية</span>
+                <MudIcon Icon="@Icons.Material.Filled.AttachMoney" />
+            </button>
+            <button class="erp-dock-item @(_selectedModule == "inventory" ? "active" : "")"
+                    @onclick="@(() => NavigateTo("inventory"))">
+                <span class="erp-dock-tooltip">المخزون</span>
+                <MudIcon Icon="@Icons.Material.Filled.Inventory2" />
+            </button>
+            <button class="erp-dock-item @(_selectedModule == "reports" ? "active" : "")"
+                    @onclick="@(() => NavigateTo("reports"))">
+                <span class="erp-dock-tooltip">التقارير</span>
+                <MudIcon Icon="@Icons.Material.Filled.Assessment" />
+            </button>
+            <button class="erp-dock-item @(_selectedModule == "hr" ? "active" : "")"
+                    @onclick="@(() => NavigateTo("hr"))">
+                <span class="erp-dock-tooltip">الموظفين</span>
+                <MudIcon Icon="@Icons.Material.Filled.People" />
+            </button>
+            <button class="erp-dock-item @(_selectedModule == "settings" ? "active" : "")"
+                    @onclick="@(() => NavigateTo("settings"))">
+                <span class="erp-dock-tooltip">المفضلة</span>
+                <MudIcon Icon="@Icons.Material.Filled.Star" />
+            </button>
+        </div>
+    </div>
 </MudRTLProvider>
 
 @code {
-    bool _drawerOpen = true;
     bool _isDarkMode;
     private MudThemeProvider _themeProvider = null!;
     private string _selectedModule = "accounting";
+    private string _searchText = "";
 
     protected override void OnInitialized()
     {
         UpdateModule(NavigationManager.Uri);
-        NavigationManager.LocationChanged += (s, e) => 
+        NavigationManager.LocationChanged += (s, e) =>
         {
             UpdateModule(e.Location);
             StateHasChanged();
@@ -63,6 +114,9 @@
         else if (uri.Contains("/sales")) _selectedModule = "sales";
         else if (uri.Contains("/inventory")) _selectedModule = "inventory";
         else if (uri.Contains("/settings")) _selectedModule = "settings";
+        else if (uri.Contains("/hr")) _selectedModule = "hr";
+        else if (uri.Contains("/reports")) _selectedModule = "reports";
+        else if (uri.Contains("/finance")) _selectedModule = "finance";
         else _selectedModule = "dashboard";
     }
 
@@ -74,20 +128,28 @@
             "sales" => "المبيعات",
             "inventory" => "المخزون",
             "settings" => "الإعدادات",
+            "hr" => "الموارد البشرية",
+            "reports" => "التقارير",
+            "finance" => "المالية",
             _ => "الرئيسية"
         };
     }
 
-    void DrawerToggle()
+    string GetModuleIcon()
     {
-        _drawerOpen = !_drawerOpen;
+        return _selectedModule switch
+        {
+            "accounting" => Icons.Material.Filled.AccountBalance,
+            "sales" => Icons.Material.Filled.ShoppingCart,
+            "inventory" => Icons.Material.Filled.Inventory2,
+            "settings" => Icons.Material.Filled.Settings,
+            "hr" => Icons.Material.Filled.People,
+            "reports" => Icons.Material.Filled.Assessment,
+            "finance" => Icons.Material.Filled.AttachMoney,
+            _ => Icons.Material.Filled.GridView
+        };
     }
 
-    void DarkModeToggle()
-    {
-        _isDarkMode = !_isDarkMode;
-    }
-    
     void NavigateTo(string path)
     {
         NavigationManager.NavigateTo($"/{path}");
@@ -97,12 +159,26 @@
     {
         PaletteLight = new PaletteLight()
         {
-            Primary = "#1976d2",
-            AppbarBackground = "#1976d2",
+            Primary = "#4361ee",
+            Secondary = "#6c83f2",
+            AppbarBackground = "#ffffff",
+            AppbarText = "#1e293b",
+            Background = "#f8f9fc",
+            Surface = "#ffffff",
+            DrawerBackground = "#ffffff",
+            TextPrimary = "#1e293b",
+            TextSecondary = "#64748b",
         },
         PaletteDark = new PaletteDark()
         {
-            Primary = "#90caf9",
+            Primary = "#6c83f2",
+            Secondary = "#4361ee",
+            AppbarBackground = "#1e293b",
+            Background = "#0f172a",
+            Surface = "#1e293b",
+            DrawerBackground = "#1e293b",
+            TextPrimary = "#e2e8f0",
+            TextSecondary = "#94a3b8",
         }
     };
 }

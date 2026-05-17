@@ -1,59 +1,99 @@
 @inject NavigationManager NavigationManager
 @implements IDisposable
 
-<MudNavMenu>
-    @if (CurrentModule == "accounting")
-    {
-        <MudNavGroup Title="العمليات" Icon="@Icons.Material.Filled.Sync" Expanded="true">
-            <MudNavLink Href="/accounting/journal-entries" Icon="@Icons.Material.Filled.EditNote">القيود اليومية</MudNavLink>
-            <MudNavLink Href="/accounting/receipt-vouchers" Icon="@Icons.Material.Filled.CallReceived">سندات القبض</MudNavLink>
-            <MudNavLink Href="/accounting/payment-vouchers" Icon="@Icons.Material.Filled.CallMade">سندات الصرف</MudNavLink>
-        </MudNavGroup>
-        
-        <MudNavGroup Title="التقارير" Icon="@Icons.Material.Filled.Assessment" Expanded="true">
-            <MudNavLink Href="/accounting/account-statement" Icon="@Icons.Material.Filled.ListAlt">كشف حساب</MudNavLink>
-            <MudNavLink Href="/accounting/reports/financials" Icon="@Icons.Material.Filled.PieChart">التقارير المالية</MudNavLink>
-        </MudNavGroup>
-        
-        <MudNavGroup Title="إعدادات المحاسبة" Icon="@Icons.Material.Filled.Settings" Expanded="true">
-            <MudNavLink Href="/accounting/chart-of-accounts" Icon="@Icons.Material.Filled.AccountTree">دليل الحسابات</MudNavLink>
-            <MudNavLink Href="/accounting/fiscal-years" Icon="@Icons.Material.Filled.DateRange">السنوات المالية</MudNavLink>
-            <MudNavLink Href="/accounting/currencies" Icon="@Icons.Material.Filled.AttachMoney">العملات</MudNavLink>
-        </MudNavGroup>
-    }
-    else if (CurrentModule == "dashboard")
-    {
-        <MudNavLink Href="" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dashboard">نظرة عامة</MudNavLink>
-    }
-    else
-    {
-        <MudText Typo="Typo.body2" Class="px-4 py-2 mud-text-secondary">قيد التطوير...</MudText>
-    }
-</MudNavMenu>
+@if (CurrentModule == "accounting")
+{
+    <div class="erp-nav-label">العمليات</div>
+    <a href="/accounting" class="erp-nav-item @IsActive("/accounting", true)">
+        <MudIcon Icon="@Icons.Material.Filled.Dashboard" class="nav-icon" Size="Size.Small" />
+        <span>لوحة التحكم</span>
+    </a>
+    <a href="/accounting/journal-entries" class="erp-nav-item @IsActive("/accounting/journal-entries")">
+        <MudIcon Icon="@Icons.Material.Filled.EditNote" class="nav-icon" Size="Size.Small" />
+        <span>القيود اليومية</span>
+    </a>
+    <a href="/accounting/receipt-vouchers" class="erp-nav-item @IsActive("/accounting/receipt-vouchers")">
+        <MudIcon Icon="@Icons.Material.Filled.CallReceived" class="nav-icon" Size="Size.Small" />
+        <span>سندات القبض</span>
+    </a>
+    <a href="/accounting/payment-vouchers" class="erp-nav-item @IsActive("/accounting/payment-vouchers")">
+        <MudIcon Icon="@Icons.Material.Filled.CallMade" class="nav-icon" Size="Size.Small" />
+        <span>سندات الصرف</span>
+    </a>
+
+    <div class="erp-nav-divider"></div>
+    <div class="erp-nav-label">التقارير</div>
+    <a href="/accounting/account-statement" class="erp-nav-item @IsActive("/accounting/account-statement")">
+        <MudIcon Icon="@Icons.Material.Filled.ListAlt" class="nav-icon" Size="Size.Small" />
+        <span>كشف حساب</span>
+    </a>
+    <a href="/accounting/reports/financials" class="erp-nav-item @IsActive("/accounting/reports/financials")">
+        <MudIcon Icon="@Icons.Material.Filled.PieChart" class="nav-icon" Size="Size.Small" />
+        <span>التقارير المالية</span>
+    </a>
+
+    <div class="erp-nav-divider"></div>
+    <div class="erp-nav-label">الإعدادات</div>
+    <a href="/accounting/chart-of-accounts" class="erp-nav-item @IsActive("/accounting/chart-of-accounts")">
+        <MudIcon Icon="@Icons.Material.Filled.AccountTree" class="nav-icon" Size="Size.Small" />
+        <span>دليل الحسابات</span>
+    </a>
+    <a href="/accounting/fiscal-years" class="erp-nav-item @IsActive("/accounting/fiscal-years")">
+        <MudIcon Icon="@Icons.Material.Filled.DateRange" class="nav-icon" Size="Size.Small" />
+        <span>السنوات المالية</span>
+    </a>
+    <a href="/accounting/currencies" class="erp-nav-item @IsActive("/accounting/currencies")">
+        <MudIcon Icon="@Icons.Material.Filled.AttachMoney" class="nav-icon" Size="Size.Small" />
+        <span>العملات</span>
+    </a>
+}
+else if (CurrentModule == "dashboard")
+{
+    <a href="/" class="erp-nav-item active">
+        <MudIcon Icon="@Icons.Material.Filled.Dashboard" class="nav-icon" Size="Size.Small" />
+        <span>نظرة عامة</span>
+    </a>
+}
+else
+{
+    <div style="padding: 24px 16px; text-align: center;">
+        <MudIcon Icon="@Icons.Material.Filled.Construction" Size="Size.Large" Style="color: var(--erp-text-secondary); opacity: 0.4;" />
+        <MudText Typo="Typo.body2" Style="color: var(--erp-text-secondary); margin-top: 8px;">قيد التطوير...</MudText>
+    </div>
+}
 
 @code {
     private string CurrentModule = "dashboard";
+    private string CurrentPath = "";
 
     protected override void OnInitialized()
     {
-        UpdateModule(NavigationManager.Uri);
+        UpdateState(NavigationManager.Uri);
         NavigationManager.LocationChanged += OnLocationChanged;
     }
 
     private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
     {
-        UpdateModule(e.Location);
+        UpdateState(e.Location);
         StateHasChanged();
     }
 
-    private void UpdateModule(string uri)
+    private void UpdateState(string uri)
     {
-        uri = uri.ToLower();
-        if (uri.Contains("/accounting")) CurrentModule = "accounting";
-        else if (uri.Contains("/sales")) CurrentModule = "sales";
-        else if (uri.Contains("/inventory")) CurrentModule = "inventory";
-        else if (uri.Contains("/settings")) CurrentModule = "settings";
+        CurrentPath = new Uri(uri).AbsolutePath.ToLower().TrimEnd('/');
+
+        if (CurrentPath.Contains("/accounting")) CurrentModule = "accounting";
+        else if (CurrentPath.Contains("/sales")) CurrentModule = "sales";
+        else if (CurrentPath.Contains("/inventory")) CurrentModule = "inventory";
+        else if (CurrentPath.Contains("/settings")) CurrentModule = "settings";
         else CurrentModule = "dashboard";
+    }
+
+    private string IsActive(string path, bool exact = false)
+    {
+        if (exact)
+            return CurrentPath == path.ToLower().TrimEnd('/') ? "active" : "";
+        return CurrentPath.StartsWith(path.ToLower()) ? "active" : "";
     }
 
     public void Dispose()
