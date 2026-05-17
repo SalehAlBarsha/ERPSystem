@@ -33,8 +33,35 @@ using (var scope = app.Services.CreateScope())
 {
     var services = scope.ServiceProvider;
     var context = services.GetRequiredService<ERPDbContext>();
-    // Auto-create database and new tables if not exists
-    context.Database.EnsureCreated();
+    
+    // Ensure new tables/columns exist (incremental schema updates)
+    try
+    {
+        context.Database.ExecuteSqlRaw(@"
+            IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'CostCenters')
+            BEGIN
+                CREATE TABLE CostCenters (
+                    Id INT IDENTITY(1,1) PRIMARY KEY,
+                    Code NVARCHAR(50) NOT NULL,
+                    NameAr NVARCHAR(200) NOT NULL,
+                    NameEn NVARCHAR(200) NOT NULL DEFAULT '',
+                    ParentId INT NULL,
+                    IsActive BIT NOT NULL DEFAULT 1,
+                    CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+                    UpdatedAt DATETIME2 NULL,
+                    CONSTRAINT FK_CostCenters_Parent FOREIGN KEY (ParentId) REFERENCES CostCenters(Id)
+                )
+            END
+        ");
+        context.Database.ExecuteSqlRaw(@"
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('JournalEntryLines') AND name = 'CostCenterId')
+            BEGIN
+                ALTER TABLE JournalEntryLines ADD CostCenterId INT NULL
+            END
+        ");
+    }
+    catch { /* Tables may already exist */ }
+    
     DbInitializer.Initialize(context);
 }
 
