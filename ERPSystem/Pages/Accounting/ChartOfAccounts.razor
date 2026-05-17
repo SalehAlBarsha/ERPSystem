@@ -13,64 +13,116 @@
 }
 else
 {
-    <MudTable Items="@accounts" Hover="true" Striped="true" Filter="new Func<AccountDto,bool>(FilterFunc)" Dense="true">
-        <ToolBarContent>
+    <MudPaper Elevation="2" Class="pa-4">
+        @* Toolbar *@
+        <div class="d-flex align-center flex-wrap gap-3 mb-4">
             <MudText Typo="Typo.h6">قائمة الحسابات</MudText>
             <MudSpacer />
-            <MudTextField @bind-Value="searchString" Placeholder="بحث برمز أو اسم الحساب..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0"></MudTextField>
-            <MudSpacer />
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenAddDialog">حساب جديد</MudButton>
-        </ToolBarContent>
-        <HeaderContent>
-            <MudTh>رمز الحساب</MudTh>
-            <MudTh>اسم الحساب (عربي)</MudTh>
-            <MudTh>اسم الحساب (إنجليزي)</MudTh>
-            <MudTh>نوع الحساب</MudTh>
-            <MudTh>طبيعة الحساب</MudTh>
-            <MudTh>تجميعي؟</MudTh>
-            <MudTh Style="width: 120px;">إجراءات</MudTh>
-        </HeaderContent>
-        <RowTemplate>
-            <MudTd DataLabel="رمز الحساب">
-                <MudText Style="@GetIndentStyle(context)">@context.AccountCode</MudText>
-            </MudTd>
-            <MudTd DataLabel="اسم الحساب (عربي)">
-                <MudText Style="@GetIndentStyle(context)">
-                    @if(context.IsSummary) { <strong>@context.AccountNameAr</strong> }
-                    else { @context.AccountNameAr }
-                </MudText>
-            </MudTd>
-            <MudTd DataLabel="اسم الحساب (إنجليزي)">@context.AccountNameEn</MudTd>
-            <MudTd DataLabel="نوع الحساب">
-                @if (context.AccountType == AccountType.Asset) { <MudChip T="string" Size="Size.Small" Color="Color.Success">أصول</MudChip> }
-                else if (context.AccountType == AccountType.Liability) { <MudChip T="string" Size="Size.Small" Color="Color.Error">خصوم</MudChip> }
-                else if (context.AccountType == AccountType.Equity) { <MudChip T="string" Size="Size.Small" Color="Color.Info">حقوق ملكية</MudChip> }
-                else if (context.AccountType == AccountType.Revenue) { <MudChip T="string" Size="Size.Small" Color="Color.Primary">إيرادات</MudChip> }
-                else if (context.AccountType == AccountType.Expense) { <MudChip T="string" Size="Size.Small" Color="Color.Warning">مصروفات</MudChip> }
-            </MudTd>
-            <MudTd DataLabel="طبيعة الحساب">
-                @(context.AccountNature == AccountNature.Debit ? "مدين" : "دائن")
-            </MudTd>
-            <MudTd DataLabel="تجميعي؟">
-                @if(context.IsSummary)
+            <MudTextField @bind-Value="searchString" Placeholder="بحث..." Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium"
+                          Class="mt-0" Style="max-width: 250px;" Immediate="true" />
+            <MudButtonGroup Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary">
+                @for (int i = 1; i <= maxLevel; i++)
                 {
-                    <MudIcon Icon="@Icons.Material.Filled.Check" Color="Color.Success" Size="Size.Small" />
+                    var lvl = i;
+                    <MudButton Variant="@(displayLevel == lvl ? Variant.Filled : Variant.Outlined)"
+                               OnClick="@(() => SetDisplayLevel(lvl))">@lvl</MudButton>
                 }
-            </MudTd>
-            <MudTd>
-                <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEditDialog(context))" />
-                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteAccount(context))" />
-            </MudTd>
-        </RowTemplate>
-        <PagerContent>
-            <MudTablePager RowsPerPageString="أسطر لكل صفحة:" InfoFormat="{first_item}-{last_item} من {all_items}" />
-        </PagerContent>
-    </MudTable>
+                <MudButton Variant="@(displayLevel == 0 ? Variant.Filled : Variant.Outlined)"
+                           OnClick="@(() => SetDisplayLevel(0))">الكل</MudButton>
+            </MudButtonGroup>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                       OnClick="OpenAddDialog">حساب جديد</MudButton>
+        </div>
+
+        @* Table *@
+        <MudSimpleTable Hover="true" Striped="true" Dense="true" Style="overflow-x: auto;">
+            <thead>
+                <tr>
+                    <th style="width: 50px;"></th>
+                    <th>رمز الحساب</th>
+                    <th>اسم الحساب (عربي)</th>
+                    <th>اسم الحساب (إنجليزي)</th>
+                    <th>نوع الحساب</th>
+                    <th>طبيعة الحساب</th>
+                    <th>تجميعي؟</th>
+                    <th style="width: 120px;">إجراءات</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var account in GetVisibleAccounts())
+                {
+                    <tr style="@GetRowStyle(account)">
+                        @* Expand/Collapse *@
+                        <td>
+                            @if (account.IsSummary && HasChildren(account))
+                            {
+                                <MudIconButton Icon="@(IsExpanded(account) ? Icons.Material.Filled.ExpandMore : Icons.Material.Filled.ChevronLeft)"
+                                               Size="Size.Small" OnClick="@(() => ToggleExpand(account))" />
+                            }
+                        </td>
+                        @* Account Code *@
+                        <td>
+                            <span style="@GetIndentStyle(account)">
+                                @account.AccountCode
+                            </span>
+                        </td>
+                        @* Arabic Name *@
+                        <td>
+                            <span style="@GetIndentStyle(account)">
+                                @if (account.IsSummary)
+                                {
+                                    <strong>@account.AccountNameAr</strong>
+                                }
+                                else
+                                {
+                                    @account.AccountNameAr
+                                }
+                            </span>
+                        </td>
+                        @* English Name *@
+                        <td>@account.AccountNameEn</td>
+                        @* Account Type *@
+                        <td>
+                            @if (account.AccountType == AccountType.Asset) { <MudChip T="string" Size="Size.Small" Color="Color.Success">أصول</MudChip> }
+                            else if (account.AccountType == AccountType.Liability) { <MudChip T="string" Size="Size.Small" Color="Color.Error">خصوم</MudChip> }
+                            else if (account.AccountType == AccountType.Equity) { <MudChip T="string" Size="Size.Small" Color="Color.Info">حقوق ملكية</MudChip> }
+                            else if (account.AccountType == AccountType.Revenue) { <MudChip T="string" Size="Size.Small" Color="Color.Primary">إيرادات</MudChip> }
+                            else if (account.AccountType == AccountType.Expense) { <MudChip T="string" Size="Size.Small" Color="Color.Warning">مصروفات</MudChip> }
+                        </td>
+                        @* Nature *@
+                        <td>@(account.AccountNature == AccountNature.Debit ? "مدين" : "دائن")</td>
+                        @* Summary *@
+                        <td>
+                            @if (account.IsSummary)
+                            {
+                                <MudIcon Icon="@Icons.Material.Filled.Check" Color="Color.Success" Size="Size.Small" />
+                            }
+                        </td>
+                        @* Actions *@
+                        <td>
+                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary"
+                                           OnClick="@(() => OpenEditDialog(account))" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
+                                           OnClick="@(() => DeleteAccount(account))" />
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+
+        <MudText Typo="Typo.caption" Class="mt-2 mud-text-secondary">
+            إجمالي الحسابات: @accounts.Count | المعروض: @GetVisibleAccounts().Count()
+        </MudText>
+    </MudPaper>
 }
 
 @code {
     private List<AccountDto>? accounts;
     private string searchString = "";
+    private int displayLevel = 0; // 0 = show all
+    private int maxLevel = 1;
+    private HashSet<int> expandedAccounts = new();
 
     protected override async Task OnInitializedAsync()
     {
@@ -82,29 +134,102 @@ else
         try
         {
             accounts = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts");
+            if (accounts != null && accounts.Any())
+            {
+                maxLevel = accounts.Max(a => a.Level);
+                // Auto-expand level 1 by default
+                foreach (var acc in accounts.Where(a => a.Level == 1))
+                    expandedAccounts.Add(acc.Id);
+            }
         }
         catch (Exception ex)
         {
             accounts = new List<AccountDto>();
-            Snackbar.Add($"لم نتمكن من جلب الحسابات. هل تأكدت من تشغيل خادم الـ API (ERPSystem.API)؟ التفاصيل: {ex.Message}", Severity.Error);
+            Snackbar.Add($"لم نتمكن من جلب الحسابات. التفاصيل: {ex.Message}", Severity.Error);
         }
+    }
+
+    private void SetDisplayLevel(int level)
+    {
+        displayLevel = level;
+        expandedAccounts.Clear();
+
+        if (accounts == null) return;
+
+        if (level == 0)
+        {
+            // Show all: expand everything
+            foreach (var acc in accounts.Where(a => a.IsSummary))
+                expandedAccounts.Add(acc.Id);
+        }
+        else
+        {
+            // Expand all levels below the display level
+            foreach (var acc in accounts.Where(a => a.Level < level))
+                expandedAccounts.Add(acc.Id);
+        }
+    }
+
+    private void ToggleExpand(AccountDto account)
+    {
+        if (expandedAccounts.Contains(account.Id))
+        {
+            // Collapse: remove this and all descendants
+            CollapseWithChildren(account);
+        }
+        else
+        {
+            expandedAccounts.Add(account.Id);
+        }
+    }
+
+    private void CollapseWithChildren(AccountDto account)
+    {
+        expandedAccounts.Remove(account.Id);
+        if (accounts == null) return;
+
+        foreach (var child in accounts.Where(a => a.ParentAccountId == account.Id))
+        {
+            CollapseWithChildren(child);
+        }
+    }
+
+    private bool IsExpanded(AccountDto account) => expandedAccounts.Contains(account.Id);
+
+    private bool HasChildren(AccountDto account)
+    {
+        return accounts?.Any(a => a.ParentAccountId == account.Id) ?? false;
+    }
+
+    private IEnumerable<AccountDto> GetVisibleAccounts()
+    {
+        if (accounts == null) return Enumerable.Empty<AccountDto>();
+
+        // If searching, show all matching accounts
+        if (!string.IsNullOrWhiteSpace(searchString))
+        {
+            return accounts.Where(a =>
+                a.AccountNameAr.Contains(searchString, StringComparison.OrdinalIgnoreCase) ||
+                a.AccountCode.Contains(searchString, StringComparison.OrdinalIgnoreCase));
+        }
+
+        // Tree-based visibility: show if root OR parent is expanded
+        return accounts.Where(a =>
+            a.ParentAccountId == null ||
+            expandedAccounts.Contains(a.ParentAccountId.Value));
     }
 
     private string GetIndentStyle(AccountDto account)
     {
-        int indent = (account.Level - 1) * 20;
-        return $"padding-right: {indent}px;";
+        int indent = (account.Level - 1) * 24;
+        return $"padding-right: {indent}px; display: inline-block;";
     }
 
-    private bool FilterFunc(AccountDto element)
+    private string GetRowStyle(AccountDto account)
     {
-        if (string.IsNullOrWhiteSpace(searchString))
-            return true;
-        if (element.AccountNameAr.Contains(searchString, StringComparison.OrdinalIgnoreCase))
-            return true;
-        if (element.AccountCode.Contains(searchString, StringComparison.OrdinalIgnoreCase))
-            return true;
-        return false;
+        if (account.IsSummary)
+            return $"background-color: rgba(25, 118, 210, {0.05 + (0.03 * (3 - account.Level))});";
+        return "";
     }
 
     private async Task OpenAddDialog()
