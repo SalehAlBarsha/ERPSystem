@@ -42,15 +42,25 @@ using (var scope = app.Services.CreateScope())
             BEGIN
                 CREATE TABLE CostCenters (
                     Id INT IDENTITY(1,1) PRIMARY KEY,
-                    Code NVARCHAR(50) NOT NULL,
-                    NameAr NVARCHAR(200) NOT NULL,
-                    NameEn NVARCHAR(200) NOT NULL DEFAULT '',
+                    Code NVARCHAR(MAX) NOT NULL,
+                    NameAr NVARCHAR(MAX) NOT NULL,
+                    NameEn NVARCHAR(MAX) NOT NULL DEFAULT '',
                     ParentId INT NULL,
                     IsActive BIT NOT NULL DEFAULT 1,
                     CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+                    CreatedBy NVARCHAR(MAX) NULL,
                     UpdatedAt DATETIME2 NULL,
+                    UpdatedBy NVARCHAR(MAX) NULL,
                     CONSTRAINT FK_CostCenters_Parent FOREIGN KEY (ParentId) REFERENCES CostCenters(Id)
                 )
+            END
+            ELSE
+            BEGIN
+                IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('CostCenters') AND name = 'CreatedBy')
+                BEGIN
+                    ALTER TABLE CostCenters ADD CreatedBy NVARCHAR(MAX) NULL
+                    ALTER TABLE CostCenters ADD UpdatedBy NVARCHAR(MAX) NULL
+                END
             END
         ");
         context.Database.ExecuteSqlRaw(@"
@@ -60,7 +70,11 @@ using (var scope = app.Services.CreateScope())
             END
         ");
     }
-    catch { /* Tables may already exist */ }
+    catch (Exception ex)
+    {
+        var logger = services.GetRequiredService<ILogger<Program>>();
+        logger.LogError(ex, "Failed to execute schema update SQL");
+    }
     
     DbInitializer.Initialize(context);
 }
