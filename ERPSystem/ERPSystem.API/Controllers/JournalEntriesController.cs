@@ -1,0 +1,53 @@
+using ERPSystem.Application.Accounting.JournalEntries.Commands;
+using ERPSystem.Application.Accounting.JournalEntries.Queries;
+using MediatR;
+using Microsoft.AspNetCore.Mvc;
+
+namespace ERPSystem.API.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+public class JournalEntriesController : ControllerBase
+{
+    private readonly IMediator _mediator;
+
+    public JournalEntriesController(IMediator mediator)
+    {
+        _mediator = mediator;
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> GetJournalEntries()
+    {
+        var entries = await _mediator.Send(new GetJournalEntriesQuery());
+        return Ok(entries);
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> CreateJournalEntry([FromBody] CreateJournalEntryCommand command)
+    {
+        try
+        {
+            var entryId = await _mediator.Send(command);
+            return Ok(new { Id = entryId });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
+    }
+
+    [HttpPost("{id}/post")]
+    public async Task<IActionResult> PostJournalEntry(int id)
+    {
+        try
+        {
+            await _mediator.Send(new PostJournalEntryCommand { Id = id });
+            return Ok(new { Success = true });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
+    }
+}
