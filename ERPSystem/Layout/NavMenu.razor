@@ -1,10 +1,63 @@
+@inject NavigationManager NavigationManager
+@implements IDisposable
+
 <MudNavMenu>
-    <MudNavLink Href="" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dashboard">لوحة التحكم</MudNavLink>
-    
-    <MudNavGroup Title="المحاسبة" Icon="@Icons.Material.Filled.AccountBalance" Expanded="true">
-        <MudNavLink Href="/accounting/chart-of-accounts" Icon="@Icons.Material.Filled.List">دليل الحسابات</MudNavLink>
-        <MudNavLink Href="/accounting/journal-entries" Icon="@Icons.Material.Filled.Receipt">القيود اليومية</MudNavLink>
-    </MudNavGroup>
-    
-    <MudNavLink Href="/settings" Icon="@Icons.Material.Filled.Settings">الإعدادات</MudNavLink>
+    @if (CurrentModule == "accounting")
+    {
+        <MudNavGroup Title="العمليات" Icon="@Icons.Material.Filled.Sync" Expanded="true">
+            <MudNavLink Href="/accounting/operations/journal-entries" Icon="@Icons.Material.Filled.EditNote">القيود اليومية</MudNavLink>
+            <MudNavLink Href="/accounting/operations/receipt-vouchers" Icon="@Icons.Material.Filled.CallReceived">سندات القبض</MudNavLink>
+            <MudNavLink Href="/accounting/operations/payment-vouchers" Icon="@Icons.Material.Filled.CallMade">سندات الصرف</MudNavLink>
+        </MudNavGroup>
+        
+        <MudNavGroup Title="التقارير" Icon="@Icons.Material.Filled.Assessment" Expanded="true">
+            <MudNavLink Href="/accounting/reports/account-statement" Icon="@Icons.Material.Filled.ListAlt">كشف حساب</MudNavLink>
+            <MudNavLink Href="/accounting/reports/financials" Icon="@Icons.Material.Filled.PieChart">التقارير المالية</MudNavLink>
+        </MudNavGroup>
+        
+        <MudNavGroup Title="إعدادات المحاسبة" Icon="@Icons.Material.Filled.Settings" Expanded="true">
+            <MudNavLink Href="/accounting/chart-of-accounts" Icon="@Icons.Material.Filled.AccountTree">دليل الحسابات</MudNavLink>
+            <MudNavLink Href="/accounting/fiscal-years" Icon="@Icons.Material.Filled.DateRange">السنوات المالية</MudNavLink>
+            <MudNavLink Href="/accounting/currencies" Icon="@Icons.Material.Filled.AttachMoney">العملات</MudNavLink>
+        </MudNavGroup>
+    }
+    else if (CurrentModule == "dashboard")
+    {
+        <MudNavLink Href="" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dashboard">نظرة عامة</MudNavLink>
+    }
+    else
+    {
+        <MudText Typo="Typo.body2" Class="px-4 py-2 mud-text-secondary">قيد التطوير...</MudText>
+    }
 </MudNavMenu>
+
+@code {
+    private string CurrentModule = "dashboard";
+
+    protected override void OnInitialized()
+    {
+        UpdateModule(NavigationManager.Uri);
+        NavigationManager.LocationChanged += OnLocationChanged;
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        UpdateModule(e.Location);
+        StateHasChanged();
+    }
+
+    private void UpdateModule(string uri)
+    {
+        uri = uri.ToLower();
+        if (uri.Contains("/accounting")) CurrentModule = "accounting";
+        else if (uri.Contains("/sales")) CurrentModule = "sales";
+        else if (uri.Contains("/inventory")) CurrentModule = "inventory";
+        else if (uri.Contains("/settings")) CurrentModule = "settings";
+        else CurrentModule = "dashboard";
+    }
+
+    public void Dispose()
+    {
+        NavigationManager.LocationChanged -= OnLocationChanged;
+    }
+}

@@ -1,4 +1,5 @@
 @inherits LayoutComponentBase
+@inject NavigationManager NavigationManager
 
 <MudThemeProvider @ref="@_themeProvider" @bind-IsDarkMode="@_isDarkMode" Theme="_theme" />
 <MudDialogProvider />
@@ -6,23 +7,35 @@
 
 <MudRTLProvider RightToLeft="true">
     <MudLayout>
-        <MudAppBar Elevation="1" Color="Color.Primary">
-        <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="@((e) => DrawerToggle())" />
-        <MudText Typo="Typo.h5" Class="ml-3">نظام التخطيط المؤسسي ERP</MudText>
-        <MudSpacer />
-        <MudIconButton Icon="@Icons.Material.Filled.Brightness4" Color="Color.Inherit" OnClick="@((e) => DarkModeToggle())" />
-    </MudAppBar>
-    <MudDrawer @bind-Open="_drawerOpen" Elevation="2">
-        <MudDrawerHeader>
-            <MudText Typo="Typo.h6">القائمة الرئيسية</MudText>
-        </MudDrawerHeader>
-        <NavMenu />
-    </MudDrawer>
-    <MudMainContent>
-        <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="pa-6">
-            @Body
-        </MudContainer>
-    </MudMainContent>
+        <MudAppBar Elevation="1" Color="Color.Primary" Fixed="true">
+            <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="@((e) => DrawerToggle())" />
+            <MudText Typo="Typo.h5" Class="ml-3">نظام التخطيط المؤسسي ERP</MudText>
+            <MudSpacer />
+            <MudIconButton Icon="@Icons.Material.Filled.Brightness4" Color="Color.Inherit" OnClick="@((e) => DarkModeToggle())" />
+        </MudAppBar>
+        
+        <MudDrawer @bind-Open="_drawerOpen" Elevation="2" ClipMode="DrawerClipMode.Always" Variant="DrawerVariant.Responsive">
+            <MudDrawerHeader>
+                <MudText Typo="Typo.h6">قائمة @GetModuleName()</MudText>
+            </MudDrawerHeader>
+            <NavMenu />
+        </MudDrawer>
+        
+        <MudMainContent Class="pb-16">
+            <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="pa-6">
+                @Body
+            </MudContainer>
+        </MudMainContent>
+
+        <MudAppBar Bottom="true" Fixed="true" Color="Color.Surface" Elevation="4" Style="top: auto; bottom: 0;">
+            <MudToolBar Class="w-100 d-flex justify-space-around px-0">
+                <MudButton Color="@(_selectedModule == "dashboard" ? Color.Primary : Color.Default)" OnClick="@(() => NavigateTo(""))" StartIcon="@Icons.Material.Filled.Dashboard">لوحة التحكم</MudButton>
+                <MudButton Color="@(_selectedModule == "accounting" ? Color.Primary : Color.Default)" OnClick="@(() => NavigateTo("accounting"))" StartIcon="@Icons.Material.Filled.AccountBalance">المحاسبة</MudButton>
+                <MudButton Color="@(_selectedModule == "sales" ? Color.Primary : Color.Default)" OnClick="@(() => NavigateTo("sales"))" StartIcon="@Icons.Material.Filled.ShoppingCart">المبيعات</MudButton>
+                <MudButton Color="@(_selectedModule == "inventory" ? Color.Primary : Color.Default)" OnClick="@(() => NavigateTo("inventory"))" StartIcon="@Icons.Material.Filled.Inventory">المخزون</MudButton>
+                <MudButton Color="@(_selectedModule == "settings" ? Color.Primary : Color.Default)" OnClick="@(() => NavigateTo("settings"))" StartIcon="@Icons.Material.Filled.Settings">النظام</MudButton>
+            </MudToolBar>
+        </MudAppBar>
     </MudLayout>
 </MudRTLProvider>
 
@@ -30,6 +43,39 @@
     bool _drawerOpen = true;
     bool _isDarkMode;
     private MudThemeProvider _themeProvider = null!;
+    private string _selectedModule = "accounting";
+
+    protected override void OnInitialized()
+    {
+        UpdateModule(NavigationManager.Uri);
+        NavigationManager.LocationChanged += (s, e) => 
+        {
+            UpdateModule(e.Location);
+            StateHasChanged();
+        };
+    }
+
+    void UpdateModule(string uri)
+    {
+        uri = uri.ToLower();
+        if (uri.Contains("/accounting")) _selectedModule = "accounting";
+        else if (uri.Contains("/sales")) _selectedModule = "sales";
+        else if (uri.Contains("/inventory")) _selectedModule = "inventory";
+        else if (uri.Contains("/settings")) _selectedModule = "settings";
+        else _selectedModule = "dashboard";
+    }
+
+    string GetModuleName()
+    {
+        return _selectedModule switch
+        {
+            "accounting" => "المحاسبة",
+            "sales" => "المبيعات",
+            "inventory" => "المخزون",
+            "settings" => "الإعدادات",
+            _ => "الرئيسية"
+        };
+    }
 
     void DrawerToggle()
     {
@@ -39,6 +85,11 @@
     void DarkModeToggle()
     {
         _isDarkMode = !_isDarkMode;
+    }
+    
+    void NavigateTo(string path)
+    {
+        NavigationManager.NavigateTo($"/{path}");
     }
 
     private MudTheme _theme = new MudTheme()

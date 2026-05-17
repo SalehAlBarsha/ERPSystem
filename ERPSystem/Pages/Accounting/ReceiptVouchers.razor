@@ -1,0 +1,95 @@
+@page "/accounting/operations/receipt-vouchers"
+@using ERPSystem.Application.Accounting.Vouchers.Commands
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h4" Class="mb-4">سندات القبض</MudText>
+
+<MudCard Elevation="3" Class="pa-4 mb-6">
+    <MudText Typo="Typo.h6" Class="mb-4">إضافة سند قبض جديد</MudText>
+    <MudForm @ref="form" @bind-IsValid="@success">
+        <MudGrid>
+            <MudItem xs="12" md="6">
+                <MudDatePicker @bind-Date="voucherDate" Label="تاريخ السند" Required="true" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudNumericField @bind-Value="command.Amount" Label="المبلغ" Required="true" Min="0" />
+            </MudItem>
+            
+            <MudItem xs="12" md="6">
+                <MudSelect T="int" @bind-Value="command.AccountId" Label="حساب الصندوق/البنك (المدين)" Required="true">
+                    @if(accounts != null)
+                    {
+                        foreach(var acc in accounts.Where(a => !a.IsSummary))
+                        {
+                            <MudSelectItem Value="@acc.Id">@acc.AccountCode - @acc.AccountNameAr</MudSelectItem>
+                        }
+                    }
+                </MudSelect>
+            </MudItem>
+            
+            <MudItem xs="12" md="6">
+                <MudSelect T="int" @bind-Value="command.RelatedAccountId" Label="الحساب المقابل (الدائن)" Required="true">
+                    @if(accounts != null)
+                    {
+                        foreach(var acc in accounts.Where(a => !a.IsSummary))
+                        {
+                            <MudSelectItem Value="@acc.Id">@acc.AccountCode - @acc.AccountNameAr</MudSelectItem>
+                        }
+                    }
+                </MudSelect>
+            </MudItem>
+            
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="command.Description" Label="البيان" Required="true" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="command.Reference" Label="المرجع (رقم شيك، إلخ)" />
+            </MudItem>
+            
+            <MudItem xs="12" Class="d-flex justify-end">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SubmitVoucher">حفظ السند</MudButton>
+            </MudItem>
+        </MudGrid>
+    </MudForm>
+</MudCard>
+
+@code {
+    private MudForm form = null!;
+    private bool success;
+    private DateTime? voucherDate = DateTime.Today;
+    private CreateVoucherCommand command = new() { VoucherType = ERPSystem.Domain.Accounting.Enums.VoucherType.Receipt };
+    private List<AccountDto>? accounts;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            accounts = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts");
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("خطأ في جلب الحسابات", Severity.Error);
+        }
+    }
+
+    private async Task SubmitVoucher()
+    {
+        await form.ValidateAsync();
+        if (success && voucherDate.HasValue)
+        {
+            command.VoucherDate = voucherDate.Value;
+            var response = await Http.PostAsJsonAsync("api/Vouchers", command);
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم حفظ سند القبض وإنشاء القيد المحاسبي بنجاح!", Severity.Success);
+                command = new() { VoucherType = ERPSystem.Domain.Accounting.Enums.VoucherType.Receipt };
+                voucherDate = DateTime.Today;
+            }
+            else
+            {
+                Snackbar.Add("فشل في حفظ السند", Severity.Error);
+            }
+        }
+    }
+}

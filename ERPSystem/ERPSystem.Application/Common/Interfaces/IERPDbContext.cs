@@ -11,6 +11,7 @@ public interface IERPDbContext
     DbSet<JournalEntryLine> JournalEntryLines { get; }
     DbSet<FiscalYear> FiscalYears { get; }
     DbSet<FiscalPeriod> FiscalPeriods { get; }
+    DbSet<Voucher> Vouchers { get; }
     
     Task<int> SaveChangesAsync(CancellationToken cancellationToken);
 }

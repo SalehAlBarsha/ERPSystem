@@ -1,0 +1,109 @@
+@page "/accounting/reports/account-statement"
+@inject HttpClient Http
+
+<MudText Typo="Typo.h4" Class="mb-4">كشف حساب</MudText>
+
+<MudCard Elevation="3" Class="pa-4 mb-6">
+    <MudGrid>
+        <MudItem xs="12" md="4">
+            <MudSelect T="int" @bind-Value="selectedAccountId" Label="اختر الحساب">
+                @if(accounts != null)
+                {
+                    foreach(var acc in accounts)
+                    {
+                        <MudSelectItem Value="@acc.Id">@acc.AccountCode - @acc.AccountNameAr</MudSelectItem>
+                    }
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="3">
+            <MudDatePicker @bind-Date="fromDate" Label="من تاريخ" />
+        </MudItem>
+        <MudItem xs="12" md="3">
+            <MudDatePicker @bind-Date="toDate" Label="إلى تاريخ" />
+        </MudItem>
+        <MudItem xs="12" md="2" Class="d-flex align-center">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Search" FullWidth="true" StartIcon="@Icons.Material.Filled.Search">عرض الكشف</MudButton>
+        </MudItem>
+    </MudGrid>
+</MudCard>
+
+@if (isSearching)
+{
+    <MudProgressCircular Color="Color.Primary" Indeterminate="true" Class="mx-auto my-4 d-block" />
+}
+else if (showResults)
+{
+    <MudTable Items="@lines" Hover="true" Striped="true" Elevation="2">
+        <HeaderContent>
+            <MudTh>التاريخ</MudTh>
+            <MudTh>رقم المرجع</MudTh>
+            <MudTh>البيان</MudTh>
+            <MudTh Style="color: green;">مدين (عليه)</MudTh>
+            <MudTh Style="color: red;">دائن (له)</MudTh>
+            <MudTh>الرصيد</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="التاريخ">@context.Date.ToShortDateString()</MudTd>
+            <MudTd DataLabel="رقم المرجع">
+                <MudChip T="string" Size="Size.Small" Color="Color.Default">@context.ReferenceNumber</MudChip>
+            </MudTd>
+            <MudTd DataLabel="البيان">@context.Description</MudTd>
+            <MudTd DataLabel="مدين" Style="color: green;">@context.Debit.ToString("N2")</MudTd>
+            <MudTd DataLabel="دائن" Style="color: red;">@context.Credit.ToString("N2")</MudTd>
+            <MudTd DataLabel="الرصيد" Style="font-weight: bold;">@context.Balance.ToString("N2")</MudTd>
+        </RowTemplate>
+    </MudTable>
+}
+
+@code {
+    private List<AccountDto>? accounts;
+    private int selectedAccountId;
+    private DateTime? fromDate = new DateTime(DateTime.Today.Year, 1, 1);
+    private DateTime? toDate = DateTime.Today;
+    private bool isSearching;
+    private bool showResults;
+    private List<StatementLineMock> lines = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            accounts = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts");
+        }
+        catch (Exception ex)
+        {
+            // Error handling
+        }
+    }
+
+    private async Task Search()
+    {
+        if (selectedAccountId == 0) return;
+        
+        isSearching = true;
+        showResults = false;
+        
+        // Mock delay to simulate fetching from API
+        await Task.Delay(800);
+        
+        lines.Clear();
+        lines.Add(new StatementLineMock { Date = new DateTime(2026, 1, 1), ReferenceNumber = "OP-BAL", Description = "رصيد افتتاحي", Debit = 5000, Credit = 0, Balance = 5000 });
+        lines.Add(new StatementLineMock { Date = new DateTime(2026, 2, 10), ReferenceNumber = "RV-20260210-0001", Description = "دفعة مقدمة من عميل", Debit = 2000, Credit = 0, Balance = 7000 });
+        lines.Add(new StatementLineMock { Date = new DateTime(2026, 3, 15), ReferenceNumber = "PV-20260315-0001", Description = "سداد فاتورة مشتريات", Debit = 0, Credit = 1500, Balance = 5500 });
+        lines.Add(new StatementLineMock { Date = new DateTime(2026, 4, 05), ReferenceNumber = "JE-20260405-0012", Description = "تسوية حسابات نهاية الشهر", Debit = 300, Credit = 0, Balance = 5800 });
+
+        isSearching = false;
+        showResults = true;
+    }
+
+    public class StatementLineMock
+    {
+        public DateTime Date { get; set; }
+        public string ReferenceNumber { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public decimal Debit { get; set; }
+        public decimal Credit { get; set; }
+        public decimal Balance { get; set; }
+    }
+}
