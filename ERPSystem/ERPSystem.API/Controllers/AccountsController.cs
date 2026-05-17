@@ -64,4 +64,33 @@ public class AccountsController : ControllerBase
         var nextCode = parent.AccountCode + nextNumber.ToString("D2");
         return Ok(new { NextCode = nextCode });
     }
+
+    [HttpPut("{id}")]
+    public async Task<IActionResult> UpdateAccount(int id, [FromBody] UpdateAccountCommand command)
+    {
+        try
+        {
+            command.Id = id;
+            await _mediator.Send(command);
+            return Ok(new { Success = true });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
+    }
+
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> DeleteAccount(int id)
+    {
+        try
+        {
+            await _mediator.Send(new DeleteAccountCommand { Id = id });
+            return Ok(new { Success = true });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
+    }
 }

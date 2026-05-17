@@ -1,4 +1,6 @@
 @page "/accounting/chart-of-accounts"
+@using ERPSystem.Application.Accounting.Accounts.DTOs
+@using ERPSystem.Domain.Accounting.Enums
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
@@ -11,7 +13,7 @@
 }
 else
 {
-    <MudTable Items="@accounts" Hover="true" Striped="true" Filter="new Func<AccountDto,bool>(FilterFunc)">
+    <MudTable Items="@accounts" Hover="true" Striped="true" Filter="new Func<AccountDto,bool>(FilterFunc)" Dense="true">
         <ToolBarContent>
             <MudText Typo="Typo.h6">قائمة الحسابات</MudText>
             <MudSpacer />
@@ -25,27 +27,39 @@ else
             <MudTh>اسم الحساب (إنجليزي)</MudTh>
             <MudTh>نوع الحساب</MudTh>
             <MudTh>طبيعة الحساب</MudTh>
-            <MudTh>حساب رئيسي؟</MudTh>
+            <MudTh>تجميعي؟</MudTh>
+            <MudTh Style="width: 120px;">إجراءات</MudTh>
         </HeaderContent>
         <RowTemplate>
-            <MudTd DataLabel="رمز الحساب">@context.AccountCode</MudTd>
-            <MudTd DataLabel="اسم الحساب (عربي)">@context.AccountNameAr</MudTd>
+            <MudTd DataLabel="رمز الحساب">
+                <MudText Style="@GetIndentStyle(context)">@context.AccountCode</MudText>
+            </MudTd>
+            <MudTd DataLabel="اسم الحساب (عربي)">
+                <MudText Style="@GetIndentStyle(context)">
+                    @if(context.IsSummary) { <strong>@context.AccountNameAr</strong> }
+                    else { @context.AccountNameAr }
+                </MudText>
+            </MudTd>
             <MudTd DataLabel="اسم الحساب (إنجليزي)">@context.AccountNameEn</MudTd>
             <MudTd DataLabel="نوع الحساب">
-                @if (context.AccountType == ERPSystem.Domain.Accounting.Enums.AccountType.Asset) { <MudChip T="string" Size="Size.Small" Color="Color.Success">أصول</MudChip> }
-                else if (context.AccountType == ERPSystem.Domain.Accounting.Enums.AccountType.Liability) { <MudChip T="string" Size="Size.Small" Color="Color.Error">خصوم</MudChip> }
-                else if (context.AccountType == ERPSystem.Domain.Accounting.Enums.AccountType.Equity) { <MudChip T="string" Size="Size.Small" Color="Color.Info">حقوق ملكية</MudChip> }
-                else if (context.AccountType == ERPSystem.Domain.Accounting.Enums.AccountType.Revenue) { <MudChip T="string" Size="Size.Small" Color="Color.Primary">إيرادات</MudChip> }
-                else if (context.AccountType == ERPSystem.Domain.Accounting.Enums.AccountType.Expense) { <MudChip T="string" Size="Size.Small" Color="Color.Warning">مصروفات</MudChip> }
+                @if (context.AccountType == AccountType.Asset) { <MudChip T="string" Size="Size.Small" Color="Color.Success">أصول</MudChip> }
+                else if (context.AccountType == AccountType.Liability) { <MudChip T="string" Size="Size.Small" Color="Color.Error">خصوم</MudChip> }
+                else if (context.AccountType == AccountType.Equity) { <MudChip T="string" Size="Size.Small" Color="Color.Info">حقوق ملكية</MudChip> }
+                else if (context.AccountType == AccountType.Revenue) { <MudChip T="string" Size="Size.Small" Color="Color.Primary">إيرادات</MudChip> }
+                else if (context.AccountType == AccountType.Expense) { <MudChip T="string" Size="Size.Small" Color="Color.Warning">مصروفات</MudChip> }
             </MudTd>
             <MudTd DataLabel="طبيعة الحساب">
-                @(context.AccountNature == ERPSystem.Domain.Accounting.Enums.AccountNature.Debit ? "مدين" : "دائن")
+                @(context.AccountNature == AccountNature.Debit ? "مدين" : "دائن")
             </MudTd>
-            <MudTd DataLabel="حساب رئيسي؟">
+            <MudTd DataLabel="تجميعي؟">
                 @if(context.IsSummary)
                 {
                     <MudIcon Icon="@Icons.Material.Filled.Check" Color="Color.Success" Size="Size.Small" />
                 }
+            </MudTd>
+            <MudTd>
+                <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEditDialog(context))" />
+                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteAccount(context))" />
             </MudTd>
         </RowTemplate>
         <PagerContent>
@@ -60,6 +74,11 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        await LoadAccounts();
+    }
+
+    private async Task LoadAccounts()
+    {
         try
         {
             accounts = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts");
@@ -69,6 +88,12 @@ else
             accounts = new List<AccountDto>();
             Snackbar.Add($"لم نتمكن من جلب الحسابات. هل تأكدت من تشغيل خادم الـ API (ERPSystem.API)؟ التفاصيل: {ex.Message}", Severity.Error);
         }
+    }
+
+    private string GetIndentStyle(AccountDto account)
+    {
+        int indent = (account.Level - 1) * 20;
+        return $"padding-right: {indent}px;";
     }
 
     private bool FilterFunc(AccountDto element)
@@ -84,15 +109,72 @@ else
 
     private async Task OpenAddDialog()
     {
-        var parameters = new DialogParameters { ["ExistingAccounts"] = accounts ?? new List<AccountDto>() };
+        var parameters = new DialogParameters
+        {
+            ["ExistingAccounts"] = accounts ?? new List<AccountDto>()
+        };
         var options = new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
         var dialog = await DialogService.ShowAsync<ERPSystem.Pages.Accounting.Components.AccountDialog>("إضافة حساب جديد", parameters, options);
         var result = await dialog.Result;
 
         if (result is not null && !result.Canceled)
         {
-            await OnInitializedAsync();
+            await LoadAccounts();
             StateHasChanged();
+        }
+    }
+
+    private async Task OpenEditDialog(AccountDto account)
+    {
+        var parameters = new DialogParameters
+        {
+            ["ExistingAccounts"] = accounts ?? new List<AccountDto>(),
+            ["EditAccount"] = account
+        };
+        var options = new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<ERPSystem.Pages.Accounting.Components.AccountDialog>("تعديل الحساب", parameters, options);
+        var result = await dialog.Result;
+
+        if (result is not null && !result.Canceled)
+        {
+            await LoadAccounts();
+            StateHasChanged();
+        }
+    }
+
+    private async Task DeleteAccount(AccountDto account)
+    {
+        var parameters = new DialogParameters
+        {
+            ["ContentText"] = $"هل أنت متأكد من حذف الحساب ({account.AccountCode} - {account.AccountNameAr})؟",
+            ["ButtonText"] = "حذف",
+            ["Color"] = Color.Error
+        };
+        var options = new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.ExtraSmall };
+        var dialog = await DialogService.ShowAsync<ERPSystem.Pages.Accounting.Components.ConfirmDialog>("تأكيد الحذف", parameters, options);
+        var result = await dialog.Result;
+
+        if (result is not null && !result.Canceled)
+        {
+            try
+            {
+                var response = await Http.DeleteAsync($"api/Accounts/{account.Id}");
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add($"تم حذف الحساب ({account.AccountCode}) بنجاح", Severity.Success);
+                    await LoadAccounts();
+                    StateHasChanged();
+                }
+                else
+                {
+                    var error = await response.Content.ReadAsStringAsync();
+                    Snackbar.Add($"فشل الحذف: {error}", Severity.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+            }
         }
     }
 }

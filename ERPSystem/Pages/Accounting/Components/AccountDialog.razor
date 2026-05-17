@@ -9,27 +9,30 @@
         <MudForm @ref="form" @bind-IsValid="@success">
             <MudGrid>
                 <MudItem xs="12" md="6">
-                    <MudSelect T="int?" Value="selectedParentId" ValueChanged="OnParentChanged" Label="الحساب الأب (اختياري)">
+                    <MudSelect T="int?" Value="selectedParentId" ValueChanged="OnParentChanged" Label="الحساب الأب (اختياري)" Disabled="@IsEditMode">
                         <MudSelectItem T="int?" Value="@null">لا يوجد (حساب رئيسي مستوى أول)</MudSelectItem>
-                        @foreach (var acc in ExistingAccounts.Where(a => a.IsSummary).OrderBy(a => a.AccountCode))
+                        @foreach (var acc in ExistingAccounts.OrderBy(a => a.AccountCode))
                         {
-                            <MudSelectItem T="int?" Value="acc.Id">@acc.AccountCode - @acc.AccountNameAr</MudSelectItem>
+                            @if (!IsEditMode || acc.Id != EditAccount?.Id)
+                            {
+                                <MudSelectItem T="int?" Value="acc.Id">@acc.AccountCode - @acc.AccountNameAr</MudSelectItem>
+                            }
                         }
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudTextField @bind-Value="command.AccountCode" Label="رمز الحساب" Required="true" 
-                                  ReadOnly="@(selectedParentId.HasValue)" 
-                                  HelperText="@(selectedParentId.HasValue ? "يتم توليد الرمز تلقائياً من الحساب الأب" : "أدخل الرمز يدوياً")" />
+                    <MudTextField @bind-Value="accountCode" Label="رمز الحساب" Required="true"
+                                  ReadOnly="@(selectedParentId.HasValue || IsEditMode)"
+                                  HelperText="@GetCodeHelperText()" />
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudTextField @bind-Value="command.AccountNameAr" Label="الاسم (عربي)" Required="true" />
+                    <MudTextField @bind-Value="accountNameAr" Label="الاسم (عربي)" Required="true" />
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudTextField @bind-Value="command.AccountNameEn" Label="الاسم (إنجليزي)" />
+                    <MudTextField @bind-Value="accountNameEn" Label="الاسم (إنجليزي)" />
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudSelect T="AccountType" @bind-Value="command.AccountType" Label="نوع الحساب" Required="true">
+                    <MudSelect T="AccountType" @bind-Value="accountType" Label="نوع الحساب" Required="true">
                         <MudSelectItem Value="AccountType.Asset">أصول</MudSelectItem>
                         <MudSelectItem Value="AccountType.Liability">خصوم</MudSelectItem>
                         <MudSelectItem Value="AccountType.Equity">حقوق ملكية</MudSelectItem>
@@ -38,16 +41,16 @@
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudSelect T="AccountNature" @bind-Value="command.AccountNature" Label="طبيعة الحساب" Required="true">
+                    <MudSelect T="AccountNature" @bind-Value="accountNature" Label="طبيعة الحساب" Required="true">
                         <MudSelectItem Value="AccountNature.Debit">مدين</MudSelectItem>
                         <MudSelectItem Value="AccountNature.Credit">دائن</MudSelectItem>
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudNumericField @bind-Value="command.OpeningBalance" Label="الرصيد الافتتاحي" Min="0" />
+                    <MudNumericField @bind-Value="openingBalance" Label="الرصيد الافتتاحي" Min="0" />
                 </MudItem>
                 <MudItem xs="12" md="6" Class="d-flex align-center">
-                    <MudCheckBox @bind-Value="command.IsSummary" Label="حساب تجميعي (أب)؟" Color="Color.Primary" />
+                    <MudCheckBox @bind-Value="isSummary" Label="حساب تجميعي (أب)؟" Color="Color.Primary" />
                 </MudItem>
             </MudGrid>
         </MudForm>
@@ -56,44 +59,72 @@
         <MudButton OnClick="Cancel">إلغاء</MudButton>
         <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Submit" Disabled="@_saving">
             @if (_saving) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" /> }
-            حفظ
+            @(IsEditMode ? "تحديث" : "حفظ")
         </MudButton>
     </DialogActions>
 </MudDialog>
 
 @code {
     [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = null!;
-    
+
     [Parameter] public List<AccountDto> ExistingAccounts { get; set; } = new();
+    [Parameter] public AccountDto? EditAccount { get; set; }
+
+    private bool IsEditMode => EditAccount != null;
 
     private MudForm form = null!;
     private bool success;
     private bool _saving;
     private int? selectedParentId;
-    private CreateAccountCommand command = new();
+
+    // Form fields
+    private string accountCode = string.Empty;
+    private string accountNameAr = string.Empty;
+    private string accountNameEn = string.Empty;
+    private AccountType accountType;
+    private AccountNature accountNature;
+    private decimal openingBalance;
+    private bool isSummary;
+
+    protected override void OnInitialized()
+    {
+        if (IsEditMode)
+        {
+            accountCode = EditAccount!.AccountCode;
+            accountNameAr = EditAccount.AccountNameAr;
+            accountNameEn = EditAccount.AccountNameEn;
+            accountType = EditAccount.AccountType;
+            accountNature = EditAccount.AccountNature;
+            openingBalance = EditAccount.OpeningBalance;
+            isSummary = EditAccount.IsSummary;
+            selectedParentId = EditAccount.ParentAccountId;
+        }
+    }
+
+    private string GetCodeHelperText()
+    {
+        if (IsEditMode) return "رمز الحساب لا يمكن تعديله";
+        if (selectedParentId.HasValue) return "يتم توليد الرمز تلقائياً من الحساب الأب";
+        return "أدخل الرمز يدوياً";
+    }
 
     private async Task OnParentChanged(int? parentId)
     {
         selectedParentId = parentId;
-        command.ParentAccountId = parentId;
 
         if (parentId.HasValue)
         {
-            // Fetch next available code from API
             try
             {
                 var result = await Http.GetFromJsonAsync<NextCodeResponse>($"api/Accounts/next-code/{parentId.Value}");
                 if (result != null)
-                {
-                    command.AccountCode = result.NextCode;
-                }
+                    accountCode = result.NextCode;
 
-                // Auto-fill account type & nature from parent
                 var parent = ExistingAccounts.FirstOrDefault(a => a.Id == parentId.Value);
                 if (parent != null)
                 {
-                    command.AccountType = parent.AccountType;
-                    command.AccountNature = parent.AccountNature;
+                    accountType = parent.AccountType;
+                    accountNature = parent.AccountNature;
                 }
             }
             catch
@@ -103,7 +134,7 @@
         }
         else
         {
-            command.AccountCode = string.Empty;
+            accountCode = string.Empty;
         }
 
         StateHasChanged();
@@ -117,17 +148,63 @@
             _saving = true;
             StateHasChanged();
 
-            var response = await Http.PostAsJsonAsync("api/Accounts", command);
-            if (response.IsSuccessStatusCode)
+            try
             {
-                Snackbar.Add($"تم إضافة الحساب ({command.AccountCode}) بنجاح", Severity.Success);
-                MudDialog.Close(DialogResult.Ok(true));
+                if (IsEditMode)
+                {
+                    var updateCmd = new UpdateAccountCommand
+                    {
+                        Id = EditAccount!.Id,
+                        AccountNameAr = accountNameAr,
+                        AccountNameEn = accountNameEn,
+                        AccountType = accountType,
+                        AccountNature = accountNature,
+                        OpeningBalance = openingBalance,
+                        IsSummary = isSummary
+                    };
+                    var response = await Http.PutAsJsonAsync($"api/Accounts/{EditAccount.Id}", updateCmd);
+                    if (response.IsSuccessStatusCode)
+                    {
+                        Snackbar.Add($"تم تحديث الحساب ({accountCode}) بنجاح", Severity.Success);
+                        MudDialog.Close(DialogResult.Ok(true));
+                    }
+                    else
+                    {
+                        var error = await response.Content.ReadAsStringAsync();
+                        Snackbar.Add($"فشل التحديث: {error}", Severity.Error);
+                    }
+                }
+                else
+                {
+                    var createCmd = new CreateAccountCommand
+                    {
+                        AccountCode = accountCode,
+                        AccountNameAr = accountNameAr,
+                        AccountNameEn = accountNameEn,
+                        AccountType = accountType,
+                        AccountNature = accountNature,
+                        ParentAccountId = selectedParentId,
+                        IsSummary = isSummary,
+                        OpeningBalance = openingBalance
+                    };
+                    var response = await Http.PostAsJsonAsync("api/Accounts", createCmd);
+                    if (response.IsSuccessStatusCode)
+                    {
+                        Snackbar.Add($"تم إضافة الحساب ({accountCode}) بنجاح", Severity.Success);
+                        MudDialog.Close(DialogResult.Ok(true));
+                    }
+                    else
+                    {
+                        var error = await response.Content.ReadAsStringAsync();
+                        Snackbar.Add($"فشل الإضافة: {error}", Severity.Error);
+                    }
+                }
             }
-            else
+            catch (Exception ex)
             {
-                var error = await response.Content.ReadAsStringAsync();
-                Snackbar.Add($"فشل في إضافة الحساب: {error}", Severity.Error);
+                Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
             }
+
             _saving = false;
         }
     }
