@@ -1,10 +1,11 @@
+using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Accounting.Entities;
 using Microsoft.EntityFrameworkCore;
 using System.Reflection;
 
 namespace ERPSystem.Infrastructure.Data;
 
-public class ERPDbContext : DbContext
+public class ERPDbContext : DbContext, IERPDbContext
 {
     public ERPDbContext(DbContextOptions<ERPDbContext> options) : base(options)
     {

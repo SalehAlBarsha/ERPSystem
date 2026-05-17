@@ -1,3 +1,5 @@
+using ERPSystem.Application;
+using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,6 +12,9 @@ builder.Services.AddOpenApi();
 // Configure EF Core with SQL Server
 builder.Services.AddDbContext<ERPDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+    
+builder.Services.AddScoped<IERPDbContext>(provider => provider.GetRequiredService<ERPDbContext>());
+builder.Services.AddApplication();
 
 var app = builder.Build();
 

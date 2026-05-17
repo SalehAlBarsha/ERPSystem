@@ -1,0 +1,16 @@
+using ERPSystem.Domain.Accounting.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace ERPSystem.Application.Common.Interfaces;
+
+public interface IERPDbContext
+{
+    DbSet<Account> Accounts { get; }
+    DbSet<Currency> Currencies { get; }
+    DbSet<JournalEntry> JournalEntries { get; }
+    DbSet<JournalEntryLine> JournalEntryLines { get; }
+    DbSet<FiscalYear> FiscalYears { get; }
+    DbSet<FiscalPeriod> FiscalPeriods { get; }
+    
+    Task<int> SaveChangesAsync(CancellationToken cancellationToken);
+}

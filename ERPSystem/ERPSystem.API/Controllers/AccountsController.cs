@@ -1,6 +1,7 @@
-using ERPSystem.Infrastructure.Data;
+using ERPSystem.Application.Accounting.Accounts.Commands;
+using ERPSystem.Application.Accounting.Accounts.Queries;
+using MediatR;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace ERPSystem.API.Controllers;
 
@@ -8,32 +9,24 @@ namespace ERPSystem.API.Controllers;
 [Route("api/[controller]")]
 public class AccountsController : ControllerBase
 {
-    private readonly ERPDbContext _context;
+    private readonly IMediator _mediator;
 
-    public AccountsController(ERPDbContext context)
+    public AccountsController(IMediator mediator)
     {
-        _context = context;
+        _mediator = mediator;
     }
 
     [HttpGet]
     public async Task<IActionResult> GetAccounts()
     {
-        // For testing/viewing the DB structure temporarily
-        var accounts = await _context.Accounts
-            .OrderBy(a => a.AccountCode)
-            .Select(a => new 
-            {
-                a.Id,
-                a.AccountCode,
-                a.AccountNameAr,
-                a.AccountNameEn,
-                Type = a.AccountType.ToString(),
-                Nature = a.AccountNature.ToString(),
-                a.IsSummary,
-                a.CreatedAt
-            })
-            .ToListAsync();
-            
+        var accounts = await _mediator.Send(new GetAccountsQuery());
         return Ok(accounts);
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> CreateAccount([FromBody] CreateAccountCommand command)
+    {
+        var accountId = await _mediator.Send(command);
+        return Ok(new { Id = accountId });
     }
 }
