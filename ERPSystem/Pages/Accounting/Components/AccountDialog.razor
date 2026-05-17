@@ -9,16 +9,18 @@
         <MudForm @ref="form" @bind-IsValid="@success">
             <MudGrid>
                 <MudItem xs="12" md="6">
-                    <MudTextField @bind-Value="command.AccountCode" Label="رمز الحساب" Required="true" />
-                </MudItem>
-                <MudItem xs="12" md="6">
-                    <MudSelect T="int?" @bind-Value="command.ParentAccountId" Label="الحساب الأب (اختياري)">
-                        <MudSelectItem T="int?" Value="@null">لا يوجد (حساب رئيسي)</MudSelectItem>
-                        @foreach (var acc in ExistingAccounts.Where(a => a.IsSummary))
+                    <MudSelect T="int?" Value="selectedParentId" ValueChanged="OnParentChanged" Label="الحساب الأب (اختياري)">
+                        <MudSelectItem T="int?" Value="@null">لا يوجد (حساب رئيسي مستوى أول)</MudSelectItem>
+                        @foreach (var acc in ExistingAccounts.Where(a => a.IsSummary).OrderBy(a => a.AccountCode))
                         {
                             <MudSelectItem T="int?" Value="acc.Id">@acc.AccountCode - @acc.AccountNameAr</MudSelectItem>
                         }
                     </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="command.AccountCode" Label="رمز الحساب" Required="true" 
+                                  ReadOnly="@(selectedParentId.HasValue)" 
+                                  HelperText="@(selectedParentId.HasValue ? "يتم توليد الرمز تلقائياً من الحساب الأب" : "أدخل الرمز يدوياً")" />
                 </MudItem>
                 <MudItem xs="12" md="6">
                     <MudTextField @bind-Value="command.AccountNameAr" Label="الاسم (عربي)" Required="true" />
@@ -52,7 +54,10 @@
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel">إلغاء</MudButton>
-        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Submit">حفظ</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Submit" Disabled="@_saving">
+            @if (_saving) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" /> }
+            حفظ
+        </MudButton>
     </DialogActions>
 </MudDialog>
 
@@ -63,17 +68,59 @@
 
     private MudForm form = null!;
     private bool success;
+    private bool _saving;
+    private int? selectedParentId;
     private CreateAccountCommand command = new();
+
+    private async Task OnParentChanged(int? parentId)
+    {
+        selectedParentId = parentId;
+        command.ParentAccountId = parentId;
+
+        if (parentId.HasValue)
+        {
+            // Fetch next available code from API
+            try
+            {
+                var result = await Http.GetFromJsonAsync<NextCodeResponse>($"api/Accounts/next-code/{parentId.Value}");
+                if (result != null)
+                {
+                    command.AccountCode = result.NextCode;
+                }
+
+                // Auto-fill account type & nature from parent
+                var parent = ExistingAccounts.FirstOrDefault(a => a.Id == parentId.Value);
+                if (parent != null)
+                {
+                    command.AccountType = parent.AccountType;
+                    command.AccountNature = parent.AccountNature;
+                }
+            }
+            catch
+            {
+                Snackbar.Add("لم نتمكن من توليد الرمز تلقائياً", Severity.Warning);
+            }
+        }
+        else
+        {
+            command.AccountCode = string.Empty;
+        }
+
+        StateHasChanged();
+    }
 
     private async Task Submit()
     {
         await form.ValidateAsync();
         if (success)
         {
+            _saving = true;
+            StateHasChanged();
+
             var response = await Http.PostAsJsonAsync("api/Accounts", command);
             if (response.IsSuccessStatusCode)
             {
-                Snackbar.Add("تم إضافة الحساب بنجاح", Severity.Success);
+                Snackbar.Add($"تم إضافة الحساب ({command.AccountCode}) بنجاح", Severity.Success);
                 MudDialog.Close(DialogResult.Ok(true));
             }
             else
@@ -81,11 +128,17 @@
                 var error = await response.Content.ReadAsStringAsync();
                 Snackbar.Add($"فشل في إضافة الحساب: {error}", Severity.Error);
             }
+            _saving = false;
         }
     }
 
     private void Cancel()
     {
         MudDialog.Cancel();
+    }
+
+    private class NextCodeResponse
+    {
+        public string NextCode { get; set; } = string.Empty;
     }
 }

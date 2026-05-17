@@ -26,7 +26,42 @@ public class AccountsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> CreateAccount([FromBody] CreateAccountCommand command)
     {
-        var accountId = await _mediator.Send(command);
-        return Ok(new { Id = accountId });
+        try
+        {
+            var accountId = await _mediator.Send(command);
+            return Ok(new { Id = accountId });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
+    }
+
+    [HttpGet("next-code/{parentId}")]
+    public async Task<IActionResult> GetNextAccountCode(int parentId)
+    {
+        var accounts = (await _mediator.Send(new GetAccountsQuery())).ToList();
+        var parent = accounts.FirstOrDefault(a => a.Id == parentId);
+        if (parent == null)
+            return NotFound("الحساب الأب غير موجود");
+
+        var children = accounts
+            .Where(a => a.AccountCode.StartsWith(parent.AccountCode) && a.AccountCode.Length == parent.AccountCode.Length + 2)
+            .ToList();
+
+        int nextNumber = 1;
+        if (children.Any())
+        {
+            var maxSuffix = children
+                .Select(c => c.AccountCode.Substring(parent.AccountCode.Length))
+                .Where(s => int.TryParse(s, out _))
+                .Select(s => int.Parse(s))
+                .DefaultIfEmpty(0)
+                .Max();
+            nextNumber = maxSuffix + 1;
+        }
+
+        var nextCode = parent.AccountCode + nextNumber.ToString("D2");
+        return Ok(new { NextCode = nextCode });
     }
 }
