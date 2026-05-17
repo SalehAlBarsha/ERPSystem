@@ -33,6 +33,8 @@ using (var scope = app.Services.CreateScope())
 {
     var services = scope.ServiceProvider;
     var context = services.GetRequiredService<ERPDbContext>();
+    // Auto-create database and new tables if not exists
+    context.Database.EnsureCreated();
     DbInitializer.Initialize(context);
 }
 

@@ -19,4 +19,7 @@ public class JournalEntryLine : BaseEntity
     
     public string? Description { get; set; }
     public int LineOrder { get; set; }
+    
+    public int? CostCenterId { get; set; }
+    public CostCenter? CostCenter { get; set; }
 }

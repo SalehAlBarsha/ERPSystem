@@ -19,6 +19,7 @@ public class ERPDbContext : DbContext, IERPDbContext
     public DbSet<FiscalYear> FiscalYears => Set<FiscalYear>();
     public DbSet<FiscalPeriod> FiscalPeriods => Set<FiscalPeriod>();
     public DbSet<Voucher> Vouchers => Set<Voucher>();
+    public DbSet<CostCenter> CostCenters => Set<CostCenter>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

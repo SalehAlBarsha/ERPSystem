@@ -1,0 +1,53 @@
+@using ERPSystem.Application.Accounting.CostCenters
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <MudGrid>
+            <MudItem xs="12" md="4">
+                <MudTextField @bind-Value="code" Label="الرمز" Required="true" Placeholder="CC01" />
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudTextField @bind-Value="nameAr" Label="الاسم (عربي)" Required="true" />
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudTextField @bind-Value="nameEn" Label="الاسم (إنجليزي)" />
+            </MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">إلغاء</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Submit" Disabled="@_saving">
+            @if (_saving) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" /> }
+            إنشاء
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = null!;
+    private string code = "", nameAr = "", nameEn = "";
+    private bool _saving;
+
+    private async Task Submit()
+    {
+        if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(nameAr))
+        { Snackbar.Add("يرجى إدخال الرمز والاسم", Severity.Warning); return; }
+
+        _saving = true; StateHasChanged();
+        try
+        {
+            var cmd = new CreateCostCenterCommand { Code = code, NameAr = nameAr, NameEn = nameEn };
+            var resp = await Http.PostAsJsonAsync("api/CostCenters", cmd);
+            if (resp.IsSuccessStatusCode)
+            { Snackbar.Add("تم إنشاء مركز التكلفة بنجاح", Severity.Success); MudDialog.Close(DialogResult.Ok(true)); }
+            else
+            { var e = await resp.Content.ReadAsStringAsync(); Snackbar.Add($"فشل: {e}", Severity.Error); }
+        }
+        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
+        _saving = false;
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

@@ -20,6 +20,7 @@ public class JournalEntryLineInput
     public decimal DebitAmount { get; set; }
     public decimal CreditAmount { get; set; }
     public string? Description { get; set; }
+    public int? CostCenterId { get; set; }
 }
 
 public class CreateJournalEntryCommandHandler : IRequestHandler<CreateJournalEntryCommand, int>
@@ -102,7 +103,8 @@ public class CreateJournalEntryCommandHandler : IRequestHandler<CreateJournalEnt
                 BaseDebitAmount = l.DebitAmount,
                 BaseCreditAmount = l.CreditAmount,
                 Description = l.Description,
-                LineOrder = index + 1
+                LineOrder = index + 1,
+                CostCenterId = l.CostCenterId
             }).ToList()
         };
 

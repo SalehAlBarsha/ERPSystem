@@ -12,6 +12,7 @@ public class JournalEntryDto
     public JournalEntryStatus Status { get; set; }
     public decimal TotalDebit { get; set; }
     public decimal TotalCredit { get; set; }
+    public bool IsDistributed { get; set; }
     public List<JournalEntryLineDto> Lines { get; set; } = new();
 }
 
@@ -25,4 +26,6 @@ public class JournalEntryLineDto
     public decimal CreditAmount { get; set; }
     public string? Description { get; set; }
     public int LineOrder { get; set; }
+    public int? CostCenterId { get; set; }
+    public string? CostCenterName { get; set; }
 }

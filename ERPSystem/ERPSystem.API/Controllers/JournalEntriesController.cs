@@ -1,5 +1,6 @@
 using ERPSystem.Application.Accounting.JournalEntries.Commands;
 using ERPSystem.Application.Accounting.JournalEntries.Queries;
+using ERPSystem.Domain.Accounting.Enums;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
@@ -17,9 +18,20 @@ public class JournalEntriesController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetJournalEntries()
+    public async Task<IActionResult> GetJournalEntries(
+        [FromQuery] DateTime? fromDate,
+        [FromQuery] DateTime? toDate,
+        [FromQuery] int? status,
+        [FromQuery] bool? isDistributed)
     {
-        var entries = await _mediator.Send(new GetJournalEntriesQuery());
+        var query = new GetJournalEntriesQuery
+        {
+            FromDate = fromDate,
+            ToDate = toDate,
+            Status = status.HasValue ? (JournalEntryStatus)status.Value : null,
+            IsDistributed = isDistributed
+        };
+        var entries = await _mediator.Send(query);
         return Ok(entries);
     }
 

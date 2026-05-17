@@ -1,0 +1,136 @@
+@page "/accounting/journal-entries/{Id:int}/print"
+@using ERPSystem.Application.Accounting.JournalEntries.DTOs
+@using ERPSystem.Domain.Accounting.Enums
+@inject HttpClient Http
+@inject IJSRuntime JS
+
+<style>
+    @@media print {
+        .no-print { display: none !important; }
+        .erp-topbar, .erp-sidebar, .erp-dock { display: none !important; }
+        .erp-main { margin: 0 !important; padding: 10px !important; }
+        .mud-paper { box-shadow: none !important; border: none !important; }
+    }
+    .print-header { text-align: center; margin-bottom: 20px; border-bottom: 2px solid #333; padding-bottom: 10px; }
+    .print-header h2 { margin: 0; font-size: 22px; }
+    .print-header p { margin: 4px 0; color: #666; }
+    .print-info { display: flex; justify-content: space-between; margin-bottom: 16px; }
+    .print-info div { flex: 1; }
+    .print-table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+    .print-table th, .print-table td { border: 1px solid #ccc; padding: 8px 12px; text-align: right; font-size: 13px; }
+    .print-table th { background: #f5f5f5; font-weight: 700; }
+    .print-table .total-row { font-weight: 700; background: #f9f9f9; }
+    .print-table .debit { color: #10b981; }
+    .print-table .credit { color: #ef4444; }
+    .print-signatures { display: flex; justify-content: space-between; margin-top: 40px; }
+    .print-signatures div { text-align: center; min-width: 150px; }
+    .print-signatures .sig-line { border-top: 1px solid #333; margin-top: 40px; padding-top: 4px; }
+</style>
+
+@if (entry == null)
+{
+    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+}
+else
+{
+    <div class="no-print d-flex gap-3 mb-4">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print"
+                   OnClick="Print">طباعة</MudButton>
+        <MudButton Variant="Variant.Outlined" OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{Id}"))">
+            رجوع
+        </MudButton>
+    </div>
+
+    <MudPaper Elevation="0" Class="pa-6">
+        <div class="print-header">
+            <h2>قيد يومية</h2>
+            <p>Journal Entry Voucher</p>
+        </div>
+
+        <div class="print-info">
+            <div>
+                <strong>رقم القيد:</strong> @entry.EntryNumber
+            </div>
+            <div style="text-align: center;">
+                <strong>التاريخ:</strong> @entry.EntryDate.ToString("yyyy/MM/dd")
+            </div>
+            <div style="text-align: left;">
+                <strong>الحالة:</strong> @(entry.Status == JournalEntryStatus.Posted ? "مرحّل" : "مسودة")
+            </div>
+        </div>
+
+        <div style="margin-bottom: 12px;">
+            <strong>البيان:</strong> @entry.Description
+            @if (!string.IsNullOrWhiteSpace(entry.Reference))
+            {
+                <span style="margin-right: 20px;"><strong>المرجع:</strong> @entry.Reference</span>
+            }
+        </div>
+
+        <table class="print-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>رمز الحساب</th>
+                    <th>اسم الحساب</th>
+                    <th>البيان</th>
+                    <th>مركز التكلفة</th>
+                    <th style="text-align: left;">مدين</th>
+                    <th style="text-align: left;">دائن</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var line in entry.Lines)
+                {
+                    <tr>
+                        <td>@line.LineOrder</td>
+                        <td>@line.AccountCode</td>
+                        <td>@line.AccountNameAr</td>
+                        <td>@(line.Description ?? "")</td>
+                        <td>@(line.CostCenterName ?? "")</td>
+                        <td style="text-align: left;" class="debit">@(line.DebitAmount > 0 ? line.DebitAmount.ToString("N2") : "")</td>
+                        <td style="text-align: left;" class="credit">@(line.CreditAmount > 0 ? line.CreditAmount.ToString("N2") : "")</td>
+                    </tr>
+                }
+                <tr class="total-row">
+                    <td colspan="5" style="text-align: left;">الإجمالي</td>
+                    <td style="text-align: left;" class="debit">@entry.TotalDebit.ToString("N2")</td>
+                    <td style="text-align: left;" class="credit">@entry.TotalCredit.ToString("N2")</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="print-signatures">
+            <div>
+                <div class="sig-line">المحاسب</div>
+            </div>
+            <div>
+                <div class="sig-line">المراجع</div>
+            </div>
+            <div>
+                <div class="sig-line">المدير المالي</div>
+            </div>
+        </div>
+    </MudPaper>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    [Inject] NavigationManager NavigationManager { get; set; } = null!;
+    private JournalEntryDto? entry;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var entries = await Http.GetFromJsonAsync<List<JournalEntryDto>>("api/JournalEntries");
+            entry = entries?.FirstOrDefault(e => e.Id == Id);
+        }
+        catch { }
+    }
+
+    private async Task Print()
+    {
+        await JS.InvokeVoidAsync("window.print");
+    }
+}
