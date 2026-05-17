@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="ERPSystem.API/ERPSystem.API.csproj" />
+  <Project Path="ERPSystem.Application/ERPSystem.Application.csproj" />
+  <Project Path="ERPSystem.csproj" />
+  <Project Path="ERPSystem.Domain/ERPSystem.Domain.csproj" />
+  <Project Path="ERPSystem.Infrastructure/ERPSystem.Infrastructure.csproj" />
+</Solution>
