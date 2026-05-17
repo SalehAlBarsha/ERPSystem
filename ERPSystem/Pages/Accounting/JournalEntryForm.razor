@@ -30,79 +30,70 @@
                    OnClick="AddLine" Size="Size.Small">إضافة سطر</MudButton>
     </div>
 
-    <MudSimpleTable Dense="true" Hover="true" Style="overflow-x: auto;">
-        <thead>
-            <tr>
-                <th style="width: 50px;">#</th>
-                <th style="min-width: 250px;">الحساب</th>
-                <th style="min-width: 150px;">البيان</th>
-                <th style="min-width: 150px; text-align: left;">مدين</th>
-                <th style="min-width: 150px; text-align: left;">دائن</th>
-                <th style="width: 60px;"></th>
-            </tr>
-        </thead>
-        <tbody>
-            @for (int i = 0; i < lines.Count; i++)
-            {
-                var index = i;
-                <tr>
-                    <td>@(index + 1)</td>
-                    <td>
-                        <MudSelect T="int" @bind-Value="lines[index].AccountId" Label="" Dense="true" Margin="Margin.Dense"
-                                   AnchorOrigin="Origin.BottomCenter">
-                            @if (accountsList != null)
-                            {
-                                @foreach (var acc in accountsList.Where(a => !a.IsSummary).OrderBy(a => a.AccountCode))
-                                {
-                                    <MudSelectItem Value="acc.Id">@acc.AccountCode - @acc.AccountNameAr</MudSelectItem>
-                                }
-                            }
-                        </MudSelect>
-                    </td>
-                    <td>
-                        <MudTextField @bind-Value="lines[index].Description" Dense="true" Margin="Margin.Dense" />
-                    </td>
-                    <td>
-                        <MudNumericField Value="lines[index].DebitAmount" Min="0" Margin="Margin.Dense"
-                                         Format="N2" Immediate="true" ValueChanged="@((decimal val) => OnDebitChanged(index, val))" />
-                    </td>
-                    <td>
-                        <MudNumericField Value="lines[index].CreditAmount" Min="0" Margin="Margin.Dense"
-                                         Format="N2" Immediate="true" ValueChanged="@((decimal val) => OnCreditChanged(index, val))" />
-                    </td>
-                    <td>
-                        @if (lines.Count > 2)
-                        {
-                            <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" Color="Color.Error"
-                                           OnClick="@(() => RemoveLine(index))" />
-                        }
-                    </td>
-                </tr>
-            }
-        </tbody>
-        <tfoot>
-            <tr style="font-weight: bold; border-top: 2px solid var(--mud-palette-lines-default);">
-                <td colspan="3" style="text-align: left;">الإجمالي</td>
-                <td style="text-align: left; color: @(IsBalanced ? "green" : "red");">@TotalDebit.ToString("N2")</td>
-                <td style="text-align: left; color: @(IsBalanced ? "green" : "red");">@TotalCredit.ToString("N2")</td>
-                <td></td>
-            </tr>
-            <tr>
-                <td colspan="6">
-                    @if (IsBalanced && TotalDebit > 0)
+    @for (int i = 0; i < lines.Count; i++)
+    {
+        var index = i;
+        <MudPaper Elevation="0" Class="pa-3 mb-2" Style="border: 1px solid var(--erp-border); border-radius: 8px;">
+            <MudGrid>
+                <MudItem xs="12" md="5">
+                    <MudAutocomplete T="AccountDto" Label="الحساب" @bind-Value="lines[index].SelectedAccount"
+                                     SearchFunc="@SearchAccounts" ToStringFunc="@(a => a == null ? "" : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                     Placeholder="اكتب رمز أو اسم الحساب..."
+                                     Variant="Variant.Outlined" Margin="Margin.Dense"
+                                     MinCharacters="0" ResetValueOnEmptyText="true"
+                                     MaxItems="15" />
+                </MudItem>
+                <MudItem xs="12" md="2">
+                    <MudTextField @bind-Value="lines[index].DebitText" Label="مدين"
+                                  Variant="Variant.Outlined" Margin="Margin.Dense"
+                                  Placeholder="0.00" InputType="InputType.Text"
+                                  TextChanged="@((string val) => OnDebitTextChanged(index, val))" />
+                </MudItem>
+                <MudItem xs="12" md="2">
+                    <MudTextField @bind-Value="lines[index].CreditText" Label="دائن"
+                                  Variant="Variant.Outlined" Margin="Margin.Dense"
+                                  Placeholder="0.00" InputType="InputType.Text"
+                                  TextChanged="@((string val) => OnCreditTextChanged(index, val))" />
+                </MudItem>
+                <MudItem xs="12" md="2">
+                    <MudTextField @bind-Value="lines[index].Description" Label="البيان"
+                                  Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" md="1" Class="d-flex align-center justify-center">
+                    @if (lines.Count > 2)
                     {
-                        <MudAlert Severity="Severity.Success" Dense="true" Class="mt-1">✅ القيد متوازن</MudAlert>
+                        <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline" Size="Size.Small" Color="Color.Error"
+                                       OnClick="@(() => RemoveLine(index))" />
                     }
-                    else if (TotalDebit > 0 || TotalCredit > 0)
-                    {
-                        <MudAlert Severity="Severity.Error" Dense="true" Class="mt-1">
-                            ❌ القيد غير متوازن — الفرق: @Difference.ToString("N2")
-                        </MudAlert>
-                    }
-                </td>
-            </tr>
-        </tfoot>
-    </MudSimpleTable>
+                </MudItem>
+            </MudGrid>
+        </MudPaper>
+    }
+
+    @* Totals Summary *@
+    <MudPaper Elevation="0" Class="pa-3 mt-3" Style="@GetTotalBorderStyle()">
+        <MudGrid>
+            <MudItem xs="12" md="5">
+                <MudText Typo="Typo.subtitle2" Style="font-weight: 700;">الإجمالي</MudText>
+            </MudItem>
+            <MudItem xs="12" md="2">
+                <MudText Typo="Typo.subtitle2" Style="font-weight: 700; color: green;">@TotalDebit.ToString("N2")</MudText>
+            </MudItem>
+            <MudItem xs="12" md="2">
+                <MudText Typo="Typo.subtitle2" Style="font-weight: 700; color: red;">@TotalCredit.ToString("N2")</MudText>
+            </MudItem>
+            <MudItem xs="12" md="3">
+                @if (IsBalanced && TotalDebit > 0)
+                {
+                    <MudText Color="Color.Success" Typo="Typo.subtitle2">✅ القيد متوازن</MudText>
+                }
+                else if (TotalDebit > 0 || TotalCredit > 0)
+                {
+                    <MudText Color="Color.Error" Typo="Typo.subtitle2">❌ فرق: @Difference.ToString("N2")</MudText>
+                }
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
 </MudPaper>
 
 <div class="d-flex gap-3">
@@ -135,6 +126,18 @@
     private decimal Difference => Math.Abs(TotalDebit - TotalCredit);
     private bool IsBalanced => TotalDebit == TotalCredit;
 
+    private string GetTotalBorderStyle()
+    {
+        string borderColor;
+        if (IsBalanced && TotalDebit > 0)
+            borderColor = "#10b981";
+        else if (TotalDebit > 0 || TotalCredit > 0)
+            borderColor = "#ef4444";
+        else
+            borderColor = "#e2e8f0";
+        return $"border: 2px solid {borderColor}; border-radius: 8px;";
+    }
+
     protected override async Task OnInitializedAsync()
     {
         try
@@ -145,6 +148,24 @@
         {
             Snackbar.Add($"فشل في جلب الحسابات: {ex.Message}", Severity.Error);
         }
+    }
+
+    private Task<IEnumerable<AccountDto>> SearchAccounts(string value, CancellationToken token)
+    {
+        if (accountsList == null)
+            return Task.FromResult(Enumerable.Empty<AccountDto>());
+
+        var leafAccounts = accountsList.Where(a => !a.IsSummary);
+
+        if (string.IsNullOrWhiteSpace(value))
+            return Task.FromResult(leafAccounts.OrderBy(a => a.AccountCode).AsEnumerable());
+
+        return Task.FromResult(leafAccounts
+            .Where(a => a.AccountCode.Contains(value, StringComparison.OrdinalIgnoreCase) ||
+                        a.AccountNameAr.Contains(value, StringComparison.OrdinalIgnoreCase) ||
+                        a.AccountNameEn.Contains(value, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(a => a.AccountCode)
+            .AsEnumerable());
     }
 
     private void AddLine()
@@ -158,18 +179,32 @@
             lines.RemoveAt(index);
     }
 
-    private void OnDebitChanged(int index, decimal value)
+    private void OnDebitTextChanged(int index, string value)
     {
-        lines[index].DebitAmount = value;
-        if (value > 0)
+        if (decimal.TryParse(value, out decimal amount) && amount > 0)
+        {
+            lines[index].DebitAmount = amount;
             lines[index].CreditAmount = 0;
+            lines[index].CreditText = "";
+        }
+        else if (string.IsNullOrWhiteSpace(value))
+        {
+            lines[index].DebitAmount = 0;
+        }
     }
 
-    private void OnCreditChanged(int index, decimal value)
+    private void OnCreditTextChanged(int index, string value)
     {
-        lines[index].CreditAmount = value;
-        if (value > 0)
+        if (decimal.TryParse(value, out decimal amount) && amount > 0)
+        {
+            lines[index].CreditAmount = amount;
             lines[index].DebitAmount = 0;
+            lines[index].DebitText = "";
+        }
+        else if (string.IsNullOrWhiteSpace(value))
+        {
+            lines[index].CreditAmount = 0;
+        }
     }
 
     private async Task SaveEntry()
@@ -180,7 +215,7 @@
             return;
         }
 
-        if (lines.Any(l => l.AccountId == 0))
+        if (lines.Any(l => l.SelectedAccount == null))
         {
             Snackbar.Add("يرجى اختيار الحساب لجميع السطور", Severity.Warning);
             return;
@@ -198,7 +233,7 @@
                 Reference = string.IsNullOrWhiteSpace(reference) ? null : reference,
                 Lines = lines.Where(l => l.DebitAmount > 0 || l.CreditAmount > 0).Select(l => new JournalEntryLineInput
                 {
-                    AccountId = l.AccountId,
+                    AccountId = l.SelectedAccount!.Id,
                     DebitAmount = l.DebitAmount,
                     CreditAmount = l.CreditAmount,
                     Description = l.Description
@@ -208,7 +243,7 @@
             var response = await Http.PostAsJsonAsync("api/JournalEntries", command);
             if (response.IsSuccessStatusCode)
             {
-                Snackbar.Add("تم حفظ القيد بنجاح", Severity.Success);
+                Snackbar.Add("تم حفظ القيد بنجاح ✅", Severity.Success);
                 NavigationManager.NavigateTo("/accounting/journal-entries");
             }
             else
@@ -227,9 +262,11 @@
 
     private class LineModel
     {
-        public int AccountId { get; set; }
+        public AccountDto? SelectedAccount { get; set; }
         public decimal DebitAmount { get; set; }
         public decimal CreditAmount { get; set; }
+        public string DebitText { get; set; } = "";
+        public string CreditText { get; set; } = "";
         public string? Description { get; set; }
     }
 }
