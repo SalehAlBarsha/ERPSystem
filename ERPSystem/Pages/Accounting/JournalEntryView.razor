@@ -34,7 +34,7 @@ else if (!_edit)
     </MudPaper>
     <MudPaper Elevation="2" Class="pa-4 mb-4">
         <MudSimpleTable Dense="true" Hover="true" Striped="true">
-            <thead><tr><th>#</th><th>الحساب</th><th>البيان</th><th>م.تكلفة</th><th>العميل/المورد</th><th>مدين</th><th>دائن</th></tr></thead>
+            <thead><tr><th>#</th><th>الحساب</th><th>البيان</th><th>م.تكلفة</th><th>العميل/المورد</th><th>مدين</th><th>دائن</th><th>إجراءات</th></tr></thead>
             <tbody>
                 @foreach (var l in entry.Lines)
                 {
@@ -48,12 +48,21 @@ else if (!_edit)
                         </td>
                         <td style="color:#10b981">@(l.DebitAmount > 0 ? l.DebitAmount.ToString("N2") : "-")</td>
                         <td style="color:#ef4444">@(l.CreditAmount > 0 ? l.CreditAmount.ToString("N2") : "-")</td>
+                        <td>
+                            @if (entry.Status == JournalEntryStatus.Draft && (l.DebitAmount > 0 || l.CreditAmount > 0))
+                            {
+                                <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Secondary"
+                                           StartIcon="@Icons.Material.Filled.AccountTree"
+                                           OnClick="@(() => OpenDirectDistribution(l))">توزيع</MudButton>
+                            }
+                        </td>
                     </tr>
                 }
                 <tr style="font-weight:bold;border-top:2px solid #e2e8f0">
                     <td colspan="5">الإجمالي</td>
                     <td style="color:#10b981">@entry.TotalDebit.ToString("N2")</td>
                     <td style="color:#ef4444">@entry.TotalCredit.ToString("N2")</td>
+                    <td></td>
                 </tr>
             </tbody>
         </MudSimpleTable>
@@ -315,6 +324,92 @@ else
                     eLines.Insert(idx + i, newLine);
                 }
                 StateHasChanged();
+            }
+        }
+    }
+
+    private async Task OpenDirectDistribution(JournalEntryLineDto l)
+    {
+        var amt = l.DebitAmount > 0 ? l.DebitAmount : l.CreditAmount;
+        if (amt == 0) return;
+
+        var parameters = new DialogParameters
+        {
+            ["LineAmount"] = amt,
+            ["AllCostCenters"] = allCCs
+        };
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var dialog = await Dialog.ShowAsync<ERPSystem.Pages.Accounting.Components.CostCenterDistributionDialog>("توزيع مركز التكلفة", parameters, options);
+        var result = await dialog.Result;
+        if (!result.Canceled && result.Data != null)
+        {
+            var distItems = result.Data as List<ERPSystem.Pages.Accounting.Components.CostCenterDistributionDialog.DistRow>;
+            if (distItems != null && distItems.Any())
+            {
+                _busy = true;
+                try
+                {
+                    var updatedLines = new List<JournalEntryLineInput>();
+                    var isDebit = l.DebitAmount > 0;
+
+                    foreach (var existingLine in entry.Lines)
+                    {
+                        if (existingLine.Id == l.Id)
+                        {
+                            for (int i = 0; i < distItems.Count; i++)
+                            {
+                                var curAmt = decimal.Parse(distItems[i].AmountText);
+                                var newLineInput = new JournalEntryLineInput
+                                {
+                                    AccountId = l.AccountId,
+                                    CostCenterId = distItems[i].CostCenter?.Id,
+                                    CustomerId = l.CustomerId,
+                                    VendorId = l.VendorId,
+                                    Description = l.Description,
+                                    DebitAmount = isDebit ? curAmt : 0,
+                                    CreditAmount = isDebit ? 0 : curAmt
+                                };
+                                updatedLines.Add(newLineInput);
+                            }
+                        }
+                        else
+                        {
+                            updatedLines.Add(new JournalEntryLineInput
+                            {
+                                AccountId = existingLine.AccountId,
+                                CostCenterId = existingLine.CostCenterId,
+                                CustomerId = existingLine.CustomerId,
+                                VendorId = existingLine.VendorId,
+                                Description = existingLine.Description,
+                                DebitAmount = existingLine.DebitAmount,
+                                CreditAmount = existingLine.CreditAmount
+                            });
+                        }
+                    }
+
+                    var cmd = new UpdateJournalEntryCommand
+                    {
+                        EntryDate = entry.EntryDate,
+                        Description = entry.Description,
+                        Reference = entry.Reference,
+                        CurrencyId = entry.CurrencyId,
+                        ExchangeRate = entry.ExchangeRate,
+                        Lines = updatedLines
+                    };
+
+                    var res = await Http.PutAsJsonAsync($"api/JournalEntries/{Id}", cmd);
+                    if (res.IsSuccessStatusCode)
+                    {
+                        Snackbar.Add("تم تطبيق التوزيع وحفظ القيد بنجاح ✅", Severity.Success);
+                        await LoadEntry();
+                    }
+                    else
+                    {
+                        var err = await res.Content.ReadAsStringAsync();
+                        Snackbar.Add($"خطأ في الحفظ: {err}", Severity.Error);
+                    }
+                }
+                finally { _busy = false; }
             }
         }
     }
