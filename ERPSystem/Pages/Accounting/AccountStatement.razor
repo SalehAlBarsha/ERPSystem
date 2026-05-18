@@ -1,6 +1,9 @@
 @page "/accounting/reports/account-statement"
 @using ERPSystem.Application.Accounting.Accounts.DTOs
 @using ERPSystem.Application.Accounting.AccountStatements
+@using ERPSystem.Application.Accounting.CostCenters
+@using ERPSystem.Application.Accounting.Customers
+@using ERPSystem.Application.Accounting.Vendors
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 
@@ -9,24 +12,37 @@
 <MudCard Elevation="3" Class="pa-4 mb-6">
     <MudGrid>
         <MudItem xs="12" md="4">
-            <MudSelect T="int" @bind-Value="selectedAccountId" Label="اختر الحساب">
-                @if(accounts != null)
-                {
-                    foreach(var acc in accounts)
-                    {
-                        <MudSelectItem Value="@acc.Id">@acc.AccountCode - @acc.AccountNameAr</MudSelectItem>
-                    }
-                }
-            </MudSelect>
+            <MudAutocomplete T="AccountDto" @bind-Value="selectedAccount"
+                             SearchFunc="SearchAccount"
+                             ToStringFunc="@(a => a == null ? "" : $"{a.AccountCode} - {a.AccountNameAr}")"
+                             Label="اختر الحساب" Variant="Variant.Outlined" Margin="Margin.Dense"
+                             MinCharacters="0" MaxItems="20" Clearable="true" />
         </MudItem>
-        <MudItem xs="12" md="3">
-            <MudDatePicker @bind-Date="fromDate" Label="من تاريخ" />
+        <MudItem xs="12" md="2">
+            <MudDatePicker @bind-Date="fromDate" Label="من تاريخ" DateFormat="yyyy/MM/dd"
+                           Variant="Variant.Outlined" Margin="Margin.Dense" />
         </MudItem>
-        <MudItem xs="12" md="3">
-            <MudDatePicker @bind-Date="toDate" Label="إلى تاريخ" />
+        <MudItem xs="12" md="2">
+            <MudDatePicker @bind-Date="toDate" Label="إلى تاريخ" DateFormat="yyyy/MM/dd"
+                           Variant="Variant.Outlined" Margin="Margin.Dense" />
         </MudItem>
-        <MudItem xs="12" md="2" Class="d-flex align-center">
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Search" FullWidth="true" StartIcon="@Icons.Material.Filled.Search">عرض الكشف</MudButton>
+        <MudItem xs="12" md="2">
+            <MudAutocomplete T="CostCenterDto" @bind-Value="selectedCostCenter"
+                             SearchFunc="SearchCostCenter"
+                             ToStringFunc="@(c => c == null ? "" : $"{c.Code} - {c.NameAr}")"
+                             Label="مركز التكلفة (اختياري)" Variant="Variant.Outlined" Margin="Margin.Dense"
+                             MinCharacters="0" MaxItems="10" Clearable="true" />
+        </MudItem>
+        <MudItem xs="12" md="2">
+            <MudAutocomplete T="PartyItem" @bind-Value="selectedParty"
+                             SearchFunc="SearchParty"
+                             ToStringFunc="@(p => p == null ? "" : p.DisplayText)"
+                             Label="العميل/المورد (اختياري)" Variant="Variant.Outlined" Margin="Margin.Dense"
+                             MinCharacters="0" MaxItems="10" Clearable="true" />
+        </MudItem>
+        <MudItem xs="12" Class="d-flex justify-end">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Search"
+                       StartIcon="@Icons.Material.Filled.Search" Size="Size.Medium">عرض الكشف</MudButton>
         </MudItem>
     </MudGrid>
 </MudCard>
@@ -37,28 +53,49 @@
 }
 else if (showResults && result != null)
 {
+    <div class="d-flex align-center mb-4 gap-3">
+        <div>
+            <MudText Typo="Typo.h5">@result.AccountCode - @result.AccountNameAr</MudText>
+            @if (selectedCostCenter != null || selectedParty != null)
+            {
+                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                    @if (selectedCostCenter != null) { <span>مركز التكلفة: @selectedCostCenter.NameAr &nbsp;|&nbsp; </span> }
+                    @if (selectedParty != null) { <span>@(selectedParty.IsCustomer ? "العميل" : "المورد"): @selectedParty.NameAr</span> }
+                </MudText>
+            }
+        </div>
+        <MudSpacer />
+        <MudButton Variant="Variant.Outlined" Color="Color.Default" StartIcon="@Icons.Material.Filled.Print"
+                   OnClick="@(() => { })" Disabled="true">طباعة</MudButton>
+    </div>
+
+
     <MudPaper Class="pa-4 mb-4" Elevation="2">
         <MudGrid>
             <MudItem xs="3">
                 <MudText Typo="Typo.subtitle2">رصيد افتتاحي</MudText>
-                <MudText Typo="Typo.h6" Style="@(result.OpeningBalance >= 0 ? "color: green;" : "color: red;")">@Math.Abs(result.OpeningBalance).ToString("N2") @(result.OpeningBalance >= 0 ? "مدين" : "دائن")</MudText>
+                <MudText Typo="Typo.h6" Style="@(result.OpeningBalance >= 0 ? "color: #10b981;" : "color: #ef4444;")"> 
+                    @Math.Abs(result.OpeningBalance).ToString("N2") @(result.OpeningBalance >= 0 ? "مدين" : "دائن")
+                </MudText>
             </MudItem>
             <MudItem xs="3">
                 <MudText Typo="Typo.subtitle2">إجمالي الحركات (مدين)</MudText>
-                <MudText Typo="Typo.h6" Style="color: green;">@result.TotalDebit.ToString("N2")</MudText>
+                <MudText Typo="Typo.h6" Style="color: #10b981;">@GetFilteredLines().Sum(l => l.Debit).ToString("N2")</MudText>
             </MudItem>
             <MudItem xs="3">
                 <MudText Typo="Typo.subtitle2">إجمالي الحركات (دائن)</MudText>
-                <MudText Typo="Typo.h6" Style="color: red;">@result.TotalCredit.ToString("N2")</MudText>
+                <MudText Typo="Typo.h6" Style="color: #ef4444;">@GetFilteredLines().Sum(l => l.Credit).ToString("N2")</MudText>
             </MudItem>
             <MudItem xs="3">
                 <MudText Typo="Typo.subtitle2">رصيد ختامي</MudText>
-                <MudText Typo="Typo.h6" Style="@(result.ClosingBalance >= 0 ? "color: green;" : "color: red;")">@Math.Abs(result.ClosingBalance).ToString("N2") @(result.ClosingBalance >= 0 ? "مدين" : "دائن")</MudText>
+                <MudText Typo="Typo.h6" Style="@(GetClosingBalance() >= 0 ? "color: #10b981;" : "color: #ef4444;")"> 
+                    @Math.Abs(GetClosingBalance()).ToString("N2") @(GetClosingBalance() >= 0 ? "مدين" : "دائن")
+                </MudText>
             </MudItem>
         </MudGrid>
     </MudPaper>
 
-    <MudTable Items="@result.Lines" Hover="true" Striped="true" Elevation="2">
+    <MudTable Items="@GetFilteredLines()" Hover="true" Striped="true" Elevation="2" Dense="true">
         <HeaderContent>
             <MudTh>التاريخ</MudTh>
             <MudTh>القيد</MudTh>
@@ -66,62 +103,148 @@ else if (showResults && result != null)
             <MudTh>العميل/المورد</MudTh>
             <MudTh>م. التكلفة</MudTh>
             <MudTh>العملة</MudTh>
-            <MudTh Style="color: green;">مدين</MudTh>
-            <MudTh Style="color: red;">دائن</MudTh>
+            <MudTh Style="color: #10b981;">مدين</MudTh>
+            <MudTh Style="color: #ef4444;">دائن</MudTh>
             <MudTh>الرصيد</MudTh>
         </HeaderContent>
         <RowTemplate>
-            <MudTd DataLabel="التاريخ">@context.Date.ToShortDateString()</MudTd>
+            <MudTd DataLabel="التاريخ">@context.Date.ToString("yyyy/MM/dd")</MudTd>
             <MudTd DataLabel="القيد">
-                <MudLink Href="@($"/accounting/journal-entries/{@context.EntryId}")">@context.EntryNumber</MudLink>
+                <MudLink Href="@($"/accounting/journal-entries/{context.EntryId}")">@context.EntryNumber</MudLink>
             </MudTd>
             <MudTd DataLabel="البيان">@context.Description</MudTd>
             <MudTd DataLabel="العميل/المورد">
-                @if (!string.IsNullOrEmpty(context.CustomerName)) { <span>@context.CustomerName (عميل)</span> }
-                else if (!string.IsNullOrEmpty(context.VendorName)) { <span>@context.VendorName (مورد)</span> }
-                else { <span>-</span> }
+                @if (!string.IsNullOrEmpty(context.CustomerName))
+                {
+                    <span>@context.CustomerName </span>
+                    <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Text">عميل</MudChip>
+                }
+                else if (!string.IsNullOrEmpty(context.VendorName))
+                {
+                    <span>@context.VendorName </span>
+                    <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Text">مورد</MudChip>
+                }
+                else { <span style="color:#94a3b8">-</span> }
             </MudTd>
-            <MudTd DataLabel="م. التكلفة">@(context.CostCenterName ?? "-")</MudTd>
+            <MudTd DataLabel="م. التكلفة">
+                @if (!string.IsNullOrEmpty(context.CostCenterName))
+                {
+                    <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Variant="Variant.Text">@context.CostCenterName</MudChip>
+                }
+                else { <span style="color:#94a3b8">-</span> }
+            </MudTd>
             <MudTd DataLabel="العملة">
                 @(context.CurrencyName ?? "-")
                 @if(context.ExchangeRate != 1) { <span class="ms-1" style="font-size:10px;color:gray;">(@context.ExchangeRate)</span> }
             </MudTd>
-            <MudTd DataLabel="مدين" Style="color: green;">@(context.Debit > 0 ? context.Debit.ToString("N2") : "-")</MudTd>
-            <MudTd DataLabel="دائن" Style="color: red;">@(context.Credit > 0 ? context.Credit.ToString("N2") : "-")</MudTd>
-            <MudTd DataLabel="الرصيد" Style="@($"font-weight: bold; {(context.RunningBalance >= 0 ? "color: green;" : "color: red;")}")">@Math.Abs(context.RunningBalance).ToString("N2") @(context.RunningBalance >= 0 ? "م" : "د")</MudTd>
+            <MudTd DataLabel="مدين" Style="color: #10b981; font-weight:500;">@(context.Debit > 0 ? context.Debit.ToString("N2") : "-")</MudTd>
+            <MudTd DataLabel="دائن" Style="color: #ef4444; font-weight:500;">@(context.Credit > 0 ? context.Credit.ToString("N2") : "-")</MudTd>
+            <MudTd DataLabel="الرصيد" Style="@($"font-weight: bold; color: {(context.RunningBalance >= 0 ? "#10b981" : "#ef4444")};")">
+                @Math.Abs(context.RunningBalance).ToString("N2") @(context.RunningBalance >= 0 ? "م" : "د")
+            </MudTd>
         </RowTemplate>
+        <PagerContent>
+            <MudTablePager RowsPerPageString="أسطر لكل صفحة:" InfoFormat="{first_item}-{last_item} من {all_items}" />
+        </PagerContent>
     </MudTable>
 }
 
 @code {
     private List<AccountDto>? accounts;
-    private int selectedAccountId;
+    private List<CostCenterDto> allCostCenters = new();
+    private List<PartyItem> allParties = new();
+
+    private AccountDto? selectedAccount;
+    private CostCenterDto? selectedCostCenter;
+    private PartyItem? selectedParty;
+
     private DateTime? fromDate = new DateTime(DateTime.Today.Year, 1, 1);
     private DateTime? toDate = DateTime.Today;
     private bool isSearching;
     private bool showResults;
     private AccountStatementResult? result;
 
+    private List<AccountStatementLine> GetFilteredLines()
+    {
+        if (result == null) return new();
+        var lines = result.Lines.AsEnumerable();
+
+        if (selectedCostCenter != null)
+            lines = lines.Where(l => l.CostCenterName == selectedCostCenter.NameAr);
+
+        if (selectedParty != null)
+        {
+            if (selectedParty.IsCustomer)
+                lines = lines.Where(l => l.CustomerName == selectedParty.NameAr);
+            else
+                lines = lines.Where(l => l.VendorName == selectedParty.NameAr);
+        }
+
+        // Recalculate running balances after filter
+        decimal running = result.OpeningBalance;
+        var list = lines.ToList();
+        foreach (var l in list)
+        {
+            running += l.Debit - l.Credit;
+            l.RunningBalance = running;
+        }
+        return list;
+    }
+
+    private decimal GetClosingBalance()
+    {
+        if (result == null) return 0;
+        var lines = GetFilteredLines();
+        return result.OpeningBalance + lines.Sum(l => l.Debit - l.Credit);
+    }
+
     protected override async Task OnInitializedAsync()
     {
         try
         {
             accounts = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts");
+            allCostCenters = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters") ?? new();
+            var customers = await Http.GetFromJsonAsync<List<CustomerDto>>("api/Customers") ?? new();
+            var vendors = await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors") ?? new();
+            allParties.AddRange(customers.Select(c => new PartyItem { Id = c.Id, Code = c.Code, NameAr = c.NameAr, IsCustomer = true }));
+            allParties.AddRange(vendors.Select(v => new PartyItem { Id = v.Id, Code = v.Code, NameAr = v.NameAr, IsCustomer = false }));
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"حدث خطأ أثناء جلب الحسابات: {ex.Message}", Severity.Error);
+            Snackbar.Add($"حدث خطأ أثناء تحميل البيانات: {ex.Message}", Severity.Error);
         }
+    }
+
+    private Task<IEnumerable<AccountDto>> SearchAccount(string val, CancellationToken token)
+    {
+        if (accounts == null) return Task.FromResult(Enumerable.Empty<AccountDto>());
+        if (string.IsNullOrEmpty(val)) return Task.FromResult(accounts.Where(a => !a.IsSummary).Take(20));
+        return Task.FromResult(accounts.Where(a => !a.IsSummary && (a.AccountCode.Contains(val) || a.AccountNameAr.Contains(val))).Take(20));
+    }
+
+    private Task<IEnumerable<CostCenterDto>> SearchCostCenter(string val, CancellationToken token)
+    {
+        if (string.IsNullOrEmpty(val)) return Task.FromResult(allCostCenters.Take(10));
+        return Task.FromResult(allCostCenters.Where(c =>
+            c.Code.Contains(val, StringComparison.OrdinalIgnoreCase) ||
+            c.NameAr.Contains(val, StringComparison.OrdinalIgnoreCase)).Take(10));
+    }
+
+    private Task<IEnumerable<PartyItem>> SearchParty(string val, CancellationToken token)
+    {
+        if (string.IsNullOrEmpty(val)) return Task.FromResult(allParties.Take(10));
+        return Task.FromResult(allParties.Where(p =>
+            p.Code.Contains(val, StringComparison.OrdinalIgnoreCase) ||
+            p.NameAr.Contains(val, StringComparison.OrdinalIgnoreCase)).Take(10));
     }
 
     private async Task Search()
     {
-        if (selectedAccountId == 0)
+        if (selectedAccount == null)
         {
             Snackbar.Add("الرجاء اختيار الحساب", Severity.Warning);
             return;
         }
-        
         if (fromDate == null || toDate == null)
         {
             Snackbar.Add("الرجاء تحديد الفترة", Severity.Warning);
@@ -130,10 +253,10 @@ else if (showResults && result != null)
 
         isSearching = true;
         showResults = false;
-        
+
         try
         {
-            var url = $"api/AccountStatement?accountId={selectedAccountId}&fromDate={fromDate.Value.ToString("yyyy-MM-dd")}&toDate={toDate.Value.ToString("yyyy-MM-dd")}";
+            var url = $"api/AccountStatement?accountId={selectedAccount.Id}&fromDate={fromDate.Value:yyyy-MM-dd}&toDate={toDate.Value:yyyy-MM-dd}";
             result = await Http.GetFromJsonAsync<AccountStatementResult>(url);
             showResults = true;
         }
@@ -145,5 +268,14 @@ else if (showResults && result != null)
         {
             isSearching = false;
         }
+    }
+
+    public class PartyItem
+    {
+        public int Id { get; set; }
+        public string Code { get; set; } = "";
+        public string NameAr { get; set; } = "";
+        public bool IsCustomer { get; set; }
+        public string DisplayText => $"{Code} - {NameAr} ({(IsCustomer ? "عميل" : "مورد")})";
     }
 }

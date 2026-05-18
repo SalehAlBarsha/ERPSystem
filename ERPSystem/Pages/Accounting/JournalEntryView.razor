@@ -79,7 +79,7 @@ else if (!_edit)
             <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="OpenPostConfirmation" Disabled="_busy">ترحيل</MudButton>
         }
         <MudButton Variant="Variant.Filled" Color="Color.Default" OnClick="@(() => Nav.NavigateTo($"/accounting/journal-entries/{Id}/print"))">طباعة</MudButton>
-        @if (entry.Status != JournalEntryStatus.Voided)
+        @if (entry.Status != JournalEntryStatus.Voided && !entry.HasDependentTransactions)
         {
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="EnterEdit" Disabled="_busy">تعديل</MudButton>
             if (entry.IsDistributed)
@@ -92,7 +92,23 @@ else if (!_edit)
                 <MudButton Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.AccountTree" OnClick="OpenMainDistribution" Disabled="_busy">توزيع مراكز التكلفة</MudButton>
             }
         }
-        <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="DeleteEntry" Disabled="_busy">حذف القيد</MudButton>
+        else if (entry.Status != JournalEntryStatus.Voided && entry.HasDependentTransactions)
+        {
+            @* Allow distribution but not full edit for dependent entries *@
+            if (entry.IsDistributed)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.EditAttributes" OnClick="OpenMainDistribution" Disabled="_busy">تعديل توزيع مراكز التكلفة</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Warning" StartIcon="@Icons.Material.Filled.ClearAll" OnClick="CancelDistribution" Disabled="_busy">إلغاء التوزيع</MudButton>
+            }
+            else
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.AccountTree" OnClick="OpenMainDistribution" Disabled="_busy">توزيع مراكز التكلفة</MudButton>
+            }
+        }
+        @if (!entry.HasDependentTransactions)
+        {
+            <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="DeleteEntry" Disabled="_busy">حذف القيد</MudButton>
+        }
         <MudButton Variant="Variant.Outlined" OnClick="@(() => Nav.NavigateTo("/accounting/journal-entries"))">رجوع</MudButton>
     </div>
 }

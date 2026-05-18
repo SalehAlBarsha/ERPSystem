@@ -17,6 +17,7 @@ public class AccountStatementResult
     public int AccountId { get; set; }
     public string AccountCode { get; set; } = string.Empty;
     public string AccountNameAr { get; set; } = string.Empty;
+    public int AccountNature { get; set; } // 1=Debit, 2=Credit
     public decimal OpeningBalance { get; set; }
     public decimal TotalDebit { get; set; }
     public decimal TotalCredit { get; set; }
@@ -50,7 +51,12 @@ public class GetAccountStatementQueryHandler : IRequestHandler<GetAccountStateme
         var account = await _context.Accounts.FindAsync(new object[] { request.AccountId }, cancellationToken);
         if (account == null) throw new Exception("الحساب غير موجود.");
 
-        // Get opening balance: sum of all posted entries BEFORE fromDate
+        // Determine balance sign based on account nature
+        // Debit nature: balance = Debit - Credit (positive = debit balance)
+        // Credit nature: balance = Credit - Debit (positive = credit balance)
+        bool isDebitNature = account.AccountNature == AccountNature.Debit;
+
+        // Get opening balance: account's initial opening balance + sum of all posted entries BEFORE fromDate
         var openingLines = await _context.JournalEntryLines
             .Include(l => l.JournalEntry)
             .Where(l => l.AccountId == request.AccountId
@@ -60,8 +66,8 @@ public class GetAccountStatementQueryHandler : IRequestHandler<GetAccountStateme
 
         var openingDebit = openingLines.Sum(l => l.DebitAmount);
         var openingCredit = openingLines.Sum(l => l.CreditAmount);
-        // Standard Balance: Debit - Credit
-        decimal openingBalance = openingDebit - openingCredit;
+        // Include account's OpeningBalance + movements before period
+        decimal openingBalance = account.OpeningBalance + (openingDebit - openingCredit);
 
         // Get period entries
         var periodLines = await _context.JournalEntryLines
@@ -107,6 +113,7 @@ public class GetAccountStatementQueryHandler : IRequestHandler<GetAccountStateme
             AccountId = account.Id,
             AccountCode = account.AccountCode,
             AccountNameAr = account.AccountNameAr,
+            AccountNature = (int)account.AccountNature,
             OpeningBalance = openingBalance,
             TotalDebit = periodLines.Sum(l => l.DebitAmount),
             TotalCredit = periodLines.Sum(l => l.CreditAmount),

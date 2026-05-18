@@ -67,7 +67,7 @@
                 <MudTh>الحالة</MudTh>
                 <MudTh>الارتباط</MudTh>
                 <MudTh>التوزيع</MudTh>
-                <MudTh Style="width: 240px;">إجراءات</MudTh>
+                <MudTh>إجراءات</MudTh>
             </HeaderContent>
             <RowTemplate>
                 <MudTd DataLabel="رقم القيد">
@@ -126,7 +126,7 @@
                                    OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{context.Id}"))">
                             استعراض
                         </MudButton>
-                        @if (context.Status != JournalEntryStatus.Voided)
+                        @if (context.Status != JournalEntryStatus.Voided && !context.HasDependentTransactions)
                         {
                             <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Edit"
                                        OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{context.Id}?edit=true"))">
@@ -165,10 +165,13 @@
                                 </MudButton>
                             }
                         }
-                        <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Error" StartIcon="@Icons.Material.Filled.DeleteOutline"
-                                   OnClick="@(() => DeleteEntry(context))">
-                            حذف
-                        </MudButton>
+                        @if (!context.HasDependentTransactions)
+                        {
+                            <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Error" StartIcon="@Icons.Material.Filled.DeleteOutline"
+                                       OnClick="@(() => DeleteEntry(context))">
+                                حذف
+                            </MudButton>
+                        }
                     </div>
                 </MudTd>
             </RowTemplate>
@@ -176,6 +179,13 @@
                 <MudTablePager RowsPerPageString="أسطر لكل صفحة:" InfoFormat="{first_item}-{last_item} من {all_items}" />
             </PagerContent>
         </MudTable>
+        <MudPaper Class="pa-3 mt-2" Elevation="0" Style="background-color: #f1f5f9; border-radius: 8px;">
+            <div class="d-flex justify-space-between align-center">
+                <MudText Typo="Typo.body2"><strong>عدد القيود:</strong> @(filteredEntries?.Count ?? 0)</MudText>
+                <MudText Typo="Typo.body2">إجمالي المدين: <strong style="color:#10b981">@(filteredEntries?.Sum(e => e.TotalDebit).ToString("N2") ?? "0.00")</strong></MudText>
+                <MudText Typo="Typo.body2">إجمالي الدائن: <strong style="color:#ef4444">@(filteredEntries?.Sum(e => e.TotalCredit).ToString("N2") ?? "0.00")</strong></MudText>
+            </div>
+        </MudPaper>
     }
 </MudPaper>
 
