@@ -5,6 +5,8 @@
 @using ERPSystem.Application.Accounting.CostCenters
 @using ERPSystem.Application.Accounting.Safes
 @using ERPSystem.Application.Accounting.Banks
+@using ERPSystem.Application.Accounting.Customers
+@using ERPSystem.Application.Accounting.Vendors
 @using ERPSystem.Domain.Accounting.Enums
 @inject HttpClient Http
 @inject ISnackbar Snackbar
@@ -35,7 +37,7 @@ else if (!_edit)
             <MudItem xs="4"><MudText Typo="Typo.caption">طريقة الدفع</MudText><MudText>
                 @(voucher.PaymentMethod == PaymentMethod.Safe ? "خزينة" :
                   voucher.PaymentMethod == PaymentMethod.Bank ? "بنك" :
-                  voucher.PaymentMethod == PaymentMethod.Check ? "شيك" : "حساب")
+                  voucher.PaymentMethod == PaymentMethod.Check ? "شيك" : "حساب فرعي")
             </MudText></MudItem>
             
             @if (voucher.PaymentMethod == PaymentMethod.Safe)
@@ -45,6 +47,10 @@ else if (!_edit)
             else if (voucher.PaymentMethod == PaymentMethod.Bank || voucher.PaymentMethod == PaymentMethod.Check)
             {
                 <MudItem xs="4"><MudText Typo="Typo.caption">البنك</MudText><MudText>@(voucher.BankName ?? "-")</MudText></MudItem>
+            }
+            else if (voucher.PaymentMethod == PaymentMethod.Account)
+            {
+                <MudItem xs="4"><MudText Typo="Typo.caption">الحساب الفرعي</MudText><MudText>@(voucher.AccountNameAr ?? "-")</MudText></MudItem>
             }
             
             @if (voucher.PaymentMethod == PaymentMethod.Check)
@@ -64,6 +70,8 @@ else if (!_edit)
             <HeaderContent>
                 <MudTh>رقم الحساب</MudTh>
                 <MudTh>اسم الحساب</MudTh>
+                <MudTh>العميل</MudTh>
+                <MudTh>المورد</MudTh>
                 <MudTh>مركز التكلفة</MudTh>
                 <MudTh>المبلغ</MudTh>
                 <MudTh>البيان</MudTh>
@@ -71,12 +79,14 @@ else if (!_edit)
             <RowTemplate Context="line">
                 <MudTd>@line.AccountCode</MudTd>
                 <MudTd>@line.AccountNameAr</MudTd>
+                <MudTd>@(line.CustomerName ?? "-")</MudTd>
+                <MudTd>@(line.VendorName ?? "-")</MudTd>
                 <MudTd>@(line.CostCenterName ?? "-")</MudTd>
                 <MudTd>@line.Amount.ToString("N2")</MudTd>
                 <MudTd>@line.Description</MudTd>
             </RowTemplate>
             <FooterContent>
-                <MudTd colspan="3" Style="text-align:left; font-weight:bold;">الإجمالي:</MudTd>
+                <MudTd colspan="5" Style="text-align:left; font-weight:bold;">الإجمالي:</MudTd>
                 <MudTd Style="font-weight:bold; color:var(--mud-palette-primary)">@voucher.Lines.Sum(l => l.Amount).ToString("N2")</MudTd>
                 <MudTd></MudTd>
             </FooterContent>
@@ -105,10 +115,11 @@ else
             </MudItem>
 
             <MudItem xs="12" md="3">
-                <MudSelect @bind-Value="ePaymentMethod" Label="طريقة الدفع/القبض" Variant="Variant.Outlined" Required="true">
+                <MudSelect T="PaymentMethod" Value="ePaymentMethod" Label="طريقة الدفع/القبض" Variant="Variant.Outlined" Required="true" ValueChanged="OnPaymentMethodChanged">
                     <MudSelectItem Value="PaymentMethod.Safe">نقدي (خزينة)</MudSelectItem>
                     <MudSelectItem Value="PaymentMethod.Bank">تحويل بنكي</MudSelectItem>
                     <MudSelectItem Value="PaymentMethod.Check">شيك</MudSelectItem>
+                    <MudSelectItem Value="PaymentMethod.Account">حساب فرعي</MudSelectItem>
                 </MudSelect>
             </MudItem>
 
@@ -138,6 +149,14 @@ else
                             }
                         }
                     </MudSelect>
+                </MudItem>
+            }
+            else if (ePaymentMethod == PaymentMethod.Account)
+            {
+                <MudItem xs="12" md="4">
+                    <MudAutocomplete T="AccountDto" @bind-Value="eSelectedHeaderAccount" Label="الحساب الفرعي"
+                                     SearchFunc="@SearchAccounts" ToStringFunc="@(a => a == null ? "" : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                     Variant="Variant.Outlined" Required="true" />
                 </MudItem>
             }
 
@@ -170,7 +189,9 @@ else
         <MudTable Items="eLines" Hover="true" Dense="true" Elevation="0">
             <HeaderContent>
                 <MudTh>الحساب</MudTh>
-                <MudTh>مركز التكلفة</MudTh>
+                <MudTh>العميل (اختياري)</MudTh>
+                <MudTh>المورد (اختياري)</MudTh>
+                <MudTh>مركز التكلفة (اختياري)</MudTh>
                 <MudTh>المبلغ</MudTh>
                 <MudTh>البيان</MudTh>
                 <MudTh></MudTh>
@@ -182,9 +203,19 @@ else
                                      Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="15" Required="true" />
                 </MudTd>
                 <MudTd>
+                    <MudAutocomplete T="CustomerDto" @bind-Value="line.Customer"
+                                     SearchFunc="@SearchCustomers" ToStringFunc="@(c => c == null ? "" : $"{c.Code} - {c.NameAr}")"
+                                     Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="10" Clearable="true" />
+                </MudTd>
+                <MudTd>
+                    <MudAutocomplete T="VendorDto" @bind-Value="line.Vendor"
+                                     SearchFunc="@SearchVendors" ToStringFunc="@(v => v == null ? "" : $"{v.Code} - {v.NameAr}")"
+                                     Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="10" Clearable="true" />
+                </MudTd>
+                <MudTd>
                     <MudAutocomplete T="CostCenterDto" @bind-Value="line.CostCenter"
                                      SearchFunc="@SearchCostCenters" ToStringFunc="@(c => c == null ? "" : $"{c.Code} - {c.NameAr}")"
-                                     Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="10" />
+                                     Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="10" Clearable="true" />
                 </MudTd>
                 <MudTd>
                     <MudNumericField @bind-Value="line.Amount" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" HideSpinButtons="true" />
@@ -197,7 +228,7 @@ else
                 </MudTd>
             </RowTemplate>
             <FooterContent>
-                <MudTd colspan="2" Style="text-align:left; font-weight:bold;">الإجمالي:</MudTd>
+                <MudTd colspan="3" Style="text-align:left; font-weight:bold;">الإجمالي:</MudTd>
                 <MudTd Style="font-weight:bold; color:var(--mud-palette-primary)">@eLines.Sum(l => l.Amount).ToString("N2")</MudTd>
                 <MudTd colspan="2"></MudTd>
             </FooterContent>
@@ -222,6 +253,8 @@ else
     public class VoucherLineUI
     {
         public AccountDto? Account { get; set; }
+        public CustomerDto? Customer { get; set; }
+        public VendorDto? Vendor { get; set; }
         public CostCenterDto? CostCenter { get; set; }
         public decimal Amount { get; set; }
         public string Description { get; set; } = string.Empty;
@@ -234,6 +267,7 @@ else
     private PaymentMethod ePaymentMethod;
     private int? eSafeId;
     private int? eBankId;
+    private AccountDto? eSelectedHeaderAccount;
     private string? eCheckNumber;
     private DateTime? eCheckDate;
     private string? eCheckBankName;
@@ -243,6 +277,8 @@ else
     private List<CostCenterDto>? costCentersList;
     private List<SafeDto>? safesList;
     private List<BankDto>? banksList;
+    private List<CustomerDto>? customersList;
+    private List<VendorDto>? vendorsList;
 
     protected override async Task OnInitializedAsync()
     {
@@ -261,6 +297,11 @@ else
         }
     }
 
+    private void OnPaymentMethodChanged(PaymentMethod method)
+    {
+        ePaymentMethod = method;
+    }
+
     private async Task EnterEdit()
     {
         _busy = true;
@@ -270,6 +311,8 @@ else
             costCentersList = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters");
             safesList = await Http.GetFromJsonAsync<List<SafeDto>>("api/Safes");
             banksList = await Http.GetFromJsonAsync<List<BankDto>>("api/Banks");
+            customersList = await Http.GetFromJsonAsync<List<CustomerDto>>("api/Customers");
+            vendorsList = await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors");
         }
 
         eDate = voucher!.VoucherDate;
@@ -278,6 +321,7 @@ else
         ePaymentMethod = voucher.PaymentMethod;
         eSafeId = voucher.SafeId;
         eBankId = voucher.BankId;
+        eSelectedHeaderAccount = ePaymentMethod == PaymentMethod.Account ? accountsList?.FirstOrDefault(a => a.Id == voucher.AccountId) : null;
         eCheckNumber = voucher.CheckNumber;
         eCheckDate = voucher.CheckDate;
         eCheckBankName = voucher.CheckBankName;
@@ -285,6 +329,8 @@ else
         eLines = voucher.Lines.Select(l => new VoucherLineUI
         {
             Account = accountsList?.FirstOrDefault(a => a.Id == l.AccountId),
+            Customer = l.CustomerId.HasValue ? customersList?.FirstOrDefault(c => c.Id == l.CustomerId) : null,
+            Vendor = l.VendorId.HasValue ? vendorsList?.FirstOrDefault(v => v.Id == l.VendorId) : null,
             CostCenter = l.CostCenterId.HasValue ? costCentersList?.FirstOrDefault(c => c.Id == l.CostCenterId) : null,
             Amount = l.Amount,
             Description = l.Description
@@ -315,6 +361,24 @@ else
             .OrderBy(c => c.Code).AsEnumerable());
     }
 
+    private Task<IEnumerable<CustomerDto>> SearchCustomers(string value, CancellationToken token)
+    {
+        if (customersList == null) return Task.FromResult(Enumerable.Empty<CustomerDto>());
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(customersList.OrderBy(c => c.Code).AsEnumerable());
+        return Task.FromResult(customersList
+            .Where(c => c.Code.Contains(value, StringComparison.OrdinalIgnoreCase) || c.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(c => c.Code).AsEnumerable());
+    }
+
+    private Task<IEnumerable<VendorDto>> SearchVendors(string value, CancellationToken token)
+    {
+        if (vendorsList == null) return Task.FromResult(Enumerable.Empty<VendorDto>());
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(vendorsList.OrderBy(c => c.Code).AsEnumerable());
+        return Task.FromResult(vendorsList
+            .Where(c => c.Code.Contains(value, StringComparison.OrdinalIgnoreCase) || c.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(c => c.Code).AsEnumerable());
+    }
+
     private async Task SaveEdit()
     {
         if (string.IsNullOrWhiteSpace(eDesc))
@@ -322,9 +386,9 @@ else
             Snackbar.Add("يرجى تعبئة البيان الرئيسي للسند.", Severity.Warning); return;
         }
 
-        if (!eLines.Any() || eLines.Any(l => l.Account == null || l.Amount <= 0))
+        if (!eLines.Any() || eLines.Any(l => l.Amount <= 0))
         {
-            Snackbar.Add("يرجى التأكد من تعبئة جميع أسطر السند باختيار الحساب وإدخال مبلغ أكبر من صفر.", Severity.Warning); return;
+            Snackbar.Add("يرجى إدخال مبالغ أكبر من صفر لجميع الأسطر.", Severity.Warning); return;
         }
 
         int headerAccountId = 0;
@@ -350,18 +414,34 @@ else
                 }
             }
         }
+        else if (ePaymentMethod == PaymentMethod.Account)
+        {
+            if (eSelectedHeaderAccount == null) { Snackbar.Add("يرجى اختيار الحساب الفرعي.", Severity.Warning); return; }
+            headerAccountId = eSelectedHeaderAccount.Id;
+        }
+
+        var commandLines = new List<UpdateVoucherLineCommand>();
+        foreach (var l in eLines)
+        {
+            if (l.Account == null) { Snackbar.Add("يرجى اختيار الحساب لجميع الأسطر.", Severity.Warning); return; }
+
+            int? lineCustomerId = l.Customer?.Id;
+            int? lineVendorId = l.Vendor?.Id;
+
+            commandLines.Add(new UpdateVoucherLineCommand
+            {
+                AccountId = l.Account.Id,
+                CustomerId = lineCustomerId,
+                VendorId = lineVendorId,
+                CostCenterId = l.CostCenter?.Id,
+                Amount = l.Amount,
+                Description = l.Description
+            });
+        }
 
         _busy = true; StateHasChanged();
         try
         {
-            var commandLines = eLines.Select(l => new UpdateVoucherLineCommand
-            {
-                AccountId = l.Account!.Id,
-                CostCenterId = l.CostCenter?.Id,
-                Amount = l.Amount,
-                Description = l.Description
-            }).ToList();
-
             var cmd = new UpdateVoucherCommand
             {
                 VoucherDate = eDate ?? DateTime.Today,

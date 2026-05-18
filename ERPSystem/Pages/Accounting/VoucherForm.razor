@@ -5,6 +5,8 @@
 @using ERPSystem.Application.Accounting.CostCenters
 @using ERPSystem.Application.Accounting.Safes
 @using ERPSystem.Application.Accounting.Banks
+@using ERPSystem.Application.Accounting.Customers
+@using ERPSystem.Application.Accounting.Vendors
 @using ERPSystem.Domain.Accounting.Enums
 @inject HttpClient Http
 @inject ISnackbar Snackbar
@@ -32,6 +34,7 @@
                 <MudSelectItem Value="PaymentMethod.Safe">نقدي (خزينة)</MudSelectItem>
                 <MudSelectItem Value="PaymentMethod.Bank">تحويل بنكي</MudSelectItem>
                 <MudSelectItem Value="PaymentMethod.Check">شيك</MudSelectItem>
+                <MudSelectItem Value="PaymentMethod.Account">حساب فرعي</MudSelectItem>
             </MudSelect>
         </MudItem>
 
@@ -61,6 +64,14 @@
                         }
                     }
                 </MudSelect>
+            </MudItem>
+        }
+        else if (paymentMethod == PaymentMethod.Account)
+        {
+            <MudItem xs="12" md="4">
+                <MudAutocomplete T="AccountDto" @bind-Value="selectedHeaderAccount" Label="الحساب الفرعي"
+                                 SearchFunc="@SearchAccounts" ToStringFunc="@(a => a == null ? "" : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                 Variant="Variant.Outlined" Required="true" />
             </MudItem>
         }
 
@@ -93,7 +104,9 @@
     <MudTable Items="lines" Hover="true" Dense="true" Elevation="0">
         <HeaderContent>
             <MudTh>الحساب</MudTh>
-            <MudTh>مركز التكلفة</MudTh>
+            <MudTh>العميل (اختياري)</MudTh>
+            <MudTh>المورد (اختياري)</MudTh>
+            <MudTh>مركز التكلفة (اختياري)</MudTh>
             <MudTh>المبلغ</MudTh>
             <MudTh>البيان</MudTh>
             <MudTh></MudTh>
@@ -105,9 +118,19 @@
                                  Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="15" Required="true" />
             </MudTd>
             <MudTd>
+                <MudAutocomplete T="CustomerDto" @bind-Value="line.Customer"
+                                 SearchFunc="@SearchCustomers" ToStringFunc="@(c => c == null ? "" : $"{c.Code} - {c.NameAr}")"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="10" Clearable="true" />
+            </MudTd>
+            <MudTd>
+                <MudAutocomplete T="VendorDto" @bind-Value="line.Vendor"
+                                 SearchFunc="@SearchVendors" ToStringFunc="@(v => v == null ? "" : $"{v.Code} - {v.NameAr}")"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="10" Clearable="true" />
+            </MudTd>
+            <MudTd>
                 <MudAutocomplete T="CostCenterDto" @bind-Value="line.CostCenter"
                                  SearchFunc="@SearchCostCenters" ToStringFunc="@(c => c == null ? "" : $"{c.Code} - {c.NameAr}")"
-                                 Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="10" />
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="10" Clearable="true" />
             </MudTd>
             <MudTd>
                 <MudNumericField @bind-Value="line.Amount" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" HideSpinButtons="true" />
@@ -120,7 +143,7 @@
             </MudTd>
         </RowTemplate>
         <FooterContent>
-            <MudTd colspan="2" Style="text-align:left; font-weight:bold;">الإجمالي:</MudTd>
+            <MudTd colspan="3" Style="text-align:left; font-weight:bold;">الإجمالي:</MudTd>
             <MudTd Style="font-weight:bold; color:var(--mud-palette-primary)">@lines.Sum(l => l.Amount).ToString("N2")</MudTd>
             <MudTd colspan="2"></MudTd>
         </FooterContent>
@@ -142,6 +165,8 @@
     public class VoucherLineUI
     {
         public AccountDto? Account { get; set; }
+        public CustomerDto? Customer { get; set; }
+        public VendorDto? Vendor { get; set; }
         public CostCenterDto? CostCenter { get; set; }
         public decimal Amount { get; set; }
         public string Description { get; set; } = string.Empty;
@@ -154,6 +179,7 @@
     private PaymentMethod paymentMethod = PaymentMethod.Safe;
     private int? selectedSafeId;
     private int? selectedBankId;
+    private AccountDto? selectedHeaderAccount;
 
     private string? checkNumber;
     private DateTime? checkDate;
@@ -165,6 +191,9 @@
     private List<CostCenterDto>? costCentersList;
     private List<SafeDto>? safesList;
     private List<BankDto>? banksList;
+    private List<CustomerDto>? customersList;
+    private List<VendorDto>? vendorsList;
+
     private bool _processing;
 
     protected override async Task OnInitializedAsync()
@@ -175,6 +204,8 @@
             costCentersList = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters");
             safesList = await Http.GetFromJsonAsync<List<SafeDto>>("api/Safes");
             banksList = await Http.GetFromJsonAsync<List<BankDto>>("api/Banks");
+            customersList = await Http.GetFromJsonAsync<List<CustomerDto>>("api/Customers");
+            vendorsList = await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors");
 
             if (safesList != null && safesList.Any()) selectedSafeId = safesList.First().Id;
             if (banksList != null && banksList.Any()) selectedBankId = banksList.First().Id;
@@ -190,7 +221,6 @@
     private void OnPaymentMethodChanged(PaymentMethod method)
     {
         paymentMethod = method;
-        // Reset specific fields when method changes to avoid invalid data
     }
 
     private Task<IEnumerable<AccountDto>> SearchAccounts(string value, CancellationToken token)
@@ -212,18 +242,34 @@
             .OrderBy(c => c.Code).AsEnumerable());
     }
 
+    private Task<IEnumerable<CustomerDto>> SearchCustomers(string value, CancellationToken token)
+    {
+        if (customersList == null) return Task.FromResult(Enumerable.Empty<CustomerDto>());
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(customersList.OrderBy(c => c.Code).AsEnumerable());
+        return Task.FromResult(customersList
+            .Where(c => c.Code.Contains(value, StringComparison.OrdinalIgnoreCase) || c.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(c => c.Code).AsEnumerable());
+    }
+
+    private Task<IEnumerable<VendorDto>> SearchVendors(string value, CancellationToken token)
+    {
+        if (vendorsList == null) return Task.FromResult(Enumerable.Empty<VendorDto>());
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(vendorsList.OrderBy(c => c.Code).AsEnumerable());
+        return Task.FromResult(vendorsList
+            .Where(c => c.Code.Contains(value, StringComparison.OrdinalIgnoreCase) || c.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(c => c.Code).AsEnumerable());
+    }
+
     private async Task SaveVoucher()
     {
         if (string.IsNullOrWhiteSpace(description))
         {
-            Snackbar.Add("يرجى تعبئة البيان الرئيسي للسند.", Severity.Warning);
-            return;
+            Snackbar.Add("يرجى تعبئة البيان الرئيسي للسند.", Severity.Warning); return;
         }
 
-        if (!lines.Any() || lines.Any(l => l.Account == null || l.Amount <= 0))
+        if (!lines.Any() || lines.Any(l => l.Amount <= 0))
         {
-            Snackbar.Add("يرجى التأكد من تعبئة جميع أسطر السند باختيار الحساب وإدخال مبلغ أكبر من صفر.", Severity.Warning);
-            return;
+            Snackbar.Add("يرجى إدخال مبالغ أكبر من صفر لجميع الأسطر.", Severity.Warning); return;
         }
 
         int headerAccountId = 0;
@@ -249,19 +295,35 @@
                 }
             }
         }
+        else if (paymentMethod == PaymentMethod.Account)
+        {
+            if (selectedHeaderAccount == null) { Snackbar.Add("يرجى اختيار الحساب الفرعي.", Severity.Warning); return; }
+            headerAccountId = selectedHeaderAccount.Id;
+        }
+
+        var commandLines = new List<CreateVoucherLineCommand>();
+        foreach (var l in lines)
+        {
+            if (l.Account == null) { Snackbar.Add("يرجى اختيار الحساب لجميع الأسطر.", Severity.Warning); return; }
+
+            int? lineCustomerId = l.Customer?.Id;
+            int? lineVendorId = l.Vendor?.Id;
+
+            commandLines.Add(new CreateVoucherLineCommand
+            {
+                AccountId = l.Account.Id,
+                CustomerId = lineCustomerId,
+                VendorId = lineVendorId,
+                CostCenterId = l.CostCenter?.Id,
+                Amount = l.Amount,
+                Description = l.Description
+            });
+        }
 
         _processing = true; StateHasChanged();
         try
         {
             bool isReceipt = Nav.Uri.Contains("receipt-vouchers");
-            var commandLines = lines.Select(l => new CreateVoucherLineCommand
-            {
-                AccountId = l.Account!.Id,
-                CostCenterId = l.CostCenter?.Id,
-                Amount = l.Amount,
-                Description = l.Description
-            }).ToList();
-
             var command = new CreateVoucherCommand
             {
                 VoucherType = isReceipt ? VoucherType.Receipt : VoucherType.Payment,

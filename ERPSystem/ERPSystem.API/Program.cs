@@ -122,6 +122,8 @@ using (var scope = app.Services.CreateScope())
                     Id INT IDENTITY(1,1) PRIMARY KEY,
                     VoucherId INT NOT NULL,
                     AccountId INT NOT NULL,
+                    CustomerId INT NULL,
+                    VendorId INT NULL,
                     CostCenterId INT NULL,
                     Amount DECIMAL(18,2) NOT NULL,
                     Description NVARCHAR(MAX) NOT NULL,

@@ -93,6 +93,10 @@ public class GetVoucherByIdQueryHandler : IRequestHandler<GetVoucherByIdQuery, V
                 .ThenInclude(l => l.Account)
             .Include(v => v.Lines)
                 .ThenInclude(l => l.CostCenter)
+            .Include(v => v.Lines)
+                .ThenInclude(l => l.Customer)
+            .Include(v => v.Lines)
+                .ThenInclude(l => l.Vendor)
             .AsNoTracking()
             .FirstOrDefaultAsync(v => v.Id == request.Id, cancellationToken);
 
@@ -127,6 +131,10 @@ public class GetVoucherByIdQueryHandler : IRequestHandler<GetVoucherByIdQuery, V
                 AccountId = l.AccountId,
                 AccountCode = l.Account.AccountCode,
                 AccountNameAr = l.Account.AccountNameAr,
+                CustomerId = l.CustomerId,
+                CustomerName = l.Customer?.NameAr,
+                VendorId = l.VendorId,
+                VendorName = l.Vendor?.NameAr,
                 CostCenterId = l.CostCenterId,
                 CostCenterName = l.CostCenter?.NameAr,
                 Amount = l.Amount,

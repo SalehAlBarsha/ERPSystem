@@ -9,6 +9,8 @@ namespace ERPSystem.Application.Accounting.Vouchers.Commands;
 public class CreateVoucherLineCommand
 {
     public int AccountId { get; set; }
+    public int? CustomerId { get; set; }
+    public int? VendorId { get; set; }
     public int? CostCenterId { get; set; }
     public decimal Amount { get; set; }
     public string Description { get; set; } = string.Empty;
@@ -98,6 +100,8 @@ public class CreateVoucherCommandHandler : IRequestHandler<CreateVoucherCommand,
                     BaseDebitAmount = 0, BaseCreditAmount = line.Amount, 
                     Description = line.Description, 
                     CostCenterId = line.CostCenterId, 
+                    CustomerId = line.CustomerId,
+                    VendorId = line.VendorId,
                     LineOrder = lineOrder++ 
                 });
             }
@@ -122,6 +126,8 @@ public class CreateVoucherCommandHandler : IRequestHandler<CreateVoucherCommand,
                     BaseDebitAmount = line.Amount, BaseCreditAmount = 0, 
                     Description = line.Description, 
                     CostCenterId = line.CostCenterId, 
+                    CustomerId = line.CustomerId,
+                    VendorId = line.VendorId,
                     LineOrder = lineOrder++ 
                 });
             }
@@ -148,6 +154,8 @@ public class CreateVoucherCommandHandler : IRequestHandler<CreateVoucherCommand,
             Lines = request.Lines.Select(l => new VoucherLine
             {
                 AccountId = l.AccountId,
+                CustomerId = l.CustomerId,
+                VendorId = l.VendorId,
                 CostCenterId = l.CostCenterId,
                 Amount = l.Amount,
                 Description = string.IsNullOrWhiteSpace(l.Description) ? request.Description : l.Description

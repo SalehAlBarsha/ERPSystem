@@ -9,6 +9,8 @@ namespace ERPSystem.Application.Accounting.Vouchers.Commands;
 public class UpdateVoucherLineCommand
 {
     public int AccountId { get; set; }
+    public int? CustomerId { get; set; }
+    public int? VendorId { get; set; }
     public int? CostCenterId { get; set; }
     public decimal Amount { get; set; }
     public string Description { get; set; } = string.Empty;
@@ -83,6 +85,8 @@ public class UpdateVoucherCommandHandler : IRequestHandler<UpdateVoucherCommand,
         voucher.Lines = request.Lines.Select(l => new VoucherLine
         {
             AccountId = l.AccountId,
+            CustomerId = l.CustomerId,
+            VendorId = l.VendorId,
             CostCenterId = l.CostCenterId,
             Amount = l.Amount,
             Description = string.IsNullOrWhiteSpace(l.Description) ? request.Description : l.Description
@@ -114,7 +118,8 @@ public class UpdateVoucherCommandHandler : IRequestHandler<UpdateVoucherCommand,
                         JournalEntryId = voucher.JournalEntry.Id, AccountId = line.AccountId, 
                         DebitAmount = 0, CreditAmount = line.Amount, 
                         BaseDebitAmount = 0, BaseCreditAmount = line.Amount, 
-                        Description = line.Description, CostCenterId = line.CostCenterId, LineOrder = lineOrder++ 
+                        Description = line.Description, CostCenterId = line.CostCenterId,
+                        CustomerId = line.CustomerId, VendorId = line.VendorId, LineOrder = lineOrder++ 
                     });
                 }
             }
@@ -133,7 +138,8 @@ public class UpdateVoucherCommandHandler : IRequestHandler<UpdateVoucherCommand,
                         JournalEntryId = voucher.JournalEntry.Id, AccountId = line.AccountId, 
                         DebitAmount = line.Amount, CreditAmount = 0, 
                         BaseDebitAmount = line.Amount, BaseCreditAmount = 0, 
-                        Description = line.Description, CostCenterId = line.CostCenterId, LineOrder = lineOrder++ 
+                        Description = line.Description, CostCenterId = line.CostCenterId,
+                        CustomerId = line.CustomerId, VendorId = line.VendorId, LineOrder = lineOrder++ 
                     });
                 }
             }

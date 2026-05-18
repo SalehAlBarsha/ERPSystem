@@ -8,6 +8,10 @@ public class VoucherLineDto
     public int AccountId { get; set; }
     public string AccountCode { get; set; } = string.Empty;
     public string AccountNameAr { get; set; } = string.Empty;
+    public int? CustomerId { get; set; }
+    public string? CustomerName { get; set; }
+    public int? VendorId { get; set; }
+    public string? VendorName { get; set; }
     public int? CostCenterId { get; set; }
     public string? CostCenterName { get; set; }
     public decimal Amount { get; set; }
