@@ -208,7 +208,7 @@ else
 
     private async Task DeleteVoucher()
     {
-        var confirmed = await Dialog.ShowMessageBox("تأكيد الحذف", "هل أنت متأكد من حذف هذا السند؟ سيتم حذف القيد المرتبط به ولن تتمكن من التراجع.", yesText: "حذف", cancelText: "إلغاء");
+        var confirmed = await Dialog.ShowMessageBoxAsync("تأكيد الحذف", "هل أنت متأكد من حذف هذا السند؟ سيتم حذف القيد المرتبط به ولن تتمكن من التراجع.", yesText: "حذف", cancelText: "إلغاء");
         if (confirmed != true) return;
 
         _busy = true; StateHasChanged();

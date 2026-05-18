@@ -1,0 +1,77 @@
+@using ERPSystem.Application.Accounting.Accounts.DTOs
+@using ERPSystem.Application.Accounting.Banks
+@inject HttpClient Http
+
+<MudDialog>
+    <DialogContent>
+        <MudForm @ref="form" @bind-IsValid="@success">
+            <MudTextField @bind-Value="model.NameAr" Label="الاسم (عربي)" Required="true" Variant="Variant.Outlined" Class="mb-3" />
+            <MudTextField @bind-Value="model.NameEn" Label="الاسم (إنجليزي)" Variant="Variant.Outlined" Class="mb-3" />
+            <MudTextField @bind-Value="model.AccountNumber" Label="رقم الحساب البنكي" Required="true" Variant="Variant.Outlined" Class="mb-3" />
+            
+            <MudAutocomplete T="AccountDto" Label="الحساب المرتبط (شجرة الحسابات)" @bind-Value="selectedAccount"
+                             SearchFunc="@SearchAccounts" ToStringFunc="@(a => a == null ? "" : $"{a.AccountCode} - {a.AccountNameAr}")"
+                             Variant="Variant.Outlined" Class="mb-3" Required="true" />
+                             
+            <MudSwitch @bind-Value="model.IsActive" Label="نشط" Color="Color.Primary" />
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">إلغاء</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Submit" Disabled="@(!success || selectedAccount == null)">حفظ</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = null!;
+    [Parameter] public BankDto? BankToEdit { get; set; }
+
+    private MudForm form = null!;
+    private bool success;
+    private BankDto model = new() { IsActive = true };
+    private AccountDto? selectedAccount;
+    private List<AccountDto>? accounts;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            accounts = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts");
+
+            if (BankToEdit != null)
+            {
+                model = new BankDto
+                {
+                    Id = BankToEdit.Id,
+                    NameAr = BankToEdit.NameAr,
+                    NameEn = BankToEdit.NameEn,
+                    AccountNumber = BankToEdit.AccountNumber,
+                    IsActive = BankToEdit.IsActive,
+                    AccountId = BankToEdit.AccountId
+                };
+                selectedAccount = accounts?.FirstOrDefault(a => a.Id == model.AccountId);
+            }
+        }
+        catch { }
+    }
+
+    private Task<IEnumerable<AccountDto>> SearchAccounts(string value, CancellationToken token)
+    {
+        if (accounts == null) return Task.FromResult(Enumerable.Empty<AccountDto>());
+        var leaf = accounts.Where(a => !a.IsSummary);
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(leaf);
+        return Task.FromResult(leaf.Where(a => a.AccountCode.Contains(value, StringComparison.OrdinalIgnoreCase) || a.AccountNameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task Submit()
+    {
+        await form.ValidateAsync();
+        if (success && selectedAccount != null)
+        {
+            model.AccountId = selectedAccount.Id;
+            MudDialog.Close(DialogResult.Ok(model));
+        }
+    }
+}

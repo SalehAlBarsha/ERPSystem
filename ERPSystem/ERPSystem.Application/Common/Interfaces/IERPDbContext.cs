@@ -13,6 +13,8 @@ public interface IERPDbContext
     DbSet<FiscalPeriod> FiscalPeriods { get; }
     DbSet<Voucher> Vouchers { get; }
     DbSet<CostCenter> CostCenters { get; }
+    DbSet<Safe> Safes { get; }
+    DbSet<Bank> Banks { get; }
     DbSet<Customer> Customers { get; }
     DbSet<Vendor> Vendors { get; }
     

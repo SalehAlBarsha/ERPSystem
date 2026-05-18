@@ -69,6 +69,39 @@ using (var scope = app.Services.CreateScope())
                 ALTER TABLE JournalEntryLines ADD CostCenterId INT NULL
             END
             
+            IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'Safes')
+            BEGIN
+                CREATE TABLE Safes (
+                    Id INT IDENTITY(1,1) PRIMARY KEY,
+                    NameAr NVARCHAR(MAX) NOT NULL,
+                    NameEn NVARCHAR(MAX) NOT NULL,
+                    IsActive BIT NOT NULL DEFAULT 1,
+                    AccountId INT NOT NULL,
+                    CreatedBy NVARCHAR(MAX) NULL,
+                    CreatedAt DATETIME2 NOT NULL,
+                    UpdatedBy NVARCHAR(MAX) NULL,
+                    UpdatedAt DATETIME2 NULL,
+                    CONSTRAINT FK_Safes_Account FOREIGN KEY (AccountId) REFERENCES Accounts(Id)
+                )
+            END
+
+            IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'Banks')
+            BEGIN
+                CREATE TABLE Banks (
+                    Id INT IDENTITY(1,1) PRIMARY KEY,
+                    NameAr NVARCHAR(MAX) NOT NULL,
+                    NameEn NVARCHAR(MAX) NOT NULL,
+                    AccountNumber NVARCHAR(MAX) NOT NULL,
+                    IsActive BIT NOT NULL DEFAULT 1,
+                    AccountId INT NOT NULL,
+                    CreatedBy NVARCHAR(MAX) NULL,
+                    CreatedAt DATETIME2 NOT NULL,
+                    UpdatedBy NVARCHAR(MAX) NULL,
+                    UpdatedAt DATETIME2 NULL,
+                    CONSTRAINT FK_Banks_Account FOREIGN KEY (AccountId) REFERENCES Accounts(Id)
+                )
+            END
+
             IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Vouchers') AND name = 'CostCenterId')
             BEGIN
                 ALTER TABLE Vouchers ADD CostCenterId INT NULL

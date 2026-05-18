@@ -20,6 +20,8 @@ public class ERPDbContext : DbContext, IERPDbContext
     public DbSet<FiscalPeriod> FiscalPeriods => Set<FiscalPeriod>();
     public DbSet<Voucher> Vouchers => Set<Voucher>();
     public DbSet<CostCenter> CostCenters => Set<CostCenter>();
+    public DbSet<Safe> Safes => Set<Safe>();
+    public DbSet<Bank> Banks => Set<Bank>();
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<Vendor> Vendors => Set<Vendor>();
 

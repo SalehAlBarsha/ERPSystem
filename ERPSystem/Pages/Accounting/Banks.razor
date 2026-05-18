@@ -1,0 +1,142 @@
+@page "/accounting/banks"
+@using ERPSystem.Application.Accounting.Banks
+@using ERPSystem.Pages.Accounting.Components
+@inject HttpClient Http
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h4" Class="mb-4">البنوك</MudText>
+
+<MudPaper Elevation="2" Class="pa-4 mb-4">
+    <div class="d-flex align-center">
+        <MudText Typo="Typo.h6">إدارة البنوك</MudText>
+        <MudSpacer />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OpenAddDialog" StartIcon="@Icons.Material.Filled.Add">
+            إضافة بنك
+        </MudButton>
+    </div>
+</MudPaper>
+
+@if (loading)
+{
+    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+}
+else if (banks == null || !banks.Any())
+{
+    <MudAlert Severity="Severity.Info">لم يتم إضافة أي بنوك بعد.</MudAlert>
+}
+else
+{
+    <MudTable Items="@banks" Hover="true" Striped="true" Elevation="2">
+        <HeaderContent>
+            <MudTh>الاسم (عربي)</MudTh>
+            <MudTh>رقم الحساب</MudTh>
+            <MudTh>الحساب المرتبط بالدليل</MudTh>
+            <MudTh>الحالة</MudTh>
+            <MudTh>الإجراءات</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="الاسم (عربي)">@context.NameAr</MudTd>
+            <MudTd DataLabel="رقم الحساب">@context.AccountNumber</MudTd>
+            <MudTd DataLabel="الحساب المرتبط">@context.AccountCode - @context.AccountNameAr</MudTd>
+            <MudTd DataLabel="الحالة">
+                <MudChip T="string" Color="@(context.IsActive ? Color.Success : Color.Error)" Size="Size.Small">
+                    @(context.IsActive ? "نشط" : "غير نشط")
+                </MudChip>
+            </MudTd>
+            <MudTd DataLabel="الإجراءات">
+                <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEditDialog(context))" />
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+}
+
+@code {
+    private List<BankDto>? banks;
+    private bool loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        loading = true;
+        try
+        {
+            banks = await Http.GetFromJsonAsync<List<BankDto>>("api/Banks");
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task OpenAddDialog()
+    {
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<BankDialog>("إضافة بنك جديد", options);
+        var result = await dialog.Result;
+
+        if (!result!.Canceled)
+        {
+            var model = (BankDto)result.Data!;
+            var cmd = new CreateBankCommand
+            {
+                NameAr = model.NameAr,
+                NameEn = model.NameEn,
+                AccountNumber = model.AccountNumber,
+                IsActive = model.IsActive,
+                AccountId = model.AccountId
+            };
+
+            var response = await Http.PostAsJsonAsync("api/Banks", cmd);
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تمت الإضافة بنجاح", Severity.Success);
+                await LoadData();
+            }
+            else
+            {
+                Snackbar.Add("فشل في إضافة البنك", Severity.Error);
+            }
+        }
+    }
+
+    private async Task OpenEditDialog(BankDto bank)
+    {
+        var parameters = new DialogParameters { ["BankToEdit"] = bank };
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<BankDialog>("تعديل بنك", parameters, options);
+        var result = await dialog.Result;
+
+        if (!result!.Canceled)
+        {
+            var model = (BankDto)result.Data!;
+            var cmd = new UpdateBankCommand
+            {
+                NameAr = model.NameAr,
+                NameEn = model.NameEn,
+                AccountNumber = model.AccountNumber,
+                IsActive = model.IsActive,
+                AccountId = model.AccountId
+            };
+
+            var response = await Http.PutAsJsonAsync($"api/Banks/{model.Id}", cmd);
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم التعديل بنجاح", Severity.Success);
+                await LoadData();
+            }
+            else
+            {
+                Snackbar.Add("فشل في تعديل البنك", Severity.Error);
+            }
+        }
+    }
+}
