@@ -69,7 +69,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add("خطأ في جلب الحسابات", Severity.Error);
+            Snackbar.Add($"خطأ في جلب الحسابات: {ex.Message}", Severity.Error);
         }
     }
 

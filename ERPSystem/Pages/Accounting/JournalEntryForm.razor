@@ -327,7 +327,7 @@
         var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
         var dialog = await Dialog.ShowAsync<ERPSystem.Pages.Accounting.Components.CostCenterDialog>("إضافة مركز تكلفة جديد", options);
         var result = await dialog.Result;
-        if (!result.Canceled)
+        if (result != null && !result.Canceled)
         {
             costCentersList = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters");
             var latest = costCentersList?.LastOrDefault();
@@ -352,7 +352,7 @@
         var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
         var dialog = await Dialog.ShowAsync<ERPSystem.Pages.Accounting.Components.CostCenterDistributionDialog>("توزيع مركز التكلفة", parameters, options);
         var result = await dialog.Result;
-        if (!result.Canceled && result.Data != null)
+        if (result != null && !result.Canceled && result.Data != null)
         {
             var distItems = result.Data as List<ERPSystem.Pages.Accounting.Components.CostCenterDistributionDialog.DistRow>;
             if (distItems != null && distItems.Any())

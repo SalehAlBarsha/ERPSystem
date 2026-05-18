@@ -1,5 +1,7 @@
 @page "/accounting/journal-entries"
 @using ERPSystem.Application.Accounting.JournalEntries.DTOs
+@using ERPSystem.Application.Accounting.JournalEntries.Commands
+@using ERPSystem.Application.Accounting.CostCenters
 @using ERPSystem.Domain.Accounting.Enums
 @inject HttpClient Http
 @inject ISnackbar Snackbar
@@ -34,7 +36,7 @@
 
     @* Tab Filters *@
     <MudTabs @bind-ActivePanelIndex="activeTab" Elevation="0" Rounded="true" ApplyEffectsToContainer="true"
-             Class="mb-4" TabPanelClass="pa-0">
+             Class="mb-4">
         <MudTabPanel Text="@($"الكل ({allEntries?.Count ?? 0})")" Icon="@Icons.Material.Filled.List" />
         <MudTabPanel Text="@($"مسودة ({draftEntries?.Count ?? 0})")" Icon="@Icons.Material.Filled.Edit" />
         <MudTabPanel Text="@($"مرحّل ({postedEntries?.Count ?? 0})")" Icon="@Icons.Material.Filled.CheckCircle" />
@@ -64,7 +66,7 @@
                 <MudTh Style="text-align: left;">الدائن</MudTh>
                 <MudTh>الحالة</MudTh>
                 <MudTh>التوزيع</MudTh>
-                <MudTh Style="width: 160px;">إجراءات</MudTh>
+                <MudTh Style="width: 240px;">إجراءات</MudTh>
             </HeaderContent>
             <RowTemplate>
                 <MudTd DataLabel="رقم القيد">
@@ -99,18 +101,23 @@
                         <MudChip T="string" Size="Size.Small" Color="Color.Warning">غير موزع</MudChip>
                     }
                 </MudTd>
-                <MudTd>
+                <MudTd DataLabel="إجراءات">
                     <MudIconButton Icon="@Icons.Material.Filled.Visibility" Size="Size.Small" Color="Color.Info"
                                    OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{context.Id}"))"
-                                   Title="استعراض" />
+                                   title="استعراض" />
                     @if (context.Status == JournalEntryStatus.Draft)
                     {
                         <MudIconButton Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" Color="Color.Success"
-                                       OnClick="@(() => OpenPostConfirmation(context))" Title="ترحيل" />
+                                       OnClick="@(() => OpenPostConfirmation(context))" title="ترحيل" />
                     }
                     <MudIconButton Icon="@Icons.Material.Filled.Print" Size="Size.Small" Color="Color.Default"
                                    OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{context.Id}/print"))"
-                                   Title="طباعة" />
+                                   title="طباعة" />
+                    @if (context.Status == JournalEntryStatus.Draft)
+                    {
+                        <MudIconButton Icon="@Icons.Material.Filled.AccountTree" Size="Size.Small" Color="Color.Secondary"
+                                       OnClick="@(() => OpenDistributionDialog(context))" title="توزيع مراكز التكلفة" />
+                    }
                 </MudTd>
             </RowTemplate>
             <PagerContent>
@@ -174,7 +181,7 @@
         var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
         var dialog = await Dialog.ShowAsync<ERPSystem.Pages.Accounting.Components.PostConfirmationDialog>("تأكيد الترحيل", parameters, options);
         var result = await dialog.Result;
-        if (!result.Canceled && result.Data != null)
+        if (result != null && !result.Canceled && result.Data != null)
         {
             if (result.Data is bool approved && approved)
             {
@@ -202,6 +209,95 @@
         catch (Exception ex)
         {
             Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task OpenDistributionDialog(JournalEntryDto entry)
+    {
+        if (entry == null || !entry.Lines.Any()) return;
+        var targetLine = entry.Lines.FirstOrDefault(l => l.DebitAmount > 0 && !l.CostCenterId.HasValue) 
+                      ?? entry.Lines.FirstOrDefault(l => l.DebitAmount > 0) 
+                      ?? entry.Lines.FirstOrDefault();
+        if (targetLine == null) return;
+
+        var allCCs = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters") ?? new();
+
+        var amt = targetLine.DebitAmount > 0 ? targetLine.DebitAmount : targetLine.CreditAmount;
+        if (amt == 0) return;
+
+        var parameters = new DialogParameters
+        {
+            ["LineAmount"] = amt,
+            ["AllCostCenters"] = allCCs
+        };
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var dialog = await Dialog.ShowAsync<ERPSystem.Pages.Accounting.Components.CostCenterDistributionDialog>("توزيع مراكز التكلفة", parameters, options);
+        var result = await dialog.Result;
+        if (result != null && !result.Canceled && result.Data != null)
+        {
+            var distItems = result.Data as List<ERPSystem.Pages.Accounting.Components.CostCenterDistributionDialog.DistRow>;
+            if (distItems != null && distItems.Any())
+            {
+                var updatedLines = new List<JournalEntryLineInput>();
+                var isDebit = targetLine.DebitAmount > 0;
+
+                foreach (var existingLine in entry.Lines)
+                {
+                    if (existingLine.Id == targetLine.Id)
+                    {
+                        for (int i = 0; i < distItems.Count; i++)
+                        {
+                            var curAmt = decimal.TryParse(distItems[i].AmountText, out var ca) ? ca : 0;
+                            var newLineInput = new JournalEntryLineInput
+                            {
+                                AccountId = targetLine.AccountId,
+                                CostCenterId = distItems[i].CostCenter?.Id,
+                                CustomerId = targetLine.CustomerId,
+                                VendorId = targetLine.VendorId,
+                                Description = targetLine.Description,
+                                DebitAmount = isDebit ? curAmt : 0,
+                                CreditAmount = isDebit ? 0 : curAmt
+                            };
+                            updatedLines.Add(newLineInput);
+                        }
+                    }
+                    else
+                    {
+                        updatedLines.Add(new JournalEntryLineInput
+                        {
+                            AccountId = existingLine.AccountId,
+                            CostCenterId = existingLine.CostCenterId,
+                            CustomerId = existingLine.CustomerId,
+                            VendorId = existingLine.VendorId,
+                            Description = existingLine.Description,
+                            DebitAmount = existingLine.DebitAmount,
+                            CreditAmount = existingLine.CreditAmount
+                        });
+                    }
+                }
+
+                var cmd = new UpdateJournalEntryCommand
+                {
+                    EntryDate = entry.EntryDate,
+                    Description = entry.Description,
+                    Reference = entry.Reference,
+                    CurrencyId = entry.CurrencyId,
+                    ExchangeRate = entry.ExchangeRate,
+                    Lines = updatedLines
+                };
+
+                var res = await Http.PutAsJsonAsync($"api/JournalEntries/{entry.Id}", cmd);
+                if (res.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم تطبيق التوزيع وحفظ القيد بنجاح ✅", Severity.Success);
+                    await LoadEntries();
+                }
+                else
+                {
+                    var err = await res.Content.ReadAsStringAsync();
+                    Snackbar.Add($"خطأ في الحفظ: {err}", Severity.Error);
+                }
+            }
         }
     }
 }

@@ -5,7 +5,6 @@ namespace ERPSystem.Domain.Accounting.Entities;
 
 public class Voucher : AuditableEntity
 {
-    public int Id { get; set; }
     public string VoucherNumber { get; set; } = string.Empty;
     public VoucherType VoucherType { get; set; }
     public DateTime VoucherDate { get; set; }
