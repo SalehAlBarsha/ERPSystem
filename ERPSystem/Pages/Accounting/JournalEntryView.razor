@@ -95,32 +95,35 @@ else
         {
             var idx = i;
             <MudPaper Elevation="0" Class="pa-3 mb-2" Style="border:1px solid #e2e8f0;border-radius:8px">
-                <MudGrid>
-                    <MudItem xs="3">
+                <div class="d-flex align-center gap-2 flex-wrap flex-md-nowrap">
+                    <div style="flex: 2; min-width: 180px;">
                         <MudAutocomplete T="AccountDto" Label="الحساب" @bind-Value="eLines[idx].Acc"
                             SearchFunc="SearchAcc" ToStringFunc="@(a => a==null?"":$"{a.AccountCode} - {a.AccountNameAr}")"
                             Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="15" />
-                    </MudItem>
-                    <MudItem xs="2"><MudTextField @bind-Value="eLines[idx].DbTxt" Label="مدين" Variant="Variant.Outlined" Margin="Margin.Dense" TextChanged="@((string v) => OnDb(idx,v))" /></MudItem>
-                    <MudItem xs="2"><MudTextField @bind-Value="eLines[idx].CrTxt" Label="دائن" Variant="Variant.Outlined" Margin="Margin.Dense" TextChanged="@((string v) => OnCr(idx,v))" /></MudItem>
-                    <MudItem xs="3">
+                    </div>
+                    <div style="flex: 1; min-width: 100px;">
+                        <MudTextField @bind-Value="eLines[idx].DbTxt" Label="مدين" Variant="Variant.Outlined" Margin="Margin.Dense" TextChanged="@((string v) => OnDb(idx,v))" />
+                    </div>
+                    <div style="flex: 1; min-width: 100px;">
+                        <MudTextField @bind-Value="eLines[idx].CrTxt" Label="دائن" Variant="Variant.Outlined" Margin="Margin.Dense" TextChanged="@((string v) => OnCr(idx,v))" />
+                    </div>
+                    <div style="flex: 2; min-width: 150px;">
                         <MudTextField @bind-Value="eLines[idx].Desc" Label="البيان" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                    </MudItem>
-                    <MudItem xs="2" Class="d-flex align-center">
-                        @if (eLines.Count > 2) { <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" Color="Color.Error" OnClick="@(() => eLines.RemoveAt(idx))" Class="ms-auto" /> }
-                    </MudItem>
-                    
-                    <MudItem xs="2">
+                    </div>
+                    <div style="flex: 1.5; min-width: 130px;">
                         <MudAutocomplete T="CostCenterDto" Label="م.تكلفة" @bind-Value="eLines[idx].CC"
                             SearchFunc="SearchCC" ToStringFunc="@(c => c==null?"":$"{c.Code} - {c.NameAr}")"
                             Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="10" Clearable="true" />
-                    </MudItem>
-                    <MudItem xs="4">
+                    </div>
+                    <div style="flex: 2; min-width: 160px;">
                         <MudAutocomplete T="PartyItem" Label="العميل / المورد" @bind-Value="eLines[idx].Party"
                             SearchFunc="SearchParty" ToStringFunc="@(p => p==null?"":p.DisplayText)"
                             Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="10" Clearable="true" />
-                    </MudItem>
-                </MudGrid>
+                    </div>
+                    <div class="d-flex align-center justify-center" style="min-width: 40px;">
+                        @if (eLines.Count > 2) { <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" Color="Color.Error" OnClick="@(() => eLines.RemoveAt(idx))" /> }
+                    </div>
+                </div>
             </MudPaper>
         }
         <MudPaper Elevation="0" Class="pa-3 mt-3" Style="@TotalStyle">
