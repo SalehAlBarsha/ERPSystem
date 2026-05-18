@@ -94,50 +94,53 @@
                 <MudTd DataLabel="التوزيع">
                     @if (context.IsDistributed)
                     {
-                        <div class="d-flex flex-column gap-1 my-1">
-                            @foreach (var group in context.Lines.Where(l => l.CostCenterId.HasValue).GroupBy(l => new { l.CostCenterId, l.CostCenterName }))
-                            {
-                                var ccAmt = group.Sum(l => l.DebitAmount > 0 ? l.DebitAmount : l.CreditAmount);
-                                <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Text">
-                                    @group.Key.CostCenterName: @ccAmt.ToString("N2")
-                                </MudChip>
-                            }
-                        </div>
+                        <MudChip T="string" Size="Size.Small" Color="Color.Success" OnClick="@(() => OpenDistributionDialog(context))" Style="cursor: pointer; font-weight: bold;" title="اضغط لعرض التفاصيل وتعديل التوزيع">
+                            موزع
+                        </MudChip>
                     }
                     else
                     {
-                        <MudChip T="string" Size="Size.Small" Color="Color.Warning">غير موزع</MudChip>
+                        <MudChip T="string" Size="Size.Small" Color="Color.Warning" OnClick="@(() => OpenDistributionDialog(context))" Style="cursor: pointer; font-weight: bold;" title="اضغط لتوزيع مراكز التكلفة">
+                            غير موزع
+                        </MudChip>
                     }
                 </MudTd>
                 <MudTd DataLabel="إجراءات">
-                    <MudIconButton Icon="@Icons.Material.Filled.Visibility" Size="Size.Small" Color="Color.Info"
-                                   OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{context.Id}"))"
-                                   title="استعراض" />
-                    @if (context.Status == JournalEntryStatus.Draft)
-                    {
-                        <MudIconButton Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" Color="Color.Success"
-                                       OnClick="@(() => OpenPostConfirmation(context))" title="ترحيل" />
-                    }
-                    <MudIconButton Icon="@Icons.Material.Filled.Print" Size="Size.Small" Color="Color.Default"
-                                   OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{context.Id}/print"))"
-                                   title="طباعة" />
-                    @if (context.Status != JournalEntryStatus.Voided)
-                    {
-                        if (context.IsDistributed)
+                    <MudMenu Label="إجراءات" Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" EndIcon="@Icons.Material.Filled.KeyboardArrowDown" Dense="true">
+                        <MudMenuItem OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{context.Id}"))" Icon="@Icons.Material.Filled.Visibility" IconColor="Color.Info">
+                            استعراض القيد
+                        </MudMenuItem>
+                        @if (context.Status == JournalEntryStatus.Draft)
                         {
-                            <MudIconButton Icon="@Icons.Material.Filled.EditAttributes" Size="Size.Small" Color="Color.Secondary"
-                                           OnClick="@(() => OpenDistributionDialog(context))" title="تعديل التوزيع" />
-                            <MudIconButton Icon="@Icons.Material.Filled.ClearAll" Size="Size.Small" Color="Color.Warning"
-                                           OnClick="@(() => CancelDistribution(context))" title="إلغاء التوزيع" />
+                            <MudMenuItem OnClick="@(() => OpenPostConfirmation(context))" Icon="@Icons.Material.Filled.CheckCircle" IconColor="Color.Success">
+                                ترحيل القيد
+                            </MudMenuItem>
                         }
-                        else
+                        <MudMenuItem OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{context.Id}/print"))" Icon="@Icons.Material.Filled.Print" IconColor="Color.Default">
+                            طباعة القيد
+                        </MudMenuItem>
+                        @if (context.Status != JournalEntryStatus.Voided)
                         {
-                            <MudIconButton Icon="@Icons.Material.Filled.AccountTree" Size="Size.Small" Color="Color.Secondary"
-                                           OnClick="@(() => OpenDistributionDialog(context))" title="توزيع مراكز التكلفة" />
+                            if (context.IsDistributed)
+                            {
+                                <MudMenuItem OnClick="@(() => OpenDistributionDialog(context))" Icon="@Icons.Material.Filled.EditAttributes" IconColor="Color.Secondary">
+                                    تفاصيل / تعديل التوزيع
+                                </MudMenuItem>
+                                <MudMenuItem OnClick="@(() => CancelDistribution(context))" Icon="@Icons.Material.Filled.ClearAll" IconColor="Color.Warning">
+                                    إلغاء التوزيع
+                                </MudMenuItem>
+                            }
+                            else
+                            {
+                                <MudMenuItem OnClick="@(() => OpenDistributionDialog(context))" Icon="@Icons.Material.Filled.AccountTree" IconColor="Color.Secondary">
+                                    توزيع مراكز التكلفة
+                                </MudMenuItem>
+                            }
                         }
-                    }
-                    <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline" Size="Size.Small" Color="Color.Error"
-                                   OnClick="@(() => DeleteEntry(context))" title="حذف القيد" />
+                        <MudMenuItem OnClick="@(() => DeleteEntry(context))" Icon="@Icons.Material.Filled.DeleteOutline" IconColor="Color.Error">
+                            حذف القيد
+                        </MudMenuItem>
+                    </MudMenu>
                 </MudTd>
             </RowTemplate>
             <PagerContent>
