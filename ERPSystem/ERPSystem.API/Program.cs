@@ -68,6 +68,12 @@ using (var scope = app.Services.CreateScope())
             BEGIN
                 ALTER TABLE JournalEntryLines ADD CostCenterId INT NULL
             END
+            
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Vouchers') AND name = 'CostCenterId')
+            BEGIN
+                ALTER TABLE Vouchers ADD CostCenterId INT NULL
+                ALTER TABLE Vouchers ADD CONSTRAINT FK_Vouchers_CostCenter FOREIGN KEY (CostCenterId) REFERENCES CostCenters(Id)
+            END
 
             IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('JournalEntryLines') AND name = 'CustomerId')
             BEGIN

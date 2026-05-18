@@ -1,0 +1,232 @@
+@page "/accounting/vouchers/{Id:int}"
+@using ERPSystem.Application.Accounting.Vouchers.DTOs
+@using ERPSystem.Application.Accounting.Vouchers.Commands
+@using ERPSystem.Application.Accounting.Accounts.DTOs
+@using ERPSystem.Application.Accounting.CostCenters
+@using ERPSystem.Domain.Accounting.Enums
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject NavigationManager Nav
+@inject IDialogService Dialog
+
+@if (voucher == null)
+{
+    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+}
+else if (!_edit)
+{
+    @* VIEW MODE *@
+    <div class="d-flex align-center mb-4">
+        <MudText Typo="Typo.h4">سند @(voucher.VoucherType == VoucherType.Receipt ? "قبض" : "صرف"): @voucher.VoucherNumber</MudText>
+        <MudSpacer />
+        @if (!string.IsNullOrEmpty(voucher.JournalEntryNumber))
+        {
+            <MudChip T="string" Color="Color.Success" Size="Size.Medium">مرتبط بقيد: @voucher.JournalEntryNumber</MudChip>
+        }
+    </div>
+
+    <MudPaper Elevation="2" Class="pa-4 mb-4">
+        <MudGrid>
+            <MudItem xs="4"><MudText Typo="Typo.caption">التاريخ</MudText><MudText>@voucher.VoucherDate.ToString("yyyy/MM/dd")</MudText></MudItem>
+            <MudItem xs="4"><MudText Typo="Typo.caption">المبلغ</MudText><MudText Style="font-weight: bold;">@voucher.Amount.ToString("N2")</MudText></MudItem>
+            <MudItem xs="4"><MudText Typo="Typo.caption">البيان</MudText><MudText>@voucher.Description</MudText></MudItem>
+            <MudItem xs="4"><MudText Typo="Typo.caption">حساب الصندوق/البنك</MudText><MudText>@voucher.AccountCode - @voucher.AccountNameAr</MudText></MudItem>
+            <MudItem xs="4"><MudText Typo="Typo.caption">الحساب المقابل</MudText><MudText>@voucher.RelatedAccountCode - @voucher.RelatedAccountNameAr</MudText></MudItem>
+            <MudItem xs="4"><MudText Typo="Typo.caption">مركز التكلفة</MudText><MudText>@(voucher.CostCenterName ?? "-")</MudText></MudItem>
+            <MudItem xs="4"><MudText Typo="Typo.caption">المرجع</MudText><MudText>@(voucher.Reference ?? "-")</MudText></MudItem>
+        </MudGrid>
+    </MudPaper>
+
+    <div class="d-flex gap-3 flex-wrap">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="EnterEdit">تعديل</MudButton>
+        <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="DeleteVoucher" Disabled="_busy">حذف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Default">طباعة</MudButton>
+        <MudButton Variant="Variant.Outlined" OnClick="@(() => Nav.NavigateTo(voucher.VoucherType == VoucherType.Receipt ? "/accounting/receipt-vouchers" : "/accounting/payment-vouchers"))">رجوع</MudButton>
+    </div>
+}
+else
+{
+    @* EDIT MODE *@
+    <MudText Typo="Typo.h4" Class="mb-4">تعديل سند @(voucher.VoucherType == VoucherType.Receipt ? "قبض" : "صرف"): @voucher.VoucherNumber</MudText>
+    
+    <MudPaper Elevation="2" Class="pa-4 mb-4">
+        <MudGrid>
+            <MudItem xs="12" md="3">
+                <MudDatePicker @bind-Date="eDate" Label="التاريخ" DateFormat="yyyy/MM/dd" Variant="Variant.Outlined" Required="true" />
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudNumericField @bind-Value="eAmount" Label="المبلغ" Variant="Variant.Outlined" Required="true" Min="0" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="eDesc" Label="البيان" Variant="Variant.Outlined" Required="true" />
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+
+    <MudPaper Elevation="2" Class="pa-4 mb-4">
+        <MudGrid>
+            <MudItem xs="12" md="4">
+                <MudAutocomplete T="AccountDto" Label="حساب الصندوق/البنك" @bind-Value="eAcc"
+                                 SearchFunc="@SearchAccounts" ToStringFunc="@(a => a == null ? "" : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="15" Required="true" />
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudAutocomplete T="AccountDto" Label="الحساب المقابل" @bind-Value="eRelAcc"
+                                 SearchFunc="@SearchAccounts" ToStringFunc="@(a => a == null ? "" : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="15" Required="true" />
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudAutocomplete T="CostCenterDto" Label="مركز التكلفة (اختياري)" @bind-Value="eCC"
+                                 SearchFunc="@SearchCostCenters" ToStringFunc="@(c => c == null ? "" : $"{c.Code} - {c.NameAr}")"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="10" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="eRef" Label="المرجع (رقم الشيك، إلخ)" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+
+    <div class="d-flex gap-3">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveEdit" Disabled="_busy">
+            @if (_busy) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" /> }
+            حفظ التعديلات
+        </MudButton>
+        <MudButton Variant="Variant.Outlined" OnClick="@(() => _edit = false)">إلغاء</MudButton>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private VoucherDto? voucher;
+    private bool _edit;
+    private bool _busy;
+
+    // Edit fields
+    private DateTime? eDate;
+    private decimal eAmount;
+    private string eDesc = "";
+    private string eRef = "";
+    private AccountDto? eAcc;
+    private AccountDto? eRelAcc;
+    private CostCenterDto? eCC;
+
+    private List<AccountDto>? accountsList;
+    private List<CostCenterDto>? costCentersList;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadVoucher();
+    }
+
+    private async Task LoadVoucher()
+    {
+        try
+        {
+            voucher = await Http.GetFromJsonAsync<VoucherDto>($"api/Vouchers/{Id}");
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task EnterEdit()
+    {
+        if (accountsList == null)
+        {
+            accountsList = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts");
+            costCentersList = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters");
+        }
+
+        eDate = voucher!.VoucherDate;
+        eAmount = voucher.Amount;
+        eDesc = voucher.Description;
+        eRef = voucher.Reference;
+        eAcc = accountsList?.FirstOrDefault(a => a.Id == voucher.AccountId);
+        eRelAcc = accountsList?.FirstOrDefault(a => a.Id == voucher.RelatedAccountId);
+        eCC = voucher.CostCenterId.HasValue ? costCentersList?.FirstOrDefault(c => c.Id == voucher.CostCenterId) : null;
+
+        _edit = true;
+    }
+
+    private Task<IEnumerable<AccountDto>> SearchAccounts(string value, CancellationToken token)
+    {
+        if (accountsList == null) return Task.FromResult(Enumerable.Empty<AccountDto>());
+        var leaf = accountsList.Where(a => !a.IsSummary);
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(leaf.OrderBy(a => a.AccountCode).AsEnumerable());
+        return Task.FromResult(leaf
+            .Where(a => a.AccountCode.Contains(value, StringComparison.OrdinalIgnoreCase) || a.AccountNameAr.Contains(value, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(a => a.AccountCode).AsEnumerable());
+    }
+
+    private Task<IEnumerable<CostCenterDto>> SearchCostCenters(string value, CancellationToken token)
+    {
+        if (costCentersList == null) return Task.FromResult(Enumerable.Empty<CostCenterDto>());
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(costCentersList.OrderBy(c => c.Code).AsEnumerable());
+        return Task.FromResult(costCentersList
+            .Where(c => c.Code.Contains(value, StringComparison.OrdinalIgnoreCase) || c.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(c => c.Code).AsEnumerable());
+    }
+
+    private async Task SaveEdit()
+    {
+        if (eAcc == null || eRelAcc == null || eAmount <= 0 || string.IsNullOrWhiteSpace(eDesc))
+        {
+            Snackbar.Add("يرجى تعبئة جميع الحقول الإلزامية.", Severity.Warning);
+            return;
+        }
+
+        _busy = true; StateHasChanged();
+        try
+        {
+            var cmd = new UpdateVoucherCommand
+            {
+                VoucherDate = eDate ?? DateTime.Today,
+                Amount = eAmount,
+                AccountId = eAcc.Id,
+                RelatedAccountId = eRelAcc.Id,
+                CostCenterId = eCC?.Id,
+                Description = eDesc,
+                Reference = eRef
+            };
+            var resp = await Http.PutAsJsonAsync($"api/Vouchers/{Id}", cmd);
+            if (resp.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم التعديل وتحديث القيد بنجاح ✅", Severity.Success);
+                _edit = false;
+                await LoadVoucher();
+            }
+            else
+            {
+                var e = await resp.Content.ReadAsStringAsync();
+                Snackbar.Add($"فشل: {e}", Severity.Error);
+            }
+        }
+        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
+        _busy = false;
+    }
+
+    private async Task DeleteVoucher()
+    {
+        var confirmed = await Dialog.ShowMessageBox("تأكيد الحذف", "هل أنت متأكد من حذف هذا السند؟ سيتم حذف القيد المرتبط به ولن تتمكن من التراجع.", yesText: "حذف", cancelText: "إلغاء");
+        if (confirmed != true) return;
+
+        _busy = true; StateHasChanged();
+        try
+        {
+            var resp = await Http.DeleteAsync($"api/Vouchers/{Id}");
+            if (resp.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم حذف السند والقيد المرتبط به ✅", Severity.Success);
+                Nav.NavigateTo(voucher!.VoucherType == VoucherType.Receipt ? "/accounting/receipt-vouchers" : "/accounting/payment-vouchers");
+            }
+            else
+            {
+                var e = await resp.Content.ReadAsStringAsync();
+                Snackbar.Add($"فشل: {e}", Severity.Error);
+            }
+        }
+        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
+        _busy = false;
+    }
+}

@@ -21,6 +21,9 @@ public class Voucher : AuditableEntity
     public string Description { get; set; } = string.Empty;
     public string Reference { get; set; } = string.Empty; 
     
+    public int? CostCenterId { get; set; }
+    public CostCenter? CostCenter { get; set; }
+
     public int? JournalEntryId { get; set; }
     public JournalEntry? JournalEntry { get; set; }
 }

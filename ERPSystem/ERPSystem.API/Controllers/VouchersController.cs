@@ -1,3 +1,4 @@
+using ERPSystem.Domain.Accounting.Enums;
 using ERPSystem.Application.Accounting.Vouchers.Commands;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
@@ -15,10 +16,72 @@ public class VouchersController : ControllerBase
         _mediator = mediator;
     }
 
+    [HttpGet]
+    public async Task<IActionResult> GetVouchers(
+        [FromQuery] VoucherType? type,
+        [FromQuery] DateTime? fromDate,
+        [FromQuery] DateTime? toDate)
+    {
+        var query = new ERPSystem.Application.Accounting.Vouchers.Queries.GetVouchersQuery
+        {
+            VoucherType = type,
+            FromDate = fromDate,
+            ToDate = toDate
+        };
+        var vouchers = await _mediator.Send(query);
+        return Ok(vouchers);
+    }
+
+    [HttpGet("{id}")]
+    public async Task<IActionResult> GetVoucherById(int id)
+    {
+        var vouchers = await _mediator.Send(new ERPSystem.Application.Accounting.Vouchers.Queries.GetVouchersQuery());
+        var voucher = vouchers.FirstOrDefault(v => v.Id == id);
+        if (voucher == null)
+            return NotFound(new { Error = "السند غير موجود" });
+        return Ok(voucher);
+    }
+
     [HttpPost]
     public async Task<IActionResult> CreateVoucher([FromBody] CreateVoucherCommand command)
     {
-        var voucherId = await _mediator.Send(command);
-        return Ok(new { Id = voucherId });
+        try
+        {
+            var voucherId = await _mediator.Send(command);
+            return Ok(new { Id = voucherId });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
+    }
+
+    [HttpPut("{id}")]
+    public async Task<IActionResult> UpdateVoucher(int id, [FromBody] UpdateVoucherCommand command)
+    {
+        try
+        {
+            command.Id = id;
+            await _mediator.Send(command);
+            return Ok(new { Success = true });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
+    }
+
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> DeleteVoucher(int id)
+    {
+        try
+        {
+            await _mediator.Send(new DeleteVoucherCommand { Id = id });
+            return Ok(new { Success = true });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
     }
 }

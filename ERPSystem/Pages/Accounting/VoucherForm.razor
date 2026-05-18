@@ -1,0 +1,155 @@
+@page "/accounting/receipt-vouchers/new"
+@page "/accounting/payment-vouchers/new"
+@using ERPSystem.Application.Accounting.Vouchers.Commands
+@using ERPSystem.Application.Accounting.Accounts.DTOs
+@using ERPSystem.Application.Accounting.CostCenters
+@using ERPSystem.Domain.Accounting.Enums
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject NavigationManager Nav
+
+@{
+    bool isReceipt = Nav.Uri.Contains("receipt-vouchers");
+    string title = isReceipt ? "سند قبض جديد" : "سند صرف جديد";
+    string backUrl = isReceipt ? "/accounting/receipt-vouchers" : "/accounting/payment-vouchers";
+}
+
+<MudText Typo="Typo.h4" Class="mb-4">@title</MudText>
+
+<MudPaper Elevation="2" Class="pa-4 mb-4">
+    <MudGrid>
+        <MudItem xs="12" md="3">
+            <MudDatePicker @bind-Date="voucherDate" Label="التاريخ" DateFormat="yyyy/MM/dd" Variant="Variant.Outlined" Required="true" />
+        </MudItem>
+        <MudItem xs="12" md="3">
+            <MudNumericField @bind-Value="amount" Label="المبلغ" Variant="Variant.Outlined" Required="true" Min="0" />
+        </MudItem>
+        <MudItem xs="12" md="6">
+            <MudTextField @bind-Value="description" Label="البيان" Variant="Variant.Outlined" Required="true" />
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<MudPaper Elevation="2" Class="pa-4 mb-4">
+    <MudGrid>
+        <MudItem xs="12" md="4">
+            <MudAutocomplete T="AccountDto" Label="حساب الصندوق/البنك" @bind-Value="selectedAccount"
+                             SearchFunc="@SearchAccounts" ToStringFunc="@(a => a == null ? "" : $"{a.AccountCode} - {a.AccountNameAr}")"
+                             Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="15" Required="true" />
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudAutocomplete T="AccountDto" Label="الحساب المقابل (العميل/المورد/المصروف)" @bind-Value="selectedRelatedAccount"
+                             SearchFunc="@SearchAccounts" ToStringFunc="@(a => a == null ? "" : $"{a.AccountCode} - {a.AccountNameAr}")"
+                             Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="15" Required="true" />
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudAutocomplete T="CostCenterDto" Label="مركز التكلفة (اختياري)" @bind-Value="selectedCostCenter"
+                             SearchFunc="@SearchCostCenters" ToStringFunc="@(c => c == null ? "" : $"{c.Code} - {c.NameAr}")"
+                             Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="10" />
+        </MudItem>
+        <MudItem xs="12" md="6">
+            <MudTextField @bind-Value="reference" Label="المرجع (رقم الشيك، إلخ)" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<div class="d-flex gap-3">
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save"
+               OnClick="SaveVoucher" Disabled="@_processing">
+        @if (_processing) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" /> }
+        حفظ السند
+    </MudButton>
+    <MudButton Variant="Variant.Outlined" Color="Color.Default" OnClick="@(() => Nav.NavigateTo(backUrl))">
+        إلغاء
+    </MudButton>
+</div>
+
+@code {
+    private DateTime? voucherDate = DateTime.Today;
+    private decimal amount;
+    private string description = "";
+    private string reference = "";
+    private AccountDto? selectedAccount;
+    private AccountDto? selectedRelatedAccount;
+    private CostCenterDto? selectedCostCenter;
+    
+    private List<AccountDto>? accountsList;
+    private List<CostCenterDto>? costCentersList;
+    private bool _processing;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            accountsList = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts");
+            costCentersList = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters");
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"فشل في جلب البيانات: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private Task<IEnumerable<AccountDto>> SearchAccounts(string value, CancellationToken token)
+    {
+        if (accountsList == null) return Task.FromResult(Enumerable.Empty<AccountDto>());
+        var leaf = accountsList.Where(a => !a.IsSummary);
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(leaf.OrderBy(a => a.AccountCode).AsEnumerable());
+        return Task.FromResult(leaf
+            .Where(a => a.AccountCode.Contains(value, StringComparison.OrdinalIgnoreCase) || a.AccountNameAr.Contains(value, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(a => a.AccountCode).AsEnumerable());
+    }
+
+    private Task<IEnumerable<CostCenterDto>> SearchCostCenters(string value, CancellationToken token)
+    {
+        if (costCentersList == null) return Task.FromResult(Enumerable.Empty<CostCenterDto>());
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(costCentersList.OrderBy(c => c.Code).AsEnumerable());
+        return Task.FromResult(costCentersList
+            .Where(c => c.Code.Contains(value, StringComparison.OrdinalIgnoreCase) || c.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(c => c.Code).AsEnumerable());
+    }
+
+    private async Task SaveVoucher()
+    {
+        if (selectedAccount == null || selectedRelatedAccount == null || amount <= 0 || string.IsNullOrWhiteSpace(description))
+        {
+            Snackbar.Add("يرجى تعبئة جميع الحقول الإلزامية وتأكد من أن المبلغ أكبر من صفر.", Severity.Warning);
+            return;
+        }
+
+        _processing = true; StateHasChanged();
+        try
+        {
+            bool isReceipt = Nav.Uri.Contains("receipt-vouchers");
+            var command = new CreateVoucherCommand
+            {
+                VoucherType = isReceipt ? VoucherType.Receipt : VoucherType.Payment,
+                VoucherDate = voucherDate ?? DateTime.Today,
+                Amount = amount,
+                AccountId = selectedAccount.Id,
+                RelatedAccountId = selectedRelatedAccount.Id,
+                CostCenterId = selectedCostCenter?.Id,
+                Description = description,
+                Reference = reference
+            };
+
+            var response = await Http.PostAsJsonAsync("api/Vouchers", command);
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم حفظ السند وإنشاء القيد بنجاح ✅", Severity.Success);
+                string redirectUrl = isReceipt ? "/accounting/receipt-vouchers" : "/accounting/payment-vouchers";
+                Nav.NavigateTo(redirectUrl);
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                Snackbar.Add($"فشل الحفظ: {error}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
+        _processing = false;
+    }
+}
