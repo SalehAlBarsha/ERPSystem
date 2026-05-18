@@ -52,12 +52,13 @@ html, body {
     color: var(--erp-text);
     margin: 0;
     padding: 0;
-    overflow: hidden;
+    overflow: auto;
     height: 100vh;
 }
 
 #app {
     height: 100vh;
+    overflow-y: auto;
 }
 
 /* Override MudBlazor fonts */
@@ -334,7 +335,7 @@ html, body {
     margin-bottom: 72px;
     padding: 24px 32px;
     background: var(--erp-bg);
-    min-height: calc(100vh - 56px - 72px);
+    height: calc(100vh - 56px - 72px);
     overflow-y: auto;
 }
 
