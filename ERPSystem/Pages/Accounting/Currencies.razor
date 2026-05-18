@@ -2,15 +2,16 @@
 @using ERPSystem.Application.Accounting.Currencies
 @inject HttpClient Http
 @inject ISnackbar Snackbar
+@inject IDialogService Dialog
 
 <MudText Typo="Typo.h5" Class="mb-4">إدارة العملات</MudText>
 
 <MudPaper Class="pa-4 mb-4" Elevation="2">
     <MudGrid>
-        <MudItem xs="12" md="3">
-            <MudTextField @bind-Value="newCmd.Code" Label="رمز العملة (مثال USD)" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        <MudItem xs="12" md="2">
+            <MudTextField @bind-Value="newCmd.Code" Label="الرمز (مثال LYD)" Variant="Variant.Outlined" Margin="Margin.Dense" />
         </MudItem>
-        <MudItem xs="12" md="3">
+        <MudItem xs="12" md="2">
             <MudTextField @bind-Value="newCmd.NameAr" Label="الاسم (عربي)" Variant="Variant.Outlined" Margin="Margin.Dense" />
         </MudItem>
         <MudItem xs="12" md="2">
@@ -20,7 +21,18 @@
             <MudCheckBox @bind-Value="newCmd.IsBaseCurrency" Label="عملة أساسية" Color="Color.Primary" />
         </MudItem>
         <MudItem xs="12" md="2" Class="d-flex align-center">
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="@_busy" FullWidth="true">إضافة</MudButton>
+            <MudCheckBox @bind-Value="newCmd.IsActive" Label="نشط" Color="Color.Success" />
+        </MudItem>
+        <MudItem xs="12" md="2" Class="d-flex align-center">
+            @if(isEditing)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveEdit" Disabled="@_busy" FullWidth="true">تحديث</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Default" OnClick="CancelEdit" Disabled="@_busy" FullWidth="true" Class="ms-2">إلغاء</MudButton>
+            }
+            else
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="@_busy" FullWidth="true">إضافة</MudButton>
+            }
         </MudItem>
     </MudGrid>
 </MudPaper>
@@ -32,6 +44,7 @@
         <MudTh>سعر الصرف</MudTh>
         <MudTh>عملة أساسية</MudTh>
         <MudTh>الحالة</MudTh>
+        <MudTh>إجراءات</MudTh>
     </HeaderContent>
     <RowTemplate>
         <MudTd DataLabel="الرمز">@context.Code</MudTd>
@@ -43,13 +56,18 @@
         <MudTd DataLabel="الحالة">
             @if(context.IsActive) { <MudChip T="string" Color="Color.Success" Size="Size.Small">نشط</MudChip> } else { <MudChip T="string" Color="Color.Error" Size="Size.Small">موقوف</MudChip> }
         </MudTd>
+        <MudTd DataLabel="إجراءات">
+            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Info" OnClick="@(() => BeginEdit(context))" />
+            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => Delete(context.Id))" />
+        </MudTd>
     </RowTemplate>
 </MudTable>
 
 @code {
     private List<CurrencyDto> currencies = new();
-    private CreateCurrencyCommand newCmd = new();
+    private UpdateCurrencyCommand newCmd = new() { IsActive = true, ExchangeRate = 1m };
     private bool _busy;
+    private bool isEditing = false;
 
     protected override async Task OnInitializedAsync()
     {
@@ -81,11 +99,95 @@
         _busy = true;
         try
         {
-            var res = await Http.PostAsJsonAsync("api/Currencies", newCmd);
+            var createCmd = new CreateCurrencyCommand
+            {
+                Code = newCmd.Code, NameAr = newCmd.NameAr, NameEn = newCmd.NameEn,
+                ExchangeRate = newCmd.ExchangeRate, IsBaseCurrency = newCmd.IsBaseCurrency
+            };
+            var res = await Http.PostAsJsonAsync("api/Currencies", createCmd);
             if (res.IsSuccessStatusCode)
             {
                 Snackbar.Add("تمت الإضافة بنجاح", Severity.Success);
-                newCmd = new();
+                newCmd = new() { IsActive = true, ExchangeRate = 1m };
+                await LoadData();
+            }
+            else
+            {
+                var err = await res.Content.ReadAsStringAsync();
+                Snackbar.Add($"خطأ: {err}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"حدث خطأ: {ex.Message}", Severity.Error);
+        }
+        finally { _busy = false; }
+    }
+
+    private void BeginEdit(CurrencyDto curr)
+    {
+        newCmd = new UpdateCurrencyCommand
+        {
+            Id = curr.Id,
+            Code = curr.Code,
+            NameAr = curr.NameAr,
+            NameEn = curr.NameEn,
+            ExchangeRate = curr.ExchangeRate,
+            IsBaseCurrency = curr.IsBaseCurrency,
+            IsActive = curr.IsActive
+        };
+        isEditing = true;
+    }
+
+    private void CancelEdit()
+    {
+        newCmd = new() { IsActive = true, ExchangeRate = 1m };
+        isEditing = false;
+    }
+
+    private async Task SaveEdit()
+    {
+        if (string.IsNullOrWhiteSpace(newCmd.Code) || string.IsNullOrWhiteSpace(newCmd.NameAr))
+        {
+            Snackbar.Add("الرجاء إدخال الرمز والاسم", Severity.Warning);
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            var res = await Http.PutAsJsonAsync($"api/Currencies/{newCmd.Id}", newCmd);
+            if (res.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم التحديث بنجاح", Severity.Success);
+                CancelEdit();
+                await LoadData();
+            }
+            else
+            {
+                var err = await res.Content.ReadAsStringAsync();
+                Snackbar.Add($"خطأ: {err}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"حدث خطأ: {ex.Message}", Severity.Error);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task Delete(int id)
+    {
+        bool? result = await Dialog.ShowMessageBoxAsync("تأكيد", "هل أنت متأكد من الحذف؟", yesText: "نعم", cancelText: "لا");
+        if (result != true) return;
+
+        _busy = true;
+        try
+        {
+            var res = await Http.DeleteAsync($"api/Currencies/{id}");
+            if (res.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم الحذف بنجاح", Severity.Success);
                 await LoadData();
             }
             else

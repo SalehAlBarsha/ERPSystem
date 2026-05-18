@@ -11,6 +11,8 @@ public class CreateJournalEntryCommand : IRequest<int>
     public DateTime EntryDate { get; set; } = DateTime.Today;
     public string Description { get; set; } = string.Empty;
     public string? Reference { get; set; }
+    public int CurrencyId { get; set; }
+    public decimal ExchangeRate { get; set; } = 1m;
     public List<JournalEntryLineInput> Lines { get; set; } = new();
 }
 
@@ -21,6 +23,8 @@ public class JournalEntryLineInput
     public decimal CreditAmount { get; set; }
     public string? Description { get; set; }
     public int? CostCenterId { get; set; }
+    public int? CustomerId { get; set; }
+    public int? VendorId { get; set; }
 }
 
 public class CreateJournalEntryCommandHandler : IRequestHandler<CreateJournalEntryCommand, int>
@@ -77,12 +81,19 @@ public class CreateJournalEntryCommandHandler : IRequestHandler<CreateJournalEnt
 
         // Get default fiscal period and currency
         var fiscalPeriod = await _context.FiscalPeriods.FirstOrDefaultAsync(cancellationToken);
-        var currency = await _context.Currencies.FirstOrDefaultAsync(c => c.IsBaseCurrency, cancellationToken);
+        
+        var currencyId = request.CurrencyId;
+        var exchangeRate = request.ExchangeRate;
+        if (currencyId == 0)
+        {
+            var baseCurr = await _context.Currencies.FirstOrDefaultAsync(c => c.IsBaseCurrency, cancellationToken);
+            if (baseCurr == null) throw new Exception("لا توجد عملة أساسية. يرجى إضافة عملة من الإعدادات.");
+            currencyId = baseCurr.Id;
+            exchangeRate = baseCurr.ExchangeRate;
+        }
 
         if (fiscalPeriod == null)
             throw new Exception("لا توجد فترة مالية. يرجى إنشاء سنة مالية أولاً من الإعدادات.");
-        if (currency == null)
-            throw new Exception("لا توجد عملة أساسية. يرجى إضافة عملة من الإعدادات.");
 
         var entry = new JournalEntry
         {
@@ -92,19 +103,21 @@ public class CreateJournalEntryCommandHandler : IRequestHandler<CreateJournalEnt
             Reference = request.Reference,
             Status = JournalEntryStatus.Draft,
             FiscalPeriodId = fiscalPeriod.Id,
-            CurrencyId = currency.Id,
-            ExchangeRate = 1m,
+            CurrencyId = currencyId,
+            ExchangeRate = exchangeRate,
             CreatedAt = DateTime.UtcNow,
             Lines = request.Lines.Select((l, index) => new JournalEntryLine
             {
                 AccountId = l.AccountId,
                 DebitAmount = l.DebitAmount,
                 CreditAmount = l.CreditAmount,
-                BaseDebitAmount = l.DebitAmount,
-                BaseCreditAmount = l.CreditAmount,
+                BaseDebitAmount = l.DebitAmount * exchangeRate,
+                BaseCreditAmount = l.CreditAmount * exchangeRate,
                 Description = l.Description,
                 LineOrder = index + 1,
-                CostCenterId = l.CostCenterId
+                CostCenterId = l.CostCenterId,
+                CustomerId = l.CustomerId,
+                VendorId = l.VendorId
             }).ToList()
         };
 

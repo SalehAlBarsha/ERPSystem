@@ -68,6 +68,12 @@ using (var scope = app.Services.CreateScope())
             BEGIN
                 ALTER TABLE JournalEntryLines ADD CostCenterId INT NULL
             END
+
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('JournalEntryLines') AND name = 'CustomerId')
+            BEGIN
+                ALTER TABLE JournalEntryLines ADD CustomerId INT NULL
+                ALTER TABLE JournalEntryLines ADD VendorId INT NULL
+            END
             
             IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'Customers')
             BEGIN
@@ -109,6 +115,18 @@ using (var scope = app.Services.CreateScope())
                     UpdatedBy NVARCHAR(MAX) NULL,
                     CONSTRAINT FK_Vendors_Accounts FOREIGN KEY (AccountId) REFERENCES Accounts(Id)
                 )
+            END
+
+            IF NOT EXISTS (SELECT 1 FROM Currencies WHERE Code = 'LYD')
+            BEGIN
+                UPDATE Currencies SET IsBaseCurrency = 0
+                INSERT INTO Currencies (Code, NameAr, NameEn, ExchangeRate, IsBaseCurrency, IsActive, CreatedAt)
+                VALUES ('LYD', N'دينار ليبي', 'Libyan Dinar', 1.0, 1, 1, GETUTCDATE())
+            END
+            ELSE
+            BEGIN
+                UPDATE Currencies SET IsBaseCurrency = 0 WHERE Code != 'LYD'
+                UPDATE Currencies SET IsBaseCurrency = 1 WHERE Code = 'LYD'
             END
         ");
     }

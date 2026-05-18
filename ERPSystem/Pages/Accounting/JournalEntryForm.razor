@@ -1,6 +1,9 @@
 @page "/accounting/journal-entries/new"
 @using ERPSystem.Application.Accounting.Accounts.DTOs
 @using ERPSystem.Application.Accounting.CostCenters
+@using ERPSystem.Application.Accounting.Currencies
+@using ERPSystem.Application.Accounting.Customers
+@using ERPSystem.Application.Accounting.Vendors
 @using ERPSystem.Application.Accounting.JournalEntries.Commands
 @inject HttpClient Http
 @inject ISnackbar Snackbar
@@ -11,17 +14,28 @@
 
 <MudPaper Elevation="2" Class="pa-4 mb-4">
     <MudGrid>
-        <MudItem xs="12" md="3">
+        <MudItem xs="12" md="2">
             <MudDatePicker @bind-Date="entryDate" Label="تاريخ القيد" DateFormat="yyyy/MM/dd"
-                           Variant="Variant.Outlined" />
+                           Variant="Variant.Outlined" Margin="Margin.Dense" />
         </MudItem>
-        <MudItem xs="12" md="6">
+        <MudItem xs="12" md="4">
             <MudTextField @bind-Value="description" Label="بيان القيد" Required="true"
-                          Variant="Variant.Outlined" />
+                          Variant="Variant.Outlined" Margin="Margin.Dense" />
         </MudItem>
-        <MudItem xs="12" md="3">
+        <MudItem xs="12" md="2">
+            <MudSelect T="int" Value="currencyId" ValueChanged="CurrencyChanged" Label="العملة" Variant="Variant.Outlined" Margin="Margin.Dense">
+                @foreach (var cur in currenciesList ?? new())
+                {
+                    <MudSelectItem Value="@cur.Id">@cur.Code</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="2">
+            <MudTextField @bind-Value="exchangeRate" Label="سعر الصرف" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="12" md="2">
             <MudTextField @bind-Value="reference" Label="المرجع (اختياري)"
-                          Variant="Variant.Outlined" />
+                          Variant="Variant.Outlined" Margin="Margin.Dense" />
         </MudItem>
     </MudGrid>
 </MudPaper>
@@ -39,7 +53,7 @@
         var index = i;
         <MudPaper Elevation="0" Class="pa-3 mb-2" Style="border: 1px solid var(--erp-border, #e2e8f0); border-radius: 8px;">
             <MudGrid>
-                <MudItem xs="12" md="4">
+                <MudItem xs="12" md="3">
                     <MudAutocomplete T="AccountDto" Label="الحساب" @bind-Value="lines[index].SelectedAccount"
                                      SearchFunc="@SearchAccounts" ToStringFunc="@(a => a == null ? "" : $"{a.AccountCode} - {a.AccountNameAr}")"
                                      Placeholder="اكتب رمز أو اسم الحساب..."
@@ -58,21 +72,38 @@
                                   Placeholder="0.00" InputType="InputType.Text"
                                   TextChanged="@((string val) => OnCreditTextChanged(index, val))" />
                 </MudItem>
-                <MudItem xs="12" md="2">
-                    <MudAutocomplete T="CostCenterDto" Label="مركز التكلفة" @bind-Value="lines[index].SelectedCostCenter"
-                                     SearchFunc="@SearchCostCenters" ToStringFunc="@(c => c == null ? "" : $"{c.Code} - {c.NameAr}")"
-                                     Placeholder="اختياري..."
-                                     Variant="Variant.Outlined" Margin="Margin.Dense"
-                                     MinCharacters="0" ResetValueOnEmptyText="true" MaxItems="10" />
-                </MudItem>
-                <MudItem xs="12" md="2" Class="d-flex align-center gap-1">
+                <MudItem xs="12" md="3">
                     <MudTextField @bind-Value="lines[index].Description" Label="البيان"
                                   Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" md="2" Class="d-flex align-center gap-1">
                     @if (lines.Count > 2)
                     {
                         <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline" Size="Size.Small" Color="Color.Error"
-                                       OnClick="@(() => RemoveLine(index))" />
+                                       OnClick="@(() => RemoveLine(index))" Class="ms-auto" />
                     }
+                </MudItem>
+                
+                <MudItem xs="12" md="4">
+                    <MudAutocomplete T="CostCenterDto" Label="مركز التكلفة" @bind-Value="lines[index].SelectedCostCenter"
+                                     SearchFunc="@SearchCostCenters" ToStringFunc="@(c => c == null ? "" : $"{c.Code} - {c.NameAr}")"
+                                     Placeholder="اختياري..." Clearable="true"
+                                     Variant="Variant.Outlined" Margin="Margin.Dense"
+                                     MinCharacters="0" ResetValueOnEmptyText="true" MaxItems="10" />
+                </MudItem>
+                <MudItem xs="12" md="4">
+                    <MudAutocomplete T="CustomerDto" Label="العميل" @bind-Value="lines[index].SelectedCustomer"
+                                     SearchFunc="@SearchCustomers" ToStringFunc="@(c => c == null ? "" : $"{c.Code} - {c.NameAr}")"
+                                     Placeholder="اختياري..." Clearable="true"
+                                     Variant="Variant.Outlined" Margin="Margin.Dense"
+                                     MinCharacters="0" ResetValueOnEmptyText="true" MaxItems="10" />
+                </MudItem>
+                <MudItem xs="12" md="4">
+                    <MudAutocomplete T="VendorDto" Label="المورد" @bind-Value="lines[index].SelectedVendor"
+                                     SearchFunc="@SearchVendors" ToStringFunc="@(v => v == null ? "" : $"{v.Code} - {v.NameAr}")"
+                                     Placeholder="اختياري..." Clearable="true"
+                                     Variant="Variant.Outlined" Margin="Margin.Dense"
+                                     MinCharacters="0" ResetValueOnEmptyText="true" MaxItems="10" />
                 </MudItem>
             </MudGrid>
         </MudPaper>
@@ -119,9 +150,15 @@
 @code {
     private List<AccountDto>? accountsList;
     private List<CostCenterDto>? costCentersList;
+    private List<CurrencyDto>? currenciesList;
+    private List<CustomerDto>? customersList;
+    private List<VendorDto>? vendorsList;
+    
     private DateTime? entryDate = DateTime.Today;
     private string description = "";
     private string reference = "";
+    private int currencyId;
+    private decimal exchangeRate = 1m;
     private bool _saving;
 
     private List<LineModel> lines = new() { new(), new() };
@@ -143,6 +180,16 @@
         {
             accountsList = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts");
             costCentersList = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters");
+            currenciesList = await Http.GetFromJsonAsync<List<CurrencyDto>>("api/Currencies");
+            customersList = await Http.GetFromJsonAsync<List<CustomerDto>>("api/Customers");
+            vendorsList = await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors");
+            
+            var baseCur = currenciesList?.FirstOrDefault(c => c.IsBaseCurrency);
+            if (baseCur != null)
+            {
+                currencyId = baseCur.Id;
+                exchangeRate = baseCur.ExchangeRate;
+            }
         }
         catch (Exception ex)
         {
@@ -150,25 +197,55 @@
         }
     }
 
+    private void CurrencyChanged(int value)
+    {
+        currencyId = value;
+        var cur = currenciesList?.FirstOrDefault(c => c.Id == currencyId);
+        if (cur != null)
+        {
+            exchangeRate = cur.ExchangeRate;
+        }
+    }
+
     private Task<IEnumerable<AccountDto>> SearchAccounts(string value, CancellationToken token)
     {
         if (accountsList == null) return Task.FromResult(Enumerable.Empty<AccountDto>());
         var leaf = accountsList.Where(a => !a.IsSummary);
-        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(leaf.OrderBy(a => a.AccountCode).AsEnumerable());
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(leaf.OrderBy(a => a.AccountCode).Take(15).AsEnumerable());
         return Task.FromResult(leaf
             .Where(a => a.AccountCode.Contains(value, StringComparison.OrdinalIgnoreCase) ||
                         a.AccountNameAr.Contains(value, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(a => a.AccountCode).AsEnumerable());
+            .OrderBy(a => a.AccountCode).Take(15).AsEnumerable());
     }
 
     private Task<IEnumerable<CostCenterDto>> SearchCostCenters(string value, CancellationToken token)
     {
         if (costCentersList == null) return Task.FromResult(Enumerable.Empty<CostCenterDto>());
-        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(costCentersList.OrderBy(c => c.Code).AsEnumerable());
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(costCentersList.OrderBy(c => c.Code).Take(10).AsEnumerable());
         return Task.FromResult(costCentersList
             .Where(c => c.Code.Contains(value, StringComparison.OrdinalIgnoreCase) ||
                         c.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(c => c.Code).AsEnumerable());
+            .OrderBy(c => c.Code).Take(10).AsEnumerable());
+    }
+    
+    private Task<IEnumerable<CustomerDto>> SearchCustomers(string value, CancellationToken token)
+    {
+        if (customersList == null) return Task.FromResult(Enumerable.Empty<CustomerDto>());
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(customersList.OrderBy(c => c.Code).Take(10).AsEnumerable());
+        return Task.FromResult(customersList
+            .Where(c => c.Code.Contains(value, StringComparison.OrdinalIgnoreCase) ||
+                        c.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(c => c.Code).Take(10).AsEnumerable());
+    }
+    
+    private Task<IEnumerable<VendorDto>> SearchVendors(string value, CancellationToken token)
+    {
+        if (vendorsList == null) return Task.FromResult(Enumerable.Empty<VendorDto>());
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(vendorsList.OrderBy(v => v.Code).Take(10).AsEnumerable());
+        return Task.FromResult(vendorsList
+            .Where(v => v.Code.Contains(value, StringComparison.OrdinalIgnoreCase) ||
+                        v.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(v => v.Code).Take(10).AsEnumerable());
     }
 
     private void AddLine() => lines.Add(new());
@@ -197,13 +274,17 @@
                 EntryDate = entryDate ?? DateTime.Today,
                 Description = description,
                 Reference = string.IsNullOrWhiteSpace(reference) ? null : reference,
+                CurrencyId = currencyId,
+                ExchangeRate = exchangeRate,
                 Lines = lines.Where(l => l.DebitAmount > 0 || l.CreditAmount > 0).Select(l => new JournalEntryLineInput
                 {
                     AccountId = l.SelectedAccount!.Id,
                     DebitAmount = l.DebitAmount,
                     CreditAmount = l.CreditAmount,
                     Description = l.Description,
-                    CostCenterId = l.SelectedCostCenter?.Id
+                    CostCenterId = l.SelectedCostCenter?.Id,
+                    CustomerId = l.SelectedCustomer?.Id,
+                    VendorId = l.SelectedVendor?.Id
                 }).ToList()
             };
             var response = await Http.PostAsJsonAsync("api/JournalEntries", command);
@@ -226,6 +307,8 @@
     {
         public AccountDto? SelectedAccount { get; set; }
         public CostCenterDto? SelectedCostCenter { get; set; }
+        public CustomerDto? SelectedCustomer { get; set; }
+        public VendorDto? SelectedVendor { get; set; }
         public decimal DebitAmount { get; set; }
         public decimal CreditAmount { get; set; }
         public string DebitText { get; set; } = "";

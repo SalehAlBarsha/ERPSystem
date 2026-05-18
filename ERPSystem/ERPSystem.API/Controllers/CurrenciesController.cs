@@ -20,4 +20,27 @@ public class CurrenciesController : ControllerBase
         try { return Ok(new { Id = await _mediator.Send(command) }); }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
+
+    [HttpPut("{id}")]
+    public async Task<IActionResult> Update(int id, [FromBody] UpdateCurrencyCommand command)
+    {
+        try
+        {
+            command.Id = id;
+            await _mediator.Send(command);
+            return Ok(new { Success = true });
+        }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
+
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> Delete(int id)
+    {
+        try
+        {
+            await _mediator.Send(new DeleteCurrencyCommand { Id = id });
+            return Ok(new { Success = true });
+        }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
 }

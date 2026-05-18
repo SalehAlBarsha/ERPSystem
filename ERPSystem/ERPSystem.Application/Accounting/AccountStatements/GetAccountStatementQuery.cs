@@ -34,6 +34,10 @@ public class AccountStatementLine
     public decimal Credit { get; set; }
     public decimal RunningBalance { get; set; }
     public string? CostCenterName { get; set; }
+    public string? CurrencyName { get; set; }
+    public decimal ExchangeRate { get; set; }
+    public string? CustomerName { get; set; }
+    public string? VendorName { get; set; }
 }
 
 public class GetAccountStatementQueryHandler : IRequestHandler<GetAccountStatementQuery, AccountStatementResult>
@@ -62,7 +66,10 @@ public class GetAccountStatementQueryHandler : IRequestHandler<GetAccountStateme
         // Get period entries
         var periodLines = await _context.JournalEntryLines
             .Include(l => l.JournalEntry)
+                .ThenInclude(j => j.Currency)
             .Include(l => l.CostCenter)
+            .Include(l => l.Customer)
+            .Include(l => l.Vendor)
             .Where(l => l.AccountId == request.AccountId
                      && l.JournalEntry.Status == JournalEntryStatus.Posted
                      && l.JournalEntry.EntryDate >= request.FromDate
@@ -87,7 +94,11 @@ public class GetAccountStatementQueryHandler : IRequestHandler<GetAccountStateme
                 Debit = line.DebitAmount,
                 Credit = line.CreditAmount,
                 RunningBalance = runningBalance,
-                CostCenterName = line.CostCenter?.NameAr
+                CostCenterName = line.CostCenter?.NameAr,
+                CurrencyName = line.JournalEntry.Currency?.Code,
+                ExchangeRate = line.JournalEntry.ExchangeRate,
+                CustomerName = line.Customer?.NameAr,
+                VendorName = line.Vendor?.NameAr
             });
         }
 

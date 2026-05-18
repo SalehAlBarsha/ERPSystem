@@ -12,6 +12,8 @@ public class UpdateJournalEntryCommand : IRequest<bool>
     public DateTime EntryDate { get; set; }
     public string Description { get; set; } = string.Empty;
     public string? Reference { get; set; }
+    public int CurrencyId { get; set; }
+    public decimal ExchangeRate { get; set; } = 1m;
     public List<JournalEntryLineInput> Lines { get; set; } = new();
 }
 
@@ -45,10 +47,22 @@ public class UpdateJournalEntryCommandHandler : IRequestHandler<UpdateJournalEnt
         if (summaryAccounts.Any())
             throw new Exception($"لا يمكن الترحيل على حساب تجميعي: {string.Join(", ", summaryAccounts.Select(a => a.AccountNameAr))}");
 
+        var currencyId = request.CurrencyId;
+        var exchangeRate = request.ExchangeRate;
+        if (currencyId == 0)
+        {
+            var baseCurr = await _context.Currencies.FirstOrDefaultAsync(c => c.IsBaseCurrency, cancellationToken);
+            if (baseCurr == null) throw new Exception("لا توجد عملة أساسية. يرجى إضافة عملة من الإعدادات.");
+            currencyId = baseCurr.Id;
+            exchangeRate = baseCurr.ExchangeRate;
+        }
+
         // Update header
         entry.EntryDate = request.EntryDate;
         entry.Description = request.Description;
         entry.Reference = request.Reference;
+        entry.CurrencyId = currencyId;
+        entry.ExchangeRate = exchangeRate;
         entry.UpdatedAt = DateTime.UtcNow;
 
         // Remove old lines and add new ones
@@ -62,11 +76,13 @@ public class UpdateJournalEntryCommandHandler : IRequestHandler<UpdateJournalEnt
                 AccountId = line.AccountId,
                 DebitAmount = line.DebitAmount,
                 CreditAmount = line.CreditAmount,
-                BaseDebitAmount = line.DebitAmount,
-                BaseCreditAmount = line.CreditAmount,
+                BaseDebitAmount = line.DebitAmount * exchangeRate,
+                BaseCreditAmount = line.CreditAmount * exchangeRate,
                 Description = line.Description,
                 LineOrder = index + 1,
-                CostCenterId = line.CostCenterId
+                CostCenterId = line.CostCenterId,
+                CustomerId = line.CustomerId,
+                VendorId = line.VendorId
             });
         }
 

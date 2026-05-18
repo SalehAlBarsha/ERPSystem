@@ -13,6 +13,9 @@ public class JournalEntryDto
     public decimal TotalDebit { get; set; }
     public decimal TotalCredit { get; set; }
     public bool IsDistributed { get; set; }
+    public int CurrencyId { get; set; }
+    public string CurrencyName { get; set; } = string.Empty;
+    public decimal ExchangeRate { get; set; }
     public List<JournalEntryLineDto> Lines { get; set; } = new();
 }
 
@@ -28,4 +31,8 @@ public class JournalEntryLineDto
     public int LineOrder { get; set; }
     public int? CostCenterId { get; set; }
     public string? CostCenterName { get; set; }
+    public int? CustomerId { get; set; }
+    public string? CustomerName { get; set; }
+    public int? VendorId { get; set; }
+    public string? VendorName { get; set; }
 }

@@ -76,3 +76,69 @@ public class CreateCurrencyCommandHandler : IRequestHandler<CreateCurrencyComman
         return curr.Id;
     }
 }
+
+public class UpdateCurrencyCommand : IRequest<bool>
+{
+    public int Id { get; set; }
+    public string Code { get; set; } = string.Empty;
+    public string NameAr { get; set; } = string.Empty;
+    public string NameEn { get; set; } = string.Empty;
+    public decimal ExchangeRate { get; set; }
+    public bool IsBaseCurrency { get; set; }
+    public bool IsActive { get; set; }
+}
+
+public class UpdateCurrencyCommandHandler : IRequestHandler<UpdateCurrencyCommand, bool>
+{
+    private readonly IERPDbContext _context;
+    public UpdateCurrencyCommandHandler(IERPDbContext context) => _context = context;
+
+    public async Task<bool> Handle(UpdateCurrencyCommand request, CancellationToken cancellationToken)
+    {
+        var curr = await _context.Currencies.FindAsync(new object[] { request.Id }, cancellationToken);
+        if (curr == null) throw new Exception("العملة غير موجودة");
+
+        if (await _context.Currencies.AnyAsync(c => c.Code == request.Code && c.Id != request.Id, cancellationToken))
+            throw new Exception($"رمز العملة '{request.Code}' موجود مسبقاً.");
+
+        if (request.IsBaseCurrency && !curr.IsBaseCurrency)
+        {
+            var baseCurr = await _context.Currencies.FirstOrDefaultAsync(c => c.IsBaseCurrency, cancellationToken);
+            if (baseCurr != null) baseCurr.IsBaseCurrency = false;
+        }
+
+        curr.Code = request.Code;
+        curr.NameAr = request.NameAr;
+        curr.NameEn = request.NameEn;
+        curr.ExchangeRate = request.ExchangeRate;
+        curr.IsBaseCurrency = request.IsBaseCurrency;
+        curr.IsActive = request.IsActive;
+        curr.UpdatedAt = DateTime.UtcNow;
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+}
+
+public class DeleteCurrencyCommand : IRequest<bool>
+{
+    public int Id { get; set; }
+}
+
+public class DeleteCurrencyCommandHandler : IRequestHandler<DeleteCurrencyCommand, bool>
+{
+    private readonly IERPDbContext _context;
+    public DeleteCurrencyCommandHandler(IERPDbContext context) => _context = context;
+
+    public async Task<bool> Handle(DeleteCurrencyCommand request, CancellationToken cancellationToken)
+    {
+        var curr = await _context.Currencies.FindAsync(new object[] { request.Id }, cancellationToken);
+        if (curr == null) throw new Exception("العملة غير موجودة");
+
+        if (curr.IsBaseCurrency) throw new Exception("لا يمكن حذف العملة الأساسية للنظام");
+
+        _context.Currencies.Remove(curr);
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+}

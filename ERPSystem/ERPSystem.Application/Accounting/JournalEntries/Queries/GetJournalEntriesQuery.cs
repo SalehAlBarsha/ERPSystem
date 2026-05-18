@@ -26,10 +26,15 @@ public class GetJournalEntriesQueryHandler : IRequestHandler<GetJournalEntriesQu
     public async Task<List<JournalEntryDto>> Handle(GetJournalEntriesQuery request, CancellationToken cancellationToken)
     {
         var query = _context.JournalEntries
+            .Include(j => j.Currency)
             .Include(j => j.Lines)
                 .ThenInclude(l => l.Account)
             .Include(j => j.Lines)
                 .ThenInclude(l => l.CostCenter)
+            .Include(j => j.Lines)
+                .ThenInclude(l => l.Customer)
+            .Include(j => j.Lines)
+                .ThenInclude(l => l.Vendor)
             .AsQueryable();
 
         // Date filters
@@ -61,18 +66,25 @@ public class GetJournalEntriesQueryHandler : IRequestHandler<GetJournalEntriesQu
                 TotalDebit = e.Lines.Sum(l => l.DebitAmount),
                 TotalCredit = e.Lines.Sum(l => l.CreditAmount),
                 IsDistributed = e.Lines.Any() && allLinesHaveCostCenter,
+                CurrencyId = e.CurrencyId,
+                CurrencyName = e.Currency?.Code ?? "",
+                ExchangeRate = e.ExchangeRate,
                 Lines = e.Lines.OrderBy(l => l.LineOrder).Select(l => new JournalEntryLineDto
                 {
                     Id = l.Id,
                     AccountId = l.AccountId,
-                    AccountCode = l.Account.AccountCode,
-                    AccountNameAr = l.Account.AccountNameAr,
+                    AccountCode = l.Account?.AccountCode ?? "",
+                    AccountNameAr = l.Account?.AccountNameAr ?? "",
                     DebitAmount = l.DebitAmount,
                     CreditAmount = l.CreditAmount,
                     Description = l.Description,
                     LineOrder = l.LineOrder,
                     CostCenterId = l.CostCenterId,
-                    CostCenterName = l.CostCenter?.NameAr
+                    CostCenterName = l.CostCenter?.NameAr,
+                    CustomerId = l.CustomerId,
+                    CustomerName = l.Customer?.NameAr,
+                    VendorId = l.VendorId,
+                    VendorName = l.Vendor?.NameAr
                 }).ToList()
             };
         }).ToList();

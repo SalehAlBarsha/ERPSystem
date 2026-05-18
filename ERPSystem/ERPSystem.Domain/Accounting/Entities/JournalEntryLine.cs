@@ -22,4 +22,10 @@ public class JournalEntryLine : BaseEntity
     
     public int? CostCenterId { get; set; }
     public CostCenter? CostCenter { get; set; }
+    
+    public int? CustomerId { get; set; }
+    public Customer? Customer { get; set; }
+
+    public int? VendorId { get; set; }
+    public Vendor? Vendor { get; set; }
 }

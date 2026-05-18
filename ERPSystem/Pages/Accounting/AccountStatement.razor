@@ -63,9 +63,11 @@ else if (showResults && result != null)
             <MudTh>التاريخ</MudTh>
             <MudTh>القيد</MudTh>
             <MudTh>البيان</MudTh>
-            <MudTh>مركز التكلفة</MudTh>
-            <MudTh Style="color: green;">مدين (عليه)</MudTh>
-            <MudTh Style="color: red;">دائن (له)</MudTh>
+            <MudTh>العميل/المورد</MudTh>
+            <MudTh>م. التكلفة</MudTh>
+            <MudTh>العملة</MudTh>
+            <MudTh Style="color: green;">مدين</MudTh>
+            <MudTh Style="color: red;">دائن</MudTh>
             <MudTh>الرصيد</MudTh>
         </HeaderContent>
         <RowTemplate>
@@ -74,7 +76,16 @@ else if (showResults && result != null)
                 <MudLink Href="@($"/accounting/journal-entries/{@context.EntryId}")">@context.EntryNumber</MudLink>
             </MudTd>
             <MudTd DataLabel="البيان">@context.Description</MudTd>
-            <MudTd DataLabel="مركز التكلفة">@(context.CostCenterName ?? "-")</MudTd>
+            <MudTd DataLabel="العميل/المورد">
+                @if (!string.IsNullOrEmpty(context.CustomerName)) { <span>@context.CustomerName (عميل)</span> }
+                else if (!string.IsNullOrEmpty(context.VendorName)) { <span>@context.VendorName (مورد)</span> }
+                else { <span>-</span> }
+            </MudTd>
+            <MudTd DataLabel="م. التكلفة">@(context.CostCenterName ?? "-")</MudTd>
+            <MudTd DataLabel="العملة">
+                @(context.CurrencyName ?? "-")
+                @if(context.ExchangeRate != 1) { <span class="ms-1" style="font-size:10px;color:gray;">(@context.ExchangeRate)</span> }
+            </MudTd>
             <MudTd DataLabel="مدين" Style="color: green;">@(context.Debit > 0 ? context.Debit.ToString("N2") : "-")</MudTd>
             <MudTd DataLabel="دائن" Style="color: red;">@(context.Credit > 0 ? context.Credit.ToString("N2") : "-")</MudTd>
             <MudTd DataLabel="الرصيد" Style="@($"font-weight: bold; {(context.RunningBalance >= 0 ? "color: green;" : "color: red;")}")">@Math.Abs(context.RunningBalance).ToString("N2") @(context.RunningBalance >= 0 ? "م" : "د")</MudTd>
