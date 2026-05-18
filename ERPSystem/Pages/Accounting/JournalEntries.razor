@@ -121,7 +121,7 @@
                     <MudIconButton Icon="@Icons.Material.Filled.Print" Size="Size.Small" Color="Color.Default"
                                    OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{context.Id}/print"))"
                                    title="طباعة" />
-                    @if (context.Status == JournalEntryStatus.Draft)
+                    @if (context.Status != JournalEntryStatus.Voided)
                     {
                         if (context.IsDistributed)
                         {
@@ -323,12 +323,14 @@
 
                 var cmd = new UpdateJournalEntryCommand
                 {
+                    Id = entry.Id,
                     EntryDate = entry.EntryDate,
                     Description = entry.Description,
                     Reference = entry.Reference,
                     CurrencyId = entry.CurrencyId,
                     ExchangeRate = entry.ExchangeRate,
-                    Lines = updatedLines
+                    Lines = updatedLines,
+                    IsCostCenterDistribution = true
                 };
 
                 var res = await Http.PutAsJsonAsync($"api/JournalEntries/{entry.Id}", cmd);

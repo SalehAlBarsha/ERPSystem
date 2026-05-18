@@ -75,7 +75,7 @@ else if (!_edit)
             <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="DeleteEntry" Disabled="_busy">حذف</MudButton>
         }
         <MudButton Variant="Variant.Filled" Color="Color.Default" OnClick="@(() => Nav.NavigateTo($"/accounting/journal-entries/{Id}/print"))">طباعة</MudButton>
-        @if (entry.Status == JournalEntryStatus.Draft)
+        @if (entry.Status != JournalEntryStatus.Voided)
         {
             if (entry.IsDistributed)
             {
@@ -523,12 +523,14 @@ else
 
                     var cmd = new UpdateJournalEntryCommand
                     {
+                        Id = entry.Id,
                         EntryDate = entry.EntryDate,
                         Description = entry.Description,
                         Reference = entry.Reference,
                         CurrencyId = entry.CurrencyId,
                         ExchangeRate = entry.ExchangeRate,
-                        Lines = updatedLines
+                        Lines = updatedLines,
+                        IsCostCenterDistribution = true
                     };
 
                     var res = await Http.PutAsJsonAsync($"api/JournalEntries/{Id}", cmd);

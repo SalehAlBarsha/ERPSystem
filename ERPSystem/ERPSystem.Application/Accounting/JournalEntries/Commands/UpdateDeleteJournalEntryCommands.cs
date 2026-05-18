@@ -15,6 +15,7 @@ public class UpdateJournalEntryCommand : IRequest<bool>
     public int CurrencyId { get; set; }
     public decimal ExchangeRate { get; set; } = 1m;
     public List<JournalEntryLineInput> Lines { get; set; } = new();
+    public bool IsCostCenterDistribution { get; set; }
 }
 
 public class UpdateJournalEntryCommandHandler : IRequestHandler<UpdateJournalEntryCommand, bool>
@@ -29,7 +30,7 @@ public class UpdateJournalEntryCommandHandler : IRequestHandler<UpdateJournalEnt
             .FirstOrDefaultAsync(j => j.Id == request.Id, cancellationToken);
 
         if (entry == null) throw new Exception("القيد غير موجود.");
-        if (entry.Status == JournalEntryStatus.Posted) throw new Exception("لا يمكن تعديل قيد مرحّل.");
+        if (!request.IsCostCenterDistribution && entry.Status == JournalEntryStatus.Posted) throw new Exception("لا يمكن تعديل قيد مرحّل.");
         if (entry.Status == JournalEntryStatus.Voided) throw new Exception("لا يمكن تعديل قيد ملغي.");
 
         // Validate
