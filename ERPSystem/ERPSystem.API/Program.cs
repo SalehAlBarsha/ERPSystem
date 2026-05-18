@@ -102,10 +102,37 @@ using (var scope = app.Services.CreateScope())
                 )
             END
 
-            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Vouchers') AND name = 'CostCenterId')
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Vouchers') AND name = 'TotalAmount')
             BEGIN
-                ALTER TABLE Vouchers ADD CostCenterId INT NULL
-                ALTER TABLE Vouchers ADD CONSTRAINT FK_Vouchers_CostCenter FOREIGN KEY (CostCenterId) REFERENCES CostCenters(Id)
+                ALTER TABLE Vouchers ADD TotalAmount DECIMAL(18,2) NOT NULL DEFAULT 0
+                ALTER TABLE Vouchers ADD PaymentMethod INT NOT NULL DEFAULT 1
+                ALTER TABLE Vouchers ADD SafeId INT NULL
+                ALTER TABLE Vouchers ADD BankId INT NULL
+                ALTER TABLE Vouchers ADD CheckNumber NVARCHAR(MAX) NULL
+                ALTER TABLE Vouchers ADD CheckDate DATETIME2 NULL
+                ALTER TABLE Vouchers ADD CheckBankName NVARCHAR(MAX) NULL
+                
+                ALTER TABLE Vouchers ADD CONSTRAINT FK_Vouchers_Safe FOREIGN KEY (SafeId) REFERENCES Safes(Id)
+                ALTER TABLE Vouchers ADD CONSTRAINT FK_Vouchers_Bank FOREIGN KEY (BankId) REFERENCES Banks(Id)
+            END
+
+            IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'VoucherLines')
+            BEGIN
+                CREATE TABLE VoucherLines (
+                    Id INT IDENTITY(1,1) PRIMARY KEY,
+                    VoucherId INT NOT NULL,
+                    AccountId INT NOT NULL,
+                    CostCenterId INT NULL,
+                    Amount DECIMAL(18,2) NOT NULL,
+                    Description NVARCHAR(MAX) NOT NULL,
+                    CreatedBy NVARCHAR(MAX) NULL,
+                    CreatedAt DATETIME2 NOT NULL,
+                    UpdatedBy NVARCHAR(MAX) NULL,
+                    UpdatedAt DATETIME2 NULL,
+                    CONSTRAINT FK_VoucherLines_Vouchers FOREIGN KEY (VoucherId) REFERENCES Vouchers(Id) ON DELETE CASCADE,
+                    CONSTRAINT FK_VoucherLines_Accounts FOREIGN KEY (AccountId) REFERENCES Accounts(Id),
+                    CONSTRAINT FK_VoucherLines_CostCenters FOREIGN KEY (CostCenterId) REFERENCES CostCenters(Id)
+                )
             END
 
             IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('JournalEntryLines') AND name = 'CustomerId')

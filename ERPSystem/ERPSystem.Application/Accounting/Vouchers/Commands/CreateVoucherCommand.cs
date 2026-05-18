@@ -6,16 +6,32 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ERPSystem.Application.Accounting.Vouchers.Commands;
 
+public class CreateVoucherLineCommand
+{
+    public int AccountId { get; set; }
+    public int? CostCenterId { get; set; }
+    public decimal Amount { get; set; }
+    public string Description { get; set; } = string.Empty;
+}
+
 public class CreateVoucherCommand : IRequest<int>
 {
     public VoucherType VoucherType { get; set; }
     public DateTime VoucherDate { get; set; }
-    public decimal Amount { get; set; }
-    public int AccountId { get; set; } 
-    public int RelatedAccountId { get; set; } 
-    public int? CostCenterId { get; set; }
+    public decimal TotalAmount { get; set; }
     public string Description { get; set; } = string.Empty;
     public string Reference { get; set; } = string.Empty;
+    
+    public PaymentMethod PaymentMethod { get; set; }
+    public int AccountId { get; set; } // The header account (Safe, Bank, etc)
+    public int? SafeId { get; set; }
+    public int? BankId { get; set; }
+    
+    public string? CheckNumber { get; set; }
+    public DateTime? CheckDate { get; set; }
+    public string? CheckBankName { get; set; }
+
+    public List<CreateVoucherLineCommand> Lines { get; set; } = new();
 }
 
 public class CreateVoucherCommandHandler : IRequestHandler<CreateVoucherCommand, int>
@@ -29,6 +45,14 @@ public class CreateVoucherCommandHandler : IRequestHandler<CreateVoucherCommand,
 
     public async Task<int> Handle(CreateVoucherCommand request, CancellationToken cancellationToken)
     {
+        // Validation
+        if (request.Lines == null || !request.Lines.Any())
+            throw new Exception("يجب إضافة سطر واحد على الأقل للسند.");
+            
+        var sumLines = request.Lines.Sum(l => l.Amount);
+        if (sumLines != request.TotalAmount)
+            throw new Exception("مجموع المبالغ في الأسطر لا يساوي إجمالي مبلغ السند.");
+
         // 1. Determine Voucher Number
         var prefix = request.VoucherType == VoucherType.Receipt ? "RV-" : "PV-";
         var count = await _context.Vouchers.CountAsync(v => v.VoucherType == request.VoucherType, cancellationToken);
@@ -52,17 +76,55 @@ public class CreateVoucherCommandHandler : IRequestHandler<CreateVoucherCommand,
         };
 
         // 3. Create Journal Entry Lines
+        int lineOrder = 1;
+        
         if (request.VoucherType == VoucherType.Receipt)
         {
-            // Receipt: Debit Cash, Credit Related
-            journalEntry.Lines.Add(new JournalEntryLine { AccountId = request.AccountId, DebitAmount = request.Amount, CreditAmount = 0, BaseDebitAmount = request.Amount, BaseCreditAmount = 0, Description = request.Description, LineOrder = 1 });
-            journalEntry.Lines.Add(new JournalEntryLine { AccountId = request.RelatedAccountId, DebitAmount = 0, CreditAmount = request.Amount, BaseDebitAmount = 0, BaseCreditAmount = request.Amount, Description = request.Description, CostCenterId = request.CostCenterId, LineOrder = 2 });
+            // Receipt: Debit the Header Account (Safe/Bank)
+            journalEntry.Lines.Add(new JournalEntryLine { 
+                AccountId = request.AccountId, 
+                DebitAmount = request.TotalAmount, CreditAmount = 0, 
+                BaseDebitAmount = request.TotalAmount, BaseCreditAmount = 0, 
+                Description = request.Description, 
+                LineOrder = lineOrder++ 
+            });
+            
+            // Credit all lines
+            foreach(var line in request.Lines)
+            {
+                journalEntry.Lines.Add(new JournalEntryLine { 
+                    AccountId = line.AccountId, 
+                    DebitAmount = 0, CreditAmount = line.Amount, 
+                    BaseDebitAmount = 0, BaseCreditAmount = line.Amount, 
+                    Description = line.Description, 
+                    CostCenterId = line.CostCenterId, 
+                    LineOrder = lineOrder++ 
+                });
+            }
         }
         else
         {
-            // Payment: Debit Related, Credit Cash
-            journalEntry.Lines.Add(new JournalEntryLine { AccountId = request.RelatedAccountId, DebitAmount = request.Amount, CreditAmount = 0, BaseDebitAmount = request.Amount, BaseCreditAmount = 0, Description = request.Description, CostCenterId = request.CostCenterId, LineOrder = 1 });
-            journalEntry.Lines.Add(new JournalEntryLine { AccountId = request.AccountId, DebitAmount = 0, CreditAmount = request.Amount, BaseDebitAmount = 0, BaseCreditAmount = request.Amount, Description = request.Description, LineOrder = 2 });
+            // Payment: Credit the Header Account (Safe/Bank)
+            journalEntry.Lines.Add(new JournalEntryLine { 
+                AccountId = request.AccountId, 
+                DebitAmount = 0, CreditAmount = request.TotalAmount, 
+                BaseDebitAmount = 0, BaseCreditAmount = request.TotalAmount, 
+                Description = request.Description, 
+                LineOrder = lineOrder++ 
+            });
+            
+            // Debit all lines
+            foreach(var line in request.Lines)
+            {
+                journalEntry.Lines.Add(new JournalEntryLine { 
+                    AccountId = line.AccountId, 
+                    DebitAmount = line.Amount, CreditAmount = 0, 
+                    BaseDebitAmount = line.Amount, BaseCreditAmount = 0, 
+                    Description = line.Description, 
+                    CostCenterId = line.CostCenterId, 
+                    LineOrder = lineOrder++ 
+                });
+            }
         }
 
         // 4. Create Voucher
@@ -71,14 +133,25 @@ public class CreateVoucherCommandHandler : IRequestHandler<CreateVoucherCommand,
             VoucherNumber = voucherNumber,
             VoucherType = request.VoucherType,
             VoucherDate = request.VoucherDate,
-            Amount = request.Amount,
-            AccountId = request.AccountId,
-            RelatedAccountId = request.RelatedAccountId,
-            CostCenterId = request.CostCenterId,
+            TotalAmount = request.TotalAmount,
             Description = request.Description,
             Reference = request.Reference,
+            PaymentMethod = request.PaymentMethod,
+            AccountId = request.AccountId,
+            SafeId = request.SafeId,
+            BankId = request.BankId,
+            CheckNumber = request.CheckNumber,
+            CheckDate = request.CheckDate,
+            CheckBankName = request.CheckBankName,
             JournalEntry = journalEntry,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = DateTime.UtcNow,
+            Lines = request.Lines.Select(l => new VoucherLine
+            {
+                AccountId = l.AccountId,
+                CostCenterId = l.CostCenterId,
+                Amount = l.Amount,
+                Description = string.IsNullOrWhiteSpace(l.Description) ? request.Description : l.Description
+            }).ToList()
         };
 
         _context.Vouchers.Add(voucher);

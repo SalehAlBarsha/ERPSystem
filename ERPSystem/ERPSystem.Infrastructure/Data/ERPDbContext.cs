@@ -19,6 +19,7 @@ public class ERPDbContext : DbContext, IERPDbContext
     public DbSet<FiscalYear> FiscalYears => Set<FiscalYear>();
     public DbSet<FiscalPeriod> FiscalPeriods => Set<FiscalPeriod>();
     public DbSet<Voucher> Vouchers => Set<Voucher>();
+    public DbSet<VoucherLine> VoucherLines => Set<VoucherLine>();
     public DbSet<CostCenter> CostCenters => Set<CostCenter>();
     public DbSet<Safe> Safes => Set<Safe>();
     public DbSet<Bank> Banks => Set<Bank>();
@@ -34,18 +35,13 @@ public class ERPDbContext : DbContext, IERPDbContext
             entity.HasKey(e => e.Id);
             entity.HasIndex(e => e.VoucherNumber).IsUnique();
             entity.Property(e => e.VoucherNumber).HasMaxLength(50).IsRequired();
-            entity.Property(e => e.Amount).HasColumnType("decimal(18,4)");
+            entity.Property(e => e.TotalAmount).HasColumnType("decimal(18,4)");
             entity.Property(e => e.Description).HasMaxLength(500);
             entity.Property(e => e.Reference).HasMaxLength(200);
 
             entity.HasOne(e => e.Account)
                   .WithMany()
                   .HasForeignKey(e => e.AccountId)
-                  .OnDelete(DeleteBehavior.Restrict);
-
-            entity.HasOne(e => e.RelatedAccount)
-                  .WithMany()
-                  .HasForeignKey(e => e.RelatedAccountId)
                   .OnDelete(DeleteBehavior.Restrict);
 
             entity.HasOne(e => e.JournalEntry)

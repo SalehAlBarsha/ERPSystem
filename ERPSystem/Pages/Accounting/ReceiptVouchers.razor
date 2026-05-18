@@ -42,8 +42,7 @@ else
             <MudTh>التاريخ</MudTh>
             <MudTh>البيان</MudTh>
             <MudTh>حساب الصندوق/البنك</MudTh>
-            <MudTh>الحساب المقابل</MudTh>
-            <MudTh>المبلغ</MudTh>
+            <MudTh>الإجمالي</MudTh>
             <MudTh>الإجراءات</MudTh>
         </HeaderContent>
         <RowTemplate>
@@ -51,8 +50,7 @@ else
             <MudTd DataLabel="التاريخ">@context.VoucherDate.ToString("yyyy/MM/dd")</MudTd>
             <MudTd DataLabel="البيان">@context.Description</MudTd>
             <MudTd DataLabel="حساب الصندوق/البنك">@context.AccountNameAr</MudTd>
-            <MudTd DataLabel="الحساب المقابل">@context.RelatedAccountNameAr</MudTd>
-            <MudTd DataLabel="المبلغ" Style="color: #10b981; font-weight: bold;">@context.Amount.ToString("N2")</MudTd>
+            <MudTd DataLabel="الإجمالي" Style="color: #10b981; font-weight: bold;">@context.TotalAmount.ToString("N2")</MudTd>
             <MudTd DataLabel="الإجراءات">
                 <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" 
                            OnClick="@(() => Nav.NavigateTo($"/accounting/vouchers/{context.Id}"))">

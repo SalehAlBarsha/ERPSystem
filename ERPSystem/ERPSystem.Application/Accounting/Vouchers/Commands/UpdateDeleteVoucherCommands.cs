@@ -1,21 +1,37 @@
 using ERPSystem.Application.Common.Interfaces;
+using ERPSystem.Domain.Accounting.Entities;
 using ERPSystem.Domain.Accounting.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERPSystem.Application.Accounting.Vouchers.Commands;
 
-// === UPDATE VOUCHER COMMAND ===
+public class UpdateVoucherLineCommand
+{
+    public int AccountId { get; set; }
+    public int? CostCenterId { get; set; }
+    public decimal Amount { get; set; }
+    public string Description { get; set; } = string.Empty;
+}
+
 public class UpdateVoucherCommand : IRequest<bool>
 {
     public int Id { get; set; }
     public DateTime VoucherDate { get; set; }
-    public decimal Amount { get; set; }
-    public int AccountId { get; set; } 
-    public int RelatedAccountId { get; set; } 
-    public int? CostCenterId { get; set; }
+    public decimal TotalAmount { get; set; }
     public string Description { get; set; } = string.Empty;
     public string Reference { get; set; } = string.Empty;
+    
+    public PaymentMethod PaymentMethod { get; set; }
+    public int AccountId { get; set; } 
+    public int? SafeId { get; set; }
+    public int? BankId { get; set; }
+    
+    public string? CheckNumber { get; set; }
+    public DateTime? CheckDate { get; set; }
+    public string? CheckBankName { get; set; }
+
+    public List<UpdateVoucherLineCommand> Lines { get; set; } = new();
 }
 
 public class UpdateVoucherCommandHandler : IRequestHandler<UpdateVoucherCommand, bool>
@@ -30,6 +46,7 @@ public class UpdateVoucherCommandHandler : IRequestHandler<UpdateVoucherCommand,
     public async Task<bool> Handle(UpdateVoucherCommand request, CancellationToken cancellationToken)
     {
         var voucher = await _context.Vouchers
+            .Include(v => v.Lines)
             .Include(v => v.JournalEntry)
                 .ThenInclude(je => je.Lines)
             .FirstOrDefaultAsync(v => v.Id == request.Id, cancellationToken);
@@ -40,15 +57,36 @@ public class UpdateVoucherCommandHandler : IRequestHandler<UpdateVoucherCommand,
         if (voucher.JournalEntry?.Status == JournalEntryStatus.Posted)
             throw new Exception("لا يمكن تعديل السند لأن القيد المحاسبي المرتبط به مرحّل. الرجاء إلغاء ترحيل القيد أولاً.");
 
+        if (request.Lines == null || !request.Lines.Any())
+            throw new Exception("يجب إضافة سطر واحد على الأقل للسند.");
+            
+        var sumLines = request.Lines.Sum(l => l.Amount);
+        if (sumLines != request.TotalAmount)
+            throw new Exception("مجموع المبالغ في الأسطر لا يساوي إجمالي مبلغ السند.");
+
         // 1. Update Voucher
         voucher.VoucherDate = request.VoucherDate;
-        voucher.Amount = request.Amount;
-        voucher.AccountId = request.AccountId;
-        voucher.RelatedAccountId = request.RelatedAccountId;
-        voucher.CostCenterId = request.CostCenterId;
+        voucher.TotalAmount = request.TotalAmount;
         voucher.Description = request.Description;
         voucher.Reference = request.Reference;
+        voucher.PaymentMethod = request.PaymentMethod;
+        voucher.AccountId = request.AccountId;
+        voucher.SafeId = request.SafeId;
+        voucher.BankId = request.BankId;
+        voucher.CheckNumber = request.CheckNumber;
+        voucher.CheckDate = request.CheckDate;
+        voucher.CheckBankName = request.CheckBankName;
         voucher.UpdatedAt = DateTime.UtcNow;
+
+        // Replace Voucher Lines
+        _context.VoucherLines.RemoveRange(voucher.Lines);
+        voucher.Lines = request.Lines.Select(l => new VoucherLine
+        {
+            AccountId = l.AccountId,
+            CostCenterId = l.CostCenterId,
+            Amount = l.Amount,
+            Description = string.IsNullOrWhiteSpace(l.Description) ? request.Description : l.Description
+        }).ToList();
 
         // 2. Update Journal Entry if exists
         if (voucher.JournalEntry != null)
@@ -60,15 +98,44 @@ public class UpdateVoucherCommandHandler : IRequestHandler<UpdateVoucherCommand,
             // Remove existing lines and recreate them
             _context.JournalEntryLines.RemoveRange(voucher.JournalEntry.Lines);
 
+            int lineOrder = 1;
             if (voucher.VoucherType == VoucherType.Receipt)
             {
-                voucher.JournalEntry.Lines.Add(new Domain.Accounting.Entities.JournalEntryLine { JournalEntryId = voucher.JournalEntry.Id, AccountId = request.AccountId, DebitAmount = request.Amount, CreditAmount = 0, BaseDebitAmount = request.Amount, BaseCreditAmount = 0, Description = request.Description, LineOrder = 1 });
-                voucher.JournalEntry.Lines.Add(new Domain.Accounting.Entities.JournalEntryLine { JournalEntryId = voucher.JournalEntry.Id, AccountId = request.RelatedAccountId, DebitAmount = 0, CreditAmount = request.Amount, BaseDebitAmount = 0, BaseCreditAmount = request.Amount, Description = request.Description, CostCenterId = request.CostCenterId, LineOrder = 2 });
+                voucher.JournalEntry.Lines.Add(new JournalEntryLine { 
+                    JournalEntryId = voucher.JournalEntry.Id, AccountId = request.AccountId, 
+                    DebitAmount = request.TotalAmount, CreditAmount = 0, 
+                    BaseDebitAmount = request.TotalAmount, BaseCreditAmount = 0, 
+                    Description = request.Description, LineOrder = lineOrder++ 
+                });
+                
+                foreach(var line in request.Lines)
+                {
+                    voucher.JournalEntry.Lines.Add(new JournalEntryLine { 
+                        JournalEntryId = voucher.JournalEntry.Id, AccountId = line.AccountId, 
+                        DebitAmount = 0, CreditAmount = line.Amount, 
+                        BaseDebitAmount = 0, BaseCreditAmount = line.Amount, 
+                        Description = line.Description, CostCenterId = line.CostCenterId, LineOrder = lineOrder++ 
+                    });
+                }
             }
             else
             {
-                voucher.JournalEntry.Lines.Add(new Domain.Accounting.Entities.JournalEntryLine { JournalEntryId = voucher.JournalEntry.Id, AccountId = request.RelatedAccountId, DebitAmount = request.Amount, CreditAmount = 0, BaseDebitAmount = request.Amount, BaseCreditAmount = 0, Description = request.Description, CostCenterId = request.CostCenterId, LineOrder = 1 });
-                voucher.JournalEntry.Lines.Add(new Domain.Accounting.Entities.JournalEntryLine { JournalEntryId = voucher.JournalEntry.Id, AccountId = request.AccountId, DebitAmount = 0, CreditAmount = request.Amount, BaseDebitAmount = 0, BaseCreditAmount = request.Amount, Description = request.Description, LineOrder = 2 });
+                voucher.JournalEntry.Lines.Add(new JournalEntryLine { 
+                    JournalEntryId = voucher.JournalEntry.Id, AccountId = request.AccountId, 
+                    DebitAmount = 0, CreditAmount = request.TotalAmount, 
+                    BaseDebitAmount = 0, BaseCreditAmount = request.TotalAmount, 
+                    Description = request.Description, LineOrder = lineOrder++ 
+                });
+                
+                foreach(var line in request.Lines)
+                {
+                    voucher.JournalEntry.Lines.Add(new JournalEntryLine { 
+                        JournalEntryId = voucher.JournalEntry.Id, AccountId = line.AccountId, 
+                        DebitAmount = line.Amount, CreditAmount = 0, 
+                        BaseDebitAmount = line.Amount, BaseCreditAmount = 0, 
+                        Description = line.Description, CostCenterId = line.CostCenterId, LineOrder = lineOrder++ 
+                    });
+                }
             }
         }
 
@@ -95,6 +162,7 @@ public class DeleteVoucherCommandHandler : IRequestHandler<DeleteVoucherCommand,
     public async Task<bool> Handle(DeleteVoucherCommand request, CancellationToken cancellationToken)
     {
         var voucher = await _context.Vouchers
+            .Include(v => v.Lines)
             .Include(v => v.JournalEntry)
                 .ThenInclude(je => je.Lines)
             .FirstOrDefaultAsync(v => v.Id == request.Id, cancellationToken);
@@ -111,6 +179,7 @@ public class DeleteVoucherCommandHandler : IRequestHandler<DeleteVoucherCommand,
             _context.JournalEntries.Remove(voucher.JournalEntry);
         }
 
+        _context.VoucherLines.RemoveRange(voucher.Lines);
         _context.Vouchers.Remove(voucher);
         
         await _context.SaveChangesAsync(cancellationToken);

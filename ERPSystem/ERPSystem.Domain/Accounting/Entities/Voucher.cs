@@ -8,21 +8,30 @@ public class Voucher : AuditableEntity
     public string VoucherNumber { get; set; } = string.Empty;
     public VoucherType VoucherType { get; set; }
     public DateTime VoucherDate { get; set; }
-    public decimal Amount { get; set; }
-    
-    // For Receipt: Cash/Bank Account (Debit), Related Account (Credit)
-    // For Payment: Cash/Bank Account (Credit), Related Account (Debit)
-    public int AccountId { get; set; } 
-    public Account Account { get; set; } = null!;
-    
-    public int RelatedAccountId { get; set; } 
-    public Account RelatedAccount { get; set; } = null!;
-    
+    public decimal TotalAmount { get; set; }
     public string Description { get; set; } = string.Empty;
     public string Reference { get; set; } = string.Empty; 
     
-    public int? CostCenterId { get; set; }
-    public CostCenter? CostCenter { get; set; }
+    // How the money is received/paid
+    public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.Safe;
+    
+    // The main account (Safe/Bank/Check/Account) affected
+    public int AccountId { get; set; }
+    public Account Account { get; set; } = null!;
+
+    public int? SafeId { get; set; }
+    public Safe? Safe { get; set; }
+
+    public int? BankId { get; set; }
+    public Bank? Bank { get; set; }
+
+    // Check specific fields
+    public string? CheckNumber { get; set; }
+    public DateTime? CheckDate { get; set; }
+    public string? CheckBankName { get; set; }
+
+    // Multiple lines for multiple customers/vendors
+    public ICollection<VoucherLine> Lines { get; set; } = new List<VoucherLine>();
 
     public int? JournalEntryId { get; set; }
     public JournalEntry? JournalEntry { get; set; }
