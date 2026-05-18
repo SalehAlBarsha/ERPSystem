@@ -1,149 +1,329 @@
 @page "/accounting/journal-entries/{Id:int}"
 @using ERPSystem.Application.Accounting.JournalEntries.DTOs
+@using ERPSystem.Application.Accounting.JournalEntries.Commands
+@using ERPSystem.Application.Accounting.Accounts.DTOs
 @using ERPSystem.Application.Accounting.CostCenters
 @using ERPSystem.Domain.Accounting.Enums
 @inject HttpClient Http
 @inject ISnackbar Snackbar
-@inject NavigationManager NavigationManager
+@inject NavigationManager Nav
+@inject IDialogService Dialog
 
 @if (entry == null)
 {
     <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
 }
-else
+else if (!_edit)
 {
+    @* VIEW MODE *@
     <div class="d-flex align-center mb-4">
-        <MudText Typo="Typo.h4">قيد رقم: @entry.EntryNumber</MudText>
+        <MudText Typo="Typo.h4">قيد: @entry.EntryNumber</MudText>
         <MudSpacer />
-        @switch (entry.Status)
-        {
-            case JournalEntryStatus.Draft:
-                <MudChip T="string" Color="Color.Default" Size="Size.Medium">مسودة</MudChip>
-                break;
-            case JournalEntryStatus.Posted:
-                <MudChip T="string" Color="Color.Success" Size="Size.Medium">مرحّل</MudChip>
-                break;
-            case JournalEntryStatus.Voided:
-                <MudChip T="string" Color="Color.Error" Size="Size.Medium">ملغي</MudChip>
-                break;
-        }
+        <MudChip T="string" Color="@StatusColor" Size="Size.Medium">@StatusText</MudChip>
     </div>
-
-    @* Entry Header *@
     <MudPaper Elevation="2" Class="pa-4 mb-4">
         <MudGrid>
-            <MudItem xs="12" md="4">
-                <MudText Typo="Typo.caption" Class="mud-text-secondary">التاريخ</MudText>
-                <MudText Typo="Typo.body1">@entry.EntryDate.ToString("yyyy/MM/dd")</MudText>
-            </MudItem>
-            <MudItem xs="12" md="4">
-                <MudText Typo="Typo.caption" Class="mud-text-secondary">البيان</MudText>
-                <MudText Typo="Typo.body1">@entry.Description</MudText>
-            </MudItem>
-            <MudItem xs="12" md="4">
-                <MudText Typo="Typo.caption" Class="mud-text-secondary">المرجع</MudText>
-                <MudText Typo="Typo.body1">@(entry.Reference ?? "-")</MudText>
-            </MudItem>
+            <MudItem xs="4"><MudText Typo="Typo.caption">التاريخ</MudText><MudText>@entry.EntryDate.ToString("yyyy/MM/dd")</MudText></MudItem>
+            <MudItem xs="4"><MudText Typo="Typo.caption">البيان</MudText><MudText>@entry.Description</MudText></MudItem>
+            <MudItem xs="4"><MudText Typo="Typo.caption">المرجع</MudText><MudText>@(entry.Reference ?? "-")</MudText></MudItem>
         </MudGrid>
     </MudPaper>
-
-    @* Entry Lines *@
     <MudPaper Elevation="2" Class="pa-4 mb-4">
-        <MudText Typo="Typo.h6" Class="mb-3">سطور القيد</MudText>
         <MudSimpleTable Dense="true" Hover="true" Striped="true">
-            <thead>
-                <tr>
-                    <th>#</th>
-                    <th>رمز الحساب</th>
-                    <th>اسم الحساب</th>
-                    <th>البيان</th>
-                    <th>مركز التكلفة</th>
-                    <th style="text-align: left;">مدين</th>
-                    <th style="text-align: left;">دائن</th>
-                </tr>
-            </thead>
+            <thead><tr><th>#</th><th>الحساب</th><th>البيان</th><th>م.تكلفة</th><th>مدين</th><th>دائن</th></tr></thead>
             <tbody>
-                @foreach (var line in entry.Lines)
+                @foreach (var l in entry.Lines)
                 {
                     <tr>
-                        <td>@line.LineOrder</td>
-                        <td>@line.AccountCode</td>
-                        <td>@line.AccountNameAr</td>
-                        <td>@(line.Description ?? "-")</td>
-                        <td>@(line.CostCenterName ?? "-")</td>
-                        <td style="text-align: left; color: @(line.DebitAmount > 0 ? "#10b981" : "inherit");">
-                            @(line.DebitAmount > 0 ? line.DebitAmount.ToString("N2") : "-")
-                        </td>
-                        <td style="text-align: left; color: @(line.CreditAmount > 0 ? "#ef4444" : "inherit");">
-                            @(line.CreditAmount > 0 ? line.CreditAmount.ToString("N2") : "-")
-                        </td>
+                        <td>@l.LineOrder</td><td>@l.AccountCode - @l.AccountNameAr</td>
+                        <td>@(l.Description ?? "-")</td><td>@(l.CostCenterName ?? "-")</td>
+                        <td style="color:#10b981">@(l.DebitAmount > 0 ? l.DebitAmount.ToString("N2") : "-")</td>
+                        <td style="color:#ef4444">@(l.CreditAmount > 0 ? l.CreditAmount.ToString("N2") : "-")</td>
                     </tr>
                 }
-                <tr style="font-weight: bold; border-top: 2px solid var(--erp-border);">
-                    <td colspan="5" style="text-align: left;">الإجمالي</td>
-                    <td style="text-align: left; color: #10b981;">@entry.TotalDebit.ToString("N2")</td>
-                    <td style="text-align: left; color: #ef4444;">@entry.TotalCredit.ToString("N2")</td>
+                <tr style="font-weight:bold;border-top:2px solid #e2e8f0">
+                    <td colspan="4">الإجمالي</td>
+                    <td style="color:#10b981">@entry.TotalDebit.ToString("N2")</td>
+                    <td style="color:#ef4444">@entry.TotalCredit.ToString("N2")</td>
                 </tr>
             </tbody>
         </MudSimpleTable>
     </MudPaper>
-
-    @* Action Buttons *@
-    <div class="d-flex gap-3">
+    <div class="d-flex gap-3 flex-wrap">
         @if (entry.Status == JournalEntryStatus.Draft)
         {
-            <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.CheckCircle"
-                       OnClick="PostEntry">ترحيل القيد</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="PostEntry" Disabled="_busy">ترحيل</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="EnterEdit">تعديل</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="DeleteEntry" Disabled="_busy">حذف</MudButton>
         }
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print"
-                   OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{Id}/print"))">
-            طباعة
-        </MudButton>
-        <MudButton Variant="Variant.Outlined" Color="Color.Default"
-                   OnClick="@(() => NavigationManager.NavigateTo("/accounting/journal-entries"))">
-            رجوع للقائمة
-        </MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Default" OnClick="@(() => Nav.NavigateTo($"/accounting/journal-entries/{Id}/print"))">طباعة</MudButton>
+        <MudButton Variant="Variant.Outlined" OnClick="@(() => Nav.NavigateTo("/accounting/journal-entries"))">رجوع</MudButton>
+    </div>
+}
+else
+{
+    @* EDIT MODE *@
+    <MudText Typo="Typo.h4" Class="mb-4">تعديل القيد: @entry.EntryNumber</MudText>
+    <MudPaper Elevation="2" Class="pa-4 mb-4">
+        <MudGrid>
+            <MudItem xs="3"><MudDatePicker @bind-Date="eDate" Label="التاريخ" DateFormat="yyyy/MM/dd" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="6"><MudTextField @bind-Value="eDesc" Label="البيان" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="3"><MudTextField @bind-Value="eRef" Label="المرجع" Variant="Variant.Outlined" /></MudItem>
+        </MudGrid>
+    </MudPaper>
+    <MudPaper Elevation="2" Class="pa-4 mb-4">
+        <div class="d-flex align-center mb-3">
+            <MudText Typo="Typo.h6">السطور</MudText><MudSpacer />
+            <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => eLines.Add(new()))">+ سطر</MudButton>
+        </div>
+        @for (int i = 0; i < eLines.Count; i++)
+        {
+            var idx = i;
+            <MudPaper Elevation="0" Class="pa-3 mb-2" Style="border:1px solid #e2e8f0;border-radius:8px">
+                <MudGrid>
+                    <MudItem xs="4">
+                        <MudAutocomplete T="AccountDto" Label="الحساب" @bind-Value="eLines[idx].Acc"
+                            SearchFunc="SearchAcc" ToStringFunc="@(a => a==null?"":$"{a.AccountCode} - {a.AccountNameAr}")"
+                            Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="15" />
+                    </MudItem>
+                    <MudItem xs="2"><MudTextField @bind-Value="eLines[idx].DbTxt" Label="مدين" Variant="Variant.Outlined" Margin="Margin.Dense" TextChanged="@((string v) => OnDb(idx,v))" /></MudItem>
+                    <MudItem xs="2"><MudTextField @bind-Value="eLines[idx].CrTxt" Label="دائن" Variant="Variant.Outlined" Margin="Margin.Dense" TextChanged="@((string v) => OnCr(idx,v))" /></MudItem>
+                    <MudItem xs="2">
+                        <MudAutocomplete T="CostCenterDto" Label="م.تكلفة" @bind-Value="eLines[idx].CC"
+                            SearchFunc="SearchCC" ToStringFunc="@(c => c==null?"":$"{c.Code} - {c.NameAr}")"
+                            Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="10" />
+                    </MudItem>
+                    <MudItem xs="2" Class="d-flex align-center gap-1">
+                        <MudTextField @bind-Value="eLines[idx].Desc" Label="البيان" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        @if (eLines.Count > 2) { <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" Color="Color.Error" OnClick="@(() => eLines.RemoveAt(idx))" /> }
+                    </MudItem>
+                </MudGrid>
+            </MudPaper>
+        }
+        <MudPaper Elevation="0" Class="pa-3 mt-3" Style="@TotalStyle">
+            <MudGrid>
+                <MudItem xs="4"><MudText Style="font-weight:700">الإجمالي</MudText></MudItem>
+                <MudItem xs="2"><MudText Style="font-weight:700;color:#10b981">@TD.ToString("N2")</MudText></MudItem>
+                <MudItem xs="2"><MudText Style="font-weight:700;color:#ef4444">@TC.ToString("N2")</MudText></MudItem>
+                <MudItem xs="4">
+                    @if (Bal && TD > 0) { <MudText Color="Color.Success">✅ متوازن</MudText> }
+                    else if (TD > 0 || TC > 0) { <MudText Color="Color.Error">❌ فرق: @Math.Abs(TD-TC).ToString("N2")</MudText> }
+                </MudItem>
+            </MudGrid>
+        </MudPaper>
+    </MudPaper>
+    <div class="d-flex gap-3">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveEdit" Disabled="@(!Bal||TD==0||_busy)">حفظ</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="SaveAndPost" Disabled="@(!Bal||TD==0||_busy)">حفظ وترحيل</MudButton>
+        <MudButton Variant="Variant.Outlined" OnClick="@(() => _edit=false)">إلغاء</MudButton>
     </div>
 }
 
 @code {
     [Parameter] public int Id { get; set; }
+    
     private JournalEntryDto? entry;
+    private bool _busy;
+    private bool _edit;
+    
+    private DateTime? eDate;
+    private string eDesc = string.Empty;
+    private string? eRef;
+    private List<EditLine> eLines = new();
+    
+    private List<AccountDto> allAccounts = new();
+    private List<CostCenterDto> allCCs = new();
+
+    private Color StatusColor => entry?.Status switch {
+        JournalEntryStatus.Draft => Color.Warning,
+        JournalEntryStatus.Posted => Color.Success,
+        JournalEntryStatus.Voided => Color.Error,
+        _ => Color.Default
+    };
+
+    private string StatusText => entry?.Status switch {
+        JournalEntryStatus.Draft => "مسودة",
+        JournalEntryStatus.Posted => "مرحّل",
+        JournalEntryStatus.Voided => "ملغي",
+        _ => "غير معروف"
+    };
 
     protected override async Task OnInitializedAsync()
     {
+        await LoadEntry();
+        try {
+            allAccounts = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts") ?? new();
+            allCCs = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters") ?? new();
+        } catch { }
+    }
+
+    private async Task LoadEntry()
+    {
         try
         {
-            var entries = await Http.GetFromJsonAsync<List<JournalEntryDto>>("api/JournalEntries");
-            entry = entries?.FirstOrDefault(e => e.Id == Id);
-            if (entry == null)
-                Snackbar.Add("القيد غير موجود", Severity.Error);
+            entry = await Http.GetFromJsonAsync<JournalEntryDto>($"api/JournalEntries/{Id}");
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+            Snackbar.Add("خطأ في جلب القيد", Severity.Error);
         }
     }
 
     private async Task PostEntry()
     {
+        _busy = true;
         try
         {
-            var response = await Http.PostAsync($"api/JournalEntries/{Id}/post", null);
-            if (response.IsSuccessStatusCode)
+            var res = await Http.PostAsync($"api/JournalEntries/{Id}/post", null);
+            if (res.IsSuccessStatusCode)
             {
-                Snackbar.Add("تم ترحيل القيد بنجاح ✅", Severity.Success);
-                NavigationManager.NavigateTo("/accounting/journal-entries");
+                Snackbar.Add("تم ترحيل القيد بنجاح", Severity.Success);
+                await LoadEntry();
             }
             else
             {
-                var error = await response.Content.ReadAsStringAsync();
-                Snackbar.Add($"فشل: {error}", Severity.Error);
+                var err = await res.Content.ReadAsStringAsync();
+                Snackbar.Add($"خطأ: {err}", Severity.Error);
             }
         }
-        catch (Exception ex)
+        finally { _busy = false; }
+    }
+
+    private async Task DeleteEntry()
+    {
+        bool? result = await Dialog.ShowMessageBoxAsync("تأكيد", "هل أنت متأكد من حذف هذا القيد؟", yesText: "نعم", cancelText: "لا");
+        if (result != true) return;
+        
+        _busy = true;
+        try
         {
-            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+            var res = await Http.DeleteAsync($"api/JournalEntries/{Id}");
+            if (res.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم حذف القيد بنجاح", Severity.Success);
+                Nav.NavigateTo("/accounting/journal-entries");
+            }
+            else
+            {
+                var err = await res.Content.ReadAsStringAsync();
+                Snackbar.Add($"خطأ: {err}", Severity.Error);
+            }
         }
+        finally { _busy = false; }
+    }
+
+    private void EnterEdit()
+    {
+        if (entry == null) return;
+        eDate = entry.EntryDate;
+        eDesc = entry.Description;
+        eRef = entry.Reference;
+        eLines.Clear();
+        foreach (var l in entry.Lines)
+        {
+            var acc = allAccounts.FirstOrDefault(a => a.Id == l.AccountId);
+            var cc = l.CostCenterId.HasValue ? allCCs.FirstOrDefault(c => c.Id == l.CostCenterId.Value) : null;
+            eLines.Add(new EditLine
+            {
+                Acc = acc,
+                CC = cc,
+                DbTxt = l.DebitAmount > 0 ? l.DebitAmount.ToString("G") : "",
+                CrTxt = l.CreditAmount > 0 ? l.CreditAmount.ToString("G") : "",
+                Desc = l.Description ?? ""
+            });
+        }
+        _edit = true;
+    }
+
+    private async Task SaveEdit() => await DoSave(false);
+    
+    private async Task SaveAndPost() => await DoSave(true);
+
+    private async Task DoSave(bool post)
+    {
+        _busy = true;
+        try
+        {
+            var cmd = new UpdateJournalEntryCommand
+            {
+                EntryDate = eDate ?? DateTime.Today,
+                Description = eDesc,
+                Reference = eRef,
+                Lines = eLines.Select(l => new JournalEntryLineInput
+                {
+                    AccountId = l.Acc?.Id ?? 0,
+                    CostCenterId = l.CC?.Id,
+                    DebitAmount = decimal.TryParse(l.DbTxt, out var d) ? d : 0,
+                    CreditAmount = decimal.TryParse(l.CrTxt, out var c) ? c : 0,
+                    Description = l.Desc
+                }).ToList()
+            };
+            
+            var res = await Http.PutAsJsonAsync($"api/JournalEntries/{Id}", cmd);
+            if (res.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم حفظ التعديلات بنجاح", Severity.Success);
+                _edit = false;
+                
+                if (post)
+                {
+                    var postRes = await Http.PostAsync($"api/JournalEntries/{Id}/post", null);
+                    if (postRes.IsSuccessStatusCode)
+                        Snackbar.Add("تم الترحيل", Severity.Success);
+                    else
+                        Snackbar.Add("تم الحفظ لكن فشل الترحيل", Severity.Warning);
+                }
+                
+                await LoadEntry();
+            }
+            else
+            {
+                var err = await res.Content.ReadAsStringAsync();
+                Snackbar.Add($"خطأ: {err}", Severity.Error);
+            }
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task<IEnumerable<AccountDto>> SearchAcc(string val, CancellationToken token)
+    {
+        await Task.Yield();
+        if (string.IsNullOrEmpty(val)) return allAccounts.Where(a => !a.IsSummary).Take(15);
+        return allAccounts.Where(a => !a.IsSummary && (a.AccountCode.Contains(val) || a.AccountNameAr.Contains(val))).Take(15);
+    }
+
+    private async Task<IEnumerable<CostCenterDto>> SearchCC(string val, CancellationToken token)
+    {
+        await Task.Yield();
+        if (string.IsNullOrEmpty(val)) return allCCs.Take(10);
+        return allCCs.Where(c => c.Code.Contains(val) || c.NameAr.Contains(val)).Take(10);
+    }
+
+    private void OnDb(int index, string val)
+    {
+        eLines[index].DbTxt = val;
+        if (!string.IsNullOrEmpty(val) && decimal.TryParse(val, out var d) && d > 0)
+            eLines[index].CrTxt = "";
+    }
+
+    private void OnCr(int index, string val)
+    {
+        eLines[index].CrTxt = val;
+        if (!string.IsNullOrEmpty(val) && decimal.TryParse(val, out var c) && c > 0)
+            eLines[index].DbTxt = "";
+    }
+
+    decimal TD => eLines.Sum(l => decimal.TryParse(l.DbTxt, out var d) ? d : 0);
+    decimal TC => eLines.Sum(l => decimal.TryParse(l.CrTxt, out var c) ? c : 0);
+    bool Bal => TD == TC && TD > 0;
+    string TotalStyle => Bal ? "background-color: #f0fdf4;" : "background-color: #fef2f2;";
+
+    public class EditLine
+    {
+        public AccountDto? Acc { get; set; }
+        public CostCenterDto? CC { get; set; }
+        public string DbTxt { get; set; } = string.Empty;
+        public string CrTxt { get; set; } = string.Empty;
+        public string Desc { get; set; } = string.Empty;
     }
 }

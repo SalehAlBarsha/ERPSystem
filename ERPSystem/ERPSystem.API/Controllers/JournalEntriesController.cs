@@ -1,4 +1,6 @@
+using ERPSystem.Application.Accounting.AccountStatements;
 using ERPSystem.Application.Accounting.JournalEntries.Commands;
+using ERPSystem.Application.Accounting.JournalEntries.DTOs;
 using ERPSystem.Application.Accounting.JournalEntries.Queries;
 using ERPSystem.Domain.Accounting.Enums;
 using MediatR;
@@ -11,55 +13,91 @@ namespace ERPSystem.API.Controllers;
 public class JournalEntriesController : ControllerBase
 {
     private readonly IMediator _mediator;
-
-    public JournalEntriesController(IMediator mediator)
-    {
-        _mediator = mediator;
-    }
+    public JournalEntriesController(IMediator mediator) => _mediator = mediator;
 
     [HttpGet]
     public async Task<IActionResult> GetJournalEntries(
-        [FromQuery] DateTime? fromDate,
-        [FromQuery] DateTime? toDate,
-        [FromQuery] int? status,
-        [FromQuery] bool? isDistributed)
+        [FromQuery] DateTime? fromDate, [FromQuery] DateTime? toDate,
+        [FromQuery] int? status, [FromQuery] bool? isDistributed)
     {
         var query = new GetJournalEntriesQuery
         {
-            FromDate = fromDate,
-            ToDate = toDate,
+            FromDate = fromDate, ToDate = toDate,
             Status = status.HasValue ? (JournalEntryStatus)status.Value : null,
             IsDistributed = isDistributed
         };
-        var entries = await _mediator.Send(query);
-        return Ok(entries);
+        return Ok(await _mediator.Send(query));
+    }
+
+    [HttpGet("{id}")]
+    public async Task<IActionResult> GetById(int id)
+    {
+        var entries = await _mediator.Send(new GetJournalEntriesQuery());
+        var entry = entries.FirstOrDefault(e => e.Id == id);
+        if (entry == null) return NotFound(new { Error = "القيد غير موجود" });
+        return Ok(entry);
     }
 
     [HttpPost]
-    public async Task<IActionResult> CreateJournalEntry([FromBody] CreateJournalEntryCommand command)
+    public async Task<IActionResult> Create([FromBody] CreateJournalEntryCommand command)
+    {
+        try { return Ok(new { Id = await _mediator.Send(command) }); }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
+
+    [HttpPut("{id}")]
+    public async Task<IActionResult> Update(int id, [FromBody] UpdateJournalEntryCommand command)
     {
         try
         {
-            var entryId = await _mediator.Send(command);
-            return Ok(new { Id = entryId });
+            command.Id = id;
+            await _mediator.Send(command);
+            return Ok(new { Success = true });
         }
-        catch (Exception ex)
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
+
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> Delete(int id)
+    {
+        try
         {
-            return BadRequest(new { Error = ex.Message });
+            await _mediator.Send(new DeleteJournalEntryCommand { Id = id });
+            return Ok(new { Success = true });
         }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
 
     [HttpPost("{id}/post")]
-    public async Task<IActionResult> PostJournalEntry(int id)
+    public async Task<IActionResult> Post(int id)
     {
         try
         {
             await _mediator.Send(new PostJournalEntryCommand { Id = id });
             return Ok(new { Success = true });
         }
-        catch (Exception ex)
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
+}
+
+[ApiController]
+[Route("api/[controller]")]
+public class AccountStatementController : ControllerBase
+{
+    private readonly IMediator _mediator;
+    public AccountStatementController(IMediator mediator) => _mediator = mediator;
+
+    [HttpGet]
+    public async Task<IActionResult> Get([FromQuery] int accountId, [FromQuery] DateTime fromDate, [FromQuery] DateTime toDate)
+    {
+        try
         {
-            return BadRequest(new { Error = ex.Message });
+            var result = await _mediator.Send(new GetAccountStatementQuery
+            {
+                AccountId = accountId, FromDate = fromDate, ToDate = toDate
+            });
+            return Ok(result);
         }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
 }
