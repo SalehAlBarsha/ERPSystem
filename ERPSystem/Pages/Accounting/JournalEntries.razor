@@ -233,93 +233,29 @@
         if (entry == null || !entry.Lines.Any()) return;
         var allCCs = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters") ?? new();
 
-        decimal amt = 0;
-        List<ERPSystem.Pages.Accounting.Components.CostCenterDistributionDialog.DistRow>? existingDist = null;
-        bool isDebit = true;
-        int mainAccountId = 0;
-
-        var distLines = entry.Lines.Where(l => l.CostCenterId.HasValue).ToList();
-        if (entry.IsDistributed && distLines.Any())
-        {
-            isDebit = distLines.Any(l => l.DebitAmount > 0);
-            amt = distLines.Sum(l => isDebit ? l.DebitAmount : l.CreditAmount);
-            mainAccountId = distLines.First().AccountId;
-            existingDist = distLines.Select(l => new ERPSystem.Pages.Accounting.Components.CostCenterDistributionDialog.DistRow
-            {
-                CostCenter = allCCs.FirstOrDefault(c => c.Id == l.CostCenterId),
-                AmountText = (isDebit ? l.DebitAmount : l.CreditAmount).ToString("G"),
-                Percentage = amt > 0 ? (((isDebit ? l.DebitAmount : l.CreditAmount) / amt) * 100m).ToString("G") : "0"
-            }).ToList();
-        }
-        else
-        {
-            var targetLine = entry.Lines.FirstOrDefault(l => l.DebitAmount > 0 && !l.CostCenterId.HasValue) 
-                          ?? entry.Lines.FirstOrDefault(l => l.DebitAmount > 0) 
-                          ?? entry.Lines.FirstOrDefault();
-            if (targetLine == null) return;
-            amt = targetLine.DebitAmount > 0 ? targetLine.DebitAmount : targetLine.CreditAmount;
-            isDebit = targetLine.DebitAmount > 0;
-            mainAccountId = targetLine.AccountId;
-        }
-
-        if (amt == 0) return;
-
         var parameters = new DialogParameters
         {
-            ["LineAmount"] = amt,
-            ["AllCostCenters"] = allCCs,
-            ["ExistingDistributions"] = existingDist
+            ["Entry"] = entry,
+            ["AllCostCenters"] = allCCs
         };
-        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Large, FullWidth = true };
         var dialog = await Dialog.ShowAsync<ERPSystem.Pages.Accounting.Components.CostCenterDistributionDialog>(entry.IsDistributed ? "تعديل توزيع مراكز التكلفة" : "توزيع مراكز التكلفة", parameters, options);
         var result = await dialog.Result;
         if (result != null && !result.Canceled && result.Data != null)
         {
-            var distItems = result.Data as List<ERPSystem.Pages.Accounting.Components.CostCenterDistributionDialog.DistRow>;
+            var distItems = result.Data as List<ERPSystem.Pages.Accounting.Components.CostCenterDistributionDialog.EntryLineItem>;
             if (distItems != null && distItems.Any())
             {
-                var updatedLines = new List<JournalEntryLineInput>();
-                var untouchedLines = entry.Lines.Where(l => !l.CostCenterId.HasValue).ToList();
-                if (!entry.IsDistributed && untouchedLines.Any())
+                var updatedLines = distItems.Select(l => new JournalEntryLineInput
                 {
-                    var targetLine = entry.Lines.FirstOrDefault(l => l.DebitAmount > 0 && !l.CostCenterId.HasValue) 
-                                  ?? entry.Lines.FirstOrDefault(l => l.DebitAmount > 0) 
-                                  ?? entry.Lines.FirstOrDefault();
-                    if (targetLine != null)
-                    {
-                        untouchedLines = untouchedLines.Where(l => l.Id != targetLine.Id).ToList();
-                    }
-                }
-
-                foreach (var existingLine in untouchedLines)
-                {
-                    updatedLines.Add(new JournalEntryLineInput
-                    {
-                        AccountId = existingLine.AccountId,
-                        CostCenterId = existingLine.CostCenterId,
-                        CustomerId = existingLine.CustomerId,
-                        VendorId = existingLine.VendorId,
-                        Description = existingLine.Description,
-                        DebitAmount = existingLine.DebitAmount,
-                        CreditAmount = existingLine.CreditAmount
-                    });
-                }
-
-                var sampleLine = entry.Lines.FirstOrDefault(l => l.AccountId == mainAccountId) ?? entry.Lines.FirstOrDefault();
-                foreach (var dItem in distItems)
-                {
-                    var curAmt = decimal.TryParse(dItem.AmountText, out var ca) ? ca : 0;
-                    updatedLines.Add(new JournalEntryLineInput
-                    {
-                        AccountId = mainAccountId,
-                        CostCenterId = dItem.CostCenter?.Id,
-                        CustomerId = sampleLine?.CustomerId,
-                        VendorId = sampleLine?.VendorId,
-                        Description = sampleLine?.Description ?? entry.Description,
-                        DebitAmount = isDebit ? curAmt : 0,
-                        CreditAmount = isDebit ? 0 : curAmt
-                    });
-                }
+                    AccountId = l.AccountId,
+                    CostCenterId = l.CostCenter?.Id,
+                    CustomerId = l.CustomerId,
+                    VendorId = l.VendorId,
+                    Description = l.Description ?? "",
+                    DebitAmount = l.DebitAmount,
+                    CreditAmount = l.CreditAmount
+                }).ToList();
 
                 var cmd = new UpdateJournalEntryCommand
                 {
@@ -346,5 +282,6 @@
                 }
             }
         }
+    }
     }
 }

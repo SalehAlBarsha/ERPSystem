@@ -54,7 +54,6 @@ public class GetJournalEntriesQueryHandler : IRequestHandler<GetJournalEntriesQu
 
         var result = entries.Select(e =>
         {
-            var allLinesHaveCostCenter = e.Lines.All(l => l.CostCenterId.HasValue);
             return new JournalEntryDto
             {
                 Id = e.Id,
@@ -65,7 +64,7 @@ public class GetJournalEntriesQueryHandler : IRequestHandler<GetJournalEntriesQu
                 Status = e.Status,
                 TotalDebit = e.Lines.Sum(l => l.DebitAmount),
                 TotalCredit = e.Lines.Sum(l => l.CreditAmount),
-                IsDistributed = e.Lines.Any() && allLinesHaveCostCenter,
+                IsDistributed = e.Lines.Any(l => l.CostCenterId.HasValue),
                 CurrencyId = e.CurrencyId,
                 CurrencyName = e.Currency?.Code ?? "",
                 ExchangeRate = e.ExchangeRate,
