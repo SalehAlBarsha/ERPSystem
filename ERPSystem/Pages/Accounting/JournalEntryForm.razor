@@ -358,14 +358,14 @@
             if (distItems != null && distItems.Any())
             {
                 var isDebit = lines[index].DebitAmount > 0;
-                var firstAmt = decimal.Parse(distItems[0].AmountText);
+                var firstAmt = decimal.TryParse(distItems[0].AmountText, out var fa) ? fa : 0;
                 lines[index].SelectedCostCenter = distItems[0].CostCenter;
-                if (isDebit) { lines[index].DebitAmount = firstAmt; lines[index].DebitText = firstAmt.ToString("0.00"); }
-                else { lines[index].CreditAmount = firstAmt; lines[index].CreditText = firstAmt.ToString("0.00"); }
+                if (isDebit) { lines[index].DebitAmount = firstAmt; lines[index].DebitText = firstAmt.ToString("G"); }
+                else { lines[index].CreditAmount = firstAmt; lines[index].CreditText = firstAmt.ToString("G"); }
 
                 for (int i = 1; i < distItems.Count; i++)
                 {
-                    var curAmt = decimal.Parse(distItems[i].AmountText);
+                    var curAmt = decimal.TryParse(distItems[i].AmountText, out var ca) ? ca : 0;
                     var newLine = new LineModel
                     {
                         SelectedAccount = lines[index].SelectedAccount,
@@ -373,8 +373,8 @@
                         Description = lines[index].Description,
                         SelectedParty = lines[index].SelectedParty
                     };
-                    if (isDebit) { newLine.DebitAmount = curAmt; newLine.DebitText = curAmt.ToString("0.00"); }
-                    else { newLine.CreditAmount = curAmt; newLine.CreditText = curAmt.ToString("0.00"); }
+                    if (isDebit) { newLine.DebitAmount = curAmt; newLine.DebitText = curAmt.ToString("G"); }
+                    else { newLine.CreditAmount = curAmt; newLine.CreditText = curAmt.ToString("G"); }
                     lines.Insert(index + i, newLine);
                 }
                 StateHasChanged();

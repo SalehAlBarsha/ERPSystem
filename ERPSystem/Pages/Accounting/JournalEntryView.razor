@@ -304,14 +304,14 @@ else
             if (distItems != null && distItems.Any())
             {
                 var isDebit = db > 0;
-                var firstAmt = decimal.Parse(distItems[0].AmountText);
+                var firstAmt = decimal.TryParse(distItems[0].AmountText, out var fa) ? fa : 0;
                 eLines[idx].CC = distItems[0].CostCenter;
-                if (isDebit) { eLines[idx].DbTxt = firstAmt.ToString("0.00"); }
-                else { eLines[idx].CrTxt = firstAmt.ToString("0.00"); }
+                if (isDebit) { eLines[idx].DbTxt = firstAmt.ToString("G"); }
+                else { eLines[idx].CrTxt = firstAmt.ToString("G"); }
 
                 for (int i = 1; i < distItems.Count; i++)
                 {
-                    var curAmt = decimal.Parse(distItems[i].AmountText);
+                    var curAmt = decimal.TryParse(distItems[i].AmountText, out var ca) ? ca : 0;
                     var newLine = new EditLine
                     {
                         Acc = eLines[idx].Acc,
@@ -319,8 +319,8 @@ else
                         Desc = eLines[idx].Desc,
                         Party = eLines[idx].Party
                     };
-                    if (isDebit) { newLine.DbTxt = curAmt.ToString("0.00"); }
-                    else { newLine.CrTxt = curAmt.ToString("0.00"); }
+                    if (isDebit) { newLine.DbTxt = curAmt.ToString("G"); }
+                    else { newLine.CrTxt = curAmt.ToString("G"); }
                     eLines.Insert(idx + i, newLine);
                 }
                 StateHasChanged();
@@ -330,6 +330,7 @@ else
 
     private async Task OpenDirectDistribution(JournalEntryLineDto l)
     {
+        if (entry == null) return;
         var amt = l.DebitAmount > 0 ? l.DebitAmount : l.CreditAmount;
         if (amt == 0) return;
 
@@ -358,7 +359,7 @@ else
                         {
                             for (int i = 0; i < distItems.Count; i++)
                             {
-                                var curAmt = decimal.Parse(distItems[i].AmountText);
+                                var curAmt = decimal.TryParse(distItems[i].AmountText, out var ca) ? ca : 0;
                                 var newLineInput = new JournalEntryLineInput
                                 {
                                     AccountId = l.AccountId,
