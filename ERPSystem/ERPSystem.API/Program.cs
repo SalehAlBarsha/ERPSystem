@@ -68,6 +68,48 @@ using (var scope = app.Services.CreateScope())
             BEGIN
                 ALTER TABLE JournalEntryLines ADD CostCenterId INT NULL
             END
+            
+            IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'Customers')
+            BEGIN
+                CREATE TABLE Customers (
+                    Id INT IDENTITY(1,1) PRIMARY KEY,
+                    Code NVARCHAR(MAX) NOT NULL,
+                    NameAr NVARCHAR(MAX) NOT NULL,
+                    NameEn NVARCHAR(MAX) NOT NULL DEFAULT '',
+                    Phone NVARCHAR(MAX) NULL,
+                    Email NVARCHAR(MAX) NULL,
+                    Address NVARCHAR(MAX) NULL,
+                    TaxNumber NVARCHAR(MAX) NULL,
+                    AccountId INT NULL,
+                    IsActive BIT NOT NULL DEFAULT 1,
+                    CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+                    CreatedBy NVARCHAR(MAX) NULL,
+                    UpdatedAt DATETIME2 NULL,
+                    UpdatedBy NVARCHAR(MAX) NULL,
+                    CONSTRAINT FK_Customers_Accounts FOREIGN KEY (AccountId) REFERENCES Accounts(Id)
+                )
+            END
+
+            IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'Vendors')
+            BEGIN
+                CREATE TABLE Vendors (
+                    Id INT IDENTITY(1,1) PRIMARY KEY,
+                    Code NVARCHAR(MAX) NOT NULL,
+                    NameAr NVARCHAR(MAX) NOT NULL,
+                    NameEn NVARCHAR(MAX) NOT NULL DEFAULT '',
+                    Phone NVARCHAR(MAX) NULL,
+                    Email NVARCHAR(MAX) NULL,
+                    Address NVARCHAR(MAX) NULL,
+                    TaxNumber NVARCHAR(MAX) NULL,
+                    AccountId INT NULL,
+                    IsActive BIT NOT NULL DEFAULT 1,
+                    CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+                    CreatedBy NVARCHAR(MAX) NULL,
+                    UpdatedAt DATETIME2 NULL,
+                    UpdatedBy NVARCHAR(MAX) NULL,
+                    CONSTRAINT FK_Vendors_Accounts FOREIGN KEY (AccountId) REFERENCES Accounts(Id)
+                )
+            END
         ");
     }
     catch (Exception ex)

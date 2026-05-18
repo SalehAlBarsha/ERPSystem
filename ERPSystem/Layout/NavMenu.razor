@@ -50,6 +50,14 @@
         <MudIcon Icon="@Icons.Material.Filled.AccountTree" class="nav-icon" Size="Size.Small" />
         <span>مراكز التكلفة</span>
     </a>
+    <a href="/accounting/customers" class="erp-nav-item @IsActive("/accounting/customers")">
+        <MudIcon Icon="@Icons.Material.Filled.People" class="nav-icon" Size="Size.Small" />
+        <span>العملاء</span>
+    </a>
+    <a href="/accounting/vendors" class="erp-nav-item @IsActive("/accounting/vendors")">
+        <MudIcon Icon="@Icons.Material.Filled.Store" class="nav-icon" Size="Size.Small" />
+        <span>الموردين</span>
+    </a>
 }
 else if (CurrentModule == "dashboard")
 {

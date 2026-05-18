@@ -1,0 +1,101 @@
+@page "/accounting/vendors"
+@using ERPSystem.Application.Accounting.Vendors
+@using ERPSystem.Application.Accounting.Accounts.DTOs
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h5" Class="mb-4">إدارة الموردين</MudText>
+
+<MudPaper Class="pa-4 mb-4" Elevation="2">
+    <MudGrid>
+        <MudItem xs="12" md="2"><MudTextField @bind-Value="newCmd.Code" Label="رمز المورد" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        <MudItem xs="12" md="3"><MudTextField @bind-Value="newCmd.NameAr" Label="اسم المورد" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        <MudItem xs="12" md="2"><MudTextField @bind-Value="newCmd.Phone" Label="الجوال" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        <MudItem xs="12" md="2"><MudTextField @bind-Value="newCmd.TaxNumber" Label="الرقم الضريبي" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        <MudItem xs="12" md="3">
+            <MudSelect T="int?" @bind-Value="newCmd.AccountId" Label="حساب المورد (دليل الحسابات)" Variant="Variant.Outlined" Margin="Margin.Dense">
+                <MudSelectItem T="int?" Value="null">بدون ربط</MudSelectItem>
+                @foreach(var acc in accounts)
+                {
+                    <MudSelectItem T="int?" Value="@acc.Id">@acc.AccountCode - @acc.AccountNameAr</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="2" Class="d-flex align-end">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="@_busy" FullWidth="true">إضافة مورد</MudButton>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<MudTable Items="@vendors" Hover="true" Striped="true" Elevation="2" Loading="@_busy">
+    <HeaderContent>
+        <MudTh>الرمز</MudTh>
+        <MudTh>اسم المورد</MudTh>
+        <MudTh>الجوال</MudTh>
+        <MudTh>الرقم الضريبي</MudTh>
+        <MudTh>الحساب المربوط</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="الرمز">@context.Code</MudTd>
+        <MudTd DataLabel="الاسم">@context.NameAr</MudTd>
+        <MudTd DataLabel="الجوال">@context.Phone</MudTd>
+        <MudTd DataLabel="الرقم الضريبي">@context.TaxNumber</MudTd>
+        <MudTd DataLabel="الحساب">
+            @(context.AccountId.HasValue ? accounts.FirstOrDefault(a => a.Id == context.AccountId)?.AccountNameAr : "غير مربوط")
+        </MudTd>
+    </RowTemplate>
+</MudTable>
+
+@code {
+    private List<VendorDto> vendors = new();
+    private List<AccountDto> accounts = new();
+    private CreateVendorCommand newCmd = new();
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        _busy = true;
+        try
+        {
+            accounts = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts") ?? new();
+            vendors = await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors") ?? new();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task Save()
+    {
+        if (string.IsNullOrWhiteSpace(newCmd.Code) || string.IsNullOrWhiteSpace(newCmd.NameAr))
+        {
+            Snackbar.Add("الرجاء إدخال الرمز والاسم", Severity.Warning);
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            var res = await Http.PostAsJsonAsync("api/Vendors", newCmd);
+            if (res.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تمت الإضافة بنجاح", Severity.Success);
+                newCmd = new();
+                await LoadData();
+            }
+            else
+            {
+                var err = await res.Content.ReadAsStringAsync();
+                Snackbar.Add($"خطأ: {err}", Severity.Error);
+            }
+        }
+        finally { _busy = false; }
+    }
+}

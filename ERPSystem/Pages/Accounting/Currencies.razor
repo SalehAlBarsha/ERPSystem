@@ -1,0 +1,103 @@
+@page "/accounting/currencies"
+@using ERPSystem.Application.Accounting.Currencies
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h5" Class="mb-4">إدارة العملات</MudText>
+
+<MudPaper Class="pa-4 mb-4" Elevation="2">
+    <MudGrid>
+        <MudItem xs="12" md="3">
+            <MudTextField @bind-Value="newCmd.Code" Label="رمز العملة (مثال USD)" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="12" md="3">
+            <MudTextField @bind-Value="newCmd.NameAr" Label="الاسم (عربي)" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="12" md="2">
+            <MudTextField @bind-Value="newCmd.ExchangeRate" Label="سعر الصرف" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="12" md="2" Class="d-flex align-center">
+            <MudCheckBox @bind-Value="newCmd.IsBaseCurrency" Label="عملة أساسية" Color="Color.Primary" />
+        </MudItem>
+        <MudItem xs="12" md="2" Class="d-flex align-center">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="@_busy" FullWidth="true">إضافة</MudButton>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<MudTable Items="@currencies" Hover="true" Striped="true" Elevation="2" Loading="@_busy">
+    <HeaderContent>
+        <MudTh>الرمز</MudTh>
+        <MudTh>الاسم</MudTh>
+        <MudTh>سعر الصرف</MudTh>
+        <MudTh>عملة أساسية</MudTh>
+        <MudTh>الحالة</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="الرمز">@context.Code</MudTd>
+        <MudTd DataLabel="الاسم">@context.NameAr</MudTd>
+        <MudTd DataLabel="سعر الصرف">@context.ExchangeRate.ToString("N4")</MudTd>
+        <MudTd DataLabel="عملة أساسية">
+            @if(context.IsBaseCurrency) { <MudChip T="string" Color="Color.Success" Size="Size.Small">نعم</MudChip> } else { <span>-</span> }
+        </MudTd>
+        <MudTd DataLabel="الحالة">
+            @if(context.IsActive) { <MudChip T="string" Color="Color.Success" Size="Size.Small">نشط</MudChip> } else { <MudChip T="string" Color="Color.Error" Size="Size.Small">موقوف</MudChip> }
+        </MudTd>
+    </RowTemplate>
+</MudTable>
+
+@code {
+    private List<CurrencyDto> currencies = new();
+    private CreateCurrencyCommand newCmd = new();
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        _busy = true;
+        try
+        {
+            currencies = await Http.GetFromJsonAsync<List<CurrencyDto>>("api/Currencies") ?? new();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في جلب العملات: {ex.Message}", Severity.Error);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task Save()
+    {
+        if (string.IsNullOrWhiteSpace(newCmd.Code) || string.IsNullOrWhiteSpace(newCmd.NameAr))
+        {
+            Snackbar.Add("الرجاء إدخال الرمز والاسم", Severity.Warning);
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            var res = await Http.PostAsJsonAsync("api/Currencies", newCmd);
+            if (res.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تمت الإضافة بنجاح", Severity.Success);
+                newCmd = new();
+                await LoadData();
+            }
+            else
+            {
+                var err = await res.Content.ReadAsStringAsync();
+                Snackbar.Add($"خطأ: {err}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"حدث خطأ: {ex.Message}", Severity.Error);
+        }
+        finally { _busy = false; }
+    }
+}

@@ -13,6 +13,8 @@ public interface IERPDbContext
     DbSet<FiscalPeriod> FiscalPeriods { get; }
     DbSet<Voucher> Vouchers { get; }
     DbSet<CostCenter> CostCenters { get; }
+    DbSet<Customer> Customers { get; }
+    DbSet<Vendor> Vendors { get; }
     
     Task<int> SaveChangesAsync(CancellationToken cancellationToken);
 }
