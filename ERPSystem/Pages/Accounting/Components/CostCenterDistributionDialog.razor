@@ -109,6 +109,9 @@
         <MudButton OnClick="Cancel" Variant="Variant.Text">إلغاء</MudButton>
         @if (Entry != null)
         {
+            <MudButton Color="Color.Error" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.ClearAll" OnClick="ClearAllDistributions">
+                إلغاء التوزيع بالكامل
+            </MudButton>
             <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Apply" Disabled="@(!IsBalanced || !MatchesOriginal)">
                 تطبيق التوزيع
             </MudButton>
@@ -241,6 +244,31 @@
         else
         {
             Snackbar.Add("لا يمكن حذف السطر الوحيد الخاص بهذا الحساب", Severity.Warning);
+        }
+    }
+
+    private void ClearAllDistributions()
+    {
+        if (Entry != null && Entry.Lines != null)
+        {
+            var merged = entryLines
+                .GroupBy(l => new { l.AccountId, l.AccountCode, l.AccountNameAr, l.Description, l.CustomerId, l.VendorId })
+                .Select((g, i) => new EntryLineItem
+                {
+                    Id = g.First().Id,
+                    AccountId = g.Key.AccountId,
+                    AccountCode = g.Key.AccountCode,
+                    AccountNameAr = g.Key.AccountNameAr,
+                    Description = g.Key.Description,
+                    CustomerId = g.Key.CustomerId,
+                    VendorId = g.Key.VendorId,
+                    CostCenter = null,
+                    DebitAmount = g.Sum(l => l.DebitAmount),
+                    CreditAmount = g.Sum(l => l.CreditAmount)
+                }).ToList();
+
+            entryLines = merged;
+            Snackbar.Add("تم تجميع الأسطر وإلغاء مراكز التكلفة", Severity.Info);
         }
     }
 

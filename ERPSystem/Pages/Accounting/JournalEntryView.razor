@@ -72,7 +72,6 @@ else if (!_edit)
         {
             <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="OpenPostConfirmation" Disabled="_busy">ترحيل</MudButton>
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="EnterEdit">تعديل</MudButton>
-            <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="DeleteEntry" Disabled="_busy">حذف</MudButton>
         }
         <MudButton Variant="Variant.Filled" Color="Color.Default" OnClick="@(() => Nav.NavigateTo($"/accounting/journal-entries/{Id}/print"))">طباعة</MudButton>
         @if (entry.Status != JournalEntryStatus.Voided)
@@ -80,12 +79,14 @@ else if (!_edit)
             if (entry.IsDistributed)
             {
                 <MudButton Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.EditAttributes" OnClick="OpenMainDistribution" Disabled="_busy">تعديل توزيع مراكز التكلفة</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Warning" StartIcon="@Icons.Material.Filled.ClearAll" OnClick="CancelDistribution" Disabled="_busy">إلغاء التوزيع</MudButton>
             }
             else
             {
                 <MudButton Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.AccountTree" OnClick="OpenMainDistribution" Disabled="_busy">توزيع مراكز التكلفة</MudButton>
             }
         }
+        <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="DeleteEntry" Disabled="_busy">حذف القيد</MudButton>
         <MudButton Variant="Variant.Outlined" OnClick="@(() => Nav.NavigateTo("/accounting/journal-entries"))">رجوع</MudButton>
     </div>
 }
@@ -484,6 +485,55 @@ else
                 finally { _busy = false; }
             }
         }
+    }
+
+    private async Task CancelDistribution()
+    {
+        if (entry == null) return;
+        bool? confirm = await Dialog.ShowMessageBoxAsync("تأكيد إلغاء التوزيع", "هل أنت متأكد من إلغاء توزيع مراكز التكلفة لهذا القيد وإعادة تجميع الأسطر؟", yesText: "نعم", cancelText: "لا");
+        if (confirm != true) return;
+
+        _busy = true;
+        try
+        {
+            var mergedLines = entry.Lines
+                .GroupBy(l => new { l.AccountId, l.Description, l.CustomerId, l.VendorId })
+                .Select(g => new JournalEntryLineInput
+                {
+                    AccountId = g.Key.AccountId,
+                    Description = g.Key.Description ?? "",
+                    CustomerId = g.Key.CustomerId,
+                    VendorId = g.Key.VendorId,
+                    CostCenterId = null,
+                    DebitAmount = g.Sum(l => l.DebitAmount),
+                    CreditAmount = g.Sum(l => l.CreditAmount)
+                }).ToList();
+
+            var cmd = new UpdateJournalEntryCommand
+            {
+                Id = entry.Id,
+                EntryDate = entry.EntryDate,
+                Description = entry.Description,
+                Reference = entry.Reference,
+                CurrencyId = entry.CurrencyId,
+                ExchangeRate = entry.ExchangeRate,
+                Lines = mergedLines,
+                IsCostCenterDistribution = true
+            };
+
+            var res = await Http.PutAsJsonAsync($"api/JournalEntries/{entry.Id}", cmd);
+            if (res.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم إلغاء التوزيع بنجاح ✅", Severity.Success);
+                await LoadEntry();
+            }
+            else
+            {
+                var err = await res.Content.ReadAsStringAsync();
+                Snackbar.Add($"خطأ في إلغاء التوزيع: {err}", Severity.Error);
+            }
+        }
+        finally { _busy = false; }
     }
 
     private async Task DeleteEntry()

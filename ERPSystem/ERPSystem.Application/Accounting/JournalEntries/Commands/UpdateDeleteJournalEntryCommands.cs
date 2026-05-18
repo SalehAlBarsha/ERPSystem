@@ -110,7 +110,12 @@ public class DeleteJournalEntryCommandHandler : IRequestHandler<DeleteJournalEnt
             .FirstOrDefaultAsync(j => j.Id == request.Id, cancellationToken);
 
         if (entry == null) throw new Exception("القيد غير موجود.");
-        if (entry.Status == JournalEntryStatus.Posted) throw new Exception("لا يمكن حذف قيد مرحّل. قم بإلغائه أولاً.");
+
+        var isLinkedToVoucher = await _context.Vouchers.AnyAsync(v => v.JournalEntryId == request.Id, cancellationToken);
+        if (isLinkedToVoucher)
+        {
+            throw new Exception("لا يمكن حذف هذا القيد لارتباطه بحركة سند (قبض/صرف). يرجى حذف السند الأساسي أولاً.");
+        }
 
         _context.JournalEntryLines.RemoveRange(entry.Lines);
         _context.JournalEntries.Remove(entry);

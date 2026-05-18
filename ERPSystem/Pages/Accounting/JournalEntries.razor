@@ -127,6 +127,8 @@
                         {
                             <MudIconButton Icon="@Icons.Material.Filled.EditAttributes" Size="Size.Small" Color="Color.Secondary"
                                            OnClick="@(() => OpenDistributionDialog(context))" title="تعديل التوزيع" />
+                            <MudIconButton Icon="@Icons.Material.Filled.ClearAll" Size="Size.Small" Color="Color.Warning"
+                                           OnClick="@(() => CancelDistribution(context))" title="إلغاء التوزيع" />
                         }
                         else
                         {
@@ -134,6 +136,8 @@
                                            OnClick="@(() => OpenDistributionDialog(context))" title="توزيع مراكز التكلفة" />
                         }
                     }
+                    <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline" Size="Size.Small" Color="Color.Error"
+                                   OnClick="@(() => DeleteEntry(context))" title="حذف القيد" />
                 </MudTd>
             </RowTemplate>
             <PagerContent>
@@ -283,5 +287,66 @@
             }
         }
     }
+
+    private async Task CancelDistribution(JournalEntryDto entry)
+    {
+        bool? confirm = await Dialog.ShowMessageBoxAsync("تأكيد إلغاء التوزيع", "هل أنت متأكد من إلغاء توزيع مراكز التكلفة لهذا القيد وإعادة تجميع الأسطر؟", yesText: "نعم", cancelText: "لا");
+        if (confirm != true) return;
+
+        var mergedLines = entry.Lines
+            .GroupBy(l => new { l.AccountId, l.Description, l.CustomerId, l.VendorId })
+            .Select(g => new JournalEntryLineInput
+            {
+                AccountId = g.Key.AccountId,
+                Description = g.Key.Description ?? "",
+                CustomerId = g.Key.CustomerId,
+                VendorId = g.Key.VendorId,
+                CostCenterId = null,
+                DebitAmount = g.Sum(l => l.DebitAmount),
+                CreditAmount = g.Sum(l => l.CreditAmount)
+            }).ToList();
+
+        var cmd = new UpdateJournalEntryCommand
+        {
+            Id = entry.Id,
+            EntryDate = entry.EntryDate,
+            Description = entry.Description,
+            Reference = entry.Reference,
+            CurrencyId = entry.CurrencyId,
+            ExchangeRate = entry.ExchangeRate,
+            Lines = mergedLines,
+            IsCostCenterDistribution = true
+        };
+
+        var res = await Http.PutAsJsonAsync($"api/JournalEntries/{entry.Id}", cmd);
+        if (res.IsSuccessStatusCode)
+        {
+            Snackbar.Add("تم إلغاء التوزيع بنجاح ✅", Severity.Success);
+            await LoadEntries();
+        }
+        else
+        {
+            var err = await res.Content.ReadAsStringAsync();
+            Snackbar.Add($"خطأ في إلغاء التوزيع: {err}", Severity.Error);
+        }
+    }
+
+    private async Task DeleteEntry(JournalEntryDto entry)
+    {
+        bool? result = await Dialog.ShowMessageBoxAsync("تأكيد", "هل أنت متأكد من حذف هذا القيد؟", yesText: "نعم", cancelText: "لا");
+        if (result == true)
+        {
+            var res = await Http.DeleteAsync($"api/JournalEntries/{entry.Id}");
+            if (res.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم حذف القيد بنجاح", Severity.Success);
+                await LoadEntries();
+            }
+            else
+            {
+                var err = await res.Content.ReadAsStringAsync();
+                Snackbar.Add($"لا يمكن حذف القيد: {err}", Severity.Error);
+            }
+        }
     }
 }
