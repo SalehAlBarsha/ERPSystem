@@ -56,7 +56,7 @@
     }
     else
     {
-        <MudTable Items="@filteredEntries" Hover="true" Striped="true" Dense="true" Breakpoint="Breakpoint.Sm">
+        <MudTable Items="@filteredEntries" Hover="true" Striped="true" Dense="true" Breakpoint="Breakpoint.Sm" RowStyleFunc="@((item, index) => item.HasDependentTransactions ? "background-color: #f8fafc; border-right: 4px solid #8b5cf6;" : "")">
             <HeaderContent>
                 <MudTh>رقم القيد</MudTh>
                 <MudTh>التاريخ</MudTh>
@@ -65,6 +65,7 @@
                 <MudTh Style="text-align: left;">المدين</MudTh>
                 <MudTh Style="text-align: left;">الدائن</MudTh>
                 <MudTh>الحالة</MudTh>
+                <MudTh>الارتباط</MudTh>
                 <MudTh>التوزيع</MudTh>
                 <MudTh Style="width: 240px;">إجراءات</MudTh>
             </HeaderContent>
@@ -91,6 +92,20 @@
                             break;
                     }
                 </MudTd>
+                <MudTd DataLabel="الارتباط">
+                    @if (context.HasDependentTransactions)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Variant="Variant.Filled" title="@context.DependentTransactionDescription">
+                            مرتبط بحركة
+                        </MudChip>
+                    }
+                    else
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Text">
+                            قيد حر
+                        </MudChip>
+                    }
+                </MudTd>
                 <MudTd DataLabel="التوزيع">
                     @if (context.IsDistributed)
                     {
@@ -111,6 +126,13 @@
                                    OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{context.Id}"))">
                             استعراض
                         </MudButton>
+                        @if (context.Status != JournalEntryStatus.Voided)
+                        {
+                            <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Edit"
+                                       OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{context.Id}?edit=true"))">
+                                تعديل
+                            </MudButton>
+                        }
                         @if (context.Status == JournalEntryStatus.Draft)
                         {
                             <MudButton Variant="Variant.Filled" Size="Size.Small" Color="Color.Success" StartIcon="@Icons.Material.Filled.CheckCircle"

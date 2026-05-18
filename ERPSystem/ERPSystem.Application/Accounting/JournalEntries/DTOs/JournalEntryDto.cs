@@ -13,6 +13,8 @@ public class JournalEntryDto
     public decimal TotalDebit { get; set; }
     public decimal TotalCredit { get; set; }
     public bool IsDistributed { get; set; }
+    public bool HasDependentTransactions { get; set; }
+    public string? DependentTransactionDescription { get; set; }
     public int CurrencyId { get; set; }
     public string CurrencyName { get; set; } = string.Empty;
     public decimal ExchangeRate { get; set; }

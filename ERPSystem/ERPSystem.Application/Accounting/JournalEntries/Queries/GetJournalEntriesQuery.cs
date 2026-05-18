@@ -52,8 +52,14 @@ public class GetJournalEntriesQueryHandler : IRequestHandler<GetJournalEntriesQu
             .ThenByDescending(j => j.EntryNumber)
             .ToListAsync(cancellationToken);
 
+        var entryIds = entries.Select(e => e.Id).ToList();
+        var linkedVouchers = await _context.Vouchers
+            .Where(v => v.JournalEntryId.HasValue && entryIds.Contains(v.JournalEntryId.Value))
+            .ToListAsync(cancellationToken);
+
         var result = entries.Select(e =>
         {
+            var voucher = linkedVouchers.FirstOrDefault(v => v.JournalEntryId == e.Id);
             return new JournalEntryDto
             {
                 Id = e.Id,
@@ -65,6 +71,8 @@ public class GetJournalEntriesQueryHandler : IRequestHandler<GetJournalEntriesQu
                 TotalDebit = e.Lines.Sum(l => l.DebitAmount),
                 TotalCredit = e.Lines.Sum(l => l.CreditAmount),
                 IsDistributed = e.Lines.Any(l => l.CostCenterId.HasValue),
+                HasDependentTransactions = voucher != null,
+                DependentTransactionDescription = voucher != null ? $"سند {(voucher.VoucherType == Domain.Accounting.Enums.VoucherType.Receipt ? "قبض" : "صرف")} رقم {voucher.VoucherNumber}" : null,
                 CurrencyId = e.CurrencyId,
                 CurrencyName = e.Currency?.Code ?? "",
                 ExchangeRate = e.ExchangeRate,
