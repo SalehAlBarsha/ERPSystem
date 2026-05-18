@@ -61,13 +61,26 @@
     [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = null!;
     [Parameter] public decimal LineAmount { get; set; }
     [Parameter] public List<CostCenterDto> AllCostCenters { get; set; } = new();
+    [Parameter] public List<DistRow>? ExistingDistributions { get; set; }
 
     private List<DistRow> items = new();
 
     protected override void OnInitialized()
     {
-        items.Add(new DistRow { Percentage = "50", AmountText = (LineAmount * 0.5m).ToString("0.00") });
-        items.Add(new DistRow { Percentage = "50", AmountText = (LineAmount * 0.5m).ToString("0.00") });
+        if (ExistingDistributions != null && ExistingDistributions.Any())
+        {
+            items = ExistingDistributions.Select(e => new DistRow
+            {
+                CostCenter = e.CostCenter,
+                Percentage = e.Percentage,
+                AmountText = e.AmountText
+            }).ToList();
+        }
+        else
+        {
+            items.Add(new DistRow { Percentage = "50", AmountText = (LineAmount * 0.5m).ToString("G") });
+            items.Add(new DistRow { Percentage = "50", AmountText = (LineAmount * 0.5m).ToString("G") });
+        }
     }
 
     private Task<IEnumerable<CostCenterDto>> SearchCC(string val, CancellationToken token)
