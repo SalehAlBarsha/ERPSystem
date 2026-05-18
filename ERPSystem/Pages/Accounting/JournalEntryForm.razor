@@ -8,6 +8,7 @@
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject NavigationManager NavigationManager
+@inject IDialogService Dialog
 
 <MudText Typo="Typo.h4" Class="mb-2">إنشاء قيد يومية جديد</MudText>
 <MudText Typo="Typo.body2" Class="mb-4 mud-text-secondary">أدخل بيانات القيد وسطور المدين والدائن ثم اضغط حفظ</MudText>
@@ -76,12 +77,20 @@
                     <MudTextField @bind-Value="lines[index].Description" Label="البيان"
                                   Variant="Variant.Outlined" Margin="Margin.Dense" />
                 </div>
-                <div style="flex: 1.5; min-width: 130px;">
+                <div style="flex: 1.5; min-width: 150px;" class="d-flex align-center gap-1">
                     <MudAutocomplete T="CostCenterDto" Label="مركز التكلفة" @bind-Value="lines[index].SelectedCostCenter"
                                      SearchFunc="@SearchCostCenters" ToStringFunc="@(c => c == null ? "" : $"{c.Code} - {c.NameAr}")"
                                      Placeholder="اختياري..." Clearable="true"
                                      Variant="Variant.Outlined" Margin="Margin.Dense"
                                      MinCharacters="0" ResetValueOnEmptyText="true" MaxItems="10" />
+                    <MudTooltip Text="إضافة مركز تكلفة جديد">
+                        <MudIconButton Icon="@Icons.Material.Filled.Add" Size="Size.Small" Color="Color.Primary"
+                                       OnClick="@(() => OpenAddCostCenterDialog(index))" />
+                    </MudTooltip>
+                    <MudTooltip Text="توزيع المبلغ على مراكز تكلفة">
+                        <MudIconButton Icon="@Icons.Material.Filled.AccountTree" Size="Size.Small" Color="Color.Secondary"
+                                       OnClick="@(() => OpenDistributeCostCenterDialog(index))" />
+                    </MudTooltip>
                 </div>
                 <div style="flex: 2; min-width: 160px;">
                     <MudAutocomplete T="PartyItem" Label="العميل / المورد" @bind-Value="lines[index].SelectedParty"
@@ -129,9 +138,13 @@
 
 <div class="d-flex gap-3">
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save"
-               OnClick="SaveEntry" Disabled="@(!IsBalanced || TotalDebit == 0 || _saving)">
+               OnClick="@(() => SaveEntry(false))" Disabled="@(!IsBalanced || TotalDebit == 0 || _saving)">
         @if (_saving) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" /> }
         حفظ كمسودة
+    </MudButton>
+    <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.CheckCircle"
+               OnClick="@(() => SaveEntry(true))" Disabled="@(!IsBalanced || TotalDebit == 0 || _saving)">
+        حفظ وترحيل
     </MudButton>
     <MudButton Variant="Variant.Outlined" Color="Color.Default"
                OnClick="@(() => NavigationManager.NavigateTo("/accounting/journal-entries"))">
@@ -254,7 +267,7 @@
         else if (string.IsNullOrWhiteSpace(v)) lines[i].CreditAmount = 0;
     }
 
-    private async Task SaveEntry()
+    private async Task SaveEntry(bool post)
     {
         if (string.IsNullOrWhiteSpace(description)) { Snackbar.Add("يرجى إدخال بيان القيد", Severity.Warning); return; }
         if (lines.Any(l => l.SelectedAccount == null)) { Snackbar.Add("يرجى اختيار الحساب لجميع السطور", Severity.Warning); return; }
@@ -282,7 +295,19 @@
             var response = await Http.PostAsJsonAsync("api/JournalEntries", command);
             if (response.IsSuccessStatusCode)
             {
-                Snackbar.Add("تم حفظ القيد بنجاح ✅", Severity.Success);
+                var result = await response.Content.ReadFromJsonAsync<CreateResult>();
+                if (post && result != null && result.Id > 0)
+                {
+                    var postRes = await Http.PostAsync($"api/JournalEntries/{result.Id}/post", null);
+                    if (postRes.IsSuccessStatusCode)
+                        Snackbar.Add("تم حفظ وترحيل القيد بنجاح ✅", Severity.Success);
+                    else
+                        Snackbar.Add("تم حفظ القيد كمسودة ولكن فشل الترحيل ⚠️", Severity.Warning);
+                }
+                else
+                {
+                    Snackbar.Add("تم حفظ القيد كمسودة بنجاح ✅", Severity.Success);
+                }
                 NavigationManager.NavigateTo("/accounting/journal-entries");
             }
             else
@@ -293,6 +318,68 @@
         }
         catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
         _saving = false;
+    }
+
+    private class CreateResult { public int Id { get; set; } }
+
+    private async Task OpenAddCostCenterDialog(int index)
+    {
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialog = await Dialog.ShowAsync<ERPSystem.Pages.Accounting.Components.CostCenterDialog>("إضافة مركز تكلفة جديد", options);
+        var result = await dialog.Result;
+        if (!result.Canceled)
+        {
+            costCentersList = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters");
+            var latest = costCentersList?.LastOrDefault();
+            if (latest != null) lines[index].SelectedCostCenter = latest;
+            StateHasChanged();
+        }
+    }
+
+    private async Task OpenDistributeCostCenterDialog(int index)
+    {
+        var amt = lines[index].DebitAmount > 0 ? lines[index].DebitAmount : lines[index].CreditAmount;
+        if (amt == 0)
+        {
+            Snackbar.Add("يرجى إدخال مبلغ المدين أو الدائن أولاً قبل التوزيع", Severity.Warning);
+            return;
+        }
+        var parameters = new DialogParameters
+        {
+            ["LineAmount"] = amt,
+            ["AllCostCenters"] = costCentersList ?? new()
+        };
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var dialog = await Dialog.ShowAsync<ERPSystem.Pages.Accounting.Components.CostCenterDistributionDialog>("توزيع مركز التكلفة", parameters, options);
+        var result = await dialog.Result;
+        if (!result.Canceled && result.Data != null)
+        {
+            var distItems = result.Data as List<ERPSystem.Pages.Accounting.Components.CostCenterDistributionDialog.DistRow>;
+            if (distItems != null && distItems.Any())
+            {
+                var isDebit = lines[index].DebitAmount > 0;
+                var firstAmt = decimal.Parse(distItems[0].AmountText);
+                lines[index].SelectedCostCenter = distItems[0].CostCenter;
+                if (isDebit) { lines[index].DebitAmount = firstAmt; lines[index].DebitText = firstAmt.ToString("0.00"); }
+                else { lines[index].CreditAmount = firstAmt; lines[index].CreditText = firstAmt.ToString("0.00"); }
+
+                for (int i = 1; i < distItems.Count; i++)
+                {
+                    var curAmt = decimal.Parse(distItems[i].AmountText);
+                    var newLine = new LineModel
+                    {
+                        SelectedAccount = lines[index].SelectedAccount,
+                        SelectedCostCenter = distItems[i].CostCenter,
+                        Description = lines[index].Description,
+                        SelectedParty = lines[index].SelectedParty
+                    };
+                    if (isDebit) { newLine.DebitAmount = curAmt; newLine.DebitText = curAmt.ToString("0.00"); }
+                    else { newLine.CreditAmount = curAmt; newLine.CreditText = curAmt.ToString("0.00"); }
+                    lines.Insert(index + i, newLine);
+                }
+                StateHasChanged();
+            }
+        }
     }
 
     private class LineModel

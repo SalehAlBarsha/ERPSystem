@@ -4,6 +4,7 @@
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject NavigationManager NavigationManager
+@inject IDialogService Dialog
 
 <MudText Typo="Typo.h4" Class="mb-4">القيود اليومية</MudText>
 
@@ -105,7 +106,7 @@
                     @if (context.Status == JournalEntryStatus.Draft)
                     {
                         <MudIconButton Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" Color="Color.Success"
-                                       OnClick="@(() => PostEntry(context))" Title="ترحيل" />
+                                       OnClick="@(() => OpenPostConfirmation(context))" Title="ترحيل" />
                     }
                     <MudIconButton Icon="@Icons.Material.Filled.Print" Size="Size.Small" Color="Color.Default"
                                    OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{context.Id}/print"))"
@@ -165,6 +166,21 @@
 
         _loading = false;
         StateHasChanged();
+    }
+
+    private async Task OpenPostConfirmation(JournalEntryDto entry)
+    {
+        var parameters = new DialogParameters { ["Entry"] = entry };
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var dialog = await Dialog.ShowAsync<ERPSystem.Pages.Accounting.Components.PostConfirmationDialog>("تأكيد الترحيل", parameters, options);
+        var result = await dialog.Result;
+        if (!result.Canceled && result.Data != null)
+        {
+            if (result.Data is bool approved && approved)
+            {
+                await PostEntry(entry);
+            }
+        }
     }
 
     private async Task PostEntry(JournalEntryDto entry)

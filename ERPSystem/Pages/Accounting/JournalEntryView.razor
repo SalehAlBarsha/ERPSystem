@@ -61,7 +61,7 @@ else if (!_edit)
     <div class="d-flex gap-3 flex-wrap">
         @if (entry.Status == JournalEntryStatus.Draft)
         {
-            <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="PostEntry" Disabled="_busy">ترحيل</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="OpenPostConfirmation" Disabled="_busy">ترحيل</MudButton>
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="EnterEdit">تعديل</MudButton>
             <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="DeleteEntry" Disabled="_busy">حذف</MudButton>
         }
@@ -110,10 +110,18 @@ else
                     <div style="flex: 2; min-width: 150px;">
                         <MudTextField @bind-Value="eLines[idx].Desc" Label="البيان" Variant="Variant.Outlined" Margin="Margin.Dense" />
                     </div>
-                    <div style="flex: 1.5; min-width: 130px;">
+                    <div style="flex: 1.5; min-width: 150px;" class="d-flex align-center gap-1">
                         <MudAutocomplete T="CostCenterDto" Label="م.تكلفة" @bind-Value="eLines[idx].CC"
                             SearchFunc="SearchCC" ToStringFunc="@(c => c==null?"":$"{c.Code} - {c.NameAr}")"
                             Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="10" Clearable="true" />
+                        <MudTooltip Text="إضافة مركز تكلفة جديد">
+                            <MudIconButton Icon="@Icons.Material.Filled.Add" Size="Size.Small" Color="Color.Primary"
+                                           OnClick="@(() => OpenAddCostCenterDialog(idx))" />
+                        </MudTooltip>
+                        <MudTooltip Text="توزيع المبلغ على مراكز تكلفة">
+                            <MudIconButton Icon="@Icons.Material.Filled.AccountTree" Size="Size.Small" Color="Color.Secondary"
+                                           OnClick="@(() => OpenDistributeCostCenterDialog(idx))" />
+                        </MudTooltip>
                     </div>
                     <div style="flex: 2; min-width: 160px;">
                         <MudAutocomplete T="PartyItem" Label="العميل / المورد" @bind-Value="eLines[idx].Party"
@@ -194,6 +202,11 @@ else
             allParties.AddRange(allCustomers.Select(c => new PartyItem { Id = c.Id, Code = c.Code, NameAr = c.NameAr, IsCustomer = true }));
             allParties.AddRange(allVendors.Select(v => new PartyItem { Id = v.Id, Code = v.Code, NameAr = v.NameAr, IsCustomer = false }));
         } catch { }
+
+        if (Nav.Uri.Contains("edit=true"))
+        {
+            EnterEdit();
+        }
     }
 
     private async Task LoadEntry()
@@ -205,6 +218,22 @@ else
         catch (Exception ex)
         {
             Snackbar.Add("خطأ في جلب القيد", Severity.Error);
+        }
+    }
+
+    private async Task OpenPostConfirmation()
+    {
+        if (entry == null) return;
+        var parameters = new DialogParameters { ["Entry"] = entry };
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var dialog = await Dialog.ShowAsync<ERPSystem.Pages.Accounting.Components.PostConfirmationDialog>("تأكيد الترحيل", parameters, options);
+        var result = await dialog.Result;
+        if (!result.Canceled && result.Data != null)
+        {
+            if (result.Data is bool approved && approved)
+            {
+                await PostEntry();
+            }
         }
     }
 
@@ -226,6 +255,68 @@ else
             }
         }
         finally { _busy = false; }
+    }
+
+    private async Task OpenAddCostCenterDialog(int idx)
+    {
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialog = await Dialog.ShowAsync<ERPSystem.Pages.Accounting.Components.CostCenterDialog>("إضافة مركز تكلفة جديد", options);
+        var result = await dialog.Result;
+        if (!result.Canceled)
+        {
+            allCCs = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters") ?? new();
+            var latest = allCCs.LastOrDefault();
+            if (latest != null) eLines[idx].CC = latest;
+            StateHasChanged();
+        }
+    }
+
+    private async Task OpenDistributeCostCenterDialog(int idx)
+    {
+        var db = decimal.TryParse(eLines[idx].DbTxt, out var d) ? d : 0;
+        var cr = decimal.TryParse(eLines[idx].CrTxt, out var c) ? c : 0;
+        var amt = db > 0 ? db : cr;
+        if (amt == 0)
+        {
+            Snackbar.Add("يرجى إدخال مبلغ المدين أو الدائن أولاً قبل التوزيع", Severity.Warning);
+            return;
+        }
+        var parameters = new DialogParameters
+        {
+            ["LineAmount"] = amt,
+            ["AllCostCenters"] = allCCs
+        };
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var dialog = await Dialog.ShowAsync<ERPSystem.Pages.Accounting.Components.CostCenterDistributionDialog>("توزيع مركز التكلفة", parameters, options);
+        var result = await dialog.Result;
+        if (!result.Canceled && result.Data != null)
+        {
+            var distItems = result.Data as List<ERPSystem.Pages.Accounting.Components.CostCenterDistributionDialog.DistRow>;
+            if (distItems != null && distItems.Any())
+            {
+                var isDebit = db > 0;
+                var firstAmt = decimal.Parse(distItems[0].AmountText);
+                eLines[idx].CC = distItems[0].CostCenter;
+                if (isDebit) { eLines[idx].DbTxt = firstAmt.ToString("0.00"); }
+                else { eLines[idx].CrTxt = firstAmt.ToString("0.00"); }
+
+                for (int i = 1; i < distItems.Count; i++)
+                {
+                    var curAmt = decimal.Parse(distItems[i].AmountText);
+                    var newLine = new EditLine
+                    {
+                        Acc = eLines[idx].Acc,
+                        CC = distItems[i].CostCenter,
+                        Desc = eLines[idx].Desc,
+                        Party = eLines[idx].Party
+                    };
+                    if (isDebit) { newLine.DbTxt = curAmt.ToString("0.00"); }
+                    else { newLine.CrTxt = curAmt.ToString("0.00"); }
+                    eLines.Insert(idx + i, newLine);
+                }
+                StateHasChanged();
+            }
+        }
     }
 
     private async Task DeleteEntry()

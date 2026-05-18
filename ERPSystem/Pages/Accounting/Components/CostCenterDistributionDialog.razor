@@ -1,0 +1,129 @@
+@using ERPSystem.Application.Accounting.CostCenters
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <div class="d-flex flex-column gap-3 pa-2">
+            <MudText Typo="Typo.subtitle1" Color="Color.Primary">
+                توزيع المبلغ (<strong>@LineAmount.ToString("N2")</strong>) على مراكز التكلفة
+            </MudText>
+            
+            <MudTable Items="@items" Dense="true" Hover="true" Elevation="0" Class="mb-3" Style="border: 1px solid #e2e8f0; border-radius: 8px;">
+                <HeaderContent>
+                    <MudTh>مركز التكلفة</MudTh>
+                    <MudTh Style="width: 120px;">النسبة (%)</MudTh>
+                    <MudTh Style="width: 150px;">المبلغ</MudTh>
+                    <MudTh Style="width: 50px;"></MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd>
+                        <MudAutocomplete T="CostCenterDto" @bind-Value="context.CostCenter"
+                                         SearchFunc="@SearchCC" ToStringFunc="@(c => c == null ? "" : $"{c.Code} - {c.NameAr}")"
+                                         Placeholder="اختر مركز التكلفة..." Variant="Variant.Outlined" Margin="Margin.Dense"
+                                         MinCharacters="0" ResetValueOnEmptyText="true" MaxItems="10" />
+                    </MudTd>
+                    <MudTd>
+                        <MudTextField @bind-Value="context.Percentage" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                      TextChanged="@((string val) => OnPercentageChanged(context, val))" />
+                    </MudTd>
+                    <MudTd>
+                        <MudTextField @bind-Value="context.AmountText" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                      TextChanged="@((string val) => OnAmountChanged(context, val))" />
+                    </MudTd>
+                    <MudTd>
+                        <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline" Size="Size.Small" Color="Color.Error"
+                                       OnClick="@(() => items.Remove(context))" />
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+            
+            <div class="d-flex align-center gap-3">
+                <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="AddItem">
+                    إضافة مركز تكلفة
+                </MudButton>
+                <MudSpacer />
+                <MudText Typo="Typo.body2">الإجمالي: <strong>@TotalDistributed.ToString("N2")</strong></MudText>
+                <MudText Typo="Typo.body2" Color="@(Remaining == 0 ? Color.Success : Color.Error)">
+                    المتبقي: <strong>@Remaining.ToString("N2")</strong>
+                </MudText>
+            </div>
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Variant="Variant.Text">إلغاء</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Apply" Disabled="@(Remaining != 0 || !items.Any(i => i.CostCenter != null))">
+            تطبيق التوزيع
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = null!;
+    [Parameter] public decimal LineAmount { get; set; }
+    [Parameter] public List<CostCenterDto> AllCostCenters { get; set; } = new();
+
+    private List<DistRow> items = new();
+
+    protected override void OnInitialized()
+    {
+        items.Add(new DistRow { Percentage = "50", AmountText = (LineAmount * 0.5m).ToString("0.00") });
+        items.Add(new DistRow { Percentage = "50", AmountText = (LineAmount * 0.5m).ToString("0.00") });
+    }
+
+    private Task<IEnumerable<CostCenterDto>> SearchCC(string val, CancellationToken token)
+    {
+        if (AllCostCenters == null) return Task.FromResult(Enumerable.Empty<CostCenterDto>());
+        if (string.IsNullOrWhiteSpace(val)) return Task.FromResult(AllCostCenters.Take(10));
+        return Task.FromResult(AllCostCenters.Where(c => c.Code.Contains(val, StringComparison.OrdinalIgnoreCase) || c.NameAr.Contains(val, StringComparison.OrdinalIgnoreCase)).Take(10));
+    }
+
+    private void OnPercentageChanged(DistRow row, string val)
+    {
+        row.Percentage = val;
+        if (decimal.TryParse(val, out var p))
+        {
+            var amt = LineAmount * (p / 100m);
+            row.AmountText = amt.ToString("0.00");
+        }
+    }
+
+    private void OnAmountChanged(DistRow row, string val)
+    {
+        row.AmountText = val;
+        if (decimal.TryParse(val, out var a) && LineAmount > 0)
+        {
+            var pct = (a / LineAmount) * 100m;
+            row.Percentage = pct.ToString("0.00");
+        }
+    }
+
+    private void AddItem() => items.Add(new DistRow());
+
+    private decimal TotalDistributed => items.Sum(i => decimal.TryParse(i.AmountText, out var a) ? a : 0);
+    private decimal Remaining => LineAmount - TotalDistributed;
+
+    private void Apply()
+    {
+        var validItems = items.Where(i => i.CostCenter != null && decimal.TryParse(i.AmountText, out var a) && a > 0).ToList();
+        if (!validItems.Any())
+        {
+            Snackbar.Add("يرجى اختيار مراكز التكلفة وإدخال مبالغ صحيحة", Severity.Warning);
+            return;
+        }
+        if (Remaining != 0)
+        {
+            Snackbar.Add("يجب أن يكون المبلغ المتبقي صفراً", Severity.Warning);
+            return;
+        }
+        MudDialog.Close(DialogResult.Ok(validItems));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    public class DistRow
+    {
+        public CostCenterDto? CostCenter { get; set; }
+        public string Percentage { get; set; } = "";
+        public string AmountText { get; set; } = "";
+    }
+}
