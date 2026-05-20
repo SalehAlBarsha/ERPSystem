@@ -61,9 +61,15 @@ using (var scope = app.Services.CreateScope())
     var services = scope.ServiceProvider;
     var context = services.GetRequiredService<ERPDbContext>();
     
-
-    
-    DbInitializer.Initialize(context);
+    try
+    {
+        DbInitializer.Initialize(context);
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"Warning: Database initialization skipped - {ex.Message}");
+        Console.WriteLine("Please run 'dotnet ef database update' to apply pending migrations.");
+    }
 }
 
 // Configure the HTTP request pipeline.
