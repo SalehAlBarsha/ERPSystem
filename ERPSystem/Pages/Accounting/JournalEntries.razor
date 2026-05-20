@@ -56,7 +56,12 @@
     }
     else
     {
-        <MudTable Items="@filteredEntries" Hover="true" Striped="true" Dense="true" Breakpoint="Breakpoint.Sm" RowStyleFunc="@((item, index) => item.HasDependentTransactions ? "background-color: #f8fafc; border-right: 4px solid #8b5cf6;" : "")">
+        <MudTable Items="@filteredEntries" Hover="true" Striped="true" Dense="true" Breakpoint="Breakpoint.Sm" Filter="new Func<JournalEntryDto, bool>(FilterFunc1)" RowStyleFunc="@((item, index) => item.HasDependentTransactions ? "background-color: #f8fafc; border-right: 4px solid #8b5cf6;" : "")">
+            <ToolBarContent>
+                <MudText Typo="Typo.h6">قائمة القيود</MudText>
+                <MudSpacer />
+                <MudTextField @bind-Value="searchString" Placeholder="بحث برقم القيد، البيان، المرجع، الحساب..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0" Clearable="true" Immediate="true"></MudTextField>
+            </ToolBarContent>
             <HeaderContent>
                 <MudTh>رقم القيد</MudTh>
                 <MudTh>التاريخ</MudTh>
@@ -195,6 +200,29 @@
     private int activeTab;
     private DateTime? fromDate = new DateTime(DateTime.Now.Year, DateTime.Now.Month, 1);
     private DateTime? toDate = DateTime.Today;
+    private string searchString = "";
+
+    private bool FilterFunc1(JournalEntryDto element) => FilterFunc(element, searchString);
+
+    private bool FilterFunc(JournalEntryDto element, string search)
+    {
+        if (string.IsNullOrWhiteSpace(search))
+            return true;
+        if (element.EntryNumber.Contains(search, StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (element.Description.Contains(search, StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (!string.IsNullOrEmpty(element.Reference) && element.Reference.Contains(search, StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (element.Lines != null && element.Lines.Any(l => 
+            l.AccountCode.Contains(search, StringComparison.OrdinalIgnoreCase) || 
+            l.AccountNameAr.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+            (l.Description != null && l.Description.Contains(search, StringComparison.OrdinalIgnoreCase)) ||
+            (l.CostCenterName != null && l.CostCenterName.Contains(search, StringComparison.OrdinalIgnoreCase))
+        ))
+            return true;
+        return false;
+    }
 
     private List<JournalEntryDto>? draftEntries => allEntries?.Where(e => e.Status == JournalEntryStatus.Draft).ToList();
     private List<JournalEntryDto>? postedEntries => allEntries?.Where(e => e.Status == JournalEntryStatus.Posted).ToList();

@@ -26,7 +26,7 @@ else if (!_edit)
         <MudSpacer />
         @if (!string.IsNullOrEmpty(voucher.JournalEntryNumber))
         {
-            <MudChip T="string" Color="Color.Info" Size="Size.Medium">مرتبط بقيد: @voucher.JournalEntryNumber</MudChip>
+            <MudChip T="string" Color="Color.Info" Size="Size.Medium" OnClick="ViewEntry" Style="cursor: pointer;">مرتبط بقيد: @voucher.JournalEntryNumber</MudChip>
             
             @if (voucher.JournalEntryStatus == JournalEntryStatus.Posted)
             {
@@ -115,9 +115,10 @@ else if (!_edit)
         
         @if (voucher.JournalEntryId.HasValue)
         {
+            <MudButton Variant="Variant.Filled" Color="Color.Info" StartIcon="@Icons.Material.Filled.Visibility" OnClick="ViewEntry">عرض القيد</MudButton>
             <MudButton Variant="Variant.Filled" Color="Color.Info" StartIcon="@Icons.Material.Filled.Print" OnClick="PrintEntry">طباعة القيد</MudButton>
         }
-        <MudButton Variant="Variant.Filled" Color="Color.Default">طباعة</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Default" StartIcon="@Icons.Material.Filled.Print" OnClick="PrintVoucher">طباعة</MudButton>
         <MudButton Variant="Variant.Outlined" OnClick="@(() => Nav.NavigateTo(voucher.VoucherType == VoucherType.Receipt ? "/accounting/receipt-vouchers" : "/accounting/payment-vouchers"))">رجوع</MudButton>
     </div>
 }
@@ -634,11 +635,27 @@ else
         _busy = false;
     }
 
+    private void ViewEntry()
+    {
+        if (voucher != null && voucher.JournalEntryId.HasValue)
+        {
+            Nav.NavigateTo($"/accounting/journal-entries/{voucher.JournalEntryId.Value}?returnUrl=/accounting/vouchers/{Id}");
+        }
+    }
+
     private void PrintEntry()
     {
         if (voucher != null && voucher.JournalEntryId.HasValue)
         {
             Nav.NavigateTo($"/accounting/journal-entries/{voucher.JournalEntryId.Value}/print");
+        }
+    }
+
+    private void PrintVoucher()
+    {
+        if (voucher != null)
+        {
+            Nav.NavigateTo($"/accounting/vouchers/{Id}/print");
         }
     }
 }

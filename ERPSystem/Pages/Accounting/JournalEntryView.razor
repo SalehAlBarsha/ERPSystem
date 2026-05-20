@@ -100,7 +100,7 @@ else if (!_edit)
         {
             <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="DeleteEntry" Disabled="_busy">حذف القيد</MudButton>
         }
-        <MudButton Variant="Variant.Outlined" OnClick="@(() => Nav.NavigateTo("/accounting/journal-entries"))">رجوع</MudButton>
+        <MudButton Variant="Variant.Outlined" OnClick="GoBack">رجوع</MudButton>
     </div>
 }
 else
@@ -183,7 +183,7 @@ else
     <div class="d-flex gap-3">
         <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveEdit" Disabled="@(!Bal||TD==0||_busy)">حفظ</MudButton>
         <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="SaveAndPost" Disabled="@(!Bal||TD==0||_busy)">حفظ وترحيل</MudButton>
-        <MudButton Variant="Variant.Outlined" OnClick="@(() => _edit=false)">إلغاء</MudButton>
+        <MudButton Variant="Variant.Outlined" OnClick="CancelEdit">إلغاء</MudButton>
     </div>
 }
 
@@ -200,6 +200,7 @@ else
     private int eCurrencyId;
     private decimal eExchangeRate = 1m;
     private List<EditLine> eLines = new();
+    private string? returnUrl;
     
     private List<AccountDto> allAccounts = new();
     private List<CostCenterDto> allCCs = new();
@@ -236,6 +237,23 @@ else
             allParties.AddRange(allCustomers.Select(c => new PartyItem { Id = c.Id, Code = c.Code, NameAr = c.NameAr, IsCustomer = true }));
             allParties.AddRange(allVendors.Select(v => new PartyItem { Id = v.Id, Code = v.Code, NameAr = v.NameAr, IsCustomer = false }));
         } catch { }
+
+        var uri = Nav.Uri;
+        var queryStart = uri.IndexOf('?');
+        if (queryStart >= 0)
+        {
+            var queryString = uri.Substring(queryStart + 1);
+            var pairs = queryString.Split('&');
+            foreach (var pair in pairs)
+            {
+                var parts = pair.Split('=');
+                if (parts.Length == 2 && parts[0] == "returnUrl")
+                {
+                    returnUrl = Uri.UnescapeDataString(parts[1]);
+                    break;
+                }
+            }
+        }
 
         if (Nav.Uri.Contains("edit=true"))
         {
@@ -685,6 +703,12 @@ else
                         Snackbar.Add("تم الحفظ لكن فشل الترحيل", Severity.Warning);
                 }
                 
+                var cleanUrl = $"/accounting/journal-entries/{Id}";
+                if (!string.IsNullOrEmpty(returnUrl))
+                {
+                    cleanUrl += $"?returnUrl={Uri.EscapeDataString(returnUrl)}";
+                }
+                Nav.NavigateTo(cleanUrl);
                 await LoadEntry();
             }
             else
@@ -694,6 +718,29 @@ else
             }
         }
         finally { _busy = false; }
+    }
+
+    private void CancelEdit()
+    {
+        _edit = false;
+        var cleanUrl = $"/accounting/journal-entries/{Id}";
+        if (!string.IsNullOrEmpty(returnUrl))
+        {
+            cleanUrl += $"?returnUrl={Uri.EscapeDataString(returnUrl)}";
+        }
+        Nav.NavigateTo(cleanUrl);
+    }
+
+    private void GoBack()
+    {
+        if (!string.IsNullOrEmpty(returnUrl))
+        {
+            Nav.NavigateTo(returnUrl);
+        }
+        else
+        {
+            Nav.NavigateTo("/accounting/journal-entries");
+        }
     }
 
     private async Task<IEnumerable<AccountDto>> SearchAcc(string val, CancellationToken token)

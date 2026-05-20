@@ -36,7 +36,12 @@ else if (vouchers == null || !vouchers.Any())
 }
 else
 {
-    <MudTable Items="@vouchers" Hover="true" Striped="true" Elevation="2">
+    <MudTable Items="@vouchers" Hover="true" Striped="true" Elevation="2" Filter="new Func<VoucherDto, bool>(FilterFunc1)">
+        <ToolBarContent>
+            <MudText Typo="Typo.h6">سندات القبض المضافة</MudText>
+            <MudSpacer />
+            <MudTextField @bind-Value="searchString" Placeholder="بحث برقم السند، البيان، الصندوق/البنك، الحسابات..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0" Clearable="true" Immediate="true"></MudTextField>
+        </ToolBarContent>
         <HeaderContent>
             <MudTh>رقم السند</MudTh>
             <MudTh>التاريخ</MudTh>
@@ -80,6 +85,35 @@ else
     private bool loading = true;
     private DateTime? fromDate = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
     private DateTime? toDate = DateTime.Today;
+    private string searchString = "";
+
+    private bool FilterFunc1(VoucherDto element) => FilterFunc(element, searchString);
+
+    private bool FilterFunc(VoucherDto element, string search)
+    {
+        if (string.IsNullOrWhiteSpace(search))
+            return true;
+        if (element.VoucherNumber.Contains(search, StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (element.Description.Contains(search, StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (!string.IsNullOrEmpty(element.Reference) && element.Reference.Contains(search, StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (!string.IsNullOrEmpty(element.AccountNameAr) && element.AccountNameAr.Contains(search, StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (!string.IsNullOrEmpty(element.AccountCode) && element.AccountCode.Contains(search, StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (element.Lines != null && element.Lines.Any(l => 
+            l.AccountCode.Contains(search, StringComparison.OrdinalIgnoreCase) || 
+            l.AccountNameAr.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+            (l.Description != null && l.Description.Contains(search, StringComparison.OrdinalIgnoreCase)) ||
+            (l.CustomerName != null && l.CustomerName.Contains(search, StringComparison.OrdinalIgnoreCase)) ||
+            (l.VendorName != null && l.VendorName.Contains(search, StringComparison.OrdinalIgnoreCase)) ||
+            (l.CostCenterName != null && l.CostCenterName.Contains(search, StringComparison.OrdinalIgnoreCase))
+        ))
+            return true;
+        return false;
+    }
 
     protected override async Task OnInitializedAsync()
     {

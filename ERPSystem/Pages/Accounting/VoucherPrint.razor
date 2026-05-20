@@ -1,0 +1,290 @@
+@page "/accounting/vouchers/{Id:int}/print"
+@using ERPSystem.Application.Accounting.Vouchers.DTOs
+@using ERPSystem.Domain.Accounting.Enums
+@inject HttpClient Http
+@inject IJSRuntime JS
+
+<style>
+    @@media print {
+        .no-print { display: none !important; }
+        .mud-appbar, .mud-drawer, .mud-popover-provider, .mud-popover { display: none !important; }
+        .mud-main-content {
+            margin-left: 0 !important;
+            margin-right: 0 !important;
+            margin-top: 0 !important;
+            padding: 0 !important;
+        }
+        .mud-layout {
+            display: block !important;
+            padding: 0 !important;
+        }
+        .mud-container {
+            max-width: 100% !important;
+            padding: 0 !important;
+        }
+        @@page {
+            size: A4 portrait;
+            margin: 1.5cm;
+        }
+        .print-container {
+            width: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            box-shadow: none !important;
+            border: none !important;
+            background: transparent !important;
+        }
+    }
+    
+    .print-container {
+        max-width: 850px;
+        margin: 20px auto;
+        padding: 30px;
+        background: #fff;
+        border: 1px solid #eaeaea;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+        border-radius: 8px;
+        direction: rtl;
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+    .print-header {
+        text-align: center;
+        border-bottom: 3px double #333;
+        padding-bottom: 15px;
+        margin-bottom: 25px;
+    }
+    .print-header h2 {
+        font-size: 26px;
+        margin: 0;
+        font-weight: 800;
+    }
+    .print-header p {
+        margin: 4px 0 0 0;
+        color: #555;
+        font-size: 14px;
+    }
+    .print-info {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        gap: 15px;
+        margin-bottom: 20px;
+        background: #fdfdfd;
+        border: 1px solid #f0f0f0;
+        padding: 15px;
+        border-radius: 6px;
+    }
+    .print-info div {
+        font-size: 14px;
+        color: #333;
+    }
+    .print-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 30px;
+    }
+    .print-table th, .print-table td {
+        border: 1px solid #ddd;
+        padding: 10px 12px;
+        text-align: right;
+        font-size: 14px;
+    }
+    .print-table th {
+        background: #f7f7f7;
+        font-weight: 700;
+        color: #111;
+    }
+    .print-table .total-row {
+        font-weight: 700;
+        background: #f9f9f9;
+    }
+    .print-signatures {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 60px;
+        padding-top: 20px;
+    }
+    .print-signatures div {
+        text-align: center;
+        width: 25%;
+    }
+    .print-signatures .sig-line {
+        border-top: 1.5px solid #333;
+        padding-top: 6px;
+        font-weight: 600;
+        font-size: 13px;
+        color: #444;
+    }
+</style>
+
+@if (voucher == null)
+{
+    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+}
+else
+{
+    <div class="no-print d-flex gap-3 mb-4">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print"
+                   OnClick="Print">طباعة</MudButton>
+        <MudButton Variant="Variant.Outlined" OnClick="@(() => NavigationManager.NavigateTo($"/accounting/vouchers/{Id}"))">
+            رجوع
+        </MudButton>
+    </div>
+
+    <div class="print-container">
+        <div class="print-header">
+            @if (voucher.VoucherType == VoucherType.Receipt)
+            {
+                <h2>سند قبض</h2>
+                <p>Receipt Voucher</p>
+            }
+            else
+            {
+                <h2>سند صرف</h2>
+                <p>Payment Voucher</p>
+            }
+        </div>
+
+        <div class="print-info">
+            <div>
+                <strong>رقم السند:</strong> @voucher.VoucherNumber
+            </div>
+            <div style="text-align: center;">
+                <strong>التاريخ:</strong> @voucher.VoucherDate.ToString("yyyy/MM/dd")
+            </div>
+            <div style="text-align: left;">
+                <strong>طريقة الدفع:</strong> @TranslatePaymentMethod(voucher.PaymentMethod)
+            </div>
+        </div>
+
+        <div class="print-info" style="margin-top: -10px;">
+            <div>
+                <strong>الحساب الرئيسي:</strong> @voucher.AccountCode - @voucher.AccountNameAr
+            </div>
+            <div style="text-align: center;">
+                @if (voucher.PaymentMethod == PaymentMethod.Safe && !string.IsNullOrEmpty(voucher.SafeName))
+                {
+                    <strong>الصندوق:</strong> @voucher.SafeName
+                }
+                else if ((voucher.PaymentMethod == PaymentMethod.Bank || voucher.PaymentMethod == PaymentMethod.Check) && !string.IsNullOrEmpty(voucher.BankName))
+                {
+                    <strong>البنك:</strong> @voucher.BankName
+                }
+            </div>
+            <div style="text-align: left;">
+                @if (!string.IsNullOrWhiteSpace(voucher.Reference))
+                {
+                    <strong>المرجع:</strong> @voucher.Reference
+                }
+            </div>
+        </div>
+
+        @if (voucher.PaymentMethod == PaymentMethod.Check)
+        {
+            <div class="print-info" style="margin-top: -10px; background-color: #f5f8ff; border-color: #d2e3fc;">
+                <div>
+                    <strong>رقم الشيك:</strong> @(voucher.CheckNumber ?? "-")
+                </div>
+                <div style="text-align: center;">
+                    <strong>تاريخ الشيك:</strong> @(voucher.CheckDate?.ToString("yyyy/MM/dd") ?? "-")
+                </div>
+                <div style="text-align: left;">
+                    <strong>مسحوب على بنك:</strong> @(voucher.CheckBankName ?? "-")
+                </div>
+            </div>
+        }
+
+        <div style="margin-bottom: 20px; font-size: 14px;">
+            <strong>البيان العام:</strong> @voucher.Description
+        </div>
+
+        <table class="print-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>الحساب المقابل</th>
+                    <th>العميل / المورد</th>
+                    <th>البيان التفصيلي</th>
+                    <th>مركز التكلفة</th>
+                    <th style="text-align: left; width: 150px;">المبلغ</th>
+                </tr>
+            </thead>
+            <tbody>
+                @{
+                    int index = 1;
+                }
+                @foreach (var line in voucher.Lines)
+                {
+                    <tr>
+                        <td>@index</td>
+                        <td>@line.AccountCode - @line.AccountNameAr</td>
+                        <td>
+                            @if (!string.IsNullOrEmpty(line.CustomerName))
+                            {
+                                <span>@line.CustomerName (عميل)</span>
+                            }
+                            else if (!string.IsNullOrEmpty(line.VendorName))
+                            {
+                                <span>@line.VendorName (مورد)</span>
+                            }
+                            else
+                            {
+                                <span>-</span>
+                            }
+                        </td>
+                        <td>@line.Description</td>
+                        <td>@(line.CostCenterName ?? "-")</td>
+                        <td style="text-align: left; font-weight: 600;">@line.Amount.ToString("N2")</td>
+                    </tr>
+                    index++;
+                }
+                <tr class="total-row">
+                    <td colspan="5" style="text-align: left;">الإجمالي</td>
+                    <td style="text-align: left; font-weight: 800; font-size: 16px; border-top: 2px solid #333;">@voucher.TotalAmount.ToString("N2")</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="print-signatures">
+            <div>
+                <div class="sig-line">المستلم / المسلم</div>
+            </div>
+            <div>
+                <div class="sig-line">أمين الصندوق / المحاسب</div>
+            </div>
+            <div>
+                <div class="sig-line">المدير</div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    [Inject] NavigationManager NavigationManager { get; set; } = null!;
+    private VoucherDto? voucher;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            voucher = await Http.GetFromJsonAsync<VoucherDto>($"api/Vouchers/{Id}");
+        }
+        catch { }
+    }
+
+    private async Task Print()
+    {
+        await JS.InvokeVoidAsync("window.print");
+    }
+
+    private string TranslatePaymentMethod(PaymentMethod method)
+    {
+        return method switch
+        {
+            PaymentMethod.Safe => "نقداً",
+            PaymentMethod.Bank => "حوالة بنكية",
+            PaymentMethod.Check => "شيك",
+            _ => method.ToString()
+        };
+    }
+}
