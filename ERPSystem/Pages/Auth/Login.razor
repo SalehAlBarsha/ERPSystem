@@ -1,0 +1,89 @@
+@page "/login"
+@layout EmptyLayout
+@using ERPSystem.Application.Identity.Auth.Commands
+@using ERPSystem.Services
+@inject AuthService AuthService
+@inject NavigationManager NavigationManager
+@inject ISnackbar Snackbar
+@inject AuthenticationStateProvider AuthStateProvider
+
+<MudContainer MaxWidth="MaxWidth.Small" Class="d-flex align-center justify-center mud-width-full" Style="height: 100vh;">
+    <MudPaper Elevation="3" Class="pa-8" Width="100%" MaxWidth="500px">
+        <div class="d-flex flex-column align-center justify-center mb-6">
+            <MudIcon Icon="@Icons.Material.Filled.Lock" Color="Color.Primary" Size="Size.Large" Class="mb-4" />
+            <MudText Typo="Typo.h4" Class="fw-bold mb-2">تسجيل الدخول</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">الرجاء إدخال بيانات الدخول للنظام</MudText>
+        </div>
+
+        <EditForm Model="@loginModel" OnValidSubmit="HandleLogin">
+            <DataAnnotationsValidator />
+            
+            <MudTextField @bind-Value="loginModel.Username" 
+                          Label="اسم المستخدم" 
+                          Variant="Variant.Outlined" 
+                          Required="true" 
+                          RequiredError="اسم المستخدم مطلوب"
+                          Class="mb-4"
+                          Adornment="Adornment.Start" 
+                          AdornmentIcon="@Icons.Material.Filled.Person" />
+                          
+            <MudTextField @bind-Value="loginModel.Password" 
+                          Label="كلمة المرور" 
+                          InputType="InputType.Password" 
+                          Variant="Variant.Outlined" 
+                          Required="true" 
+                          RequiredError="كلمة المرور مطلوبة"
+                          Class="mb-6"
+                          Adornment="Adornment.Start" 
+                          AdornmentIcon="@Icons.Material.Filled.Key" />
+
+            <MudButton ButtonType="ButtonType.Submit" 
+                       Variant="Variant.Filled" 
+                       Color="Color.Primary" 
+                       Size="Size.Large" 
+                       FullWidth="true" 
+                       Disabled="@isLoading">
+                @if (isLoading)
+                {
+                    <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true"/>
+                    <MudText Class="ms-2">جاري الدخول...</MudText>
+                }
+                else
+                {
+                    <MudText>دخول</MudText>
+                }
+            </MudButton>
+        </EditForm>
+    </MudPaper>
+</MudContainer>
+
+@code {
+    private LoginCommand loginModel = new();
+    private bool isLoading;
+
+    private async Task HandleLogin()
+    {
+        isLoading = true;
+        try
+        {
+            var result = await AuthService.LoginAsync(loginModel);
+            if (result != null)
+            {
+                ((CustomAuthStateProvider)AuthStateProvider).NotifyUserAuthentication(result.Token);
+                NavigationManager.NavigateTo("/");
+            }
+            else
+            {
+                Snackbar.Add("اسم المستخدم أو كلمة المرور غير صحيحة", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("حدث خطأ أثناء تسجيل الدخول", Severity.Error);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

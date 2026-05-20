@@ -1,5 +1,8 @@
 using ERPSystem.Domain.Accounting.Entities;
 using ERPSystem.Domain.Accounting.Enums;
+using ERPSystem.Domain.Identity.Entities;
+using ERPSystem.Domain.System.Entities;
+using BCrypt.Net;
 
 namespace ERPSystem.Infrastructure.Data;
 
@@ -62,6 +65,99 @@ public static class DbInitializer
                     CreatedAt = DateTime.UtcNow
                 });
             }
+            context.SaveChanges();
+        }
+
+        // Seed System Settings
+        if (!context.SystemSettings.Any())
+        {
+            var settings = new SystemSetting[]
+            {
+                new SystemSetting { Key = "CompanyNameAr", Value = "شركة النظام الحديث", Group = "General" },
+                new SystemSetting { Key = "CompanyNameEn", Value = "Modern System Co.", Group = "General" },
+                new SystemSetting { Key = "LogoUrl", Value = "", Group = "General" },
+                new SystemSetting { Key = "TaxNumber", Value = "300000000000003", Group = "General" },
+                new SystemSetting { Key = "CRNumber", Value = "1010000000", Group = "General" },
+                new SystemSetting { Key = "DefaultCurrency", Value = "SAR", Group = "Accounting" },
+                new SystemSetting { Key = "EnableAuditLog", Value = "true", Group = "Security" },
+                new SystemSetting { Key = "ReportHeader", Value = "رأس التقرير الافتراضي", Group = "Printing" },
+                new SystemSetting { Key = "ReportFooter", Value = "تذييل التقرير الافتراضي", Group = "Printing" }
+            };
+            context.SystemSettings.AddRange(settings);
+            context.SaveChanges();
+        }
+
+        // Seed Permissions
+        if (!context.Permissions.Any())
+        {
+            var permissions = new Permission[]
+            {
+                new Permission { Code = "JournalEntries.View", NameAr = "عرض القيود", Module = "Accounting", Group = "JournalEntries" },
+                new Permission { Code = "JournalEntries.Create", NameAr = "إنشاء قيد", Module = "Accounting", Group = "JournalEntries" },
+                new Permission { Code = "JournalEntries.Edit", NameAr = "تعديل قيد", Module = "Accounting", Group = "JournalEntries" },
+                new Permission { Code = "JournalEntries.Delete", NameAr = "حذف قيد", Module = "Accounting", Group = "JournalEntries" },
+                new Permission { Code = "JournalEntries.Post", NameAr = "ترحيل قيد", Module = "Accounting", Group = "JournalEntries" },
+                new Permission { Code = "JournalEntries.Unpost", NameAr = "استرجاع قيد", Module = "Accounting", Group = "JournalEntries" },
+                
+                new Permission { Code = "Vouchers.View", NameAr = "عرض السندات", Module = "Accounting", Group = "Vouchers" },
+                new Permission { Code = "Vouchers.Create", NameAr = "إنشاء سند", Module = "Accounting", Group = "Vouchers" },
+                new Permission { Code = "Vouchers.Edit", NameAr = "تعديل سند", Module = "Accounting", Group = "Vouchers" },
+                new Permission { Code = "Vouchers.Delete", NameAr = "حذف سند", Module = "Accounting", Group = "Vouchers" },
+
+                new Permission { Code = "Reports.AccountStatement", NameAr = "كشف حساب", Module = "Accounting", Group = "Reports" },
+                new Permission { Code = "Reports.TrialBalance", NameAr = "ميزان المراجعة", Module = "Accounting", Group = "Reports" },
+                new Permission { Code = "Reports.FinancialStatements", NameAr = "القوائم المالية", Module = "Accounting", Group = "Reports" },
+
+                new Permission { Code = "Settings.View", NameAr = "عرض الإعدادات", Module = "System", Group = "Settings" },
+                new Permission { Code = "Settings.Edit", NameAr = "تعديل الإعدادات", Module = "System", Group = "Settings" },
+                new Permission { Code = "Settings.Users", NameAr = "إدارة المستخدمين", Module = "System", Group = "Settings" },
+                new Permission { Code = "Settings.Roles", NameAr = "إدارة الأدوار", Module = "System", Group = "Settings" },
+
+                new Permission { Code = "MasterData.Accounts", NameAr = "دليل الحسابات", Module = "Accounting", Group = "MasterData" },
+                new Permission { Code = "MasterData.Customers", NameAr = "العملاء", Module = "Accounting", Group = "MasterData" },
+                new Permission { Code = "MasterData.Vendors", NameAr = "الموردين", Module = "Accounting", Group = "MasterData" },
+                new Permission { Code = "MasterData.Banks", NameAr = "البنوك", Module = "Accounting", Group = "MasterData" },
+                new Permission { Code = "MasterData.Safes", NameAr = "الخزائن", Module = "Accounting", Group = "MasterData" },
+                new Permission { Code = "MasterData.Currencies", NameAr = "العملات", Module = "Accounting", Group = "MasterData" }
+            };
+            context.Permissions.AddRange(permissions);
+            context.SaveChanges();
+        }
+
+        // Seed Roles and Admin User
+        if (!context.AppRoles.Any())
+        {
+            var adminRole = new AppRole
+            {
+                NameAr = "مدير النظام",
+                NameEn = "System Admin",
+                Description = "له كافة الصلاحيات على النظام",
+                IsSystem = true,
+                CreatedAt = DateTime.UtcNow
+            };
+            context.AppRoles.Add(adminRole);
+            context.SaveChanges();
+
+            // Assign all permissions to Admin
+            var allPermissions = context.Permissions.ToList();
+            foreach (var p in allPermissions)
+            {
+                context.RolePermissions.Add(new RolePermission { RoleId = adminRole.Id, PermissionId = p.Id });
+            }
+            context.SaveChanges();
+
+            var adminUser = new AppUser
+            {
+                Username = "admin",
+                FullNameAr = "مدير النظام",
+                FullNameEn = "Administrator",
+                Email = "admin@erp.com",
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword("Admin@123"),
+                IsActive = true,
+                RoleId = adminRole.Id,
+                CreatedAt = DateTime.UtcNow
+            };
+            context.AppUsers.Add(adminUser);
             context.SaveChanges();
         }
     }

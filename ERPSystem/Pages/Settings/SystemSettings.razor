@@ -1,0 +1,171 @@
+@page "/settings"
+@using ERPSystem.Application.System.Settings.Commands
+@using ERPSystem.Application.System.Settings.Queries
+@using ERPSystem.Domain.System.Entities
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <MudText Typo="Typo.h5" Class="mb-4">إعدادات النظام</MudText>
+
+    @if (isLoading)
+    {
+        <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+    }
+    else
+    {
+        <MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-6">
+            <MudTabPanel Text="الإعدادات العامة">
+                <MudGrid>
+                    <MudItem xs="12" md="6">
+                        <MudTextField @bind-Value="settingsModel.CompanyNameAr" Label="اسم الشركة (عربي)" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudTextField @bind-Value="settingsModel.CompanyNameEn" Label="اسم الشركة (إنجليزي)" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudTextField @bind-Value="settingsModel.TaxNumber" Label="الرقم الضريبي" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudTextField @bind-Value="settingsModel.CRNumber" Label="السجل التجاري" Variant="Variant.Outlined" />
+                    </MudItem>
+                </MudGrid>
+            </MudTabPanel>
+            <MudTabPanel Text="المحاسبة">
+                <MudGrid>
+                    <MudItem xs="12" md="6">
+                        <MudSelect T="string" @bind-Value="settingsModel.DefaultCurrency" Label="العملة الافتراضية" Variant="Variant.Outlined">
+                            <MudSelectItem Value="@("SAR")">ريال سعودي (SAR)</MudSelectItem>
+                            <MudSelectItem Value="@("USD")">دولار أمريكي (USD)</MudSelectItem>
+                        </MudSelect>
+                    </MudItem>
+                </MudGrid>
+            </MudTabPanel>
+            <MudTabPanel Text="الطباعة">
+                <MudGrid>
+                    <MudItem xs="12">
+                        <MudTextField @bind-Value="settingsModel.ReportHeader" Label="رأس التقارير" Lines="3" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12">
+                        <MudTextField @bind-Value="settingsModel.ReportFooter" Label="تذييل التقارير" Lines="3" Variant="Variant.Outlined" />
+                    </MudItem>
+                </MudGrid>
+            </MudTabPanel>
+            <MudTabPanel Text="الأمان">
+                <MudGrid>
+                    <MudItem xs="12">
+                        <MudSwitch @bind-Value="settingsModel.EnableAuditLog" Label="تفعيل سجل التدقيق (Audit Log)" Color="Color.Primary" />
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">سيتم تسجيل كافة حركات إضافة وتعديل وحذف السجلات.</MudText>
+                    </MudItem>
+                </MudGrid>
+            </MudTabPanel>
+        </MudTabs>
+
+        <div class="mt-4 d-flex justify-end">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveSettings" Disabled="@isSaving">
+                @if (isSaving)
+                {
+                    <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true"/>
+                    <MudText Class="ms-2">جاري الحفظ...</MudText>
+                }
+                else
+                {
+                    <MudText>حفظ الإعدادات</MudText>
+                }
+            </MudButton>
+        </div>
+    }
+</MudContainer>
+
+@code {
+    private bool isLoading = true;
+    private bool isSaving = false;
+    private SettingsModel settingsModel = new();
+    
+    private class SettingsModel
+    {
+        public string CompanyNameAr { get; set; } = string.Empty;
+        public string CompanyNameEn { get; set; } = string.Empty;
+        public string TaxNumber { get; set; } = string.Empty;
+        public string CRNumber { get; set; } = string.Empty;
+        public string DefaultCurrency { get; set; } = "SAR";
+        public string ReportHeader { get; set; } = string.Empty;
+        public string ReportFooter { get; set; } = string.Empty;
+        public bool EnableAuditLog { get; set; } = false;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadSettings();
+    }
+
+    private async Task LoadSettings()
+    {
+        isLoading = true;
+        try
+        {
+            var result = await Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings");
+            if (result != null)
+            {
+                var dict = result.ToDictionary(s => s.Key, s => s.Value);
+                
+                settingsModel.CompanyNameAr = dict.GetValueOrDefault("CompanyNameAr", "");
+                settingsModel.CompanyNameEn = dict.GetValueOrDefault("CompanyNameEn", "");
+                settingsModel.TaxNumber = dict.GetValueOrDefault("TaxNumber", "");
+                settingsModel.CRNumber = dict.GetValueOrDefault("CRNumber", "");
+                settingsModel.DefaultCurrency = dict.GetValueOrDefault("DefaultCurrency", "SAR");
+                settingsModel.ReportHeader = dict.GetValueOrDefault("ReportHeader", "");
+                settingsModel.ReportFooter = dict.GetValueOrDefault("ReportFooter", "");
+                settingsModel.EnableAuditLog = dict.GetValueOrDefault("EnableAuditLog", "false") == "true";
+            }
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("حدث خطأ أثناء تحميل الإعدادات", Severity.Error);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task SaveSettings()
+    {
+        isSaving = true;
+        try
+        {
+            var dict = new Dictionary<string, string>
+            {
+                { "CompanyNameAr", settingsModel.CompanyNameAr },
+                { "CompanyNameEn", settingsModel.CompanyNameEn },
+                { "TaxNumber", settingsModel.TaxNumber },
+                { "CRNumber", settingsModel.CRNumber },
+                { "DefaultCurrency", settingsModel.DefaultCurrency },
+                { "ReportHeader", settingsModel.ReportHeader },
+                { "ReportFooter", settingsModel.ReportFooter },
+                { "EnableAuditLog", settingsModel.EnableAuditLog ? "true" : "false" }
+            };
+            
+            var command = new UpdateSystemSettingsCommand { Settings = dict };
+            var response = await Http.PutAsJsonAsync("api/SystemSettings", command);
+            
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم حفظ الإعدادات بنجاح", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add("فشل حفظ الإعدادات", Severity.Error);
+            }
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("حدث خطأ أثناء حفظ الإعدادات", Severity.Error);
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+}

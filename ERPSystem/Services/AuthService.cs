@@ -1,0 +1,46 @@
+using System.Net.Http.Json;
+using System.Threading.Tasks;
+using ERPSystem.Application.Identity.Auth.Commands;
+using ERPSystem.Application.Identity.Auth.DTOs;
+using Microsoft.JSInterop;
+
+namespace ERPSystem.Services;
+
+public class AuthService
+{
+    private readonly HttpClient _httpClient;
+    private readonly IJSRuntime _jsRuntime;
+
+    public AuthService(HttpClient httpClient, IJSRuntime jsRuntime)
+    {
+        _httpClient = httpClient;
+        _jsRuntime = jsRuntime;
+    }
+
+    public async Task<LoginResponseDto?> LoginAsync(LoginCommand loginModel)
+    {
+        var response = await _httpClient.PostAsJsonAsync("api/Auth/login", loginModel);
+
+        if (response.IsSuccessStatusCode)
+        {
+            var result = await response.Content.ReadFromJsonAsync<LoginResponseDto>();
+            if (result != null)
+            {
+                await _jsRuntime.InvokeVoidAsync("localStorage.setItem", "authToken", result.Token);
+                return result;
+            }
+        }
+        
+        return null;
+    }
+
+    public async Task LogoutAsync()
+    {
+        await _jsRuntime.InvokeVoidAsync("localStorage.removeItem", "authToken");
+    }
+
+    public async Task<string?> GetTokenAsync()
+    {
+        return await _jsRuntime.InvokeAsync<string>("localStorage.getItem", "authToken");
+    }
+}

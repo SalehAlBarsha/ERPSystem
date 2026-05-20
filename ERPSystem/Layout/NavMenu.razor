@@ -74,6 +74,26 @@ else if (CurrentModule == "dashboard")
         <span>نظرة عامة</span>
     </a>
 }
+else if (CurrentModule == "settings")
+{
+    <div class="erp-nav-label">إعدادات النظام</div>
+    <a href="/settings" class="erp-nav-item @IsActive("/settings", true)">
+        <MudIcon Icon="@Icons.Material.Filled.Settings" class="nav-icon" Size="Size.Small" />
+        <span>الإعدادات العامة</span>
+    </a>
+    <a href="/settings/users" class="erp-nav-item @IsActive("/settings/users")">
+        <MudIcon Icon="@Icons.Material.Filled.People" class="nav-icon" Size="Size.Small" />
+        <span>المستخدمين</span>
+    </a>
+    <a href="/settings/roles" class="erp-nav-item @IsActive("/settings/roles")">
+        <MudIcon Icon="@Icons.Material.Filled.Security" class="nav-icon" Size="Size.Small" />
+        <span>الأدوار والصلاحيات</span>
+    </a>
+    <a href="/settings/audit-log" class="erp-nav-item @IsActive("/settings/audit-log")">
+        <MudIcon Icon="@Icons.Material.Filled.History" class="nav-icon" Size="Size.Small" />
+        <span>سجل التدقيق</span>
+    </a>
+}
 else
 {
     <div style="padding: 24px 16px; text-align: center;">

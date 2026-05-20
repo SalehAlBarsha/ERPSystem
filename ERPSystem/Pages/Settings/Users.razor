@@ -1,0 +1,254 @@
+@page "/settings/users"
+@using ERPSystem.Application.Identity.Users.Commands
+@using ERPSystem.Application.Identity.Roles.Queries
+@using ERPSystem.Domain.Identity.Entities
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <div class="d-flex justify-space-between align-center mb-4">
+        <MudText Typo="Typo.h5">إدارة المستخدمين</MudText>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
+            إضافة مستخدم جديد
+        </MudButton>
+    </div>
+
+    @if (isLoading)
+    {
+        <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+    }
+    else
+    {
+        <MudTable Items="@users" Dense="true" Hover="true" Bordered="true" Striped="true">
+            <HeaderContent>
+                <MudTh>اسم المستخدم</MudTh>
+                <MudTh>الاسم الكامل</MudTh>
+                <MudTh>البريد الإلكتروني</MudTh>
+                <MudTh>الدور (الصلاحيات)</MudTh>
+                <MudTh>الحالة</MudTh>
+                <MudTh>آخر دخول</MudTh>
+                <MudTh>الإجراءات</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="اسم المستخدم">@context.Username</MudTd>
+                <MudTd DataLabel="الاسم الكامل">@context.FullNameAr</MudTd>
+                <MudTd DataLabel="البريد الإلكتروني">@context.Email</MudTd>
+                <MudTd DataLabel="الدور">@(context.Role?.NameAr ?? "-")</MudTd>
+                <MudTd DataLabel="الحالة">
+                    @if (context.IsActive)
+                    {
+                        <MudChip T="string" Color="Color.Success" Size="Size.Small">نشط</MudChip>
+                    }
+                    else
+                    {
+                        <MudChip T="string" Color="Color.Error" Size="Size.Small">موقوف</MudChip>
+                    }
+                </MudTd>
+                <MudTd DataLabel="آخر دخول">@(context.LastLoginAt?.ToString("yyyy/MM/dd HH:mm") ?? "-")</MudTd>
+                <MudTd DataLabel="الإجراءات">
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditDialog(context))" />
+                    @if (context.Username != "admin")
+                    {
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteUser(context))" />
+                    }
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
+</MudContainer>
+
+<MudDialog @bind-IsVisible="isDialogOpen">
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(isEditing ? "تعديل مستخدم" : "إضافة مستخدم جديد")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <EditForm Model="@userModel" OnValidSubmit="SaveUser">
+            <DataAnnotationsValidator />
+            <MudGrid>
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="userModel.Username" Label="اسم المستخدم (للدخول)" Required="true" Variant="Variant.Outlined" Disabled="@isEditing" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="userModel.Email" Label="البريد الإلكتروني" Required="true" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="userModel.FullNameAr" Label="الاسم (عربي)" Required="true" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="userModel.FullNameEn" Label="الاسم (إنجليزي)" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="userModel.Password" Label="@(isEditing ? "كلمة المرور (اتركه فارغاً لعدم التغيير)" : "كلمة المرور")" 
+                                  InputType="InputType.Password" Required="@(!isEditing)" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudSelect T="int" @bind-Value="userModel.RoleId" Label="الدور" Required="true" Variant="Variant.Outlined">
+                        @foreach (var role in roles)
+                        {
+                            <MudSelectItem Value="@role.Id">@role.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12">
+                    <MudSwitch @bind-Value="userModel.IsActive" Label="حساب نشط" Color="Color.Primary" />
+                </MudItem>
+            </MudGrid>
+            <div class="d-flex justify-end mt-4">
+                <MudButton OnClick="CloseDialog" Class="me-2">إلغاء</MudButton>
+                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary">حفظ</MudButton>
+            </div>
+        </EditForm>
+    </DialogContent>
+</MudDialog>
+
+@code {
+    private bool isLoading = true;
+    private List<AppUser> users = new();
+    private List<AppRole> roles = new();
+    
+    private bool isDialogOpen = false;
+    private bool isEditing = false;
+    private UserFormModel userModel = new();
+
+    private class UserFormModel
+    {
+        public int Id { get; set; }
+        public string Username { get; set; } = string.Empty;
+        public string FullNameAr { get; set; } = string.Empty;
+        public string? FullNameEn { get; set; }
+        public string Email { get; set; } = string.Empty;
+        public string? Password { get; set; }
+        public bool IsActive { get; set; } = true;
+        public int RoleId { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        try
+        {
+            var usersResult = await Http.GetFromJsonAsync<List<AppUser>>("api/Users");
+            var rolesResult = await Http.GetFromJsonAsync<List<AppRole>>("api/Roles");
+            
+            if (usersResult != null) users = usersResult;
+            if (rolesResult != null) roles = rolesResult;
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("حدث خطأ أثناء تحميل البيانات", Severity.Error);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void OpenCreateDialog()
+    {
+        isEditing = false;
+        userModel = new UserFormModel();
+        isDialogOpen = true;
+    }
+
+    private void OpenEditDialog(AppUser user)
+    {
+        isEditing = true;
+        userModel = new UserFormModel
+        {
+            Id = user.Id,
+            Username = user.Username,
+            FullNameAr = user.FullNameAr,
+            FullNameEn = user.FullNameEn,
+            Email = user.Email,
+            IsActive = user.IsActive,
+            RoleId = user.RoleId
+        };
+        isDialogOpen = true;
+    }
+
+    private void CloseDialog()
+    {
+        isDialogOpen = false;
+    }
+
+    private async Task SaveUser()
+    {
+        try
+        {
+            if (isEditing)
+            {
+                var command = new UpdateUserCommand
+                {
+                    Id = userModel.Id,
+                    Username = userModel.Username,
+                    FullNameAr = userModel.FullNameAr,
+                    FullNameEn = userModel.FullNameEn,
+                    Email = userModel.Email,
+                    Password = userModel.Password,
+                    IsActive = userModel.IsActive,
+                    RoleId = userModel.RoleId
+                };
+                var response = await Http.PutAsJsonAsync($"api/Users/{userModel.Id}", command);
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم تعديل المستخدم بنجاح", Severity.Success);
+                    await LoadData();
+                    CloseDialog();
+                }
+            }
+            else
+            {
+                var command = new CreateUserCommand
+                {
+                    Username = userModel.Username,
+                    FullNameAr = userModel.FullNameAr,
+                    FullNameEn = userModel.FullNameEn,
+                    Email = userModel.Email,
+                    Password = userModel.Password ?? string.Empty,
+                    IsActive = userModel.IsActive,
+                    RoleId = userModel.RoleId
+                };
+                var response = await Http.PostAsJsonAsync("api/Users", command);
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم إضافة المستخدم بنجاح", Severity.Success);
+                    await LoadData();
+                    CloseDialog();
+                }
+            }
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("حدث خطأ أثناء الحفظ", Severity.Error);
+        }
+    }
+
+    private async Task DeleteUser(AppUser user)
+    {
+        bool confirmed = await JS.InvokeAsync<bool>("confirm", $"هل أنت متأكد من حذف المستخدم {user.FullNameAr}؟");
+
+        if (confirmed)
+        {
+            try
+            {
+                var response = await Http.DeleteAsync($"api/Users/{user.Id}");
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم حذف المستخدم بنجاح", Severity.Success);
+                    await LoadData();
+                }
+            }
+            catch (Exception)
+            {
+                Snackbar.Add("حدث خطأ أثناء الحذف", Severity.Error);
+            }
+        }
+    }
+}

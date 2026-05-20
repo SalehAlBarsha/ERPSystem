@@ -1,5 +1,7 @@
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Accounting.Entities;
+using ERPSystem.Domain.Identity.Entities;
+using ERPSystem.Domain.System.Entities;
 using Microsoft.EntityFrameworkCore;
 using System.Reflection;
 
@@ -25,6 +27,14 @@ public class ERPDbContext : DbContext, IERPDbContext
     public DbSet<Bank> Banks => Set<Bank>();
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<Vendor> Vendors => Set<Vendor>();
+
+    // Identity & System DbSets
+    public DbSet<AppUser> AppUsers => Set<AppUser>();
+    public DbSet<AppRole> AppRoles => Set<AppRole>();
+    public DbSet<Permission> Permissions => Set<Permission>();
+    public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

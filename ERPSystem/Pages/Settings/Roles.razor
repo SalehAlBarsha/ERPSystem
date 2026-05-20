@@ -1,0 +1,247 @@
+@page "/settings/roles"
+@using ERPSystem.Application.Identity.Roles.Commands
+@using ERPSystem.Application.Identity.Roles.Queries
+@using ERPSystem.Domain.Identity.Entities
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <div class="d-flex justify-space-between align-center mb-4">
+        <MudText Typo="Typo.h5">إدارة الأدوار والصلاحيات</MudText>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
+            إضافة دور جديد
+        </MudButton>
+    </div>
+
+    @if (isLoading)
+    {
+        <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+    }
+    else
+    {
+        <MudTable Items="@roles" Dense="true" Hover="true" Bordered="true" Striped="true">
+            <HeaderContent>
+                <MudTh>اسم الدور</MudTh>
+                <MudTh>الاسم الإنجليزي</MudTh>
+                <MudTh>الوصف</MudTh>
+                <MudTh>نظامي؟</MudTh>
+                <MudTh>الإجراءات</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="اسم الدور">@context.NameAr</MudTd>
+                <MudTd DataLabel="الاسم الإنجليزي">@context.NameEn</MudTd>
+                <MudTd DataLabel="الوصف">@context.Description</MudTd>
+                <MudTd DataLabel="نظامي؟">
+                    @if (context.IsSystem)
+                    {
+                        <MudChip T="string" Color="Color.Info" Size="Size.Small">نعم</MudChip>
+                    }
+                    else
+                    {
+                        <MudChip T="string" Color="Color.Default" Size="Size.Small">لا</MudChip>
+                    }
+                </MudTd>
+                <MudTd DataLabel="الإجراءات">
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" Disabled="@context.IsSystem" OnClick="@(() => OpenEditDialog(context))" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Disabled="@context.IsSystem" OnClick="@(() => DeleteRole(context))" />
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
+</MudContainer>
+
+<MudDialog @bind-IsVisible="isDialogOpen" MaxWidth="MaxWidth.Medium" FullWidth="true">
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(isEditing ? "تعديل دور" : "إضافة دور جديد")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <EditForm Model="@roleModel" OnValidSubmit="SaveRole">
+            <DataAnnotationsValidator />
+            <MudGrid>
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="roleModel.NameAr" Label="اسم الدور (عربي)" Required="true" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="roleModel.NameEn" Label="اسم الدور (إنجليزي)" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="roleModel.Description" Label="الوصف" Lines="2" Variant="Variant.Outlined" />
+                </MudItem>
+                
+                <MudItem xs="12">
+                    <MudText Typo="Typo.subtitle1" Class="mb-2 fw-bold">الصلاحيات:</MudText>
+                    <MudGrid>
+                        @foreach (var module in permissions.GroupBy(p => p.Module))
+                        {
+                            <MudItem xs="12" md="4">
+                                <MudPaper Elevation="0" Class="pa-2 border-solid border-1 mud-border-lines-default" Style="height: 100%;">
+                                    <MudText Typo="Typo.subtitle2" Class="fw-bold mb-2">@module.Key</MudText>
+                                    @foreach (var perm in module)
+                                    {
+                                        <MudCheckBox T="bool" Label="@perm.NameAr" 
+                                                     Value="@roleModel.PermissionIds.Contains(perm.Id)" 
+                                                     ValueChanged="@(b => TogglePermission(perm.Id, b))" 
+                                                     Color="Color.Primary" Size="Size.Small" Dense="true" />
+                                    }
+                                </MudPaper>
+                            </MudItem>
+                        }
+                    </MudGrid>
+                </MudItem>
+            </MudGrid>
+            <div class="d-flex justify-end mt-4">
+                <MudButton OnClick="CloseDialog" Class="me-2">إلغاء</MudButton>
+                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary">حفظ</MudButton>
+            </div>
+        </EditForm>
+    </DialogContent>
+</MudDialog>
+
+@code {
+    private bool isLoading = true;
+    private List<AppRole> roles = new();
+    private List<Permission> permissions = new();
+    
+    private bool isDialogOpen = false;
+    private bool isEditing = false;
+    private RoleFormModel roleModel = new();
+
+    private class RoleFormModel
+    {
+        public int Id { get; set; }
+        public string NameAr { get; set; } = string.Empty;
+        public string? NameEn { get; set; }
+        public string? Description { get; set; }
+        public HashSet<int> PermissionIds { get; set; } = new();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        try
+        {
+            var rolesResult = await Http.GetFromJsonAsync<List<AppRole>>("api/Roles");
+            var permsResult = await Http.GetFromJsonAsync<List<Permission>>("api/Roles/permissions");
+            
+            if (rolesResult != null) roles = rolesResult;
+            if (permsResult != null) permissions = permsResult;
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("حدث خطأ أثناء تحميل البيانات", Severity.Error);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void TogglePermission(int permissionId, bool isChecked)
+    {
+        if (isChecked)
+            roleModel.PermissionIds.Add(permissionId);
+        else
+            roleModel.PermissionIds.Remove(permissionId);
+    }
+
+    private void OpenCreateDialog()
+    {
+        isEditing = false;
+        roleModel = new RoleFormModel();
+        isDialogOpen = true;
+    }
+
+    private void OpenEditDialog(AppRole role)
+    {
+        isEditing = true;
+        roleModel = new RoleFormModel
+        {
+            Id = role.Id,
+            NameAr = role.NameAr,
+            NameEn = role.NameEn,
+            Description = role.Description,
+            PermissionIds = role.Permissions.Select(rp => rp.PermissionId).ToHashSet()
+        };
+        isDialogOpen = true;
+    }
+
+    private void CloseDialog()
+    {
+        isDialogOpen = false;
+    }
+
+    private async Task SaveRole()
+    {
+        try
+        {
+            if (isEditing)
+            {
+                var command = new UpdateRoleCommand
+                {
+                    Id = roleModel.Id,
+                    NameAr = roleModel.NameAr,
+                    NameEn = roleModel.NameEn,
+                    Description = roleModel.Description,
+                    PermissionIds = roleModel.PermissionIds.ToList()
+                };
+                var response = await Http.PutAsJsonAsync($"api/Roles/{roleModel.Id}", command);
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم تعديل الدور بنجاح", Severity.Success);
+                    await LoadData();
+                    CloseDialog();
+                }
+            }
+            else
+            {
+                var command = new CreateRoleCommand
+                {
+                    NameAr = roleModel.NameAr,
+                    NameEn = roleModel.NameEn,
+                    Description = roleModel.Description,
+                    PermissionIds = roleModel.PermissionIds.ToList()
+                };
+                var response = await Http.PostAsJsonAsync("api/Roles", command);
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم إضافة الدور بنجاح", Severity.Success);
+                    await LoadData();
+                    CloseDialog();
+                }
+            }
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("حدث خطأ أثناء الحفظ", Severity.Error);
+        }
+    }
+
+    private async Task DeleteRole(AppRole role)
+    {
+        bool confirmed = await JS.InvokeAsync<bool>("confirm", $"هل أنت متأكد من حذف الدور {role.NameAr}؟");
+
+        if (confirmed)
+        {
+            try
+            {
+                var response = await Http.DeleteAsync($"api/Roles/{role.Id}");
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم حذف الدور بنجاح", Severity.Success);
+                    await LoadData();
+                }
+            }
+            catch (Exception)
+            {
+                Snackbar.Add("حدث خطأ أثناء الحذف", Severity.Error);
+            }
+        }
+    }
+}

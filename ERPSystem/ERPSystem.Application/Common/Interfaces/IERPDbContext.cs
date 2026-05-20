@@ -1,4 +1,6 @@
 using ERPSystem.Domain.Accounting.Entities;
+using ERPSystem.Domain.Identity.Entities;
+using ERPSystem.Domain.System.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERPSystem.Application.Common.Interfaces;
@@ -18,6 +20,13 @@ public interface IERPDbContext
     DbSet<Bank> Banks { get; }
     DbSet<Customer> Customers { get; }
     DbSet<Vendor> Vendors { get; }
+    
+    DbSet<AppUser> AppUsers { get; }
+    DbSet<AppRole> AppRoles { get; }
+    DbSet<Permission> Permissions { get; }
+    DbSet<RolePermission> RolePermissions { get; }
+    DbSet<AuditLog> AuditLogs { get; }
+    DbSet<SystemSetting> SystemSettings { get; }
     
     Task<int> SaveChangesAsync(CancellationToken cancellationToken);
 }
