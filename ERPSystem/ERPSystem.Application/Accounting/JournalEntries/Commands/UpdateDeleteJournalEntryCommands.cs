@@ -30,6 +30,7 @@ public class UpdateJournalEntryCommandHandler : IRequestHandler<UpdateJournalEnt
             .FirstOrDefaultAsync(j => j.Id == request.Id, cancellationToken);
 
         if (entry == null) throw new Exception("القيد غير موجود.");
+        if (entry.Status == JournalEntryStatus.Posted) throw new Exception("لا يمكن تعديل قيد مرحّل. يرجى استرجاعه أولاً.");
         if (entry.Status == JournalEntryStatus.Voided) throw new Exception("لا يمكن تعديل قيد ملغي.");
 
         // Validate
