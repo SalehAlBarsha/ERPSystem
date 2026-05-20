@@ -647,7 +647,7 @@ else
     {
         if (voucher != null && voucher.JournalEntryId.HasValue)
         {
-            Nav.NavigateTo($"/accounting/journal-entries/{voucher.JournalEntryId.Value}/print");
+            Nav.NavigateTo($"/accounting/journal-entries/{voucher.JournalEntryId.Value}/print?returnUrl=/accounting/vouchers/{Id}");
         }
     }
 

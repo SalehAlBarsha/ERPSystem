@@ -82,7 +82,7 @@ else if (!_edit)
         {
             <MudButton Variant="Variant.Filled" Color="Color.Warning" StartIcon="@Icons.Material.Filled.Undo" OnClick="UnpostEntry" Disabled="_busy">استرجاع القيد</MudButton>
         }
-        <MudButton Variant="Variant.Filled" Color="Color.Default" OnClick="@(() => Nav.NavigateTo($"/accounting/journal-entries/{Id}/print"))">طباعة</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Default" OnClick="GoToPrint">طباعة</MudButton>
         @if (entry.Status == JournalEntryStatus.Draft)
         {
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="EnterEdit" Disabled="_busy">تعديل</MudButton>
@@ -742,6 +742,16 @@ else
             Nav.NavigateTo("/accounting/journal-entries");
         }
     }
+    private void GoToPrint()
+    {
+        var url = $"/accounting/journal-entries/{Id}/print";
+        if (!string.IsNullOrEmpty(returnUrl))
+        {
+            url += $"?returnUrl={Uri.EscapeDataString(returnUrl)}";
+        }
+        Nav.NavigateTo(url);
+    }
+
 
     private async Task<IEnumerable<AccountDto>> SearchAcc(string val, CancellationToken token)
     {
