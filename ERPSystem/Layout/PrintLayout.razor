@@ -1,12 +1,48 @@
 @inherits LayoutComponentBase
 
 <MudThemeProvider />
-<MudDialogProvider />
-<MudSnackbarProvider />
 <MudPopoverProvider />
 
 <MudRTLProvider RightToLeft="true">
-    <div style="width: 100%; margin: 0; padding: 0;">
+    <div class="print-layout-root">
         @Body
     </div>
 </MudRTLProvider>
+
+<style>
+    .print-layout-root {
+        width: 100%;
+        min-height: 100vh;
+        margin: 0;
+        padding: 20px;
+        background: #f0f0f0;
+        direction: rtl;
+    }
+
+    @@media print {
+        html, body {
+            margin: 0 !important;
+            padding: 0 !important;
+            background: #fff !important;
+            overflow: visible !important;
+            height: auto !important;
+            width: auto !important;
+        }
+
+        .print-layout-root {
+            background: #fff !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            min-height: auto !important;
+        }
+
+        .no-print {
+            display: none !important;
+        }
+
+        @@page {
+            size: A4 portrait;
+            margin: 12mm 15mm;
+        }
+    }
+</style>

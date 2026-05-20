@@ -1,27 +1,202 @@
 @page "/accounting/journal-entries/{Id:int}/print"
+@layout ERPSystem.Layout.PrintLayout
 @using ERPSystem.Application.Accounting.JournalEntries.DTOs
 @using ERPSystem.Domain.Accounting.Enums
 @inject HttpClient Http
 @inject IJSRuntime JS
 @inject NavigationManager NavigationManager
 
-<MudContainer MaxWidth="MaxWidth.Medium" Class="mt-4">
-    @if (entry == null)
-    {
-        <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+<style>
+    /* ===== SCREEN PREVIEW STYLES ===== */
+    .print-page {
+        width: 210mm;
+        min-height: 297mm;
+        margin: 0 auto;
+        padding: 15mm;
+        background: #fff;
+        box-shadow: 0 2px 20px rgba(0,0,0,0.15);
+        font-family: 'Segoe UI', Tahoma, sans-serif;
+        font-size: 13px;
+        color: #111;
+        direction: rtl;
+        box-sizing: border-box;
     }
-    else
-    {
-        <MudText Typo="Typo.h5" Class="mb-4">
-            طباعة قيد يومية: @entry.EntryNumber
-        </MudText>
-        <div class="d-flex gap-3 mb-4">
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print"
-                       OnClick="DoPrint">طباعة</MudButton>
-            <MudButton Variant="Variant.Outlined" OnClick="GoBack">رجوع</MudButton>
+
+    .print-actions {
+        max-width: 210mm;
+        margin: 0 auto 16px auto;
+        display: flex;
+        gap: 10px;
+    }
+
+    .doc-title { text-align: center; margin-bottom: 16px; }
+    .doc-title h1 { font-size: 24px; font-weight: 800; margin: 0; }
+    .doc-title .sub { font-size: 13px; color: #666; margin-top: 2px; }
+    .doc-title::after {
+        content: '';
+        display: block;
+        width: 100%;
+        height: 3px;
+        background: #333;
+        margin-top: 10px;
+    }
+
+    .info-tbl {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 10px;
+    }
+    .info-tbl td {
+        border: 1px solid #ccc;
+        padding: 7px 10px;
+        font-size: 12px;
+        vertical-align: top;
+    }
+    .info-tbl td strong { color: #333; }
+
+    .desc-row {
+        width: 100%;
+        border: 1px solid #ccc;
+        padding: 7px 10px;
+        font-size: 12px;
+        margin-bottom: 14px;
+    }
+
+    .data-tbl {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 16px;
+    }
+    .data-tbl th, .data-tbl td {
+        border: 1px solid #888;
+        padding: 6px 8px;
+        font-size: 11px;
+        text-align: right;
+    }
+    .data-tbl th {
+        background: #eee;
+        font-weight: 700;
+    }
+    .data-tbl .num { text-align: left; font-family: Consolas, monospace; }
+    .data-tbl .debit { color: #0a7c42; }
+    .data-tbl .credit { color: #c62828; }
+    .data-tbl .total-row td {
+        font-weight: 800;
+        background: #f5f5f5;
+        border-top: 2px solid #333;
+    }
+
+    .sigs {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 60px;
+    }
+    .sigs > div {
+        text-align: center;
+        width: 30%;
+    }
+    .sigs .sig-line {
+        border-top: 1.5px solid #333;
+        padding-top: 6px;
+        font-weight: 600;
+        font-size: 12px;
+    }
+
+    /* ===== PRINT OVERRIDES ===== */
+    @@media print {
+        .print-page {
+            width: auto !important;
+            min-height: auto !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            box-shadow: none !important;
+        }
+    }
+</style>
+
+@if (entry == null)
+{
+    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+}
+else
+{
+    <div class="print-actions no-print">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print"
+                   OnClick="Print">طباعة</MudButton>
+        <MudButton Variant="Variant.Outlined" OnClick="GoBack">رجوع</MudButton>
+    </div>
+
+    <div class="print-page">
+        <div class="doc-title">
+            <h1>قيد يومية</h1>
+            <div class="sub">Journal Entry Voucher</div>
         </div>
-    }
-</MudContainer>
+
+        <table class="info-tbl">
+            <tr>
+                <td><strong>رقم القيد:</strong> @entry.EntryNumber</td>
+                <td><strong>التاريخ:</strong> @entry.EntryDate.ToString("yyyy/MM/dd")</td>
+                <td><strong>الحالة:</strong> @(entry.Status == JournalEntryStatus.Posted ? "مرحّل" : "مسودة")</td>
+            </tr>
+        </table>
+
+        <div class="desc-row">
+            <strong>البيان:</strong> @entry.Description
+            @if (!string.IsNullOrWhiteSpace(entry.Reference))
+            {
+                <span style="margin-right:30px;"><strong>المرجع:</strong> @entry.Reference</span>
+            }
+        </div>
+
+        <table class="data-tbl">
+            <colgroup>
+                <col style="width:5%" />
+                <col style="width:12%" />
+                <col style="width:22%" />
+                <col style="width:20%" />
+                <col style="width:15%" />
+                <col style="width:13%" />
+                <col style="width:13%" />
+            </colgroup>
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>رمز الحساب</th>
+                    <th>اسم الحساب</th>
+                    <th>البيان</th>
+                    <th>مركز التكلفة</th>
+                    <th class="num">مدين</th>
+                    <th class="num">دائن</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var line in entry.Lines)
+                {
+                    <tr>
+                        <td>@line.LineOrder</td>
+                        <td>@line.AccountCode</td>
+                        <td>@line.AccountNameAr</td>
+                        <td>@(line.Description ?? "")</td>
+                        <td>@(line.CostCenterName ?? "")</td>
+                        <td class="num debit">@(line.DebitAmount > 0 ? line.DebitAmount.ToString("N2") : "")</td>
+                        <td class="num credit">@(line.CreditAmount > 0 ? line.CreditAmount.ToString("N2") : "")</td>
+                    </tr>
+                }
+                <tr class="total-row">
+                    <td colspan="5" style="text-align:left;">الإجمالي</td>
+                    <td class="num debit" style="font-size:13px;">@entry.TotalDebit.ToString("N2")</td>
+                    <td class="num credit" style="font-size:13px;">@entry.TotalCredit.ToString("N2")</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="sigs">
+            <div><div class="sig-line">المحاسب</div></div>
+            <div><div class="sig-line">المراجع</div></div>
+            <div><div class="sig-line">المدير المالي</div></div>
+        </div>
+    </div>
+}
 
 @code {
     [Parameter] public int Id { get; set; }
@@ -55,75 +230,9 @@
         }
     }
 
-    private async Task DoPrint()
+    private async Task Print()
     {
-        if (entry == null) return;
-
-        var html = new System.Text.StringBuilder();
-
-        // Header
-        html.Append("<div class=\"doc-header\">");
-        html.Append("<h1>قيد يومية</h1>");
-        html.Append("<div class=\"subtitle\">Journal Entry Voucher</div>");
-        html.Append("</div>");
-
-        // Info grid
-        html.Append("<div class=\"info-grid\">");
-        html.Append("<div class=\"info-row\">");
-        html.Append($"<div class=\"info-cell\"><strong>رقم القيد:</strong> {entry.EntryNumber}</div>");
-        html.Append($"<div class=\"info-cell\"><strong>التاريخ:</strong> {entry.EntryDate:yyyy/MM/dd}</div>");
-        html.Append($"<div class=\"info-cell\"><strong>الحالة:</strong> {(entry.Status == JournalEntryStatus.Posted ? "مرحّل" : "مسودة")}</div>");
-        html.Append("</div>");
-        html.Append("</div>");
-
-        // Description + Reference
-        var descContent = $"<strong>البيان:</strong> {entry.Description}";
-        if (!string.IsNullOrWhiteSpace(entry.Reference))
-            descContent += $"&nbsp;&nbsp;&nbsp;&nbsp;<strong>المرجع:</strong> {entry.Reference}";
-        html.Append($"<div class=\"desc-box\">{descContent}</div>");
-
-        // Table
-        html.Append("<table class=\"data-table\">");
-        html.Append("<colgroup><col style=\"width:5%\"/><col style=\"width:12%\"/><col style=\"width:22%\"/><col style=\"width:20%\"/><col style=\"width:15%\"/><col style=\"width:13%\"/><col style=\"width:13%\"/></colgroup>");
-        html.Append("<thead><tr>");
-        html.Append("<th>#</th>");
-        html.Append("<th>رمز الحساب</th>");
-        html.Append("<th>اسم الحساب</th>");
-        html.Append("<th>البيان</th>");
-        html.Append("<th>مركز التكلفة</th>");
-        html.Append("<th class=\"num-col\">مدين</th>");
-        html.Append("<th class=\"num-col\">دائن</th>");
-        html.Append("</tr></thead>");
-        html.Append("<tbody>");
-
-        foreach (var line in entry.Lines)
-        {
-            html.Append("<tr>");
-            html.Append($"<td>{line.LineOrder}</td>");
-            html.Append($"<td>{line.AccountCode}</td>");
-            html.Append($"<td>{line.AccountNameAr}</td>");
-            html.Append($"<td>{line.Description ?? ""}</td>");
-            html.Append($"<td>{line.CostCenterName ?? ""}</td>");
-            html.Append($"<td class=\"num-col\">{(line.DebitAmount > 0 ? line.DebitAmount.ToString("N2") : "")}</td>");
-            html.Append($"<td class=\"num-col\">{(line.CreditAmount > 0 ? line.CreditAmount.ToString("N2") : "")}</td>");
-            html.Append("</tr>");
-        }
-
-        html.Append("<tr class=\"total-row\">");
-        html.Append("<td colspan=\"5\" style=\"text-align:left;\">الإجمالي</td>");
-        html.Append($"<td class=\"num-col\" style=\"font-size:13px;\">{entry.TotalDebit:N2}</td>");
-        html.Append($"<td class=\"num-col\" style=\"font-size:13px;\">{entry.TotalCredit:N2}</td>");
-        html.Append("</tr>");
-        html.Append("</tbody></table>");
-
-        // Signatures
-        html.Append("<div class=\"signatures\">");
-        html.Append("<div class=\"sig-cell\"><div class=\"sig-line\">المحاسب</div></div>");
-        html.Append("<div class=\"sig-cell\"><div class=\"sig-line\">المراجع</div></div>");
-        html.Append("<div class=\"sig-cell\"><div class=\"sig-line\">المدير المالي</div></div>");
-        html.Append("</div>");
-
-        await JS.InvokeVoidAsync("erpPrint.openPrintWindow", html.ToString(), $"قيد يومية - {entry.EntryNumber}");
+        await JS.InvokeVoidAsync("erpPrint.printPage");
     }
 
     private void GoBack()

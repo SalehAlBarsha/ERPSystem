@@ -1,27 +1,236 @@
 @page "/accounting/vouchers/{Id:int}/print"
+@layout ERPSystem.Layout.PrintLayout
 @using ERPSystem.Application.Accounting.Vouchers.DTOs
 @using ERPSystem.Domain.Accounting.Enums
 @inject HttpClient Http
 @inject IJSRuntime JS
 @inject NavigationManager NavigationManager
 
-<MudContainer MaxWidth="MaxWidth.Medium" Class="mt-4">
-    @if (voucher == null)
-    {
-        <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+<style>
+    /* ===== SCREEN PREVIEW STYLES ===== */
+    .print-page {
+        width: 210mm;
+        min-height: 297mm;
+        margin: 0 auto;
+        padding: 15mm;
+        background: #fff;
+        box-shadow: 0 2px 20px rgba(0,0,0,0.15);
+        font-family: 'Segoe UI', Tahoma, sans-serif;
+        font-size: 13px;
+        color: #111;
+        direction: rtl;
+        box-sizing: border-box;
     }
-    else
-    {
-        <MudText Typo="Typo.h5" Class="mb-4">
-            @(voucher.VoucherType == VoucherType.Receipt ? "طباعة سند قبض" : "طباعة سند صرف"): @voucher.VoucherNumber
-        </MudText>
-        <div class="d-flex gap-3 mb-4">
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print"
-                       OnClick="DoPrint">طباعة</MudButton>
-            <MudButton Variant="Variant.Outlined" OnClick="GoBack">رجوع</MudButton>
+
+    .print-actions {
+        max-width: 210mm;
+        margin: 0 auto 16px auto;
+        display: flex;
+        gap: 10px;
+    }
+
+    .doc-title { text-align: center; margin-bottom: 16px; }
+    .doc-title h1 { font-size: 24px; font-weight: 800; margin: 0; }
+    .doc-title .sub { font-size: 13px; color: #666; margin-top: 2px; }
+    .doc-title::after {
+        content: '';
+        display: block;
+        width: 100%;
+        height: 3px;
+        background: #333;
+        margin-top: 10px;
+    }
+
+    .info-tbl {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 10px;
+    }
+    .info-tbl td {
+        border: 1px solid #ccc;
+        padding: 7px 10px;
+        font-size: 12px;
+        vertical-align: top;
+    }
+    .info-tbl td strong { color: #333; }
+
+    .desc-row {
+        width: 100%;
+        border: 1px solid #ccc;
+        padding: 7px 10px;
+        font-size: 12px;
+        margin-bottom: 14px;
+    }
+
+    .data-tbl {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 16px;
+    }
+    .data-tbl th, .data-tbl td {
+        border: 1px solid #888;
+        padding: 6px 8px;
+        font-size: 11px;
+        text-align: right;
+    }
+    .data-tbl th {
+        background: #eee;
+        font-weight: 700;
+    }
+    .data-tbl .num { text-align: left; font-family: Consolas, monospace; }
+    .data-tbl .total-row td {
+        font-weight: 800;
+        background: #f5f5f5;
+        border-top: 2px solid #333;
+    }
+
+    .sigs {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 60px;
+    }
+    .sigs > div {
+        text-align: center;
+        width: 30%;
+    }
+    .sigs .sig-line {
+        border-top: 1.5px solid #333;
+        padding-top: 6px;
+        font-weight: 600;
+        font-size: 12px;
+    }
+
+    /* ===== PRINT OVERRIDES ===== */
+    @@media print {
+        .print-page {
+            width: auto !important;
+            min-height: auto !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            box-shadow: none !important;
+        }
+    }
+</style>
+
+@if (voucher == null)
+{
+    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+}
+else
+{
+    <div class="print-actions no-print">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print"
+                   OnClick="Print">طباعة</MudButton>
+        <MudButton Variant="Variant.Outlined" OnClick="GoBack">رجوع</MudButton>
+    </div>
+
+    <div class="print-page">
+        <div class="doc-title">
+            @if (voucher.VoucherType == VoucherType.Receipt)
+            {
+                <h1>سند قبض</h1>
+                <div class="sub">Receipt Voucher</div>
+            }
+            else
+            {
+                <h1>سند صرف</h1>
+                <div class="sub">Payment Voucher</div>
+            }
         </div>
-    }
-</MudContainer>
+
+        <table class="info-tbl">
+            <tr>
+                <td><strong>رقم السند:</strong> @voucher.VoucherNumber</td>
+                <td><strong>التاريخ:</strong> @voucher.VoucherDate.ToString("yyyy/MM/dd")</td>
+                <td><strong>طريقة الدفع:</strong> @TranslatePaymentMethod(voucher.PaymentMethod)</td>
+            </tr>
+            <tr>
+                <td><strong>الحساب الرئيسي:</strong> @voucher.AccountCode - @voucher.AccountNameAr</td>
+                <td>
+                    @if (voucher.PaymentMethod == PaymentMethod.Safe && !string.IsNullOrEmpty(voucher.SafeName))
+                    {
+                        <strong>الصندوق:</strong> @voucher.SafeName
+                    }
+                    else if ((voucher.PaymentMethod == PaymentMethod.Bank || voucher.PaymentMethod == PaymentMethod.Check) && !string.IsNullOrEmpty(voucher.BankName))
+                    {
+                        <strong>البنك:</strong> @voucher.BankName
+                    }
+                </td>
+                <td>
+                    @if (!string.IsNullOrWhiteSpace(voucher.Reference))
+                    {
+                        <strong>المرجع:</strong> @voucher.Reference
+                    }
+                </td>
+            </tr>
+            @if (voucher.PaymentMethod == PaymentMethod.Check)
+            {
+                <tr>
+                    <td><strong>رقم الشيك:</strong> @(voucher.CheckNumber ?? "-")</td>
+                    <td><strong>تاريخ الشيك:</strong> @(voucher.CheckDate?.ToString("yyyy/MM/dd") ?? "-")</td>
+                    <td><strong>مسحوب على بنك:</strong> @(voucher.CheckBankName ?? "-")</td>
+                </tr>
+            }
+        </table>
+
+        <div class="desc-row">
+            <strong>البيان العام:</strong> @voucher.Description
+        </div>
+
+        <table class="data-tbl">
+            <colgroup>
+                <col style="width:5%" />
+                <col style="width:24%" />
+                <col style="width:17%" />
+                <col style="width:20%" />
+                <col style="width:17%" />
+                <col style="width:17%" />
+            </colgroup>
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>الحساب المقابل</th>
+                    <th>العميل / المورد</th>
+                    <th>البيان التفصيلي</th>
+                    <th>مركز التكلفة</th>
+                    <th class="num">المبلغ</th>
+                </tr>
+            </thead>
+            <tbody>
+                @{ int idx = 1; }
+                @foreach (var line in voucher.Lines)
+                {
+                    <tr>
+                        <td>@idx</td>
+                        <td>@line.AccountCode - @line.AccountNameAr</td>
+                        <td>
+                            @if (!string.IsNullOrEmpty(line.CustomerName))
+                            { <span>@line.CustomerName (عميل)</span> }
+                            else if (!string.IsNullOrEmpty(line.VendorName))
+                            { <span>@line.VendorName (مورد)</span> }
+                            else
+                            { <span>-</span> }
+                        </td>
+                        <td>@line.Description</td>
+                        <td>@(line.CostCenterName ?? "-")</td>
+                        <td class="num">@line.Amount.ToString("N2")</td>
+                    </tr>
+                    idx++;
+                }
+                <tr class="total-row">
+                    <td colspan="5" style="text-align:left;">الإجمالي</td>
+                    <td class="num" style="font-size:14px;">@voucher.TotalAmount.ToString("N2")</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="sigs">
+            <div><div class="sig-line">المستلم / المسلم</div></div>
+            <div><div class="sig-line">أمين الصندوق / المحاسب</div></div>
+            <div><div class="sig-line">المدير</div></div>
+        </div>
+    </div>
+}
 
 @code {
     [Parameter] public int Id { get; set; }
@@ -36,104 +245,9 @@
         catch { }
     }
 
-    private async Task DoPrint()
+    private async Task Print()
     {
-        if (voucher == null) return;
-
-        var title = voucher.VoucherType == VoucherType.Receipt ? "سند قبض" : "سند صرف";
-        var titleEn = voucher.VoucherType == VoucherType.Receipt ? "Receipt Voucher" : "Payment Voucher";
-
-        var html = new System.Text.StringBuilder();
-
-        // Header
-        html.Append("<div class=\"doc-header\">");
-        html.Append($"<h1>{title}</h1>");
-        html.Append($"<div class=\"subtitle\">{titleEn}</div>");
-        html.Append("</div>");
-
-        // Info row 1: number, date, payment method
-        html.Append("<div class=\"info-grid\">");
-        html.Append("<div class=\"info-row\">");
-        html.Append($"<div class=\"info-cell\"><strong>رقم السند:</strong> {voucher.VoucherNumber}</div>");
-        html.Append($"<div class=\"info-cell\"><strong>التاريخ:</strong> {voucher.VoucherDate:yyyy/MM/dd}</div>");
-        html.Append($"<div class=\"info-cell\"><strong>طريقة الدفع:</strong> {TranslatePaymentMethod(voucher.PaymentMethod)}</div>");
-        html.Append("</div>");
-
-        // Info row 2: main account, safe/bank, reference
-        html.Append("<div class=\"info-row\">");
-        html.Append($"<div class=\"info-cell\"><strong>الحساب الرئيسي:</strong> {voucher.AccountCode} - {voucher.AccountNameAr}</div>");
-        
-        var middleCell = "";
-        if (voucher.PaymentMethod == PaymentMethod.Safe && !string.IsNullOrEmpty(voucher.SafeName))
-            middleCell = $"<strong>الصندوق:</strong> {voucher.SafeName}";
-        else if ((voucher.PaymentMethod == PaymentMethod.Bank || voucher.PaymentMethod == PaymentMethod.Check) && !string.IsNullOrEmpty(voucher.BankName))
-            middleCell = $"<strong>البنك:</strong> {voucher.BankName}";
-        html.Append($"<div class=\"info-cell\">{middleCell}</div>");
-
-        var refCell = !string.IsNullOrWhiteSpace(voucher.Reference) ? $"<strong>المرجع:</strong> {voucher.Reference}" : "";
-        html.Append($"<div class=\"info-cell\">{refCell}</div>");
-        html.Append("</div>");
-
-        // Info row 3: check details (if applicable)
-        if (voucher.PaymentMethod == PaymentMethod.Check)
-        {
-            html.Append("<div class=\"info-row\">");
-            html.Append($"<div class=\"info-cell\"><strong>رقم الشيك:</strong> {voucher.CheckNumber ?? "-"}</div>");
-            html.Append($"<div class=\"info-cell\"><strong>تاريخ الشيك:</strong> {voucher.CheckDate?.ToString("yyyy/MM/dd") ?? "-"}</div>");
-            html.Append($"<div class=\"info-cell\"><strong>مسحوب على بنك:</strong> {voucher.CheckBankName ?? "-"}</div>");
-            html.Append("</div>");
-        }
-
-        html.Append("</div>"); // end info-grid
-
-        // Description
-        html.Append($"<div class=\"desc-box\"><strong>البيان العام:</strong> {voucher.Description}</div>");
-
-        // Table
-        html.Append("<table class=\"data-table\">");
-        html.Append("<colgroup><col style=\"width:5%\"/><col style=\"width:25%\"/><col style=\"width:18%\"/><col style=\"width:20%\"/><col style=\"width:15%\"/><col style=\"width:17%\"/></colgroup>");
-        html.Append("<thead><tr>");
-        html.Append("<th>#</th>");
-        html.Append("<th>الحساب المقابل</th>");
-        html.Append("<th>العميل / المورد</th>");
-        html.Append("<th>البيان التفصيلي</th>");
-        html.Append("<th>مركز التكلفة</th>");
-        html.Append("<th class=\"num-col\">المبلغ</th>");
-        html.Append("</tr></thead>");
-        html.Append("<tbody>");
-
-        int idx = 1;
-        foreach (var line in voucher.Lines)
-        {
-            var party = "-";
-            if (!string.IsNullOrEmpty(line.CustomerName)) party = $"{line.CustomerName} (عميل)";
-            else if (!string.IsNullOrEmpty(line.VendorName)) party = $"{line.VendorName} (مورد)";
-
-            html.Append("<tr>");
-            html.Append($"<td>{idx}</td>");
-            html.Append($"<td>{line.AccountCode} - {line.AccountNameAr}</td>");
-            html.Append($"<td>{party}</td>");
-            html.Append($"<td>{line.Description}</td>");
-            html.Append($"<td>{line.CostCenterName ?? "-"}</td>");
-            html.Append($"<td class=\"num-col\">{line.Amount:N2}</td>");
-            html.Append("</tr>");
-            idx++;
-        }
-
-        html.Append("<tr class=\"total-row\">");
-        html.Append("<td colspan=\"5\" style=\"text-align:left;\">الإجمالي</td>");
-        html.Append($"<td class=\"num-col\" style=\"font-size:13px;\">{voucher.TotalAmount:N2}</td>");
-        html.Append("</tr>");
-        html.Append("</tbody></table>");
-
-        // Signatures
-        html.Append("<div class=\"signatures\">");
-        html.Append("<div class=\"sig-cell\"><div class=\"sig-line\">المستلم / المسلم</div></div>");
-        html.Append("<div class=\"sig-cell\"><div class=\"sig-line\">أمين الصندوق / المحاسب</div></div>");
-        html.Append("<div class=\"sig-cell\"><div class=\"sig-line\">المدير</div></div>");
-        html.Append("</div>");
-
-        await JS.InvokeVoidAsync("erpPrint.openPrintWindow", html.ToString(), $"{title} - {voucher.VoucherNumber}");
+        await JS.InvokeVoidAsync("erpPrint.printPage");
     }
 
     private void GoBack()
