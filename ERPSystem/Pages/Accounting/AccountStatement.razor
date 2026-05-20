@@ -6,6 +6,7 @@
 @using ERPSystem.Application.Accounting.Vendors
 @inject HttpClient Http
 @inject ISnackbar Snackbar
+@inject NavigationManager Nav
 
 <MudText Typo="Typo.h4" Class="mb-4">كشف حساب</MudText>
 
@@ -66,7 +67,7 @@ else if (showResults && result != null)
         </div>
         <MudSpacer />
         <MudButton Variant="Variant.Outlined" Color="Color.Default" StartIcon="@Icons.Material.Filled.Print"
-                   OnClick="@(() => { })" Disabled="true">طباعة</MudButton>
+                   OnClick="PrintStatement">طباعة</MudButton>
     </div>
 
 
@@ -208,11 +209,76 @@ else if (showResults && result != null)
             var vendors = await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors") ?? new();
             allParties.AddRange(customers.Select(c => new PartyItem { Id = c.Id, Code = c.Code, NameAr = c.NameAr, IsCustomer = true }));
             allParties.AddRange(vendors.Select(v => new PartyItem { Id = v.Id, Code = v.Code, NameAr = v.NameAr, IsCustomer = false }));
+
+            // Parse query parameters to auto-search
+            var uri = Nav.Uri;
+            var queryStart = uri.IndexOf('?');
+            if (queryStart >= 0)
+            {
+                var queryString = uri.Substring(queryStart + 1);
+                var pairs = queryString.Split('&');
+                int qAccountId = 0;
+                DateTime? qFromDate = null;
+                DateTime? qToDate = null;
+                int? qCostCenterId = null;
+                int? qPartyId = null;
+                bool? qIsCustomer = null;
+
+                foreach (var pair in pairs)
+                {
+                    var parts = pair.Split('=');
+                    if (parts.Length == 2)
+                    {
+                        var key = parts[0];
+                        var val = Uri.UnescapeDataString(parts[1]);
+                        if (key == "accountId") int.TryParse(val, out qAccountId);
+                        else if (key == "fromDate") { if (DateTime.TryParse(val, out var fd)) qFromDate = fd; }
+                        else if (key == "toDate") { if (DateTime.TryParse(val, out var td)) qToDate = td; }
+                        else if (key == "costCenterId") { if (int.TryParse(val, out var cid)) qCostCenterId = cid; }
+                        else if (key == "partyId") { if (int.TryParse(val, out var pid)) qPartyId = pid; }
+                        else if (key == "isCustomer") { if (bool.TryParse(val, out var ic)) qIsCustomer = ic; }
+                    }
+                }
+
+                if (qAccountId > 0 && accounts != null)
+                {
+                    selectedAccount = accounts.FirstOrDefault(a => a.Id == qAccountId);
+                    if (qFromDate.HasValue) fromDate = qFromDate.Value;
+                    if (qToDate.HasValue) toDate = qToDate.Value;
+                    if (qCostCenterId.HasValue) selectedCostCenter = allCostCenters.FirstOrDefault(c => c.Id == qCostCenterId.Value);
+                    if (qPartyId.HasValue && qIsCustomer.HasValue)
+                        selectedParty = allParties.FirstOrDefault(p => p.Id == qPartyId.Value && p.IsCustomer == qIsCustomer.Value);
+
+                    await Search();
+                }
+            }
         }
         catch (Exception ex)
         {
             Snackbar.Add($"حدث خطأ أثناء تحميل البيانات: {ex.Message}", Severity.Error);
         }
+    }
+
+    private void PrintStatement()
+    {
+        if (selectedAccount == null || fromDate == null || toDate == null) return;
+
+        var url = $"/accounting/reports/account-statement/print?accountId={selectedAccount.Id}&fromDate={fromDate.Value:yyyy-MM-dd}&toDate={toDate.Value:yyyy-MM-dd}";
+        
+        if (selectedCostCenter != null)
+            url += $"&costCenterId={selectedCostCenter.Id}";
+            
+        if (selectedParty != null)
+        {
+            url += $"&partyId={selectedParty.Id}&isCustomer={selectedParty.IsCustomer.ToString().ToLower()}";
+        }
+
+        var returnUrl = $"/accounting/reports/account-statement?accountId={selectedAccount.Id}&fromDate={fromDate.Value:yyyy-MM-dd}&toDate={toDate.Value:yyyy-MM-dd}";
+        if (selectedCostCenter != null) returnUrl += $"&costCenterId={selectedCostCenter.Id}";
+        if (selectedParty != null) returnUrl += $"&partyId={selectedParty.Id}&isCustomer={selectedParty.IsCustomer.ToString().ToLower()}";
+
+        url += $"&returnUrl={Uri.EscapeDataString(returnUrl)}";
+        Nav.NavigateTo(url);
     }
 
     private Task<IEnumerable<AccountDto>> SearchAccount(string val, CancellationToken token)
