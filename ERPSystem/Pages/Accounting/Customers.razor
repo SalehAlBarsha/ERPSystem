@@ -27,7 +27,12 @@
     </MudGrid>
 </MudPaper>
 
-<MudTable Items="@customers" Hover="true" Striped="true" Elevation="2" Loading="@_busy">
+<MudTable Items="@customers" Hover="true" Striped="true" Elevation="2" Loading="@_busy" Filter="new Func<CustomerDto, bool>(FilterFunc)">
+    <ToolBarContent>
+        <MudText Typo="Typo.h6">قائمة العملاء</MudText>
+        <MudSpacer />
+        <MudTextField @bind-Value="searchString" Placeholder="بحث بالرمز، الاسم، الجوال..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0" Style="max-width:300px;" Immediate="true" Clearable="true" />
+    </ToolBarContent>
     <HeaderContent>
         <MudTh>الرمز</MudTh>
         <MudTh>اسم العميل</MudTh>
@@ -51,6 +56,17 @@
     private List<AccountDto> accounts = new();
     private CreateCustomerCommand newCmd = new();
     private bool _busy;
+    private string searchString = "";
+
+    private bool FilterFunc(CustomerDto element)
+    {
+        if (string.IsNullOrWhiteSpace(searchString)) return true;
+        if (element.Code.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
+        if (element.NameAr.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
+        if (!string.IsNullOrEmpty(element.Phone) && element.Phone.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
+        if (!string.IsNullOrEmpty(element.TaxNumber) && element.TaxNumber.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
 
     protected override async Task OnInitializedAsync()
     {

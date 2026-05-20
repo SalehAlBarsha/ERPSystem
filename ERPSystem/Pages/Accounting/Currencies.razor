@@ -37,7 +37,12 @@
     </MudGrid>
 </MudPaper>
 
-<MudTable Items="@currencies" Hover="true" Striped="true" Elevation="2" Loading="@_busy">
+<MudTable Items="@currencies" Hover="true" Striped="true" Elevation="2" Loading="@_busy" Filter="new Func<CurrencyDto, bool>(FilterFunc)">
+    <ToolBarContent>
+        <MudText Typo="Typo.h6">قائمة العملات</MudText>
+        <MudSpacer />
+        <MudTextField @bind-Value="searchString" Placeholder="بحث بالرمز، الاسم..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0" Style="max-width:300px;" Immediate="true" Clearable="true" />
+    </ToolBarContent>
     <HeaderContent>
         <MudTh>الرمز</MudTh>
         <MudTh>الاسم</MudTh>
@@ -68,6 +73,15 @@
     private UpdateCurrencyCommand newCmd = new() { IsActive = true, ExchangeRate = 1m };
     private bool _busy;
     private bool isEditing = false;
+    private string searchString = "";
+
+    private bool FilterFunc(CurrencyDto element)
+    {
+        if (string.IsNullOrWhiteSpace(searchString)) return true;
+        if (element.Code.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
+        if (element.NameAr.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
 
     protected override async Task OnInitializedAsync()
     {

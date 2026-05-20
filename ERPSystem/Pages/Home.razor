@@ -1,7 +1,207 @@
-﻿@page "/"
+@page "/"
+@using ERPSystem.Application.Accounting.Dashboard.DTOs
+@inject HttpClient Http
+@inject NavigationManager Nav
 
-<PageTitle>Home</PageTitle>
+<PageTitle>لوحة التحكم | ERP System</PageTitle>
 
-<h1>Hello, world!</h1>
+@if (loading)
+{
+    <div class="d-flex justify-center align-center" style="height: 60vh;">
+        <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Large" />
+    </div>
+}
+else if (stats != null)
+{
+    <div class="d-flex align-center mb-4">
+        <MudText Typo="Typo.h4" Color="Color.Primary" Style="font-weight: 700;">لوحة التحكم</MudText>
+        <MudSpacer />
+        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">@DateTime.Today.ToString("dd MMMM yyyy")</MudText>
+    </div>
 
-Welcome to your new app.
+    @if (stats.Alerts.Any())
+    {
+        <div class="mb-4">
+            @foreach (var alert in stats.Alerts)
+            {
+                <MudAlert Severity="Severity.Warning" Class="mb-2" ShowCloseIcon="true" Variant="Variant.Filled">
+                    @alert
+                </MudAlert>
+            }
+        </div>
+    }
+
+    <MudGrid Class="mb-4">
+        <!-- Revenue Card -->
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Elevation="2" Class="pa-4 rounded-lg border-l-4 border-solid" Style="border-left-color: #10b981;">
+                <div class="d-flex justify-space-between mb-2">
+                    <MudText Typo="Typo.subtitle2" Color="Color.Secondary">إجمالي الإيرادات</MudText>
+                    <MudIcon Icon="@Icons.Material.Filled.TrendingUp" Color="Color.Success" />
+                </div>
+                <MudText Typo="Typo.h5" Style="font-weight: bold;">@stats.TotalRevenues.ToString("N2")</MudText>
+            </MudPaper>
+        </MudItem>
+        <!-- Expenses Card -->
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Elevation="2" Class="pa-4 rounded-lg border-l-4 border-solid" Style="border-left-color: #ef4444;">
+                <div class="d-flex justify-space-between mb-2">
+                    <MudText Typo="Typo.subtitle2" Color="Color.Secondary">إجمالي المصروفات</MudText>
+                    <MudIcon Icon="@Icons.Material.Filled.TrendingDown" Color="Color.Error" />
+                </div>
+                <MudText Typo="Typo.h5" Style="font-weight: bold;">@stats.TotalExpenses.ToString("N2")</MudText>
+            </MudPaper>
+        </MudItem>
+        <!-- Net Profit Card -->
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Elevation="2" Class="pa-4 rounded-lg border-l-4 border-solid" Style="border-left-color: #3b82f6;">
+                <div class="d-flex justify-space-between mb-2">
+                    <MudText Typo="Typo.subtitle2" Color="Color.Secondary">صافي الربح</MudText>
+                    <MudIcon Icon="@Icons.Material.Filled.AccountBalance" Color="Color.Primary" />
+                </div>
+                <MudText Typo="Typo.h5" Style="@($"font-weight: bold; color: {(stats.NetProfit < 0 ? "#ef4444" : "#10b981")}")">
+                    @stats.NetProfit.ToString("N2")
+                </MudText>
+            </MudPaper>
+        </MudItem>
+        <!-- Journal Entries Card -->
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Elevation="2" Class="pa-4 rounded-lg border-l-4 border-solid" Style="border-left-color: #f59e0b;">
+                <div class="d-flex justify-space-between mb-2">
+                    <MudText Typo="Typo.subtitle2" Color="Color.Secondary">القيود اليومية</MudText>
+                    <MudIcon Icon="@Icons.Material.Filled.EditNote" Color="Color.Warning" />
+                </div>
+                <MudText Typo="Typo.h5" Style="font-weight: bold;">@stats.TotalJournalEntries</MudText>
+                @if (stats.DraftEntriesCount > 0)
+                {
+                    <MudText Typo="Typo.caption" Color="Color.Error">(@stats.DraftEntriesCount قيد مسودة)</MudText>
+                }
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudGrid>
+        <!-- Chart Section -->
+        <MudItem xs="12" md="7">
+            <MudPaper Elevation="2" Class="pa-4 rounded-lg h-100">
+                <MudText Typo="Typo.h6" Class="mb-4">إيرادات ومصروفات آخر 6 أشهر</MudText>
+                @if (stats.MonthlyActivities.Any())
+                {
+                    <MudChart ChartType="ChartType.Bar" 
+                              ChartSeries="@series" 
+                              XAxisLabels="@xAxisLabels" 
+                              Width="100%" 
+                              Height="350px" 
+                              ChartOptions="@options" />
+                }
+                else
+                {
+                    <div class="d-flex justify-center align-center" style="height: 300px;">
+                        <MudText Typo="Typo.body1" Color="Color.Secondary">لا توجد بيانات متاحة لعرضها في الرسم البياني.</MudText>
+                    </div>
+                }
+            </MudPaper>
+        </MudItem>
+
+        <!-- Recent Transactions Section -->
+        <MudItem xs="12" md="5">
+            <MudPaper Elevation="2" Class="pa-0 rounded-lg h-100 overflow-hidden">
+                <div class="pa-4" style="border-bottom: 1px solid #e2e8f0; background-color: #f8fafc;">
+                    <MudText Typo="Typo.h6">أحدث الحركات</MudText>
+                </div>
+                <MudList T="string" Class="pa-0">
+                    @if (stats.RecentTransactions.Any())
+                    {
+                        foreach (var txn in stats.RecentTransactions)
+                        {
+                            <MudListItem OnClick="@(() => Nav.NavigateTo(txn.Route))" Class="px-4 py-3" Style="border-bottom: 1px solid #f1f5f9;">
+                                <div class="d-flex justify-space-between align-center">
+                                    <div>
+                                        <div class="d-flex align-center gap-2 mb-1">
+                                            <MudChip T="string" Size="Size.Small" Color="@GetTransactionColor(txn.Type)" Variant="Variant.Outlined">@txn.Type</MudChip>
+                                            <MudText Typo="Typo.subtitle2" Style="font-weight: 600;">@txn.Number</MudText>
+                                        </div>
+                                        <MudText Typo="Typo.caption" Color="Color.Secondary" Style="max-width: 200px; display: inline-block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                            @txn.Description
+                                        </MudText>
+                                    </div>
+                                    <div class="text-right">
+                                        <MudText Typo="Typo.body2" Style="@($"font-weight: bold; color: {GetAmountColor(txn.Type)}")">@txn.Amount.ToString("N2")</MudText>
+                                        <MudText Typo="Typo.caption" Color="Color.Secondary">@txn.Date.ToString("yyyy/MM/dd")</MudText>
+                                    </div>
+                                </div>
+                            </MudListItem>
+                        }
+                    }
+                    else
+                    {
+                        <div class="pa-6 text-center">
+                            <MudText Color="Color.Secondary">لا توجد حركات أخيرة لعرضها.</MudText>
+                        </div>
+                    }
+                </MudList>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    private bool loading = true;
+    private DashboardStatsDto? stats;
+    
+    // Chart Variables
+    private List<ChartSeries<double>> series = new();
+    private string[] xAxisLabels = Array.Empty<string>();
+    private ChartOptions options = new ChartOptions
+    {
+        ChartPalette = new string[] { "#10b981", "#ef4444" } // Green for Revenue, Red for Expenses
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            loading = true;
+            stats = await Http.GetFromJsonAsync<DashboardStatsDto>("api/Dashboard/stats");
+            
+            if (stats != null && stats.MonthlyActivities.Any())
+            {
+                var revSeries = new ChartSeries<double> { Name = "الإيرادات", Data = stats.MonthlyActivities.Select(m => (double)m.Revenue).ToArray() };
+                var expSeries = new ChartSeries<double> { Name = "المصروفات", Data = stats.MonthlyActivities.Select(m => (double)m.Expense).ToArray() };
+                
+                series.Add(revSeries);
+                series.Add(expSeries);
+                
+                xAxisLabels = stats.MonthlyActivities.Select(m => m.Month).ToArray();
+            }
+        }
+        catch (Exception)
+        {
+            // fallback if api is not reachable yet
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private Color GetTransactionColor(string type)
+    {
+        return type switch
+        {
+            "سند قبض" => Color.Success,
+            "سند صرف" => Color.Error,
+            _ => Color.Primary
+        };
+    }
+
+    private string GetAmountColor(string type)
+    {
+        return type switch
+        {
+            "سند قبض" => "#10b981",
+            "سند صرف" => "#ef4444",
+            _ => "#3b82f6"
+        };
+    }
+}

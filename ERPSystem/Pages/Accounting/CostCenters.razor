@@ -13,9 +13,10 @@
 else
 {
     <MudPaper Elevation="2" Class="pa-4">
-        <div class="d-flex align-center mb-4">
+        <div class="d-flex align-center gap-3 mb-4">
             <MudText Typo="Typo.h6">قائمة مراكز التكلفة</MudText>
             <MudSpacer />
+            <MudTextField @bind-Value="searchString" Placeholder="بحث بالرمز، الاسم..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Style="max-width:300px;" Immediate="true" Clearable="true" />
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
                        OnClick="OpenAddDialog">مركز تكلفة جديد</MudButton>
         </div>
@@ -26,7 +27,7 @@ else
         }
         else
         {
-            <MudTable Items="@centers" Hover="true" Striped="true" Dense="true">
+            <MudTable Items="@centers" Hover="true" Striped="true" Dense="true" Filter="new Func<CostCenterDto, bool>(FilterFunc)">
                 <HeaderContent>
                     <MudTh>الرمز</MudTh>
                     <MudTh>الاسم (عربي)</MudTh>
@@ -55,6 +56,16 @@ else
 
 @code {
     private List<CostCenterDto>? centers;
+    private string searchString = "";
+
+    private bool FilterFunc(CostCenterDto element)
+    {
+        if (string.IsNullOrWhiteSpace(searchString)) return true;
+        if (element.Code.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
+        if (element.NameAr.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
+        if (!string.IsNullOrEmpty(element.NameEn) && element.NameEn.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
 
     protected override async Task OnInitializedAsync()
     {
