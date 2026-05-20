@@ -62,7 +62,14 @@ public class CreateVoucherCommandHandler : IRequestHandler<CreateVoucherCommand,
 
         // 2. Create Journal Entry
         var baseCurrency = await _context.Currencies.FirstOrDefaultAsync(c => c.IsBaseCurrency, cancellationToken);
-        var currencyId = baseCurrency?.Id ?? 1;
+        if (baseCurrency == null)
+            throw new Exception("لا توجد عملة أساسية معرفة في النظام. يرجى تعريف العملة الأساسية أولاً.");
+            
+        var currencyId = baseCurrency.Id;
+        
+        var activeFiscalPeriod = await _context.FiscalPeriods.FirstOrDefaultAsync(cancellationToken);
+        if (activeFiscalPeriod == null)
+            throw new Exception("لا توجد فترة مالية معرفة في النظام. يرجى تعريف فترة مالية أولاً للحفظ.");
         
         var journalEntry = new JournalEntry
         {
@@ -72,7 +79,7 @@ public class CreateVoucherCommandHandler : IRequestHandler<CreateVoucherCommand,
             Status = JournalEntryStatus.Draft,
             CreatedAt = DateTime.UtcNow,
             CurrencyId = currencyId,
-            FiscalPeriodId = 1, // Defaulting for now
+            FiscalPeriodId = activeFiscalPeriod.Id,
             ExchangeRate = 1,
             Lines = new List<JournalEntryLine>()
         };

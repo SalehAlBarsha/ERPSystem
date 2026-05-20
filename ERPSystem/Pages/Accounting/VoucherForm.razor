@@ -104,8 +104,7 @@
     <MudTable Items="lines" Hover="true" Dense="true" Elevation="0">
         <HeaderContent>
             <MudTh>الحساب</MudTh>
-            <MudTh>العميل (اختياري)</MudTh>
-            <MudTh>المورد (اختياري)</MudTh>
+            <MudTh>جهة التعامل (عميل/مورد)</MudTh>
             <MudTh>مركز التكلفة (اختياري)</MudTh>
             <MudTh>المبلغ</MudTh>
             <MudTh>البيان</MudTh>
@@ -118,13 +117,8 @@
                                  Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="15" Required="true" />
             </MudTd>
             <MudTd>
-                <MudAutocomplete T="CustomerDto" @bind-Value="line.Customer"
-                                 SearchFunc="@SearchCustomers" ToStringFunc="@(c => c == null ? "" : $"{c.Code} - {c.NameAr}")"
-                                 Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="10" Clearable="true" />
-            </MudTd>
-            <MudTd>
-                <MudAutocomplete T="VendorDto" @bind-Value="line.Vendor"
-                                 SearchFunc="@SearchVendors" ToStringFunc="@(v => v == null ? "" : $"{v.Code} - {v.NameAr}")"
+                <MudAutocomplete T="PartyUI" @bind-Value="line.Party"
+                                 SearchFunc="@SearchParties" ToStringFunc="@(p => p == null ? "" : $"{p.Code} - {p.NameAr} ({(p.Type == "Customer" ? "عميل" : "مورد")})")"
                                  Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="10" Clearable="true" />
             </MudTd>
             <MudTd>
@@ -162,11 +156,18 @@
 </div>
 
 @code {
+    public class PartyUI
+    {
+        public int Id { get; set; }
+        public string Code { get; set; } = string.Empty;
+        public string NameAr { get; set; } = string.Empty;
+        public string Type { get; set; } = string.Empty; // "Customer" or "Vendor"
+    }
+
     public class VoucherLineUI
     {
         public AccountDto? Account { get; set; }
-        public CustomerDto? Customer { get; set; }
-        public VendorDto? Vendor { get; set; }
+        public PartyUI? Party { get; set; }
         public CostCenterDto? CostCenter { get; set; }
         public decimal Amount { get; set; }
         public string Description { get; set; } = string.Empty;
@@ -193,6 +194,7 @@
     private List<BankDto>? banksList;
     private List<CustomerDto>? customersList;
     private List<VendorDto>? vendorsList;
+    private List<PartyUI>? partiesList;
 
     private bool _processing;
 
@@ -206,6 +208,12 @@
             banksList = await Http.GetFromJsonAsync<List<BankDto>>("api/Banks");
             customersList = await Http.GetFromJsonAsync<List<CustomerDto>>("api/Customers");
             vendorsList = await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors");
+
+            partiesList = new List<PartyUI>();
+            if (customersList != null)
+                partiesList.AddRange(customersList.Select(c => new PartyUI { Id = c.Id, Code = c.Code, NameAr = c.NameAr, Type = "Customer" }));
+            if (vendorsList != null)
+                partiesList.AddRange(vendorsList.Select(v => new PartyUI { Id = v.Id, Code = v.Code, NameAr = v.NameAr, Type = "Vendor" }));
 
             if (safesList != null && safesList.Any()) selectedSafeId = safesList.First().Id;
             if (banksList != null && banksList.Any()) selectedBankId = banksList.First().Id;
@@ -242,22 +250,13 @@
             .OrderBy(c => c.Code).AsEnumerable());
     }
 
-    private Task<IEnumerable<CustomerDto>> SearchCustomers(string value, CancellationToken token)
+    private Task<IEnumerable<PartyUI>> SearchParties(string value, CancellationToken token)
     {
-        if (customersList == null) return Task.FromResult(Enumerable.Empty<CustomerDto>());
-        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(customersList.OrderBy(c => c.Code).AsEnumerable());
-        return Task.FromResult(customersList
-            .Where(c => c.Code.Contains(value, StringComparison.OrdinalIgnoreCase) || c.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(c => c.Code).AsEnumerable());
-    }
-
-    private Task<IEnumerable<VendorDto>> SearchVendors(string value, CancellationToken token)
-    {
-        if (vendorsList == null) return Task.FromResult(Enumerable.Empty<VendorDto>());
-        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(vendorsList.OrderBy(c => c.Code).AsEnumerable());
-        return Task.FromResult(vendorsList
-            .Where(c => c.Code.Contains(value, StringComparison.OrdinalIgnoreCase) || c.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(c => c.Code).AsEnumerable());
+        if (partiesList == null) return Task.FromResult(Enumerable.Empty<PartyUI>());
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(partiesList.OrderBy(p => p.Code).AsEnumerable());
+        return Task.FromResult(partiesList
+            .Where(p => p.Code.Contains(value, StringComparison.OrdinalIgnoreCase) || p.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(p => p.Code).AsEnumerable());
     }
 
     private async Task SaveVoucher()
@@ -306,8 +305,8 @@
         {
             if (l.Account == null) { Snackbar.Add("يرجى اختيار الحساب لجميع الأسطر.", Severity.Warning); return; }
 
-            int? lineCustomerId = l.Customer?.Id;
-            int? lineVendorId = l.Vendor?.Id;
+            int? lineCustomerId = l.Party?.Type == "Customer" ? l.Party.Id : null;
+            int? lineVendorId = l.Party?.Type == "Vendor" ? l.Party.Id : null;
 
             commandLines.Add(new CreateVoucherLineCommand
             {
