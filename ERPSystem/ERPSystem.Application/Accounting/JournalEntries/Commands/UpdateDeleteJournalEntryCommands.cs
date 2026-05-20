@@ -32,12 +32,6 @@ public class UpdateJournalEntryCommandHandler : IRequestHandler<UpdateJournalEnt
         if (entry == null) throw new Exception("القيد غير موجود.");
         if (entry.Status == JournalEntryStatus.Voided) throw new Exception("لا يمكن تعديل قيد ملغي.");
 
-        var isLinkedToVoucher = await _context.Vouchers.AnyAsync(v => v.JournalEntryId == request.Id, cancellationToken);
-        if (isLinkedToVoucher)
-        {
-            throw new Exception("لا يمكن تعديل هذا القيد لارتباطه بحركة سند (قبض/صرف). يرجى تعديل السند الأساسي أولاً.");
-        }
-
         // Validate
         if (request.Lines.Count < 2) throw new Exception("القيد يجب أن يحتوي على سطرين على الأقل.");
         var totalDebit = request.Lines.Sum(l => l.DebitAmount);

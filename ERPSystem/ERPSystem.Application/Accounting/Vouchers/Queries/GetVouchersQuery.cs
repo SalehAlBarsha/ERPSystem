@@ -63,7 +63,8 @@ public class GetVouchersQueryHandler : IRequestHandler<GetVouchersQuery, List<Vo
                 Description = v.Description,
                 Reference = v.Reference,
                 JournalEntryId = v.JournalEntryId,
-                JournalEntryNumber = v.JournalEntry != null ? v.JournalEntry.EntryNumber : null
+                JournalEntryNumber = v.JournalEntry != null ? v.JournalEntry.EntryNumber : null,
+                JournalEntryStatus = v.JournalEntry != null ? v.JournalEntry.Status : null
             }).ToListAsync(cancellationToken);
     }
 }
@@ -125,6 +126,7 @@ public class GetVoucherByIdQueryHandler : IRequestHandler<GetVoucherByIdQuery, V
             Reference = voucher.Reference,
             JournalEntryId = voucher.JournalEntryId,
             JournalEntryNumber = voucher.JournalEntry?.EntryNumber,
+            JournalEntryStatus = voucher.JournalEntry?.Status,
             Lines = voucher.Lines.Select(l => new VoucherLineDto
             {
                 Id = l.Id,

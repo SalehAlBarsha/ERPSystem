@@ -78,6 +78,17 @@ public class JournalEntriesController : ControllerBase
         }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
+
+    [HttpPost("{id}/unpost")]
+    public async Task<IActionResult> Unpost(int id)
+    {
+        try
+        {
+            await _mediator.Send(new UnpostJournalEntryCommand { Id = id });
+            return Ok(new { Success = true });
+        }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
 }
 
 [ApiController]

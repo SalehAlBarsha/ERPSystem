@@ -1,6 +1,7 @@
 @page "/accounting/vouchers/{Id:int}"
 @using ERPSystem.Application.Accounting.Vouchers.DTOs
 @using ERPSystem.Application.Accounting.Vouchers.Commands
+@using ERPSystem.Application.Accounting.JournalEntries.DTOs
 @using ERPSystem.Application.Accounting.Accounts.DTOs
 @using ERPSystem.Application.Accounting.CostCenters
 @using ERPSystem.Application.Accounting.Safes
@@ -25,7 +26,16 @@ else if (!_edit)
         <MudSpacer />
         @if (!string.IsNullOrEmpty(voucher.JournalEntryNumber))
         {
-            <MudChip T="string" Color="Color.Success" Size="Size.Medium">مرتبط بقيد: @voucher.JournalEntryNumber</MudChip>
+            <MudChip T="string" Color="Color.Info" Size="Size.Medium">مرتبط بقيد: @voucher.JournalEntryNumber</MudChip>
+            
+            @if (voucher.JournalEntryStatus == JournalEntryStatus.Posted)
+            {
+                <MudChip T="string" Color="Color.Success" Size="Size.Medium" Icon="@Icons.Material.Filled.Check">مرحّل</MudChip>
+            }
+            else
+            {
+                <MudChip T="string" Color="Color.Warning" Size="Size.Medium" Icon="@Icons.Material.Filled.HourglassEmpty">مسودة (غير مرحّل)</MudChip>
+            }
         }
     </div>
 
@@ -92,8 +102,21 @@ else if (!_edit)
     </MudPaper>
 
     <div class="d-flex gap-3 flex-wrap">
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="EnterEdit">تعديل</MudButton>
-        <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="DeleteVoucher" Disabled="_busy">حذف</MudButton>
+        @if (voucher.JournalEntryStatus == JournalEntryStatus.Draft)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Send" OnClick="PostVoucherEntry" Disabled="_busy">إرسال القيد</MudButton>
+        }
+        else if (voucher.JournalEntryStatus == JournalEntryStatus.Posted)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Warning" StartIcon="@Icons.Material.Filled.Undo" OnClick="UnpostVoucherEntry" Disabled="_busy">استرجاع القيد</MudButton>
+        }
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="EnterEdit" Disabled="@(voucher.JournalEntryStatus == JournalEntryStatus.Posted || _busy)">تعديل</MudButton>
+        <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="DeleteVoucher" Disabled="@(voucher.JournalEntryStatus == JournalEntryStatus.Posted || _busy)">حذف</MudButton>
+        
+        @if (voucher.JournalEntryId.HasValue)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Info" StartIcon="@Icons.Material.Filled.Print" OnClick="PrintEntry">طباعة القيد</MudButton>
+        }
         <MudButton Variant="Variant.Filled" Color="Color.Default">طباعة</MudButton>
         <MudButton Variant="Variant.Outlined" OnClick="@(() => Nav.NavigateTo(voucher.VoucherType == VoucherType.Receipt ? "/accounting/receipt-vouchers" : "/accounting/payment-vouchers"))">رجوع</MudButton>
     </div>
@@ -228,9 +251,13 @@ else
     </MudPaper>
 
     <div class="d-flex gap-3">
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveEdit" Disabled="_busy">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => SaveEdit(false))" Disabled="_busy">
             @if (_busy) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" /> }
             حفظ التعديلات
+        </MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Send" OnClick="@(() => SaveEdit(true))" Disabled="_busy">
+            @if (_busy) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" /> }
+            حفظ وإرسال القيد
         </MudButton>
         <MudButton Variant="Variant.Outlined" OnClick="@(() => _edit = false)">إلغاء</MudButton>
     </div>
@@ -295,6 +322,51 @@ else
         {
             Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
         }
+    }
+
+    private async Task PostVoucherEntry()
+    {
+        if (voucher == null || !voucher.JournalEntryId.HasValue) return;
+
+        _busy = true; StateHasChanged();
+        try
+        {
+            var entryDto = await Http.GetFromJsonAsync<JournalEntryDto>($"api/JournalEntries/{voucher.JournalEntryId.Value}");
+            if (entryDto == null)
+            {
+                Snackbar.Add("فشل في تحميل تفاصيل القيد المرتبط", Severity.Error);
+                _busy = false;
+                return;
+            }
+
+            var parameters = new DialogParameters { ["Entry"] = entryDto };
+            var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+            var dialog = await Dialog.ShowAsync<ERPSystem.Pages.Accounting.Components.PostConfirmationDialog>("تأكيد ترحيل القيد", parameters, options);
+            var result = await dialog.Result;
+
+            if (result != null && !result.Canceled && result.Data != null)
+            {
+                if (result.Data is bool approved && approved)
+                {
+                    var resp = await Http.PostAsync($"api/JournalEntries/{voucher.JournalEntryId.Value}/post", null);
+                    if (resp.IsSuccessStatusCode)
+                    {
+                        Snackbar.Add("تم ترحيل وإرسال القيد بنجاح ✅", Severity.Success);
+                        await LoadVoucher();
+                    }
+                    else
+                    {
+                        var error = await resp.Content.ReadAsStringAsync();
+                        Snackbar.Add($"فشل الترحيل: {error}", Severity.Error);
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
+        _busy = false;
     }
 
     private void OnPaymentMethodChanged(PaymentMethod method)
@@ -377,7 +449,7 @@ else
             .OrderBy(p => p.Code).AsEnumerable());
     }
 
-    private async Task SaveEdit()
+    private async Task SaveEdit(bool postEntry)
     {
         if (string.IsNullOrWhiteSpace(eDesc))
         {
@@ -453,13 +525,43 @@ else
                 CheckNumber = ePaymentMethod == PaymentMethod.Check ? eCheckNumber : null,
                 CheckDate = ePaymentMethod == PaymentMethod.Check ? eCheckDate : null,
                 CheckBankName = ePaymentMethod == PaymentMethod.Check ? eCheckBankName : null,
+                PostEntry = false,
                 Lines = commandLines
             };
             
             var resp = await Http.PutAsJsonAsync($"api/Vouchers/{Id}", cmd);
             if (resp.IsSuccessStatusCode)
             {
-                Snackbar.Add("تم التعديل وتحديث القيد بنجاح ✅", Severity.Success);
+                if (postEntry && voucher != null && voucher.JournalEntryId.HasValue)
+                {
+                    var entryDto = await Http.GetFromJsonAsync<JournalEntryDto>($"api/JournalEntries/{voucher.JournalEntryId.Value}");
+                    if (entryDto != null)
+                    {
+                        var parameters = new DialogParameters { ["Entry"] = entryDto };
+                        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+                        var dialog = await Dialog.ShowAsync<ERPSystem.Pages.Accounting.Components.PostConfirmationDialog>("تأكيد ترحيل القيد", parameters, options);
+                        var dialogResult = await dialog.Result;
+                        
+                        if (dialogResult != null && !dialogResult.Canceled && dialogResult.Data != null)
+                        {
+                            if (dialogResult.Data is bool approved && approved)
+                            {
+                                var postResp = await Http.PostAsync($"api/JournalEntries/{voucher.JournalEntryId.Value}/post", null);
+                                if (postResp.IsSuccessStatusCode)
+                                {
+                                    Snackbar.Add("تم تعديل السند وترحيل القيد بنجاح ✅", Severity.Success);
+                                    _edit = false;
+                                    await LoadVoucher();
+                                    return;
+                                }
+                            }
+                        }
+                        
+                        Snackbar.Add("تم تعديل السند وحفظ القيد كمسودة 🟡", Severity.Warning);
+                    }
+                }
+                
+                Snackbar.Add("تم تعديل السند بنجاح ✅", Severity.Success);
                 _edit = false;
                 await LoadVoucher();
             }
@@ -495,5 +597,48 @@ else
         }
         catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
         _busy = false;
+    }
+
+    private async Task UnpostVoucherEntry()
+    {
+        if (voucher == null || !voucher.JournalEntryId.HasValue) return;
+
+        bool? confirm = await Dialog.ShowMessageBoxAsync(
+            "تأكيد استرجاع القيد", 
+            "هل أنت متأكد من رغبتك في استرجاع هذا القيد وإعادته إلى حالة مسودة؟", 
+            yesText: "نعم", 
+            cancelText: "لا"
+        );
+
+        if (confirm != true) return;
+
+        _busy = true; StateHasChanged();
+        try
+        {
+            var resp = await Http.PostAsync($"api/JournalEntries/{voucher.JournalEntryId.Value}/unpost", null);
+            if (resp.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم استرجاع القيد بنجاح ✅", Severity.Success);
+                await LoadVoucher();
+            }
+            else
+            {
+                var error = await resp.Content.ReadAsStringAsync();
+                Snackbar.Add($"فشل استرجاع القيد: {error}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
+        _busy = false;
+    }
+
+    private void PrintEntry()
+    {
+        if (voucher != null && voucher.JournalEntryId.HasValue)
+        {
+            Nav.NavigateTo($"/accounting/journal-entries/{voucher.JournalEntryId.Value}/print");
+        }
     }
 }

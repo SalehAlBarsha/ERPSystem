@@ -78,23 +78,14 @@ else if (!_edit)
         {
             <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="OpenPostConfirmation" Disabled="_busy">ترحيل</MudButton>
         }
+        else if (entry.Status == JournalEntryStatus.Posted)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Warning" StartIcon="@Icons.Material.Filled.Undo" OnClick="UnpostEntry" Disabled="_busy">استرجاع القيد</MudButton>
+        }
         <MudButton Variant="Variant.Filled" Color="Color.Default" OnClick="@(() => Nav.NavigateTo($"/accounting/journal-entries/{Id}/print"))">طباعة</MudButton>
-        @if (entry.Status != JournalEntryStatus.Voided && !entry.HasDependentTransactions)
+        @if (entry.Status != JournalEntryStatus.Voided)
         {
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="EnterEdit" Disabled="_busy">تعديل</MudButton>
-            if (entry.IsDistributed)
-            {
-                <MudButton Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.EditAttributes" OnClick="OpenMainDistribution" Disabled="_busy">تعديل توزيع مراكز التكلفة</MudButton>
-                <MudButton Variant="Variant.Outlined" Color="Color.Warning" StartIcon="@Icons.Material.Filled.ClearAll" OnClick="CancelDistribution" Disabled="_busy">إلغاء التوزيع</MudButton>
-            }
-            else
-            {
-                <MudButton Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.AccountTree" OnClick="OpenMainDistribution" Disabled="_busy">توزيع مراكز التكلفة</MudButton>
-            }
-        }
-        else if (entry.Status != JournalEntryStatus.Voided && entry.HasDependentTransactions)
-        {
-            @* Allow distribution but not full edit for dependent entries *@
             if (entry.IsDistributed)
             {
                 <MudButton Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.EditAttributes" OnClick="OpenMainDistribution" Disabled="_busy">تعديل توزيع مراكز التكلفة</MudButton>
@@ -295,6 +286,37 @@ else
             {
                 var err = await res.Content.ReadAsStringAsync();
                 Snackbar.Add($"خطأ: {err}", Severity.Error);
+            }
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task UnpostEntry()
+    {
+        if (entry == null) return;
+
+        bool? confirm = await Dialog.ShowMessageBoxAsync(
+            "تأكيد استرجاع القيد", 
+            "هل أنت متأكد من رغبتك في استرجاع هذا القيد وإعادته إلى حالة مسودة؟", 
+            yesText: "نعم", 
+            cancelText: "لا"
+        );
+
+        if (confirm != true) return;
+
+        _busy = true;
+        try
+        {
+            var res = await Http.PostAsync($"api/JournalEntries/{Id}/unpost", null);
+            if (res.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم استرجاع القيد بنجاح ✅", Severity.Success);
+                await LoadEntry();
+            }
+            else
+            {
+                var err = await res.Content.ReadAsStringAsync();
+                Snackbar.Add($"خطأ في استرجاع القيد: {err}", Severity.Error);
             }
         }
         finally { _busy = false; }

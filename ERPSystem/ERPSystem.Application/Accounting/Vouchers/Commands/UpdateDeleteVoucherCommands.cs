@@ -32,6 +32,7 @@ public class UpdateVoucherCommand : IRequest<bool>
     public string? CheckNumber { get; set; }
     public DateTime? CheckDate { get; set; }
     public string? CheckBankName { get; set; }
+    public bool PostEntry { get; set; }
 
     public List<UpdateVoucherLineCommand> Lines { get; set; } = new();
 }
@@ -98,6 +99,12 @@ public class UpdateVoucherCommandHandler : IRequestHandler<UpdateVoucherCommand,
             voucher.JournalEntry.EntryDate = request.VoucherDate;
             voucher.JournalEntry.Description = request.Description;
             voucher.JournalEntry.UpdatedAt = DateTime.UtcNow;
+            if (request.PostEntry)
+            {
+                voucher.JournalEntry.Status = JournalEntryStatus.Posted;
+                voucher.JournalEntry.PostedAt = DateTime.UtcNow;
+                voucher.JournalEntry.PostedBy = "Admin";
+            }
 
             // Remove existing lines and recreate them
             _context.JournalEntryLines.RemoveRange(voucher.JournalEntry.Lines);

@@ -46,6 +46,7 @@ public class VoucherDto
 
     public int? JournalEntryId { get; set; }
     public string? JournalEntryNumber { get; set; }
+    public JournalEntryStatus? JournalEntryStatus { get; set; }
     
     public List<VoucherLineDto> Lines { get; set; } = new();
 }

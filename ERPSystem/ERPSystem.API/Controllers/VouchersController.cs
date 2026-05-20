@@ -35,11 +35,15 @@ public class VouchersController : ControllerBase
     [HttpGet("{id}")]
     public async Task<IActionResult> GetVoucherById(int id)
     {
-        var vouchers = await _mediator.Send(new ERPSystem.Application.Accounting.Vouchers.Queries.GetVouchersQuery());
-        var voucher = vouchers.FirstOrDefault(v => v.Id == id);
-        if (voucher == null)
-            return NotFound(new { Error = "السند غير موجود" });
-        return Ok(voucher);
+        try
+        {
+            var voucher = await _mediator.Send(new ERPSystem.Application.Accounting.Vouchers.Queries.GetVoucherByIdQuery { Id = id });
+            return Ok(voucher);
+        }
+        catch (Exception ex)
+        {
+            return NotFound(new { Error = ex.Message });
+        }
     }
 
     [HttpPost]
@@ -52,7 +56,7 @@ public class VouchersController : ControllerBase
         }
         catch (Exception ex)
         {
-            return BadRequest(new { Error = ex.Message });
+            return BadRequest(new { Error = ex.InnerException?.Message ?? ex.Message });
         }
     }
 
@@ -67,7 +71,7 @@ public class VouchersController : ControllerBase
         }
         catch (Exception ex)
         {
-            return BadRequest(new { Error = ex.Message });
+            return BadRequest(new { Error = ex.InnerException?.Message ?? ex.Message });
         }
     }
 
@@ -81,7 +85,7 @@ public class VouchersController : ControllerBase
         }
         catch (Exception ex)
         {
-            return BadRequest(new { Error = ex.Message });
+            return BadRequest(new { Error = ex.InnerException?.Message ?? ex.Message });
         }
     }
 }

@@ -43,6 +43,7 @@ else
             <MudTh>البيان</MudTh>
             <MudTh>حساب الصندوق/البنك</MudTh>
             <MudTh>الإجمالي</MudTh>
+            <MudTh>حالة القيد</MudTh>
             <MudTh>الإجراءات</MudTh>
         </HeaderContent>
         <RowTemplate>
@@ -51,6 +52,16 @@ else
             <MudTd DataLabel="البيان">@context.Description</MudTd>
             <MudTd DataLabel="حساب الصندوق/البنك">@context.AccountNameAr</MudTd>
             <MudTd DataLabel="الإجمالي" Style="color: #10b981; font-weight: bold;">@context.TotalAmount.ToString("N2")</MudTd>
+            <MudTd DataLabel="حالة القيد">
+                @if (context.JournalEntryStatus == JournalEntryStatus.Posted)
+                {
+                    <MudChip T="string" Color="Color.Success" Size="Size.Small">مرحّل</MudChip>
+                }
+                else
+                {
+                    <MudChip T="string" Color="Color.Warning" Size="Size.Small">مسودة</MudChip>
+                }
+            </MudTd>
             <MudTd DataLabel="الإجراءات">
                 <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" 
                            OnClick="@(() => Nav.NavigateTo($"/accounting/vouchers/{context.Id}"))">

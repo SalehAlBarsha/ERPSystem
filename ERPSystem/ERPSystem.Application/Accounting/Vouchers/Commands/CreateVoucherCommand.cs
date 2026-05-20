@@ -32,6 +32,7 @@ public class CreateVoucherCommand : IRequest<int>
     public string? CheckNumber { get; set; }
     public DateTime? CheckDate { get; set; }
     public string? CheckBankName { get; set; }
+    public bool PostEntry { get; set; }
 
     public List<CreateVoucherLineCommand> Lines { get; set; } = new();
 }
@@ -76,7 +77,9 @@ public class CreateVoucherCommandHandler : IRequestHandler<CreateVoucherCommand,
             EntryNumber = $"JE-{DateTime.Now:yyyyMMdd}-{(await _context.JournalEntries.CountAsync(cancellationToken) + 1):D4}",
             EntryDate = request.VoucherDate,
             Description = request.Description,
-            Status = JournalEntryStatus.Draft,
+            Status = request.PostEntry ? JournalEntryStatus.Posted : JournalEntryStatus.Draft,
+            PostedAt = request.PostEntry ? DateTime.UtcNow : null,
+            PostedBy = request.PostEntry ? "Admin" : null,
             CreatedAt = DateTime.UtcNow,
             CurrencyId = currencyId,
             FiscalPeriodId = activeFiscalPeriod.Id,

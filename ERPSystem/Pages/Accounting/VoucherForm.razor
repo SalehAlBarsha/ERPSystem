@@ -1,6 +1,8 @@
 @page "/accounting/receipt-vouchers/new"
 @page "/accounting/payment-vouchers/new"
 @using ERPSystem.Application.Accounting.Vouchers.Commands
+@using ERPSystem.Application.Accounting.Vouchers.DTOs
+@using ERPSystem.Application.Accounting.JournalEntries.DTOs
 @using ERPSystem.Application.Accounting.Accounts.DTOs
 @using ERPSystem.Application.Accounting.CostCenters
 @using ERPSystem.Application.Accounting.Safes
@@ -11,6 +13,7 @@
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject NavigationManager Nav
+@inject IDialogService Dialog
 
 @{
     bool isReceipt = Nav.Uri.Contains("receipt-vouchers");
@@ -146,9 +149,14 @@
 
 <div class="d-flex gap-3">
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save"
-               OnClick="SaveVoucher" Disabled="@_processing">
+               OnClick="@(() => SaveVoucher(false))" Disabled="@_processing">
         @if (_processing) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" /> }
-        حفظ السند
+        حفظ السند (مسودة)
+    </MudButton>
+    <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Send"
+               OnClick="@(() => SaveVoucher(true))" Disabled="@_processing">
+        @if (_processing) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" /> }
+        حفظ وإرسال القيد
     </MudButton>
     <MudButton Variant="Variant.Outlined" Color="Color.Default" OnClick="@(() => Nav.NavigateTo(backUrl))">
         إلغاء
@@ -259,7 +267,7 @@
             .OrderBy(p => p.Code).AsEnumerable());
     }
 
-    private async Task SaveVoucher()
+    private async Task SaveVoucher(bool postEntry)
     {
         if (string.IsNullOrWhiteSpace(description))
         {
@@ -337,13 +345,53 @@
                 CheckNumber = paymentMethod == PaymentMethod.Check ? checkNumber : null,
                 CheckDate = paymentMethod == PaymentMethod.Check ? checkDate : null,
                 CheckBankName = paymentMethod == PaymentMethod.Check ? checkBankName : null,
+                PostEntry = false,
                 Lines = commandLines
             };
 
             var response = await Http.PostAsJsonAsync("api/Vouchers", command);
             if (response.IsSuccessStatusCode)
             {
-                Snackbar.Add("تم حفظ السند وإنشاء القيد بنجاح ✅", Severity.Success);
+                var createResult = await response.Content.ReadFromJsonAsync<VoucherCreateResult>();
+                var newVoucherId = createResult?.Id ?? 0;
+
+                if (postEntry && newVoucherId > 0)
+                {
+                    // Fetch the created voucher to get its JournalEntryId
+                    var voucherDto = await Http.GetFromJsonAsync<VoucherDto>($"api/Vouchers/{newVoucherId}");
+                    if (voucherDto != null && voucherDto.JournalEntryId.HasValue)
+                    {
+                        // Fetch the journal entry details
+                        var entryDto = await Http.GetFromJsonAsync<JournalEntryDto>($"api/JournalEntries/{voucherDto.JournalEntryId.Value}");
+                        if (entryDto != null)
+                        {
+                            var parameters = new DialogParameters { ["Entry"] = entryDto };
+                            var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+                            var dialog = await Dialog.ShowAsync<ERPSystem.Pages.Accounting.Components.PostConfirmationDialog>("تأكيد ترحيل القيد", parameters, options);
+                            var dialogResult = await dialog.Result;
+                            
+                            if (dialogResult != null && !dialogResult.Canceled && dialogResult.Data != null)
+                            {
+                                if (dialogResult.Data is bool approved && approved)
+                                {
+                                    var postResp = await Http.PostAsync($"api/JournalEntries/{voucherDto.JournalEntryId.Value}/post", null);
+                                    if (postResp.IsSuccessStatusCode)
+                                    {
+                                        Snackbar.Add("تم حفظ السند وترحيل القيد بنجاح ✅", Severity.Success);
+                                        Nav.NavigateTo(isReceipt ? "/accounting/receipt-vouchers" : "/accounting/payment-vouchers");
+                                        return;
+                                    }
+                                }
+                            }
+                            
+                            Snackbar.Add("تم حفظ السند كمسودة. يمكنك ترحيله لاحقاً 🟡", Severity.Warning);
+                            Nav.NavigateTo($"/accounting/vouchers/{newVoucherId}");
+                            return;
+                        }
+                    }
+                }
+
+                Snackbar.Add("تم حفظ السند كمسودة بنجاح ✅", Severity.Success);
                 string redirectUrl = isReceipt ? "/accounting/receipt-vouchers" : "/accounting/payment-vouchers";
                 Nav.NavigateTo(redirectUrl);
             }
@@ -358,5 +406,10 @@
             Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
         }
         _processing = false;
+    }
+
+    private class VoucherCreateResult
+    {
+        public int Id { get; set; }
     }
 }
