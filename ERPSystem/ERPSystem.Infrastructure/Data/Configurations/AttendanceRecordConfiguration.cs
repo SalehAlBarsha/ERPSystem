@@ -21,5 +21,7 @@ public class AttendanceRecordConfiguration : IEntityTypeConfiguration<Attendance
         builder.Property(x => x.Notes).HasMaxLength(500);
         builder.Property(x => x.CheckInDevice).HasMaxLength(100);
         builder.Property(x => x.CheckOutDevice).HasMaxLength(100);
+        builder.Property(x => x.CheckInDevice2).HasMaxLength(100);
+        builder.Property(x => x.CheckOutDevice2).HasMaxLength(100);
     }
 }

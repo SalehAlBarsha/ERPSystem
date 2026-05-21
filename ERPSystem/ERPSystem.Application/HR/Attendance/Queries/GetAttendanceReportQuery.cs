@@ -39,12 +39,20 @@ public class AttendanceRecordDetailDto
     public AttendanceStatus Status { get; set; }
     public DateTime? CheckInTime { get; set; }
     public DateTime? CheckOutTime { get; set; }
+    public DateTime? CheckInTime2 { get; set; }
+    public DateTime? CheckOutTime2 { get; set; }
     public string? CheckInDevice { get; set; }
     public string? CheckOutDevice { get; set; }
+    public string? CheckInDevice2 { get; set; }
+    public string? CheckOutDevice2 { get; set; }
     public double? CheckInLatitude { get; set; }
     public double? CheckInLongitude { get; set; }
     public double? CheckOutLatitude { get; set; }
     public double? CheckOutLongitude { get; set; }
+    public double? CheckInLatitude2 { get; set; }
+    public double? CheckInLongitude2 { get; set; }
+    public double? CheckOutLatitude2 { get; set; }
+    public double? CheckOutLongitude2 { get; set; }
     public string? Notes { get; set; }
 }
 
@@ -118,6 +126,10 @@ public class GetAttendanceReportQueryHandler : IRequestHandler<GetAttendanceRepo
                 {
                     totalWorkHours += (rec.CheckOutTime.Value - rec.CheckInTime.Value).TotalHours;
                 }
+                if (rec.CheckInTime2.HasValue && rec.CheckOutTime2.HasValue)
+                {
+                    totalWorkHours += (rec.CheckOutTime2.Value - rec.CheckInTime2.Value).TotalHours;
+                }
             }
             summary.TotalWorkHours = Math.Round(totalWorkHours, 2);
 
@@ -133,12 +145,20 @@ public class GetAttendanceReportQueryHandler : IRequestHandler<GetAttendanceRepo
                     Status = r.Status,
                     CheckInTime = r.CheckInTime,
                     CheckOutTime = r.CheckOutTime,
+                    CheckInTime2 = r.CheckInTime2,
+                    CheckOutTime2 = r.CheckOutTime2,
                     CheckInDevice = r.CheckInDevice,
                     CheckOutDevice = r.CheckOutDevice,
+                    CheckInDevice2 = r.CheckInDevice2,
+                    CheckOutDevice2 = r.CheckOutDevice2,
                     CheckInLatitude = r.CheckInLatitude,
                     CheckInLongitude = r.CheckInLongitude,
                     CheckOutLatitude = r.CheckOutLatitude,
                     CheckOutLongitude = r.CheckOutLongitude,
+                    CheckInLatitude2 = r.CheckInLatitude2,
+                    CheckInLongitude2 = r.CheckInLongitude2,
+                    CheckOutLatitude2 = r.CheckOutLatitude2,
+                    CheckOutLongitude2 = r.CheckOutLongitude2,
                     Notes = r.Notes
                 }).OrderBy(r => r.Date).ToList();
             }

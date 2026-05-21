@@ -45,23 +45,44 @@ public class MobileCheckOutCommandHandler : IRequestHandler<MobileCheckOutComman
         var record = await _context.AttendanceRecords
             .FirstOrDefaultAsync(r => r.EmployeeId == employee.Id && r.Date == dateOnly, cancellationToken);
 
-        if (record == null || !record.CheckInTime.HasValue)
+        if (record == null)
         {
             throw new InvalidOperationException("لا يمكنك تسجيل الخروج بدون تسجيل الدخول أولاً.");
         }
 
-        if (record.CheckOutTime.HasValue)
+        if (!record.CheckInTime.HasValue && !record.CheckInTime2.HasValue)
         {
-            throw new InvalidOperationException("لقد قمت بتسجيل الخروج بالفعل لهذا اليوم.");
+            throw new InvalidOperationException("لا يمكنك تسجيل الخروج بدون تسجيل الدخول أولاً.");
         }
 
-        record.CheckOutTime = localNow;
-        record.CheckOutLatitude = request.Latitude;
-        record.CheckOutLongitude = request.Longitude;
-        record.CheckOutDevice = request.DeviceIdentifier;
-        record.Notes = record.Notes + " | تسجيل خروج من الجوال";
-        record.UpdatedAt = DateTime.UtcNow;
-        record.UpdatedBy = employee.EmployeeNumber;
+        if (record.CheckInTime.HasValue && !record.CheckOutTime.HasValue)
+        {
+            record.CheckOutTime = localNow;
+            record.CheckOutLatitude = request.Latitude;
+            record.CheckOutLongitude = request.Longitude;
+            record.CheckOutDevice = request.DeviceIdentifier;
+            record.Notes = (record.Notes ?? "") + " | تسجيل خروج الفترة الأولى من الجوال";
+            record.UpdatedAt = DateTime.UtcNow;
+            record.UpdatedBy = employee.EmployeeNumber;
+        }
+        else if (record.CheckInTime2.HasValue && !record.CheckOutTime2.HasValue)
+        {
+            record.CheckOutTime2 = localNow;
+            record.CheckOutLatitude2 = request.Latitude;
+            record.CheckOutLongitude2 = request.Longitude;
+            record.CheckOutDevice2 = request.DeviceIdentifier;
+            record.Notes = (record.Notes ?? "") + " | تسجيل خروج الفترة الثانية من الجوال";
+            record.UpdatedAt = DateTime.UtcNow;
+            record.UpdatedBy = employee.EmployeeNumber;
+        }
+        else if (record.CheckOutTime.HasValue && !record.CheckInTime2.HasValue)
+        {
+            throw new InvalidOperationException("لا يمكنك تسجيل الخروج للفترة الثانية بدون تسجيل الدخول للفترة الثانية أولاً.");
+        }
+        else
+        {
+            throw new InvalidOperationException("لقد قمت بتسجيل الخروج للفترتين بالفعل لهذا اليوم.");
+        }
 
         await _context.SaveChangesAsync(cancellationToken);
         return true;

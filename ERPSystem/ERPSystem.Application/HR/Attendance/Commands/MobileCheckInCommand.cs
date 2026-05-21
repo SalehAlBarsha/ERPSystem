@@ -77,7 +77,7 @@ public class MobileCheckInCommandHandler : IRequestHandler<MobileCheckInCommand,
                 CheckInLatitude = request.Latitude,
                 CheckInLongitude = request.Longitude,
                 CheckInDevice = request.DeviceIdentifier,
-                Notes = request.Notes ?? "تسجيل دخول من الجوال",
+                Notes = request.Notes ?? "تسجيل دخول الفترة الأولى من الجوال",
                 CreatedAt = DateTime.UtcNow,
                 CreatedBy = employee.EmployeeNumber
             };
@@ -91,19 +91,35 @@ public class MobileCheckInCommandHandler : IRequestHandler<MobileCheckInCommand,
                 throw new InvalidOperationException("لا يمكن تسجيل الحضور، الموظف لديه إجازة معتمدة اليوم.");
             }
 
-            if (record.CheckInTime.HasValue)
+            if (!record.CheckInTime.HasValue)
             {
-                throw new InvalidOperationException("لقد قمت بتسجيل الدخول بالفعل لهذا اليوم.");
+                record.Status = status;
+                record.CheckInTime = localNow;
+                record.CheckInLatitude = request.Latitude;
+                record.CheckInLongitude = request.Longitude;
+                record.CheckInDevice = request.DeviceIdentifier;
+                record.Notes = (record.Notes ?? "") + " | تسجيل دخول الفترة الأولى من الجوال";
+                record.UpdatedAt = DateTime.UtcNow;
+                record.UpdatedBy = employee.EmployeeNumber;
             }
-
-            record.Status = status;
-            record.CheckInTime = localNow;
-            record.CheckInLatitude = request.Latitude;
-            record.CheckInLongitude = request.Longitude;
-            record.CheckInDevice = request.DeviceIdentifier;
-            record.Notes = record.Notes + " | تسجيل دخول مكرر/معدل من الجوال";
-            record.UpdatedAt = DateTime.UtcNow;
-            record.UpdatedBy = employee.EmployeeNumber;
+            else if (!record.CheckInTime2.HasValue)
+            {
+                if (record.Status == AttendanceStatus.Absent)
+                {
+                    record.Status = status;
+                }
+                record.CheckInTime2 = localNow;
+                record.CheckInLatitude2 = request.Latitude;
+                record.CheckInLongitude2 = request.Longitude;
+                record.CheckInDevice2 = request.DeviceIdentifier;
+                record.Notes = (record.Notes ?? "") + " | تسجيل دخول الفترة الثانية من الجوال";
+                record.UpdatedAt = DateTime.UtcNow;
+                record.UpdatedBy = employee.EmployeeNumber;
+            }
+            else
+            {
+                throw new InvalidOperationException("لقد قمت بتسجيل الدخول للفترتين بالفعل لهذا اليوم.");
+            }
         }
 
         await _context.SaveChangesAsync(cancellationToken);

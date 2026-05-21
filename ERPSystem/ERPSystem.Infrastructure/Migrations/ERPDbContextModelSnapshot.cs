@@ -758,26 +758,52 @@ namespace ERPSystem.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<string>("CheckInDevice2")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<double?>("CheckInLatitude")
+                        .HasColumnType("float");
+
+                    b.Property<double?>("CheckInLatitude2")
                         .HasColumnType("float");
 
                     b.Property<double?>("CheckInLongitude")
                         .HasColumnType("float");
 
+                    b.Property<double?>("CheckInLongitude2")
+                        .HasColumnType("float");
+
                     b.Property<DateTime?>("CheckInTime")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("CheckInTime2")
                         .HasColumnType("datetime2");
 
                     b.Property<string>("CheckOutDevice")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<string>("CheckOutDevice2")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<double?>("CheckOutLatitude")
+                        .HasColumnType("float");
+
+                    b.Property<double?>("CheckOutLatitude2")
                         .HasColumnType("float");
 
                     b.Property<double?>("CheckOutLongitude")
                         .HasColumnType("float");
 
+                    b.Property<double?>("CheckOutLongitude2")
+                        .HasColumnType("float");
+
                     b.Property<DateTime?>("CheckOutTime")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("CheckOutTime2")
                         .HasColumnType("datetime2");
 
                     b.Property<DateTime>("CreatedAt")

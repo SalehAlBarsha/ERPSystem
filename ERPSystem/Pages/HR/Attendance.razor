@@ -4,31 +4,34 @@
 @using ERPSystem.Application.HR.Attendance.Commands
 @using ERPSystem.Application.HR.Attendance.Queries
 @using System.Net.Http.Json
+@using System.Security.Claims
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
+@inject AuthenticationStateProvider AuthStateProvider
 
 <style>
     .calendar-grid {
         display: grid;
         grid-template-columns: repeat(7, 1fr);
-        gap: 8px;
-        margin-top: 16px;
+        gap: 4px;
+        margin-top: 8px;
     }
     .calendar-header-cell {
         background-color: var(--mud-palette-primary);
         color: var(--mud-palette-primary-text);
         text-align: center;
-        padding: 10px;
+        padding: 5px;
         font-weight: bold;
         border-radius: 4px;
+        font-size: 0.85rem;
     }
     .calendar-cell {
-        min-height: 110px;
+        min-height: 68px;
         border: 1px solid var(--mud-palette-divider);
         background-color: var(--mud-palette-surface);
         border-radius: 6px;
-        padding: 8px;
+        padding: 4px 6px;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
@@ -37,39 +40,42 @@
     }
     .calendar-cell:hover:not(.empty) {
         box-shadow: var(--mud-elevation-4);
-        transform: translateY(-2px);
+        transform: translateY(-1px);
         border-color: var(--mud-palette-primary-lighten);
     }
     .calendar-cell.empty {
         background-color: transparent;
         border-style: dashed;
         border-color: rgba(0, 0, 0, 0.05);
-        min-height: 110px;
+        min-height: 68px;
     }
     .calendar-cell-day-num {
-        font-size: 1.1rem;
-        font-weight: bold;
-        color: var(--mud-palette-text-secondary);
+        font-size: 0.95rem;
+        font-weight: 800;
+        color: var(--mud-palette-text-primary);
+        line-height: 1;
+        margin-bottom: 2px;
     }
     .calendar-cell-content {
-        margin-top: 6px;
+        margin-top: 2px;
         flex-grow: 1;
         display: flex;
         flex-direction: column;
         justify-content: center;
         align-items: center;
-        gap: 4px;
+        gap: 2px;
     }
     .calendar-cell-times {
-        font-size: 0.75rem;
+        font-size: 0.7rem;
         color: var(--mud-palette-text-primary);
-        font-weight: 500;
+        font-weight: 600;
         display: flex;
         align-items: center;
-        gap: 4px;
+        gap: 2px;
+        line-height: 1.2;
     }
     .calendar-cell-status-chip {
-        font-size: 0.7rem;
+        font-size: 0.75rem;
         padding: 2px 6px;
         border-radius: 4px;
         font-weight: 600;
@@ -96,8 +102,55 @@
         color: #1565c0;
         border: 1px solid rgba(33, 150, 243, 0.3);
     }
-    .calendar-cell.weekend {
+    .calendar-cell.cell-present {
+        background-color: rgba(76, 175, 80, 0.08) !important;
+        border: 2px solid #2e7d32 !important;
+    }
+    .calendar-cell.cell-absent {
+        background-color: rgba(244, 67, 54, 0.08) !important;
+        border: 2px solid #d32f2f !important;
+    }
+    .calendar-cell.cell-late {
+        background-color: rgba(255, 152, 0, 0.08) !important;
+        border: 2px solid #ef6c00 !important;
+    }
+    .calendar-cell.cell-leave {
+        background-color: rgba(33, 150, 243, 0.08) !important;
+        border: 2px solid #1565c0 !important;
+    }
+    .calendar-cell.weekend:not(.cell-present):not(.cell-late):not(.cell-absent):not(.cell-leave) {
         background-color: var(--mud-palette-background-grey);
+    }
+    .calendar-cell-notes {
+        font-size: 0.65rem;
+        color: var(--mud-palette-text-secondary);
+        text-align: center;
+        max-width: 95%;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        margin-top: 2px;
+    }
+    .attendance-time-picker .mud-input-adornment {
+        display: none !important;
+        width: 0 !important;
+        margin: 0 !important;
+    }
+    .attendance-time-picker input {
+        text-align: center !important;
+        padding-left: 0px !important;
+        padding-right: 0px !important;
+        padding-inline-start: 0px !important;
+        padding-inline-end: 0px !important;
+        font-size: 0.95rem !important;
+        font-weight: 600;
+    }
+    /* Hide native calendar/clock picker indicator in browsers */
+    .attendance-time-picker input::-webkit-calendar-picker-indicator {
+        display: none !important;
+        background: none !important;
+        -webkit-appearance: none !important;
+        margin: 0 !important;
     }
 </style>
 
@@ -133,39 +186,49 @@
             }
             else
             {
-                <MudTable Items="@dailyItems" Dense="true" Hover="true" Bordered="true" Striped="true">
-                    <HeaderContent>
-                        <MudTh>رقم الموظف</MudTh>
-                        <MudTh>اسم الموظف</MudTh>
-                        <MudTh>الإدارة / القسم</MudTh>
-                        <MudTh style="width: 150px;">حالة الحضور</MudTh>
-                        <MudTh style="width: 120px;">وقت الدخول</MudTh>
-                        <MudTh style="width: 120px;">وقت الخروج</MudTh>
-                        <MudTh>ملاحظات</MudTh>
-                    </HeaderContent>
-                    <RowTemplate>
-                        <MudTd>@context.EmployeeNumber</MudTd>
-                        <MudTd>@context.EmployeeName</MudTd>
-                        <MudTd>@context.DepartmentName</MudTd>
-                        <MudTd>
-                            <MudSelect T="AttendanceStatus" @bind-Value="context.Status" Margin="Margin.Dense" Variant="Variant.Outlined" Dense="true">
-                                <MudSelectItem Value="@AttendanceStatus.Present">حاضر</MudSelectItem>
-                                <MudSelectItem Value="@AttendanceStatus.Absent">غائب</MudSelectItem>
-                                <MudSelectItem Value="@AttendanceStatus.Late">متأخر</MudSelectItem>
-                                <MudSelectItem Value="@AttendanceStatus.OnLeave">في إجازة</MudSelectItem>
-                            </MudSelect>
-                        </MudTd>
-                        <MudTd>
-                            <MudTextField T="TimeSpan?" @bind-Value="context.CheckInTime" InputType="InputType.Time" Format="hh\:mm" Margin="Margin.Dense" Variant="Variant.Outlined" Disabled="@(context.Status == AttendanceStatus.Absent || context.Status == AttendanceStatus.OnLeave)" />
-                        </MudTd>
-                        <MudTd>
-                            <MudTextField T="TimeSpan?" @bind-Value="context.CheckOutTime" InputType="InputType.Time" Format="hh\:mm" Margin="Margin.Dense" Variant="Variant.Outlined" Disabled="@(context.Status == AttendanceStatus.Absent || context.Status == AttendanceStatus.OnLeave)" />
-                        </MudTd>
-                        <MudTd>
-                            <MudTextField T="string" @bind-Value="context.Notes" Margin="Margin.Dense" Variant="Variant.Outlined" />
-                        </MudTd>
-                    </RowTemplate>
-                </MudTable>
+                <MudForm @ref="form" @bind-IsValid="@success">
+                    <MudTable Items="@dailyItems" Dense="true" Hover="true" Bordered="true" Striped="true">
+                        <HeaderContent>
+                            <MudTh>رقم الموظف</MudTh>
+                            <MudTh>اسم الموظف</MudTh>
+                            <MudTh>الإدارة / القسم</MudTh>
+                            <MudTh style="width: 120px;">حالة الحضور</MudTh>
+                            <MudTh style="width: 110px;">حضور أول</MudTh>
+                            <MudTh style="width: 110px;">انصراف أول</MudTh>
+                            <MudTh style="width: 110px;">حضور ثاني</MudTh>
+                            <MudTh style="width: 110px;">انصراف ثاني</MudTh>
+                            <MudTh>ملاحظات</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd>@context.EmployeeNumber</MudTd>
+                            <MudTd>@context.EmployeeName</MudTd>
+                            <MudTd>@context.DepartmentName</MudTd>
+                            <MudTd>
+                                <MudSelect T="AttendanceStatus" @bind-Value="context.Status" Margin="Margin.Dense" Variant="Variant.Outlined" Dense="true">
+                                    <MudSelectItem Value="@AttendanceStatus.Present">حاضر</MudSelectItem>
+                                    <MudSelectItem Value="@AttendanceStatus.Absent">غائب</MudSelectItem>
+                                    <MudSelectItem Value="@AttendanceStatus.Late">متأخر</MudSelectItem>
+                                    <MudSelectItem Value="@AttendanceStatus.OnLeave">في إجازة</MudSelectItem>
+                                </MudSelect>
+                            </MudTd>
+                            <MudTd>
+                                <MudTimePicker @bind-Time="context.CheckInTime" Mask="@(new PatternMask("00:00"))" Converter="timeConverter" AmPm="false" Margin="Margin.Dense" Variant="Variant.Outlined" Editable="true" Adornment="Adornment.None" Class="attendance-time-picker" Disabled="@(context.Status == AttendanceStatus.Absent || context.Status == AttendanceStatus.OnLeave)" />
+                            </MudTd>
+                            <MudTd>
+                                <MudTimePicker @bind-Time="context.CheckOutTime" Mask="@(new PatternMask("00:00"))" Converter="timeConverter" AmPm="false" Margin="Margin.Dense" Variant="Variant.Outlined" Editable="true" Adornment="Adornment.None" Class="attendance-time-picker" Disabled="@(context.Status == AttendanceStatus.Absent || context.Status == AttendanceStatus.OnLeave)" />
+                            </MudTd>
+                            <MudTd>
+                                <MudTimePicker @bind-Time="context.CheckInTime2" Mask="@(new PatternMask("00:00"))" Converter="timeConverter" AmPm="false" Margin="Margin.Dense" Variant="Variant.Outlined" Editable="true" Adornment="Adornment.None" Class="attendance-time-picker" Disabled="@(context.Status == AttendanceStatus.Absent || context.Status == AttendanceStatus.OnLeave)" />
+                            </MudTd>
+                            <MudTd>
+                                <MudTimePicker @bind-Time="context.CheckOutTime2" Mask="@(new PatternMask("00:00"))" Converter="timeConverter" AmPm="false" Margin="Margin.Dense" Variant="Variant.Outlined" Editable="true" Adornment="Adornment.None" Class="attendance-time-picker" Disabled="@(context.Status == AttendanceStatus.Absent || context.Status == AttendanceStatus.OnLeave)" />
+                            </MudTd>
+                            <MudTd>
+                                <MudTextField T="string" @bind-Value="context.Notes" Margin="Margin.Dense" Variant="Variant.Outlined" />
+                            </MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                </MudForm>
             }
         </MudTabPanel>
 
@@ -182,7 +245,7 @@
                 </MudItem>
                 <MudItem xs="6" md="3">
                     <MudSelect T="int" @bind-Value="reportYear" Label="السنة" Variant="Variant.Outlined">
-                        @for (int y = DateTime.Today.Year; y >= DateTime.Today.Year - 5; y--)
+                        @for (int y = 2030; y >= 2019; y--)
                         {
                             <MudSelectItem Value="@y">@y</MudSelectItem>
                         }
@@ -245,11 +308,12 @@
                         <MudTh>التاريخ</MudTh>
                         <MudTh>اليوم</MudTh>
                         <MudTh>الحالة</MudTh>
-                        <MudTh>الدخول</MudTh>
-                        <MudTh>الخروج</MudTh>
-                        <MudTh>جهاز الدخول</MudTh>
-                        <MudTh>جهاز الخروج</MudTh>
-                        <MudTh>إحداثيات GPS</MudTh>
+                        <MudTh>حضور أول</MudTh>
+                        <MudTh>انصراف أول</MudTh>
+                        <MudTh>حضور ثاني</MudTh>
+                        <MudTh>انصراف ثاني</MudTh>
+                        <MudTh>GPS أول</MudTh>
+                        <MudTh>GPS ثاني</MudTh>
                         <MudTh>ملاحظات</MudTh>
                     </HeaderContent>
                     <RowTemplate>
@@ -274,13 +338,26 @@
                         </MudTd>
                         <MudTd>@(context.CheckInTime?.ToString("HH:mm") ?? "-")</MudTd>
                         <MudTd>@(context.CheckOutTime?.ToString("HH:mm") ?? "-")</MudTd>
-                        <MudTd>@(context.CheckInDevice ?? "-")</MudTd>
-                        <MudTd>@(context.CheckOutDevice ?? "-")</MudTd>
+                        <MudTd>@(context.CheckInTime2?.ToString("HH:mm") ?? "-")</MudTd>
+                        <MudTd>@(context.CheckOutTime2?.ToString("HH:mm") ?? "-")</MudTd>
                         <MudTd>
                             @if (context.CheckInLatitude.HasValue && context.CheckInLongitude.HasValue)
                             {
                                 <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.LocationOn"
                                            Href="@($"https://www.google.com/maps?q={context.CheckInLatitude},{context.CheckInLongitude}")" Target="_blank">
+                                    الخارطة
+                                </MudButton>
+                            }
+                            else
+                            {
+                                <span>-</span>
+                            }
+                        </MudTd>
+                        <MudTd>
+                            @if (context.CheckInLatitude2.HasValue && context.CheckInLongitude2.HasValue)
+                            {
+                                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.LocationOn"
+                                           Href="@($"https://www.google.com/maps?q={context.CheckInLatitude2},{context.CheckInLongitude2}")" Target="_blank">
                                     الخارطة
                                 </MudButton>
                             }
@@ -306,7 +383,7 @@
             <MudGrid Class="mb-4" Spacing="2">
                 <MudItem xs="6" md="4">
                     <MudSelect T="int" @bind-Value="compYear" Label="السنة" Variant="Variant.Outlined">
-                        @for (int y = DateTime.Today.Year; y >= DateTime.Today.Year - 5; y--)
+                        @for (int y = 2030; y >= 2019; y--)
                         {
                             <MudSelectItem Value="@y">@y</MudSelectItem>
                         }
@@ -350,10 +427,10 @@
                         <MudTd>@context.EmployeeNameAr</MudTd>
                         <MudTd>@context.DepartmentName</MudTd>
                         <MudTd>@context.PositionName</MudTd>
-                        <MudTd Color="Color.Success">@context.PresentCount</MudTd>
-                        <MudTd Color="Color.Warning">@context.LateCount</MudTd>
-                        <MudTd Color="Color.Error">@context.AbsentCount</MudTd>
-                        <MudTd Color="Color.Info">@context.OnLeaveCount</MudTd>
+                        <MudTd><MudText Color="Color.Success" Typo="Typo.body2">@context.PresentCount</MudText></MudTd>
+                        <MudTd><MudText Color="Color.Warning" Typo="Typo.body2">@context.LateCount</MudText></MudTd>
+                        <MudTd><MudText Color="Color.Error" Typo="Typo.body2">@context.AbsentCount</MudText></MudTd>
+                        <MudTd><MudText Color="Color.Info" Typo="Typo.body2">@context.OnLeaveCount</MudText></MudTd>
                         <MudTd Class="font-weight-bold">@context.TotalWorkHours</MudTd>
                     </RowTemplate>
                 </MudTable>
@@ -367,10 +444,10 @@
         </MudTabPanel>
 
         <!-- TAB 4: Monthly Calendar View -->
-        <MudTabPanel Text="تقويم الحضور الشهري" Icon="@Icons.Material.Filled.CalendarMonth" PanelClass="pa-6">
+        <MudTabPanel Text="تقويم الحضور الشهري" Icon="@Icons.Material.Filled.CalendarMonth" PanelClass="pa-3">
             <MudGrid Class="mb-4" Spacing="2">
-                <MudItem xs="12" md="4">
-                    <MudSelect T="int?" @bind-Value="calEmployeeId" Label="الموظف" Variant="Variant.Outlined" Required="true" Clearable="true">
+                <MudItem xs="12" md="6">
+                    <MudSelect T="int?" Value="calEmployeeId" ValueChanged="OnCalEmployeeIdChanged" Label="الموظف" Variant="Variant.Outlined" Required="true" Clearable="true" Margin="Margin.Dense">
                         @foreach (var emp in employees)
                         {
                             <MudSelectItem T="int?" Value="@((int?)emp.Id)">@($"{emp.EmployeeNumber} - {emp.FirstNameAr} {emp.LastNameAr}")</MudSelectItem>
@@ -378,25 +455,52 @@
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="6" md="3">
-                    <MudSelect T="int" @bind-Value="calYear" Label="السنة" Variant="Variant.Outlined">
-                        @for (int y = DateTime.Today.Year; y >= DateTime.Today.Year - 5; y--)
+                    <MudSelect T="int" Value="calYear" ValueChanged="OnCalYearChanged" Label="السنة" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        @for (int y = 2030; y >= 2019; y--)
                         {
                             <MudSelectItem Value="@y">@y</MudSelectItem>
                         }
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="6" md="3">
-                    <MudSelect T="int" @bind-Value="calMonth" Label="الشهر" Variant="Variant.Outlined">
+                    <MudSelect T="int" Value="calMonth" ValueChanged="OnCalMonthChanged" Label="الشهر" Variant="Variant.Outlined" Margin="Margin.Dense">
                         @for (int m = 1; m <= 12; m++)
                         {
                             <MudSelectItem Value="@m">@GetMonthNameAr(m)</MudSelectItem>
                         }
                     </MudSelect>
                 </MudItem>
-                <MudItem xs="12" md="2" Class="d-flex align-end">
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.CalendarMonth" OnClick="LoadCalendar" FullWidth="true" Style="height: 56px;">عرض التقويم</MudButton>
-                </MudItem>
             </MudGrid>
+
+            <div class="d-flex justify-space-between align-center mb-4 pa-2 rounded-lg" style="background-color: var(--mud-palette-background-grey);">
+                <div class="d-flex align-center gap-1">
+                    <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" OnClick="PrevMonth" Color="Color.Primary" title="الشهر السابق" Size="Size.Small" />
+                    <MudText Typo="Typo.subtitle1" Class="mx-2 font-weight-bold" Style="min-width: 100px; text-align: center;">
+                        @GetMonthNameAr(calMonth) @calYear
+                    </MudText>
+                    <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" OnClick="NextMonth" Color="Color.Primary" title="الشهر التالي" Size="Size.Small" />
+                </div>
+
+                <!-- Legend of status codes -->
+                <div class="d-flex justify-center gap-4 flex-wrap align-center">
+                    <div class="d-flex align-center gap-2">
+                        <div style="width: 20px; height: 20px; border-radius: 4px; background-color: rgba(76, 175, 80, 0.08); border: 2px solid #2e7d32;"></div>
+                        <MudText Typo="Typo.body2">حاضر</MudText>
+                    </div>
+                    <div class="d-flex align-center gap-2">
+                        <div style="width: 20px; height: 20px; border-radius: 4px; background-color: rgba(255, 152, 0, 0.08); border: 2px solid #ef6c00;"></div>
+                        <MudText Typo="Typo.body2">متأخر</MudText>
+                    </div>
+                    <div class="d-flex align-center gap-2">
+                        <div style="width: 20px; height: 20px; border-radius: 4px; background-color: rgba(244, 67, 54, 0.08); border: 2px solid #d32f2f;"></div>
+                        <MudText Typo="Typo.body2">غائب</MudText>
+                    </div>
+                    <div class="d-flex align-center gap-2">
+                        <div style="width: 20px; height: 20px; border-radius: 4px; background-color: rgba(33, 150, 243, 0.08); border: 2px solid #1565c0;"></div>
+                        <MudText Typo="Typo.body2">إجازة</MudText>
+                    </div>
+                </div>
+            </div>
 
             @if (isLoadingCalendar)
             {
@@ -406,22 +510,6 @@
             }
             else if (calendarDays.Any())
             {
-                <!-- Legend of status codes -->
-                <div class="d-flex justify-center gap-4 flex-wrap mb-4 pa-2 rounded-lg" style="background-color: var(--mud-palette-background-grey);">
-                    <div class="d-flex align-center gap-1">
-                        <span class="calendar-cell-status-chip status-present">حاضر</span>
-                    </div>
-                    <div class="d-flex align-center gap-1">
-                        <span class="calendar-cell-status-chip status-late">متأخر</span>
-                    </div>
-                    <div class="d-flex align-center gap-1">
-                        <span class="calendar-cell-status-chip status-absent">غائب</span>
-                    </div>
-                    <div class="d-flex align-center gap-1">
-                        <span class="calendar-cell-status-chip status-leave">إجازة</span>
-                    </div>
-                </div>
-
                 <div class="calendar-grid">
                     <!-- Day names headers -->
                     <div class="calendar-header-cell">الأحد</div>
@@ -441,43 +529,53 @@
                         else
                         {
                             var isWeekend = day.Date.DayOfWeek == DayOfWeek.Friday || day.Date.DayOfWeek == DayOfWeek.Saturday;
-                            <div class="calendar-cell @(isWeekend ? "weekend" : "")">
+                            var statusClass = "";
+                            if (day.Record != null)
+                            {
+                                statusClass = day.Record.Status switch
+                                {
+                                    AttendanceStatus.Present => "cell-present",
+                                    AttendanceStatus.Late => "cell-late",
+                                    AttendanceStatus.Absent => "cell-absent",
+                                    AttendanceStatus.OnLeave => "cell-leave",
+                                    _ => ""
+                                };
+                            }
+                            <div class="calendar-cell @statusClass @(isWeekend ? "weekend" : "")">
                                 <div class="calendar-cell-day-num">@day.Date.Day</div>
                                 
                                 <div class="calendar-cell-content">
                                     @if (day.Record != null)
                                     {
-                                        switch (day.Record.Status)
-                                        {
-                                            case AttendanceStatus.Present:
-                                                <span class="calendar-cell-status-chip status-present">حاضر</span>
-                                                break;
-                                            case AttendanceStatus.Late:
-                                                <span class="calendar-cell-status-chip status-late">متأخر</span>
-                                                break;
-                                            case AttendanceStatus.Absent:
-                                                <span class="calendar-cell-status-chip status-absent">غائب</span>
-                                                break;
-                                            case AttendanceStatus.OnLeave:
-                                                <span class="calendar-cell-status-chip status-leave">إجازة</span>
-                                                break;
-                                        }
+                                        <div class="font-weight-bold mb-1" style="font-size: 0.75rem; color: @GetStatusColor(day.Record.Status); text-align: center;">
+                                            @GetStatusTextAr(day.Record.Status)
+                                        </div>
 
                                         @if (day.Record.Status == AttendanceStatus.Present || day.Record.Status == AttendanceStatus.Late)
                                         {
+                                            <!-- Shift 1 -->
                                             <div class="calendar-cell-times mt-1">
-                                                <MudIcon Icon="@Icons.Material.Filled.Login" Size="Size.Small" Style="font-size: 0.75rem; vertical-align: middle; color: var(--mud-palette-success);" />
+                                                <span style="color: var(--mud-palette-success); font-weight: bold;">ح1:</span>
                                                 <span>@(day.Record.CheckInTime?.ToString("HH:mm") ?? "--:--")</span>
-                                            </div>
-                                            <div class="calendar-cell-times">
-                                                <MudIcon Icon="@Icons.Material.Filled.Logout" Size="Size.Small" Style="font-size: 0.75rem; vertical-align: middle; color: var(--mud-palette-error);" />
+                                                <span style="color: var(--mud-palette-error); font-weight: bold; margin-right: 4px;">خ1:</span>
                                                 <span>@(day.Record.CheckOutTime?.ToString("HH:mm") ?? "--:--")</span>
                                             </div>
+                                            
+                                            <!-- Shift 2 -->
+                                            @if (day.Record.CheckInTime2.HasValue || day.Record.CheckOutTime2.HasValue)
+                                            {
+                                                <div class="calendar-cell-times mt-1">
+                                                    <span style="color: var(--mud-palette-success); font-weight: bold;">ح2:</span>
+                                                    <span>@(day.Record.CheckInTime2?.ToString("HH:mm") ?? "--:--")</span>
+                                                    <span style="color: var(--mud-palette-error); font-weight: bold; margin-right: 4px;">خ2:</span>
+                                                    <span>@(day.Record.CheckOutTime2?.ToString("HH:mm") ?? "--:--")</span>
+                                                </div>
+                                            }
                                         }
                                         
                                         @if (!string.IsNullOrEmpty(day.Record.Notes))
                                         {
-                                            <span style="font-size: 0.65rem; color: var(--mud-palette-text-secondary); text-align: center; max-width: 90%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="@day.Record.Notes">
+                                            <span class="calendar-cell-notes" title="@day.Record.Notes">
                                                 @day.Record.Notes
                                             </span>
                                         }
@@ -486,11 +584,11 @@
                                     {
                                         @if (isWeekend)
                                         {
-                                            <span style="font-size: 0.8rem; color: var(--mud-palette-text-secondary); font-style: italic;">عطلة</span>
+                                            <span style="font-size: 0.85rem; color: var(--mud-palette-text-secondary); font-style: italic;">عطلة</span>
                                         }
                                         else
                                         {
-                                            <span style="font-size: 0.8rem; color: var(--mud-palette-text-disabled);">-</span>
+                                            <span style="font-size: 0.85rem; color: var(--mud-palette-text-disabled);">-</span>
                                         }
                                     }
                                 </div>
@@ -511,6 +609,33 @@
 </MudContainer>
 
 @code {
+    public class AttendanceTimeConverter : IReversibleConverter<TimeSpan?, string>
+    {
+        public string Convert(TimeSpan? value)
+        {
+            return value?.ToString(@"hh\:mm") ?? "";
+        }
+
+        public TimeSpan? ConvertBack(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return null;
+            var cleanText = value.Trim();
+            var parts = cleanText.Split(':');
+            if (parts.Length != 2)
+                throw new Exception("الوقت غير صالح");
+            if (!int.TryParse(parts[0], out int hours) || hours < 0 || hours > 23)
+                throw new Exception("الساعة غير صالحة (00-23)");
+            if (!int.TryParse(parts[1], out int minutes) || minutes < 0 || minutes > 59)
+                throw new Exception("الدقائق غير صالحة (00-59)");
+            return new TimeSpan(hours, minutes, 0);
+        }
+    }
+
+    private readonly AttendanceTimeConverter timeConverter = new();
+
+    private MudForm form = null!;
+    private bool success = true;
+
     // Shared Data
     private List<Employee> employees = new();
 
@@ -523,20 +648,26 @@
     // TAB 2 States
     private bool isLoadingIndividualReport = false;
     private int? reportEmployeeId;
-    private int reportYear = DateTime.Today.Year;
+    private static int GetDefaultYear()
+    {
+        int year = DateTime.Today.Year;
+        return (year < 2019 || year > 2030) ? 2026 : year;
+    }
+
+    private int reportYear = GetDefaultYear();
     private int reportMonth = DateTime.Today.Month;
     private AttendanceReportDto? individualReport;
 
     // TAB 3 States
     private bool isLoadingCompReport = false;
-    private int compYear = DateTime.Today.Year;
+    private int compYear = GetDefaultYear();
     private int compMonth = DateTime.Today.Month;
     private AttendanceReportDto? compReport;
 
     // TAB 4 States
     private bool isLoadingCalendar = false;
     private int? calEmployeeId;
-    private int calYear = DateTime.Today.Year;
+    private int calYear = GetDefaultYear();
     private int calMonth = DateTime.Today.Month;
     private List<CalendarDayDto> calendarDays = new();
 
@@ -616,13 +747,63 @@
         public AttendanceStatus Status { get; set; } = AttendanceStatus.Present;
         public TimeSpan? CheckInTime { get; set; } = new TimeSpan(8, 0, 0); // 08:00
         public TimeSpan? CheckOutTime { get; set; } = new TimeSpan(16, 0, 0); // 16:00
+        public TimeSpan? CheckInTime2 { get; set; }
+        public TimeSpan? CheckOutTime2 { get; set; }
         public string? Notes { get; set; }
     }
 
     protected override async Task OnInitializedAsync()
     {
         await LoadEmployees();
+        
+        // Auto-select logged-in employee based on claims
+        try
+        {
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+            if (user.Identity?.IsAuthenticated == true)
+            {
+                var userIdClaim = user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                if (int.TryParse(userIdClaim, out int userId))
+                {
+                    var loggedInEmp = employees.FirstOrDefault(e => e.UserId == userId);
+                    if (loggedInEmp != null)
+                    {
+                        calEmployeeId = loggedInEmp.Id;
+                        reportEmployeeId = loggedInEmp.Id;
+                    }
+                }
+            }
+            
+            // Fallback: If no mapping was found, choose the first employee in the list
+            if (!calEmployeeId.HasValue && employees.Any())
+            {
+                calEmployeeId = employees.First().Id;
+            }
+            if (!reportEmployeeId.HasValue && employees.Any())
+            {
+                reportEmployeeId = employees.First().Id;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error selecting default employee: {ex.Message}");
+        }
+
         await LoadDailyAttendanceSheet();
+
+        // Load calendar immediately if employee is selected
+        if (calEmployeeId.HasValue)
+        {
+            await LoadCalendar();
+        }
+
+        // Load individual and comprehensive reports immediately
+        if (reportEmployeeId.HasValue)
+        {
+            await LoadIndividualReport();
+        }
+        await LoadComprehensiveReport();
     }
 
     private async Task LoadEmployees()
@@ -676,6 +857,8 @@
                     item.Status = record.Status;
                     item.CheckInTime = record.CheckInTime?.TimeOfDay;
                     item.CheckOutTime = record.CheckOutTime?.TimeOfDay;
+                    item.CheckInTime2 = record.CheckInTime2?.TimeOfDay;
+                    item.CheckOutTime2 = record.CheckOutTime2?.TimeOfDay;
                     item.Notes = record.Notes;
                 }
                 else
@@ -714,6 +897,16 @@
     {
         if (!entryDate.HasValue) return;
 
+        if (form != null)
+        {
+            await form.ValidateAsync();
+            if (!success)
+            {
+                Snackbar.Add("يرجى تصحيح الأخطاء في حقول الوقت قبل الحفظ", Severity.Error);
+                return;
+            }
+        }
+
         isSavingDaily = true;
         try
         {
@@ -726,6 +919,8 @@
                     Status = i.Status,
                     CheckInTime = i.CheckInTime,
                     CheckOutTime = i.CheckOutTime,
+                    CheckInTime2 = i.CheckInTime2,
+                    CheckOutTime2 = i.CheckOutTime2,
                     Notes = i.Notes
                 }).ToList()
             };
@@ -795,6 +990,71 @@
         }
     }
 
+    private async Task OnCalEmployeeIdChanged(int? newId)
+    {
+        calEmployeeId = newId;
+        if (calEmployeeId.HasValue)
+        {
+            await LoadCalendar();
+        }
+        else
+        {
+            calendarDays.Clear();
+        }
+    }
+
+    private async Task OnCalYearChanged(int newYear)
+    {
+        calYear = newYear;
+        if (calEmployeeId.HasValue)
+        {
+            await LoadCalendar();
+        }
+    }
+
+    private async Task OnCalMonthChanged(int newMonth)
+    {
+        calMonth = newMonth;
+        if (calEmployeeId.HasValue)
+        {
+            await LoadCalendar();
+        }
+    }
+
+    private async Task PrevMonth()
+    {
+        if (calMonth == 1)
+        {
+            calMonth = 12;
+            calYear--;
+        }
+        else
+        {
+            calMonth--;
+        }
+        if (calEmployeeId.HasValue)
+        {
+            await LoadCalendar();
+        }
+    }
+
+    private async Task NextMonth()
+    {
+        if (calMonth == 12)
+        {
+            calMonth = 1;
+            calYear++;
+        }
+        else
+        {
+            calMonth++;
+        }
+        if (calEmployeeId.HasValue)
+        {
+            await LoadCalendar();
+        }
+    }
+
     private string GetMonthNameAr(int month)
     {
         return month switch
@@ -829,4 +1089,22 @@
             _ => ""
         };
     }
+
+    private string GetStatusColor(AttendanceStatus status) => status switch
+    {
+        AttendanceStatus.Present => "#2e7d32",
+        AttendanceStatus.Late => "#ef6c00",
+        AttendanceStatus.Absent => "#d32f2f",
+        AttendanceStatus.OnLeave => "#1565c0",
+        _ => "inherit"
+    };
+
+    private string GetStatusTextAr(AttendanceStatus status) => status switch
+    {
+        AttendanceStatus.Present => "حاضر",
+        AttendanceStatus.Late => "متأخر",
+        AttendanceStatus.Absent => "غائب",
+        AttendanceStatus.OnLeave => "في إجازة",
+        _ => ""
+    };
 }
