@@ -36,8 +36,9 @@
                 <MudGrid>
                     <MudItem xs="12" md="6">
                         <MudSelect T="string" @bind-Value="settingsModel.DefaultCurrency" Label="العملة الافتراضية" Variant="Variant.Outlined">
-                            <MudSelectItem Value="@("SAR")">ريال سعودي (SAR)</MudSelectItem>
+                            <MudSelectItem Value="@("LYD")">دينار ليبي (LYD)</MudSelectItem>
                             <MudSelectItem Value="@("USD")">دولار أمريكي (USD)</MudSelectItem>
+                            <MudSelectItem Value="@("SAR")">ريال سعودي (SAR)</MudSelectItem>
                         </MudSelect>
                     </MudItem>
                 </MudGrid>
@@ -89,7 +90,7 @@
         public string CompanyNameEn { get; set; } = string.Empty;
         public string TaxNumber { get; set; } = string.Empty;
         public string CRNumber { get; set; } = string.Empty;
-        public string DefaultCurrency { get; set; } = "SAR";
+        public string DefaultCurrency { get; set; } = "LYD";
         public string ReportHeader { get; set; } = string.Empty;
         public string ReportFooter { get; set; } = string.Empty;
         public bool EnableAuditLog { get; set; } = false;
@@ -114,7 +115,7 @@
                 settingsModel.CompanyNameEn = dict.GetValueOrDefault("CompanyNameEn", "");
                 settingsModel.TaxNumber = dict.GetValueOrDefault("TaxNumber", "");
                 settingsModel.CRNumber = dict.GetValueOrDefault("CRNumber", "");
-                settingsModel.DefaultCurrency = dict.GetValueOrDefault("DefaultCurrency", "SAR");
+                settingsModel.DefaultCurrency = dict.GetValueOrDefault("DefaultCurrency", "LYD");
                 settingsModel.ReportHeader = dict.GetValueOrDefault("ReportHeader", "");
                 settingsModel.ReportFooter = dict.GetValueOrDefault("ReportFooter", "");
                 settingsModel.EnableAuditLog = dict.GetValueOrDefault("EnableAuditLog", "false") == "true";

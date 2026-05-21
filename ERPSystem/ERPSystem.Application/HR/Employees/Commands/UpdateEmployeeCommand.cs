@@ -20,6 +20,19 @@ public class UpdateEmployeeCommand : IRequest<bool>
     public DateTime HireDate { get; set; }
     public bool IsActive { get; set; }
     public int? UserId { get; set; }
+    public string? ContractNumber { get; set; }
+    public DateTime? ContractStartDate { get; set; }
+    public DateTime? ContractEndDate { get; set; }
+    public string? ContractType { get; set; }
+
+    public decimal BasicSalary { get; set; }
+    public decimal HousingAllowance { get; set; }
+    public decimal TransportationAllowance { get; set; }
+    public decimal OtherAllowances { get; set; }
+
+    public string? BankName { get; set; }
+    public string? BankAccountNumber { get; set; }
+    public string? IBAN { get; set; }
 }
 
 public class UpdateEmployeeCommandHandler : IRequestHandler<UpdateEmployeeCommand, bool>
@@ -64,6 +77,17 @@ public class UpdateEmployeeCommandHandler : IRequestHandler<UpdateEmployeeComman
         employee.HireDate = request.HireDate;
         employee.IsActive = request.IsActive;
         employee.UserId = request.UserId;
+        employee.ContractNumber = request.ContractNumber;
+        employee.ContractStartDate = request.ContractStartDate;
+        employee.ContractEndDate = request.ContractEndDate;
+        employee.ContractType = request.ContractType;
+        employee.BasicSalary = request.BasicSalary;
+        employee.HousingAllowance = request.HousingAllowance;
+        employee.TransportationAllowance = request.TransportationAllowance;
+        employee.OtherAllowances = request.OtherAllowances;
+        employee.BankName = request.BankName;
+        employee.BankAccountNumber = request.BankAccountNumber;
+        employee.IBAN = request.IBAN;
         employee.UpdatedAt = DateTime.UtcNow;
 
         await _context.SaveChangesAsync(cancellationToken);

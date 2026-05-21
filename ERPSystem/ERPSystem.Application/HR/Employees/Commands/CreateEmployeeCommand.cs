@@ -20,6 +20,19 @@ public class CreateEmployeeCommand : IRequest<int>
     public DateTime HireDate { get; set; }
     public bool IsActive { get; set; } = true;
     public int? UserId { get; set; }
+    public string? ContractNumber { get; set; }
+    public DateTime? ContractStartDate { get; set; }
+    public DateTime? ContractEndDate { get; set; }
+    public string? ContractType { get; set; }
+
+    public decimal BasicSalary { get; set; }
+    public decimal HousingAllowance { get; set; }
+    public decimal TransportationAllowance { get; set; }
+    public decimal OtherAllowances { get; set; }
+
+    public string? BankName { get; set; }
+    public string? BankAccountNumber { get; set; }
+    public string? IBAN { get; set; }
 }
 
 public class CreateEmployeeCommandHandler : IRequestHandler<CreateEmployeeCommand, int>
@@ -62,6 +75,17 @@ public class CreateEmployeeCommandHandler : IRequestHandler<CreateEmployeeComman
             HireDate = request.HireDate,
             IsActive = request.IsActive,
             UserId = request.UserId,
+            ContractNumber = request.ContractNumber,
+            ContractStartDate = request.ContractStartDate,
+            ContractEndDate = request.ContractEndDate,
+            ContractType = request.ContractType,
+            BasicSalary = request.BasicSalary,
+            HousingAllowance = request.HousingAllowance,
+            TransportationAllowance = request.TransportationAllowance,
+            OtherAllowances = request.OtherAllowances,
+            BankName = request.BankName,
+            BankAccountNumber = request.BankAccountNumber,
+            IBAN = request.IBAN,
             CreatedAt = DateTime.UtcNow
         };
 

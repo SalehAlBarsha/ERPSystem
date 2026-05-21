@@ -30,8 +30,8 @@ public static class DbInitializer
         {
             var currencies = new Currency[]
             {
-                new Currency { Code = "SAR", NameAr = "ريال سعودي", NameEn = "Saudi Riyal", ExchangeRate = 1m, IsBaseCurrency = true, CreatedAt = DateTime.UtcNow },
-                new Currency { Code = "USD", NameAr = "دولار أمريكي", NameEn = "US Dollar", ExchangeRate = 3.75m, IsBaseCurrency = false, CreatedAt = DateTime.UtcNow }
+                new Currency { Code = "LYD", NameAr = "دينار ليبي", NameEn = "Libyan Dinar", ExchangeRate = 1m, IsBaseCurrency = true, CreatedAt = DateTime.UtcNow },
+                new Currency { Code = "USD", NameAr = "دولار أمريكي", NameEn = "US Dollar", ExchangeRate = 4.8m, IsBaseCurrency = false, CreatedAt = DateTime.UtcNow }
             };
             context.Currencies.AddRange(currencies);
             context.SaveChanges();
@@ -78,7 +78,7 @@ public static class DbInitializer
                 new SystemSetting { Key = "LogoUrl", Value = "", Group = "General" },
                 new SystemSetting { Key = "TaxNumber", Value = "300000000000003", Group = "General" },
                 new SystemSetting { Key = "CRNumber", Value = "1010000000", Group = "General" },
-                new SystemSetting { Key = "DefaultCurrency", Value = "SAR", Group = "Accounting" },
+                new SystemSetting { Key = "DefaultCurrency", Value = "LYD", Group = "Accounting" },
                 new SystemSetting { Key = "EnableAuditLog", Value = "true", Group = "Security" },
                 new SystemSetting { Key = "ReportHeader", Value = "رأس التقرير الافتراضي", Group = "Printing" },
                 new SystemSetting { Key = "ReportFooter", Value = "تذييل التقرير الافتراضي", Group = "Printing" }

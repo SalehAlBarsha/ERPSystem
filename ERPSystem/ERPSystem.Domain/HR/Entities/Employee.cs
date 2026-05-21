@@ -25,4 +25,21 @@ public class Employee : AuditableEntity
     // Link to System User
     public int? UserId { get; set; }
     public AppUser? User { get; set; }
+
+    // Contract Details
+    public string? ContractNumber { get; set; }
+    public DateTime? ContractStartDate { get; set; }
+    public DateTime? ContractEndDate { get; set; }
+    public string? ContractType { get; set; }
+
+    // Financial Details
+    public decimal BasicSalary { get; set; }
+    public decimal HousingAllowance { get; set; }
+    public decimal TransportationAllowance { get; set; }
+    public decimal OtherAllowances { get; set; }
+
+    // Bank Details
+    public string? BankName { get; set; }
+    public string? BankAccountNumber { get; set; }
+    public string? IBAN { get; set; }
 }

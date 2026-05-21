@@ -3,6 +3,7 @@
 @using ERPSystem.Application.HR.Employees.Commands
 @using ERPSystem.Domain.HR.Entities
 @using ERPSystem.Domain.Identity.Entities
+@using ERPSystem.Domain.System.Entities
 @using System.Net.Http.Json
 @inject HttpClient Http
 @inject ISnackbar Snackbar
@@ -25,7 +26,21 @@
     else
     {
         <MudTable Items="@employees" Dense="true" Hover="true" Bordered="true" Striped="true">
+            <ColGroup>
+                <col style="width: 50px;" />
+                <col />
+                <col />
+                <col />
+                <col />
+                <col />
+                <col />
+                <col />
+                <col />
+                <col />
+                <col />
+            </ColGroup>
             <HeaderContent>
+                <MudTh></MudTh>
                 <MudTh>رقم الموظف</MudTh>
                 <MudTh>الاسم الكامل (عربي)</MudTh>
                 <MudTh>الاسم الكامل (إنجليزي)</MudTh>
@@ -38,6 +53,12 @@
                 <MudTh>الإجراءات</MudTh>
             </HeaderContent>
             <RowTemplate>
+                <MudTd>
+                    <MudIconButton Icon="@(expandedEmployees.Contains(context.Id) ? Icons.Material.Filled.KeyboardArrowUp : Icons.Material.Filled.KeyboardArrowDown)"
+                                   Color="Color.Primary"
+                                   Size="Size.Small"
+                                   OnClick="@(() => ToggleEmployeeDetails(context.Id))" />
+                </MudTd>
                 <MudTd DataLabel="رقم الموظف">@context.EmployeeNumber</MudTd>
                 <MudTd DataLabel="الاسم الكامل (عربي)">@($"{context.FirstNameAr} {context.LastNameAr}")</MudTd>
                 <MudTd DataLabel="الاسم الكامل (إنجليزي)">
@@ -82,95 +103,257 @@
                     <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteEmployee(context))" />
                 </MudTd>
             </RowTemplate>
+            <ChildRowContent>
+                @if (expandedEmployees.Contains(context.Id))
+                {
+                    <MudTr>
+                        <td colspan="11" class="pa-4" style="background-color: var(--mud-palette-background-grey);">
+                            <div class="pa-4 rounded-lg mud-elevation-1" style="background: linear-gradient(135deg, var(--mud-palette-background-paper) 0%, var(--mud-palette-background) 100%); border-right: 4px solid var(--mud-palette-primary); direction: rtl;">
+                                <MudGrid>
+                                    <MudItem xs="12" md="4">
+                                        <div class="d-flex align-center gap-2 mb-3">
+                                            <MudIcon Icon="@Icons.Material.Filled.Assignment" Color="Color.Primary" />
+                                            <MudText Typo="Typo.subtitle1" Class="font-weight-bold">تفاصيل عقد العمل</MudText>
+                                        </div>
+                                        <MudPaper Outlined="true" Class="pa-3 rounded-lg d-flex flex-column gap-2" Style="background: transparent;">
+                                            <div class="d-flex justify-space-between">
+                                                <MudText Typo="Typo.body2" Color="Color.Secondary">رقم العقد:</MudText>
+                                                <MudText Typo="Typo.body2" Class="font-weight-medium">@(context.ContractNumber ?? "-")</MudText>
+                                            </div>
+                                            <div class="d-flex justify-space-between">
+                                                <MudText Typo="Typo.body2" Color="Color.Secondary">نوع العقد:</MudText>
+                                                <MudText Typo="Typo.body2" Class="font-weight-medium">@(context.ContractType ?? "-")</MudText>
+                                            </div>
+                                            <div class="d-flex justify-space-between">
+                                                <MudText Typo="Typo.body2" Color="Color.Secondary">تاريخ البدء:</MudText>
+                                                <MudText Typo="Typo.body2" Class="font-weight-medium">@(context.ContractStartDate?.ToString("yyyy/MM/dd") ?? "-")</MudText>
+                                            </div>
+                                            <div class="d-flex justify-space-between">
+                                                <MudText Typo="Typo.body2" Color="Color.Secondary">تاريخ الانتهاء:</MudText>
+                                                <MudText Typo="Typo.body2" Class="font-weight-medium">@(context.ContractEndDate?.ToString("yyyy/MM/dd") ?? "-")</MudText>
+                                            </div>
+                                        </MudPaper>
+                                    </MudItem>
+
+                                    <MudItem xs="12" md="4">
+                                        <div class="d-flex align-center gap-2 mb-3">
+                                            <MudIcon Icon="@Icons.Material.Filled.AttachMoney" Color="Color.Success" />
+                                            <MudText Typo="Typo.subtitle1" Class="font-weight-bold">تفاصيل الراتب والبدلات</MudText>
+                                        </div>
+                                        <MudPaper Outlined="true" Class="pa-3 rounded-lg d-flex flex-column gap-2" Style="background: transparent;">
+                                            <div class="d-flex justify-space-between">
+                                                <MudText Typo="Typo.body2" Color="Color.Secondary">الراتب الأساسي:</MudText>
+                                                <MudText Typo="Typo.body2" Class="font-weight-medium font-monospace">@context.BasicSalary.ToString("N2") @currencySymbol</MudText>
+                                            </div>
+                                            <div class="d-flex justify-space-between">
+                                                <MudText Typo="Typo.body2" Color="Color.Secondary">بدل السكن:</MudText>
+                                                <MudText Typo="Typo.body2" Class="font-weight-medium font-monospace">@context.HousingAllowance.ToString("N2") @currencySymbol</MudText>
+                                            </div>
+                                            <div class="d-flex justify-space-between">
+                                                <MudText Typo="Typo.body2" Color="Color.Secondary">بدل النقل:</MudText>
+                                                <MudText Typo="Typo.body2" Class="font-weight-medium font-monospace">@context.TransportationAllowance.ToString("N2") @currencySymbol</MudText>
+                                            </div>
+                                            <div class="d-flex justify-space-between">
+                                                <MudText Typo="Typo.body2" Color="Color.Secondary">بدلات أخرى:</MudText>
+                                                <MudText Typo="Typo.body2" Class="font-weight-medium font-monospace">@context.OtherAllowances.ToString("N2") @currencySymbol</MudText>
+                                            </div>
+                                            <MudDivider Class="my-1" />
+                                            <div class="d-flex justify-space-between align-center">
+                                                <MudText Typo="Typo.subtitle2" Class="font-weight-bold" Color="Color.Success">إجمالي الراتب:</MudText>
+                                                <MudChip T="string" Color="Color.Success" Size="Size.Small" Variant="Variant.Filled">
+                                                    @((context.BasicSalary + context.HousingAllowance + context.TransportationAllowance + context.OtherAllowances).ToString("N2")) @currencySymbol
+                                                </MudChip>
+                                            </div>
+                                        </MudPaper>
+                                    </MudItem>
+
+                                    <MudItem xs="12" md="4">
+                                        <div class="d-flex align-center gap-2 mb-3">
+                                            <MudIcon Icon="@Icons.Material.Filled.AccountBalance" Color="Color.Info" />
+                                            <MudText Typo="Typo.subtitle1" Class="font-weight-bold">البيانات البنكية</MudText>
+                                        </div>
+                                        <MudPaper Outlined="true" Class="pa-3 rounded-lg d-flex flex-column gap-2" Style="background: transparent;">
+                                            <div class="d-flex justify-space-between">
+                                                <MudText Typo="Typo.body2" Color="Color.Secondary">اسم البنك:</MudText>
+                                                <MudText Typo="Typo.body2" Class="font-weight-medium">@(context.BankName ?? "-")</MudText>
+                                            </div>
+                                            <div class="d-flex justify-space-between">
+                                                <MudText Typo="Typo.body2" Color="Color.Secondary">رقم الحساب:</MudText>
+                                                <MudText Typo="Typo.body2" Class="font-weight-medium">@(context.BankAccountNumber ?? "-")</MudText>
+                                            </div>
+                                            <div class="d-flex justify-space-between">
+                                                <MudText Typo="Typo.body2" Color="Color.Secondary">الآيبان (IBAN):</MudText>
+                                                <MudText Typo="Typo.body2" Class="font-weight-medium font-monospace" Style="font-size: 0.85rem;">@(context.IBAN ?? "-")</MudText>
+                                            </div>
+                                        </MudPaper>
+                                    </MudItem>
+                                </MudGrid>
+                            </div>
+                        </td>
+                    </MudTr>
+                }
+            </ChildRowContent>
         </MudTable>
     }
 </MudContainer>
 
-<MudDialog @bind-Visible="isDialogOpen">
+<MudDialog @bind-Visible="isDialogOpen" Options="new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true }">
     <TitleContent>
-        <MudText Typo="Typo.h6">@(isEditing ? "تعديل بيانات موظف" : "إضافة موظف جديد")</MudText>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@(isEditing ? Icons.Material.Filled.Edit : Icons.Material.Filled.PersonAdd)" Class="me-2 align-middle" />
+            @(isEditing ? "تعديل بيانات موظف" : "إضافة موظف جديد")
+        </MudText>
     </TitleContent>
     <DialogContent>
         <EditForm Model="@employeeModel" OnValidSubmit="SaveEmployee">
             <DataAnnotationsValidator />
-            <MudGrid>
-                <MudItem xs="12" md="6">
-                    <MudTextField @bind-Value="employeeModel.EmployeeNumber" Label="رقم الموظف" Required="true" Variant="Variant.Outlined" />
-                </MudItem>
-                <MudItem xs="12" md="6">
-                    <MudDatePicker @bind-Date="employeeModel.HireDate" Label="تاريخ التعيين" Required="true" Variant="Variant.Outlined" Editable="true" />
-                </MudItem>
+            
+            <MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true" Color="Color.Primary">
+                <MudTabPanel Text="البيانات الأساسية" Icon="@Icons.Material.Filled.Person">
+                    <div class="pa-6">
+                        <MudGrid>
+                        <MudItem xs="12" md="6">
+                            <MudTextField @bind-Value="employeeModel.EmployeeNumber" Label="رقم الموظف" Required="true" Variant="Variant.Outlined" />
+                        </MudItem>
+                        <MudItem xs="12" md="6">
+                            <MudDatePicker @bind-Date="employeeModel.HireDate" Label="تاريخ التعيين" Required="true" Variant="Variant.Outlined" Editable="true" />
+                        </MudItem>
 
-                <MudItem xs="12" md="6">
-                    <MudTextField @bind-Value="employeeModel.FirstNameAr" Label="الاسم الأول (عربي)" Required="true" Variant="Variant.Outlined" />
-                </MudItem>
-                <MudItem xs="12" md="6">
-                    <MudTextField @bind-Value="employeeModel.LastNameAr" Label="اسم العائلة (عربي)" Required="true" Variant="Variant.Outlined" />
-                </MudItem>
+                        <MudItem xs="12" md="6">
+                            <MudTextField @bind-Value="employeeModel.FirstNameAr" Label="الاسم الأول (عربي)" Required="true" Variant="Variant.Outlined" />
+                        </MudItem>
+                        <MudItem xs="12" md="6">
+                            <MudTextField @bind-Value="employeeModel.LastNameAr" Label="اسم العائلة (عربي)" Required="true" Variant="Variant.Outlined" />
+                        </MudItem>
 
-                <MudItem xs="12" md="6">
-                    <MudTextField @bind-Value="employeeModel.FirstNameEn" Label="الاسم الأول (إنجليزي)" Variant="Variant.Outlined" />
-                </MudItem>
-                <MudItem xs="12" md="6">
-                    <MudTextField @bind-Value="employeeModel.LastNameEn" Label="اسم العائلة (إنجليزي)" Variant="Variant.Outlined" />
-                </MudItem>
+                        <MudItem xs="12" md="6">
+                            <MudTextField @bind-Value="employeeModel.FirstNameEn" Label="الاسم الأول (إنجليزي)" Variant="Variant.Outlined" />
+                        </MudItem>
+                        <MudItem xs="12" md="6">
+                            <MudTextField @bind-Value="employeeModel.LastNameEn" Label="اسم العائلة (إنجليزي)" Variant="Variant.Outlined" />
+                        </MudItem>
 
-                <MudItem xs="12" md="4">
-                    <MudSelect T="int?" Value="selectedAdminId" ValueChanged="OnAdminChanged" Label="الإدارة" Required="true" Variant="Variant.Outlined" Clearable="true">
-                        <MudSelectItem T="int?" Value="@((int?)null)">اختر الإدارة...</MudSelectItem>
-                        @foreach (var dept in departments.Where(d => d.ParentDepartmentId == null))
-                        {
-                            <MudSelectItem T="int?" Value="@((int?)dept.Id)">@dept.NameAr</MudSelectItem>
-                        }
-                    </MudSelect>
-                </MudItem>
-                <MudItem xs="12" md="4">
-                    <MudSelect T="int?" Value="selectedDeptId" ValueChanged="OnDeptChanged" Label="القسم" Variant="Variant.Outlined" Clearable="true" Disabled="@(selectedAdminId == null || !departments.Any(d => d.ParentDepartmentId == selectedAdminId))">
-                        <MudSelectItem T="int?" Value="@((int?)null)">اختر القسم...</MudSelectItem>
-                        @if (selectedAdminId != null)
-                        {
-                            @foreach (var dept in departments.Where(d => d.ParentDepartmentId == selectedAdminId))
-                            {
-                                <MudSelectItem T="int?" Value="@((int?)dept.Id)">@dept.NameAr</MudSelectItem>
-                            }
-                        }
-                    </MudSelect>
-                </MudItem>
-                <MudItem xs="12" md="4">
-                    <MudSelect T="int?" Value="selectedUnitId" ValueChanged="OnUnitChanged" Label="الوحدة" Variant="Variant.Outlined" Clearable="true" Disabled="@(selectedDeptId == null || !departments.Any(d => d.ParentDepartmentId == selectedDeptId))">
-                        <MudSelectItem T="int?" Value="@((int?)null)">اختر الوحدة...</MudSelectItem>
-                        @if (selectedDeptId != null)
-                        {
-                            @foreach (var dept in departments.Where(d => d.ParentDepartmentId == selectedDeptId))
-                            {
-                                <MudSelectItem T="int?" Value="@((int?)dept.Id)">@dept.NameAr</MudSelectItem>
-                            }
-                        }
-                    </MudSelect>
-                </MudItem>
-                <MudItem xs="12" md="6">
-                    <MudSelect T="int?" @bind-Value="employeeModel.PositionId" Label="المسمى الوظيفي" Required="true" Variant="Variant.Outlined" Clearable="true" Disabled="@(selectedAdminId == null)">
-                        <MudSelectItem T="int?" Value="@((int?)null)">اختر الوظيفة...</MudSelectItem>
-                        @foreach (var pos in GetFilteredPositions())
-                        {
-                            <MudSelectItem T="int?" Value="@((int?)pos.Id)">@pos.TitleAr</MudSelectItem>
-                        }
-                    </MudSelect>
-                </MudItem>
+                        <MudItem xs="12" md="4">
+                            <MudSelect T="int?" Value="selectedAdminId" ValueChanged="OnAdminChanged" Label="الإدارة" Required="true" Variant="Variant.Outlined" Clearable="true">
+                                <MudSelectItem T="int?" Value="@((int?)null)">اختر الإدارة...</MudSelectItem>
+                                @foreach (var dept in departments.Where(d => d.ParentDepartmentId == null))
+                                {
+                                    <MudSelectItem T="int?" Value="@((int?)dept.Id)">@dept.NameAr</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudItem>
+                        <MudItem xs="12" md="4">
+                            <MudSelect T="int?" Value="selectedDeptId" ValueChanged="OnDeptChanged" Label="القسم" Variant="Variant.Outlined" Clearable="true" Disabled="@(selectedAdminId == null || !departments.Any(d => d.ParentDepartmentId == selectedAdminId))">
+                                <MudSelectItem T="int?" Value="@((int?)null)">اختر القسم...</MudSelectItem>
+                                @if (selectedAdminId != null)
+                                {
+                                    @foreach (var dept in departments.Where(d => d.ParentDepartmentId == selectedAdminId))
+                                    {
+                                        <MudSelectItem T="int?" Value="@((int?)dept.Id)">@dept.NameAr</MudSelectItem>
+                                    }
+                                }
+                            </MudSelect>
+                        </MudItem>
+                        <MudItem xs="12" md="4">
+                            <MudSelect T="int?" Value="selectedUnitId" ValueChanged="OnUnitChanged" Label="الوحدة" Variant="Variant.Outlined" Clearable="true" Disabled="@(selectedDeptId == null || !departments.Any(d => d.ParentDepartmentId == selectedDeptId))">
+                                <MudSelectItem T="int?" Value="@((int?)null)">اختر الوحدة...</MudSelectItem>
+                                @if (selectedDeptId != null)
+                                {
+                                    @foreach (var dept in departments.Where(d => d.ParentDepartmentId == selectedDeptId))
+                                    {
+                                        <MudSelectItem T="int?" Value="@((int?)dept.Id)">@dept.NameAr</MudSelectItem>
+                                    }
+                                }
+                            </MudSelect>
+                        </MudItem>
+                        <MudItem xs="12" md="6">
+                            <MudSelect T="int?" @bind-Value="employeeModel.PositionId" Label="المسمى الوظيفي" Required="true" Variant="Variant.Outlined" Clearable="true" Disabled="@(selectedAdminId == null)">
+                                <MudSelectItem T="int?" Value="@((int?)null)">اختر الوظيفة...</MudSelectItem>
+                                @foreach (var pos in GetFilteredPositions())
+                                {
+                                    <MudSelectItem T="int?" Value="@((int?)pos.Id)">@pos.TitleAr</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudItem>
 
-                <MudItem xs="12" md="6">
-                    <MudSelect T="int?" @bind-Value="employeeModel.UserId" Label="ربط بمستخدم النظام" Variant="Variant.Outlined" Clearable="true">
-                        <MudSelectItem T="int?" Value="@((int?)null)">لا يوجد (غير مرتبط)</MudSelectItem>
-                        @foreach (var user in users)
-                        {
-                            <MudSelectItem T="int?" Value="@((int?)user.Id)">@($"{user.FullNameAr} ({user.Username})")</MudSelectItem>
-                        }
-                    </MudSelect>
-                </MudItem>
-                <MudItem xs="12" md="6" Class="d-flex align-center">
-                    <MudSwitch @bind-Value="employeeModel.IsActive" Label="الموظف نشط" Color="Color.Primary" />
-                </MudItem>
-            </MudGrid>
+                        <MudItem xs="12" md="6">
+                            <MudSelect T="int?" @bind-Value="employeeModel.UserId" Label="ربط بمستخدم النظام" Variant="Variant.Outlined" Clearable="true">
+                                <MudSelectItem T="int?" Value="@((int?)null)">لا يوجد (غير مرتبط)</MudSelectItem>
+                                @foreach (var user in users)
+                                {
+                                    <MudSelectItem T="int?" Value="@((int?)user.Id)">@($"{user.FullNameAr} ({user.Username})")</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudItem>
+                        <MudItem xs="12" md="6" Class="d-flex align-center">
+                            <MudSwitch @bind-Value="employeeModel.IsActive" Label="الموظف نشط" Color="Color.Primary" />
+                        </MudItem>
+                        </MudGrid>
+                    </div>
+                </MudTabPanel>
+                
+                <MudTabPanel Text="العقد والراتب" Icon="@Icons.Material.Filled.Description">
+                    <div class="pa-6">
+                        <MudGrid>
+                        <MudItem xs="12" md="6">
+                            <MudTextField @bind-Value="employeeModel.ContractNumber" Label="رقم العقد" Variant="Variant.Outlined" />
+                        </MudItem>
+                        <MudItem xs="12" md="6">
+                            <MudSelect T="string" @bind-Value="employeeModel.ContractType" Label="نوع العقد" Variant="Variant.Outlined">
+                                <MudSelectItem Value="@("محدد المدة")">محدد المدة</MudSelectItem>
+                                <MudSelectItem Value="@("غير محدد المدة")">غير محدد المدة</MudSelectItem>
+                            </MudSelect>
+                        </MudItem>
+                        <MudItem xs="12" md="6">
+                            <MudDatePicker @bind-Date="employeeModel.ContractStartDate" Label="تاريخ بدء العقد" Variant="Variant.Outlined" Editable="true" />
+                        </MudItem>
+                        <MudItem xs="12" md="6">
+                            <MudDatePicker @bind-Date="employeeModel.ContractEndDate" Label="تاريخ انتهاء العقد" Variant="Variant.Outlined" Editable="true" Disabled="@(employeeModel.ContractType == "غير محدد المدة")" />
+                        </MudItem>
+
+                        <MudItem xs="12" md="3">
+                            <MudNumericField @bind-Value="employeeModel.BasicSalary" Label="الراتب الأساسي" Variant="Variant.Outlined" Format="N2" HideSpinButtons="true" Min="0" />
+                        </MudItem>
+                        <MudItem xs="12" md="3">
+                            <MudNumericField @bind-Value="employeeModel.HousingAllowance" Label="بدل السكن" Variant="Variant.Outlined" Format="N2" HideSpinButtons="true" Min="0" />
+                        </MudItem>
+                        <MudItem xs="12" md="3">
+                            <MudNumericField @bind-Value="employeeModel.TransportationAllowance" Label="بدل النقل" Variant="Variant.Outlined" Format="N2" HideSpinButtons="true" Min="0" />
+                        </MudItem>
+                        <MudItem xs="12" md="3">
+                            <MudNumericField @bind-Value="employeeModel.OtherAllowances" Label="بدلات أخرى" Variant="Variant.Outlined" Format="N2" HideSpinButtons="true" Min="0" />
+                        </MudItem>
+
+                        <MudItem xs="12">
+                            <div class="d-flex align-center gap-2 pa-4 mud-theme-primary mud-elevation-2 rounded">
+                                <MudIcon Icon="@Icons.Material.Filled.Payments" />
+                                <MudText Typo="Typo.subtitle1">إجمالي الراتب المكتسب:</MudText>
+                                <MudText Typo="Typo.h6" Class="font-weight-bold">
+                                @((employeeModel.BasicSalary + employeeModel.HousingAllowance + employeeModel.TransportationAllowance + employeeModel.OtherAllowances).ToString("N2")) @currencySymbol
+                                </MudText>
+                            </div>
+                        </MudItem>
+                        </MudGrid>
+                    </div>
+                </MudTabPanel>
+
+                <MudTabPanel Text="البيانات البنكية" Icon="@Icons.Material.Filled.AccountBalance">
+                    <div class="pa-6">
+                        <MudGrid>
+                        <MudItem xs="12" md="6">
+                            <MudTextField @bind-Value="employeeModel.BankName" Label="اسم البنك" Variant="Variant.Outlined" />
+                        </MudItem>
+                        <MudItem xs="12" md="6">
+                            <MudTextField @bind-Value="employeeModel.BankAccountNumber" Label="رقم الحساب" Variant="Variant.Outlined" />
+                        </MudItem>
+                        <MudItem xs="12">
+                            <MudTextField @bind-Value="employeeModel.IBAN" Label="رقم الآيبان (IBAN)" Variant="Variant.Outlined" Placeholder="SA0000000000000000000000" />
+                        </MudItem>
+                        </MudGrid>
+                    </div>
+                </MudTabPanel>
+            </MudTabs>
+
             <div class="d-flex justify-end mt-4">
                 <MudButton OnClick="CloseDialog" Class="me-2">إلغاء</MudButton>
                 <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary">حفظ</MudButton>
@@ -181,6 +364,7 @@
 
 @code {
     private bool isLoading = true;
+    private string currencySymbol = "د.ل";
     private List<Employee> employees = new();
     private List<AppUser> users = new();
     private List<Department> departments = new();
@@ -189,6 +373,19 @@
     private bool isDialogOpen = false;
     private bool isEditing = false;
     private EmployeeFormModel employeeModel = new();
+    private HashSet<int> expandedEmployees = new();
+
+    private void ToggleEmployeeDetails(int employeeId)
+    {
+        if (expandedEmployees.Contains(employeeId))
+        {
+            expandedEmployees.Remove(employeeId);
+        }
+        else
+        {
+            expandedEmployees.Add(employeeId);
+        }
+    }
 
     private class EmployeeFormModel
     {
@@ -203,6 +400,23 @@
         public DateTime? HireDate { get; set; } = DateTime.Today;
         public bool IsActive { get; set; } = true;
         public int? UserId { get; set; }
+
+        // Contract Details
+        public string? ContractNumber { get; set; }
+        public DateTime? ContractStartDate { get; set; }
+        public DateTime? ContractEndDate { get; set; }
+        public string? ContractType { get; set; } = "غير محدد المدة";
+
+        // Financial Details
+        public decimal BasicSalary { get; set; }
+        public decimal HousingAllowance { get; set; }
+        public decimal TransportationAllowance { get; set; }
+        public decimal OtherAllowances { get; set; }
+
+        // Bank Details
+        public string? BankName { get; set; }
+        public string? BankAccountNumber { get; set; }
+        public string? IBAN { get; set; }
     }
 
     protected override async Task OnInitializedAsync()
@@ -361,6 +575,23 @@
             if (usersResult != null) users = usersResult;
             if (departmentsResult != null) departments = departmentsResult;
             if (positionsResult != null) positions = positionsResult;
+
+            try
+            {
+                var settingsResult = await Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings");
+                if (settingsResult != null)
+                {
+                    var defaultCurrencySetting = settingsResult.FirstOrDefault(s => s.Key == "DefaultCurrency")?.Value;
+                    if (!string.IsNullOrEmpty(defaultCurrencySetting))
+                    {
+                        currencySymbol = defaultCurrencySetting == "LYD" ? "د.ل" : (defaultCurrencySetting == "SAR" ? "ر.س." : defaultCurrencySetting);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Failed to load settings currency: {ex.Message}");
+            }
         }
         catch (Exception ex)
         {
@@ -399,7 +630,18 @@
             PositionId = emp.PositionId,
             HireDate = emp.HireDate,
             IsActive = emp.IsActive,
-            UserId = emp.UserId
+            UserId = emp.UserId,
+            ContractNumber = emp.ContractNumber,
+            ContractStartDate = emp.ContractStartDate,
+            ContractEndDate = emp.ContractEndDate,
+            ContractType = emp.ContractType ?? "غير محدد المدة",
+            BasicSalary = emp.BasicSalary,
+            HousingAllowance = emp.HousingAllowance,
+            TransportationAllowance = emp.TransportationAllowance,
+            OtherAllowances = emp.OtherAllowances,
+            BankName = emp.BankName,
+            BankAccountNumber = emp.BankAccountNumber,
+            IBAN = emp.IBAN
         };
         isDialogOpen = true;
     }
@@ -428,7 +670,18 @@
                     PositionId = employeeModel.PositionId,
                     HireDate = employeeModel.HireDate ?? DateTime.Today,
                     IsActive = employeeModel.IsActive,
-                    UserId = employeeModel.UserId
+                    UserId = employeeModel.UserId,
+                    ContractNumber = employeeModel.ContractNumber,
+                    ContractStartDate = employeeModel.ContractStartDate,
+                    ContractEndDate = employeeModel.ContractEndDate,
+                    ContractType = employeeModel.ContractType,
+                    BasicSalary = employeeModel.BasicSalary,
+                    HousingAllowance = employeeModel.HousingAllowance,
+                    TransportationAllowance = employeeModel.TransportationAllowance,
+                    OtherAllowances = employeeModel.OtherAllowances,
+                    BankName = employeeModel.BankName,
+                    BankAccountNumber = employeeModel.BankAccountNumber,
+                    IBAN = employeeModel.IBAN
                 };
                 var response = await Http.PutAsJsonAsync($"api/Employees/{employeeModel.Id}", command);
                 if (response.IsSuccessStatusCode)
@@ -456,7 +709,18 @@
                     PositionId = employeeModel.PositionId,
                     HireDate = employeeModel.HireDate ?? DateTime.Today,
                     IsActive = employeeModel.IsActive,
-                    UserId = employeeModel.UserId
+                    UserId = employeeModel.UserId,
+                    ContractNumber = employeeModel.ContractNumber,
+                    ContractStartDate = employeeModel.ContractStartDate,
+                    ContractEndDate = employeeModel.ContractEndDate,
+                    ContractType = employeeModel.ContractType,
+                    BasicSalary = employeeModel.BasicSalary,
+                    HousingAllowance = employeeModel.HousingAllowance,
+                    TransportationAllowance = employeeModel.TransportationAllowance,
+                    OtherAllowances = employeeModel.OtherAllowances,
+                    BankName = employeeModel.BankName,
+                    BankAccountNumber = employeeModel.BankAccountNumber,
+                    IBAN = employeeModel.IBAN
                 };
                 var response = await Http.PostAsJsonAsync("api/Employees", command);
                 if (response.IsSuccessStatusCode)

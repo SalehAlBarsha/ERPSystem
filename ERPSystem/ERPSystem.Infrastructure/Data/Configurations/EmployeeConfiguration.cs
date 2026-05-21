@@ -37,5 +37,20 @@ public class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
                .WithMany()
                .HasForeignKey(e => e.UserId)
                .OnDelete(DeleteBehavior.SetNull);
+
+        // Contract Details Configuration
+        builder.Property(e => e.ContractNumber).HasMaxLength(100);
+        builder.Property(e => e.ContractType).HasMaxLength(50);
+
+        // Financial Details Configuration
+        builder.Property(e => e.BasicSalary).HasColumnType("decimal(18,4)");
+        builder.Property(e => e.HousingAllowance).HasColumnType("decimal(18,4)");
+        builder.Property(e => e.TransportationAllowance).HasColumnType("decimal(18,4)");
+        builder.Property(e => e.OtherAllowances).HasColumnType("decimal(18,4)");
+
+        // Bank Details Configuration
+        builder.Property(e => e.BankName).HasMaxLength(100);
+        builder.Property(e => e.BankAccountNumber).HasMaxLength(100);
+        builder.Property(e => e.IBAN).HasMaxLength(100);
     }
 }
