@@ -1,0 +1,28 @@
+using ERPSystem.Domain.Common;
+using ERPSystem.Domain.Identity.Entities;
+using System;
+
+namespace ERPSystem.Domain.HR.Entities;
+
+public class Employee : AuditableEntity
+{
+    public string EmployeeNumber { get; set; } = string.Empty;
+    public string FirstNameAr { get; set; } = string.Empty;
+    public string LastNameAr { get; set; } = string.Empty;
+    public string? FirstNameEn { get; set; }
+    public string? LastNameEn { get; set; }
+    public DateTime HireDate { get; set; }
+    public bool IsActive { get; set; } = true;
+
+    // Department Relationship
+    public int? DepartmentId { get; set; }
+    public Department? Department { get; set; }
+
+    // Position Relationship
+    public int? PositionId { get; set; }
+    public Position? Position { get; set; }
+
+    // Link to System User
+    public int? UserId { get; set; }
+    public AppUser? User { get; set; }
+}

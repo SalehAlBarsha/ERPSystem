@@ -1,0 +1,511 @@
+@page "/hr"
+@page "/hr/employees"
+@using ERPSystem.Application.HR.Employees.Commands
+@using ERPSystem.Domain.HR.Entities
+@using ERPSystem.Domain.Identity.Entities
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <div class="d-flex justify-space-between align-center mb-4">
+        <MudText Typo="Typo.h5">إدارة الموظفين</MudText>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
+            إضافة موظف جديد
+        </MudButton>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="d-flex justify-center my-8">
+            <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+        </div>
+    }
+    else
+    {
+        <MudTable Items="@employees" Dense="true" Hover="true" Bordered="true" Striped="true">
+            <HeaderContent>
+                <MudTh>رقم الموظف</MudTh>
+                <MudTh>الاسم الكامل (عربي)</MudTh>
+                <MudTh>الاسم الكامل (إنجليزي)</MudTh>
+                <MudTh>الإدارة / القسم</MudTh>
+                <MudTh>الوحدة</MudTh>
+                <MudTh>المسمى الوظيفي</MudTh>
+                <MudTh>تاريخ التعيين</MudTh>
+                <MudTh>المستخدم المرتبط</MudTh>
+                <MudTh>الحالة</MudTh>
+                <MudTh>الإجراءات</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="رقم الموظف">@context.EmployeeNumber</MudTd>
+                <MudTd DataLabel="الاسم الكامل (عربي)">@($"{context.FirstNameAr} {context.LastNameAr}")</MudTd>
+                <MudTd DataLabel="الاسم الكامل (إنجليزي)">
+                    @if (!string.IsNullOrEmpty(context.FirstNameEn) || !string.IsNullOrEmpty(context.LastNameEn))
+                    {
+                        @($"{context.FirstNameEn} {context.LastNameEn}")
+                    }
+                    else
+                    {
+                        <span style="color: var(--mud-palette-text-disabled);">-</span>
+                    }
+                </MudTd>
+                <MudTd DataLabel="الإدارة / القسم">@GetEmployeeDeptName(context)</MudTd>
+                <MudTd DataLabel="الوحدة">@GetEmployeeUnitName(context)</MudTd>
+                <MudTd DataLabel="المسمى الوظيفي">@context.Position?.TitleAr</MudTd>
+                <MudTd DataLabel="تاريخ التعيين">@context.HireDate.ToString("yyyy/MM/dd")</MudTd>
+                <MudTd DataLabel="المستخدم المرتبط">
+                    @if (context.User != null)
+                    {
+                        <div class="d-flex align-center gap-1">
+                            <MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Small" Color="Color.Primary" />
+                            <span>@context.User.FullNameAr (@context.User.Username)</span>
+                        </div>
+                    }
+                    else
+                    {
+                        <span style="color: var(--mud-palette-text-disabled);">غير مرتبط</span>
+                    }
+                </MudTd>
+                <MudTd DataLabel="الحالة">
+                    @if (context.IsActive)
+                    {
+                        <MudChip T="string" Color="Color.Success" Size="Size.Small">نشط</MudChip>
+                    }
+                    else
+                    {
+                        <MudChip T="string" Color="Color.Error" Size="Size.Small">موقف</MudChip>
+                    }
+                </MudTd>
+                <MudTd DataLabel="الإجراءات">
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditDialog(context))" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteEmployee(context))" />
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
+</MudContainer>
+
+<MudDialog @bind-Visible="isDialogOpen">
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(isEditing ? "تعديل بيانات موظف" : "إضافة موظف جديد")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <EditForm Model="@employeeModel" OnValidSubmit="SaveEmployee">
+            <DataAnnotationsValidator />
+            <MudGrid>
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="employeeModel.EmployeeNumber" Label="رقم الموظف" Required="true" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudDatePicker @bind-Date="employeeModel.HireDate" Label="تاريخ التعيين" Required="true" Variant="Variant.Outlined" Editable="true" />
+                </MudItem>
+
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="employeeModel.FirstNameAr" Label="الاسم الأول (عربي)" Required="true" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="employeeModel.LastNameAr" Label="اسم العائلة (عربي)" Required="true" Variant="Variant.Outlined" />
+                </MudItem>
+
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="employeeModel.FirstNameEn" Label="الاسم الأول (إنجليزي)" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="employeeModel.LastNameEn" Label="اسم العائلة (إنجليزي)" Variant="Variant.Outlined" />
+                </MudItem>
+
+                <MudItem xs="12" md="4">
+                    <MudSelect T="int?" Value="selectedAdminId" ValueChanged="OnAdminChanged" Label="الإدارة" Required="true" Variant="Variant.Outlined" Clearable="true">
+                        <MudSelectItem T="int?" Value="@((int?)null)">اختر الإدارة...</MudSelectItem>
+                        @foreach (var dept in departments.Where(d => d.ParentDepartmentId == null))
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)dept.Id)">@dept.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="4">
+                    <MudSelect T="int?" Value="selectedDeptId" ValueChanged="OnDeptChanged" Label="القسم" Variant="Variant.Outlined" Clearable="true" Disabled="@(selectedAdminId == null || !departments.Any(d => d.ParentDepartmentId == selectedAdminId))">
+                        <MudSelectItem T="int?" Value="@((int?)null)">اختر القسم...</MudSelectItem>
+                        @if (selectedAdminId != null)
+                        {
+                            @foreach (var dept in departments.Where(d => d.ParentDepartmentId == selectedAdminId))
+                            {
+                                <MudSelectItem T="int?" Value="@((int?)dept.Id)">@dept.NameAr</MudSelectItem>
+                            }
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="4">
+                    <MudSelect T="int?" Value="selectedUnitId" ValueChanged="OnUnitChanged" Label="الوحدة" Variant="Variant.Outlined" Clearable="true" Disabled="@(selectedDeptId == null || !departments.Any(d => d.ParentDepartmentId == selectedDeptId))">
+                        <MudSelectItem T="int?" Value="@((int?)null)">اختر الوحدة...</MudSelectItem>
+                        @if (selectedDeptId != null)
+                        {
+                            @foreach (var dept in departments.Where(d => d.ParentDepartmentId == selectedDeptId))
+                            {
+                                <MudSelectItem T="int?" Value="@((int?)dept.Id)">@dept.NameAr</MudSelectItem>
+                            }
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudSelect T="int?" @bind-Value="employeeModel.PositionId" Label="المسمى الوظيفي" Required="true" Variant="Variant.Outlined" Clearable="true" Disabled="@(selectedAdminId == null)">
+                        <MudSelectItem T="int?" Value="@((int?)null)">اختر الوظيفة...</MudSelectItem>
+                        @foreach (var pos in GetFilteredPositions())
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)pos.Id)">@pos.TitleAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+
+                <MudItem xs="12" md="6">
+                    <MudSelect T="int?" @bind-Value="employeeModel.UserId" Label="ربط بمستخدم النظام" Variant="Variant.Outlined" Clearable="true">
+                        <MudSelectItem T="int?" Value="@((int?)null)">لا يوجد (غير مرتبط)</MudSelectItem>
+                        @foreach (var user in users)
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)user.Id)">@($"{user.FullNameAr} ({user.Username})")</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="6" Class="d-flex align-center">
+                    <MudSwitch @bind-Value="employeeModel.IsActive" Label="الموظف نشط" Color="Color.Primary" />
+                </MudItem>
+            </MudGrid>
+            <div class="d-flex justify-end mt-4">
+                <MudButton OnClick="CloseDialog" Class="me-2">إلغاء</MudButton>
+                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary">حفظ</MudButton>
+            </div>
+        </EditForm>
+    </DialogContent>
+</MudDialog>
+
+@code {
+    private bool isLoading = true;
+    private List<Employee> employees = new();
+    private List<AppUser> users = new();
+    private List<Department> departments = new();
+    private List<ERPSystem.Domain.HR.Entities.Position> positions = new();
+
+    private bool isDialogOpen = false;
+    private bool isEditing = false;
+    private EmployeeFormModel employeeModel = new();
+
+    private class EmployeeFormModel
+    {
+        public int Id { get; set; }
+        public string EmployeeNumber { get; set; } = string.Empty;
+        public string FirstNameAr { get; set; } = string.Empty;
+        public string LastNameAr { get; set; } = string.Empty;
+        public string? FirstNameEn { get; set; }
+        public string? LastNameEn { get; set; }
+        public int? DepartmentId { get; set; }
+        public int? PositionId { get; set; }
+        public DateTime? HireDate { get; set; } = DateTime.Today;
+        public bool IsActive { get; set; } = true;
+        public int? UserId { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private int? selectedAdminId;
+    private int? selectedDeptId;
+    private int? selectedUnitId;
+
+    private void OnAdminChanged(int? newAdminId)
+    {
+        selectedAdminId = newAdminId;
+        selectedDeptId = null;
+        selectedUnitId = null;
+        employeeModel.DepartmentId = selectedAdminId;
+        ResetPositionIfInvalid();
+    }
+
+    private void OnDeptChanged(int? newDeptId)
+    {
+        selectedDeptId = newDeptId;
+        selectedUnitId = null;
+        employeeModel.DepartmentId = selectedDeptId ?? selectedAdminId;
+        ResetPositionIfInvalid();
+    }
+
+    private void OnUnitChanged(int? newUnitId)
+    {
+        selectedUnitId = newUnitId;
+        employeeModel.DepartmentId = selectedUnitId ?? selectedDeptId ?? selectedAdminId;
+        ResetPositionIfInvalid();
+    }
+
+    private void ResetPositionIfInvalid()
+    {
+        if (employeeModel.PositionId.HasValue)
+        {
+            var currentPos = positions.FirstOrDefault(p => p.Id == employeeModel.PositionId.Value);
+            var targetDeptId = selectedUnitId ?? selectedDeptId ?? selectedAdminId;
+            if (currentPos != null && currentPos.DepartmentId != targetDeptId)
+            {
+                employeeModel.PositionId = null;
+            }
+        }
+    }
+
+    private IEnumerable<ERPSystem.Domain.HR.Entities.Position> GetFilteredPositions()
+    {
+        var targetDeptId = selectedUnitId ?? selectedDeptId ?? selectedAdminId;
+        if (targetDeptId == null)
+        {
+            return Enumerable.Empty<ERPSystem.Domain.HR.Entities.Position>();
+        }
+        return positions.Where(pos => pos.DepartmentId == targetDeptId);
+    }
+
+    private string GetEmployeeDeptName(Employee emp)
+    {
+        if (emp.Department == null) return "-";
+        
+        var dept = departments.FirstOrDefault(d => d.Id == emp.DepartmentId);
+        if (dept == null) return emp.Department.NameAr;
+
+        if (dept.ParentDepartmentId.HasValue)
+        {
+            var parent = departments.FirstOrDefault(d => d.Id == dept.ParentDepartmentId.Value);
+            if (parent != null)
+            {
+                if (parent.ParentDepartmentId.HasValue)
+                {
+                    var grandparent = departments.FirstOrDefault(d => d.Id == parent.ParentDepartmentId.Value);
+                    if (grandparent != null)
+                    {
+                        return $"{grandparent.NameAr} / {parent.NameAr}";
+                    }
+                }
+                return parent.NameAr;
+            }
+        }
+        return dept.NameAr;
+    }
+
+    private string GetEmployeeUnitName(Employee emp)
+    {
+        if (emp.Department == null) return "-";
+        
+        var dept = departments.FirstOrDefault(d => d.Id == emp.DepartmentId);
+        if (dept == null) return "-";
+
+        if (dept.ParentDepartmentId.HasValue)
+        {
+            return dept.NameAr;
+        }
+        return "-";
+    }
+
+    private void ResolveDepartmentLevels(int? deptId)
+    {
+        if (!deptId.HasValue)
+        {
+            selectedAdminId = null;
+            selectedDeptId = null;
+            selectedUnitId = null;
+            return;
+        }
+
+        var dept = departments.FirstOrDefault(d => d.Id == deptId.Value);
+        if (dept == null)
+        {
+            selectedAdminId = null;
+            selectedDeptId = null;
+            selectedUnitId = null;
+            return;
+        }
+
+        if (dept.ParentDepartmentId.HasValue)
+        {
+            var parent = departments.FirstOrDefault(d => d.Id == dept.ParentDepartmentId.Value);
+            if (parent != null && parent.ParentDepartmentId.HasValue)
+            {
+                // 3 levels: Administration -> Department -> Unit
+                selectedAdminId = parent.ParentDepartmentId;
+                selectedDeptId = dept.ParentDepartmentId;
+                selectedUnitId = dept.Id;
+            }
+            else
+            {
+                // 2 levels: Department -> Unit
+                selectedAdminId = dept.ParentDepartmentId;
+                selectedDeptId = dept.Id;
+                selectedUnitId = null;
+            }
+        }
+        else
+        {
+            // 1 level: Department
+            selectedAdminId = dept.Id;
+            selectedDeptId = null;
+            selectedUnitId = null;
+        }
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        try
+        {
+            var employeesResult = await Http.GetFromJsonAsync<List<Employee>>("api/Employees");
+            var usersResult = await Http.GetFromJsonAsync<List<AppUser>>("api/Users");
+            var departmentsResult = await Http.GetFromJsonAsync<List<Department>>("api/Departments");
+            var positionsResult = await Http.GetFromJsonAsync<List<ERPSystem.Domain.HR.Entities.Position>>("api/Positions");
+
+            if (employeesResult != null) employees = employeesResult;
+            if (usersResult != null) users = usersResult;
+            if (departmentsResult != null) departments = departmentsResult;
+            if (positionsResult != null) positions = positionsResult;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+            Snackbar.Add("حدث خطأ أثناء تحميل البيانات", Severity.Error);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void OpenCreateDialog()
+    {
+        isEditing = false;
+        selectedAdminId = null;
+        selectedDeptId = null;
+        selectedUnitId = null;
+        employeeModel = new EmployeeFormModel();
+        isDialogOpen = true;
+    }
+
+    private void OpenEditDialog(Employee emp)
+    {
+        isEditing = true;
+        ResolveDepartmentLevels(emp.DepartmentId);
+        employeeModel = new EmployeeFormModel
+        {
+            Id = emp.Id,
+            EmployeeNumber = emp.EmployeeNumber,
+            FirstNameAr = emp.FirstNameAr,
+            LastNameAr = emp.LastNameAr,
+            FirstNameEn = emp.FirstNameEn,
+            LastNameEn = emp.LastNameEn,
+            DepartmentId = emp.DepartmentId,
+            PositionId = emp.PositionId,
+            HireDate = emp.HireDate,
+            IsActive = emp.IsActive,
+            UserId = emp.UserId
+        };
+        isDialogOpen = true;
+    }
+
+    private void CloseDialog()
+    {
+        isDialogOpen = false;
+    }
+
+    private async Task SaveEmployee()
+    {
+        employeeModel.DepartmentId = selectedUnitId ?? selectedDeptId ?? selectedAdminId;
+        try
+        {
+            if (isEditing)
+            {
+                var command = new UpdateEmployeeCommand
+                {
+                    Id = employeeModel.Id,
+                    EmployeeNumber = employeeModel.EmployeeNumber,
+                    FirstNameAr = employeeModel.FirstNameAr,
+                    LastNameAr = employeeModel.LastNameAr,
+                    FirstNameEn = employeeModel.FirstNameEn,
+                    LastNameEn = employeeModel.LastNameEn,
+                    DepartmentId = employeeModel.DepartmentId,
+                    PositionId = employeeModel.PositionId,
+                    HireDate = employeeModel.HireDate ?? DateTime.Today,
+                    IsActive = employeeModel.IsActive,
+                    UserId = employeeModel.UserId
+                };
+                var response = await Http.PutAsJsonAsync($"api/Employees/{employeeModel.Id}", command);
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم تعديل بيانات الموظف بنجاح", Severity.Success);
+                    await LoadData();
+                    CloseDialog();
+                }
+                else
+                {
+                    var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                    Snackbar.Add(error?.Message ?? "حدث خطأ غير متوقع", Severity.Error);
+                }
+            }
+            else
+            {
+                var command = new CreateEmployeeCommand
+                {
+                    EmployeeNumber = employeeModel.EmployeeNumber,
+                    FirstNameAr = employeeModel.FirstNameAr,
+                    LastNameAr = employeeModel.LastNameAr,
+                    FirstNameEn = employeeModel.FirstNameEn,
+                    LastNameEn = employeeModel.LastNameEn,
+                    DepartmentId = employeeModel.DepartmentId,
+                    PositionId = employeeModel.PositionId,
+                    HireDate = employeeModel.HireDate ?? DateTime.Today,
+                    IsActive = employeeModel.IsActive,
+                    UserId = employeeModel.UserId
+                };
+                var response = await Http.PostAsJsonAsync("api/Employees", command);
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم إضافة الموظف بنجاح", Severity.Success);
+                    await LoadData();
+                    CloseDialog();
+                }
+                else
+                {
+                    var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                    Snackbar.Add(error?.Message ?? "حدث خطأ غير متوقع", Severity.Error);
+                }
+            }
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("حدث خطأ أثناء الحفظ", Severity.Error);
+        }
+    }
+
+    private async Task DeleteEmployee(Employee emp)
+    {
+        bool confirmed = await JS.InvokeAsync<bool>("confirm", $"هل أنت متأكد من حذف الموظف {emp.FirstNameAr} {emp.LastNameAr}؟");
+
+        if (confirmed)
+        {
+            try
+            {
+                var response = await Http.DeleteAsync($"api/Employees/{emp.Id}");
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم حذف الموظف بنجاح", Severity.Success);
+                    await LoadData();
+                }
+                else
+                {
+                    Snackbar.Add("لا يمكن حذف الموظف لوجود قيود أو مشكلة في الطلب", Severity.Error);
+                }
+            }
+            catch (Exception)
+            {
+                Snackbar.Add("حدث خطأ أثناء الحذف", Severity.Error);
+            }
+        }
+    }
+
+    private class ErrorResponse
+    {
+        public string Message { get; set; } = string.Empty;
+    }
+}

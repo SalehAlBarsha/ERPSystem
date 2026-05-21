@@ -1,5 +1,6 @@
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Accounting.Entities;
+using ERPSystem.Domain.HR.Entities;
 using ERPSystem.Domain.Identity.Entities;
 using ERPSystem.Domain.System.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -38,6 +39,9 @@ public class ERPDbContext : DbContext, IERPDbContext
     public DbSet<Bank> Banks => Set<Bank>();
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<Vendor> Vendors => Set<Vendor>();
+    public DbSet<Employee> Employees => Set<Employee>();
+    public DbSet<Department> Departments => Set<Department>();
+    public DbSet<Position> Positions => Set<Position>();
 
     // Identity & System DbSets
     public DbSet<AppUser> AppUsers => Set<AppUser>();

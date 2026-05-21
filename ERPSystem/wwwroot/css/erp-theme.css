@@ -481,3 +481,294 @@ html, body {
         margin: 1.5cm;
     }
 }
+
+/* ========================================
+   Organizational Chart Tree Styling
+   ======================================== */
+.org-tree-card {
+    background: var(--erp-surface);
+    border: 1px solid var(--erp-border);
+    border-radius: var(--erp-radius);
+    box-shadow: var(--erp-shadow);
+    padding: 24px;
+}
+
+.org-tree-root {
+    direction: rtl !important;
+}
+
+/* Adjust MudTreeView item indentation and spacing */
+.mud-treeview-item-content {
+    padding-top: 8px !important;
+    padding-bottom: 8px !important;
+    border-radius: 8px !important;
+    margin: 2px 0;
+    transition: var(--erp-transition);
+}
+
+.mud-treeview-item-content:hover {
+    background-color: var(--erp-hover) !important;
+}
+
+/* Icons */
+.org-dept-icon-wrapper, .org-pos-icon-wrapper {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+}
+
+.org-dept-icon-wrapper {
+    background: rgba(67, 97, 238, 0.1);
+    color: var(--erp-primary);
+    border: 1px solid rgba(67, 97, 238, 0.15);
+}
+
+.org-pos-icon-wrapper {
+    background: rgba(245, 158, 11, 0.1);
+    color: var(--erp-warning);
+    border: 1px solid rgba(245, 158, 11, 0.15);
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+}
+
+/* Text Hierarchy */
+.org-text-primary {
+    font-weight: 700 !important;
+    color: var(--erp-text) !important;
+}
+
+.org-text-secondary {
+    font-weight: 600 !important;
+    color: var(--erp-text-secondary) !important;
+}
+
+/* Badges & Labels */
+.org-badge-code {
+    font-size: 10px;
+    font-weight: 600;
+    background: #f1f5f9;
+    color: #475569;
+    padding: 2px 8px;
+    border-radius: 4px;
+    border: 1px solid #cbd5e1;
+}
+
+[data-theme="dark"] .org-badge-code {
+    background: #334155;
+    color: #cbd5e1;
+    border-color: #475569;
+}
+
+.org-badge-pos-code {
+    font-size: 9px;
+    font-weight: 600;
+    background: #fef3c7;
+    color: #d97706;
+    padding: 1px 6px;
+    border-radius: 4px;
+    border: 1px solid #fde68a;
+}
+
+[data-theme="dark"] .org-badge-pos-code {
+    background: rgba(245, 158, 11, 0.15);
+    color: #fbbf24;
+    border-color: rgba(245, 158, 11, 0.3);
+}
+
+.org-manager-text {
+    font-size: 11px;
+    color: var(--erp-text-secondary);
+    display: inline-flex;
+    align-items: center;
+}
+
+.org-emp-badge {
+    font-size: 11px;
+    font-weight: 500;
+    background: rgba(16, 185, 129, 0.1);
+    color: var(--erp-success);
+    padding: 2px 8px;
+    border-radius: 6px;
+    border: 1px solid rgba(16, 185, 129, 0.2);
+    display: inline-flex;
+    align-items: center;
+    margin: 2px;
+}
+
+.org-vacant-badge {
+    font-size: 11px;
+    font-weight: 600;
+    background: rgba(239, 68, 68, 0.1);
+    color: var(--erp-danger);
+    padding: 2px 8px;
+    border-radius: 6px;
+    border: 1px solid rgba(239, 68, 68, 0.2);
+    display: inline-flex;
+    align-items: center;
+}
+
+/* ========================================
+   Visual Org Chart Grid Styling
+   ======================================== */
+.org-grid-container {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    direction: rtl !important;
+}
+
+.org-admin-card {
+    background: var(--erp-surface);
+    border: 1px solid var(--erp-border) !important;
+    border-radius: var(--erp-radius) !important;
+    box-shadow: var(--erp-shadow);
+    overflow: hidden;
+    transition: var(--erp-transition);
+}
+
+.org-admin-card:hover {
+    box-shadow: var(--erp-shadow-lg);
+}
+
+.org-admin-header {
+    background: linear-gradient(135deg, rgba(67, 97, 238, 0.08) 0%, rgba(67, 97, 238, 0.03) 100%);
+    border-bottom: 1px solid var(--erp-border);
+}
+
+.org-admin-icon-wrapper {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    background: linear-gradient(135deg, var(--erp-primary), var(--erp-primary-light));
+    color: white;
+    border-radius: 12px;
+    box-shadow: 0 4px 10px rgba(67, 97, 238, 0.25);
+}
+
+.org-admin-icon {
+    font-size: 24px !important;
+    color: white !important;
+}
+
+.org-admin-title {
+    color: var(--erp-primary-dark);
+    margin: 0;
+}
+
+[data-theme="dark"] .org-admin-title {
+    color: var(--erp-primary-light);
+}
+
+.org-admin-content {
+    background-color: var(--erp-bg);
+}
+
+.org-dept-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 20px;
+}
+
+.org-dept-card {
+    background: var(--erp-surface);
+    border: 1px solid var(--erp-border) !important;
+    border-radius: var(--erp-radius) !important;
+    box-shadow: var(--erp-shadow-sm);
+    transition: var(--erp-transition);
+    display: flex;
+    flex-direction: column;
+}
+
+.org-dept-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--erp-shadow);
+    border-color: var(--erp-primary-light) !important;
+}
+
+.org-dept-header {
+    border-bottom: 1px solid var(--erp-border);
+    background: rgba(0, 0, 0, 0.01);
+}
+
+.org-dept-title {
+    color: var(--erp-text);
+    margin: 0;
+}
+
+.org-dept-body {
+    flex-grow: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.org-units-section, .org-positions-section {
+    display: flex;
+    flex-direction: column;
+}
+
+.org-section-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--erp-text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    border-bottom: 1px solid var(--erp-border);
+    padding-bottom: 4px;
+    margin-bottom: 8px;
+}
+
+.org-units-container {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.org-unit-card {
+    background: var(--erp-hover);
+    border: 1px dashed var(--erp-border) !important;
+    border-radius: var(--erp-radius-sm) !important;
+    transition: var(--erp-transition);
+}
+
+.org-unit-card:hover {
+    border-color: var(--erp-primary) !important;
+    background: var(--erp-surface);
+}
+
+.org-unit-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--erp-text);
+}
+
+.org-positions-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.org-position-item {
+    border-bottom: 1px solid rgba(0, 0, 0, 0.03);
+    font-size: 12px;
+}
+
+[data-theme="dark"] .org-position-item {
+    border-bottom-color: rgba(255, 255, 255, 0.05);
+}
+
+.org-position-item:last-child {
+    border-bottom: none;
+}
+
+.org-position-title {
+    color: var(--erp-text-secondary);
+    font-weight: 500;
+}
+

@@ -94,6 +94,18 @@ else if (CurrentModule == "settings")
         <span>سجل التدقيق</span>
     </a>
 }
+else if (CurrentModule == "hr")
+{
+    <div class="erp-nav-label">عمليات الموارد البشرية</div>
+    <a href="/hr/employees" class="erp-nav-item @IsActive("/hr/employees")">
+        <MudIcon Icon="@Icons.Material.Filled.Badge" class="nav-icon" Size="Size.Small" />
+        <span>إدارة الموظفين</span>
+    </a>
+    <a href="/hr/org-structure" class="erp-nav-item @IsActive("/hr/org-structure")">
+        <MudIcon Icon="@Icons.Material.Filled.AccountTree" class="nav-icon" Size="Size.Small" />
+        <span>الهيكل التنظيمي</span>
+    </a>
+}
 else
 {
     <div style="padding: 24px 16px; text-align: center;">
@@ -126,6 +138,7 @@ else
         else if (CurrentPath.Contains("/sales")) CurrentModule = "sales";
         else if (CurrentPath.Contains("/inventory")) CurrentModule = "inventory";
         else if (CurrentPath.Contains("/settings")) CurrentModule = "settings";
+        else if (CurrentPath.Contains("/hr")) CurrentModule = "hr";
         else CurrentModule = "dashboard";
     }
 

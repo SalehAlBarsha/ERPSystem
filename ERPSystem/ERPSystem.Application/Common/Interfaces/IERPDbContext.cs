@@ -1,4 +1,5 @@
 using ERPSystem.Domain.Accounting.Entities;
+using ERPSystem.Domain.HR.Entities;
 using ERPSystem.Domain.Identity.Entities;
 using ERPSystem.Domain.System.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -20,6 +21,9 @@ public interface IERPDbContext
     DbSet<Bank> Banks { get; }
     DbSet<Customer> Customers { get; }
     DbSet<Vendor> Vendors { get; }
+    DbSet<Employee> Employees { get; }
+    DbSet<Department> Departments { get; }
+    DbSet<Position> Positions { get; }
     
     DbSet<AppUser> AppUsers { get; }
     DbSet<AppRole> AppRoles { get; }

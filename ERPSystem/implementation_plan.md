@@ -369,4 +369,53 @@ erDiagram
    - كشف حساب
    - لوحة التحكم
 7. الاختبار والتحقق
-```
+
+## 🔍 المرحلة الثانية (الحالية): إدارة الموظفين (HR Module - Employees)
+
+### 1. الهدف
+إنشاء شاشة إدارة الموظفين وإتاحة ربط كل موظف بمستخدم (User) في النظام لتوحيد الصلاحيات والبيانات.
+
+### 2. التغييرات المقترحة
+
+#### [NEW] ERPSystem.Domain/HR/Entities/Employee.cs
+- `Id` (int) - PK
+- `EmployeeNumber` (string) - رقم الموظف (فريد)
+- `FirstNameAr`, `LastNameAr` (string) - الاسم بالعربي
+- `FirstNameEn`, `LastNameEn` (string?) - الاسم بالإنجليزي
+- `Department` (string) - القسم
+- `Position` (string) - المسمى الوظيفي
+- `HireDate` (DateTime) - تاريخ التعيين
+- `IsActive` (bool) - حالة الموظف
+- `UserId` (int?) - FK إلى `AppUser` (ربط الموظف بمستخدم)
+- يرث من `AuditableEntity` لتعقب التعديلات.
+
+#### [MODIFY] ERPSystem.Infrastructure/Data/ERPDbContext.cs
+- إضافة `DbSet<Employee> Employees`
+- إعداد العلاقة One-to-One أو One-to-Many بين `Employee` و `AppUser` في `OnModelCreating`.
+- إنشاء Migration جديد وتطبيقه.
+
+#### [NEW] ERPSystem.Application/HR/Employees/
+- **Commands**:
+  - `CreateEmployeeCommand` (مع `UserId`)
+  - `UpdateEmployeeCommand` (مع `UserId`)
+  - `DeleteEmployeeCommand`
+- **Queries**:
+  - `GetEmployeesQuery` (يجلب الموظفين مع اسم المستخدم المرتبط)
+  - `GetEmployeeByIdQuery`
+
+#### [NEW] ERPSystem.API/Controllers/EmployeesController.cs
+- واجهة الـ API للتحكم في الموظفين (CRUD).
+
+#### [NEW] ERPSystem.Client/Pages/HR/Employees.razor
+- جدول لعرض الموظفين.
+- زر "إضافة موظف" ونافذة منبثقة (MudDialog).
+- داخل النافذة المنبثقة: 
+  - إدخال بيانات الموظف.
+  - قائمة منسدلة (MudSelect) لاختيار `AppUser` المرتبط (يتم جلب قائمة المستخدمين من الـ API).
+
+### 3. أسئلة مفتوحة
+> [!IMPORTANT]
+> هل ترغب في أن يقوم النظام بإنشاء "حساب مستخدم (AppUser)" بشكل تلقائي عند إضافة موظف جديد إذا تم اختيار ذلك، أم تفضل أن يكون إنشاء المستخدم خطوة منفصلة ثم يتم ربطه بالموظف من شاشة الموظفين؟
+
+### 4. التحقق
+- بناء وتشغيل النظام وتجربة ربط مستخدم موجود بموظف جديد.

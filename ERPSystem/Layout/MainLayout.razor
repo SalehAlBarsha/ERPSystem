@@ -2,11 +2,12 @@
 @inject NavigationManager NavigationManager
 
 <MudThemeProvider @ref="@_themeProvider" @bind-IsDarkMode="@_isDarkMode" Theme="_theme" />
-<MudDialogProvider />
-<MudSnackbarProvider />
-<MudPopoverProvider />
 
 <MudRTLProvider RightToLeft="true">
+    <MudDialogProvider />
+    <MudSnackbarProvider />
+    <MudPopoverProvider />
+    
     @* ===== TOP BAR ===== *@
     <div class="erp-topbar">
         <div class="erp-topbar-logo">

@@ -1,0 +1,800 @@
+@page "/hr/org-structure"
+@using ERPSystem.Application.HR.Departments.Commands
+@using ERPSystem.Application.HR.Departments.Queries
+@using ERPSystem.Application.HR.Positions.Commands
+@using ERPSystem.Application.HR.Positions.Queries
+@using ERPSystem.Domain.HR.Entities
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <MudText Typo="Typo.h5" Class="mb-4">الهيكل التنظيمي</MudText>
+
+    <MudTabs Elevation="4" Rounded="true" Color="Color.Primary" ApplyEffectsToContainer="true" PanelClass="pa-6">
+        <!-- Departments Tab -->
+        <MudTabPanel Text="إدارة الأقسام" Icon="@Icons.Material.Filled.AccountTree">
+            <div class="d-flex justify-space-between align-center mb-4">
+                <MudText Typo="Typo.h6">الأقسام الإدارية</MudText>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDeptDialog">
+                    إضافة قسم جديد
+                </MudButton>
+            </div>
+
+            @if (isLoadingDepts)
+            {
+                <div class="d-flex justify-center my-8">
+                    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+                </div>
+            }
+            else
+            {
+                <MudTable Items="@departments" Dense="true" Hover="true" Bordered="true" Striped="true">
+                    <HeaderContent>
+                        <MudTh>رمز القسم</MudTh>
+                        <MudTh>الاسم الكامل (عربي)</MudTh>
+                        <MudTh>الاسم الكامل (إنجليزي)</MudTh>
+                        <MudTh>القسم الرئيسي</MudTh>
+                        <MudTh>المدير المسؤول</MudTh>
+                        <MudTh>الإجراءات</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="رمز القسم">@context.Code</MudTd>
+                        <MudTd DataLabel="الاسم الكامل (عربي)">@context.NameAr</MudTd>
+                        <MudTd DataLabel="الاسم الكامل (إنجليزي)">@(context.NameEn ?? "-")</MudTd>
+                        <MudTd DataLabel="القسم الرئيسي">
+                            @if (context.ParentDepartment != null)
+                            {
+                                <MudChip T="string" Color="Color.Info" Size="Size.Small">@context.ParentDepartment.NameAr</MudChip>
+                            }
+                            else
+                            {
+                                <span style="color: var(--mud-palette-text-disabled); font-style: italic;">قسم رئيسي</span>
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="المدير المسؤول">
+                            @if (context.Manager != null)
+                            {
+                                <span>@($"{context.Manager.FirstNameAr} {context.Manager.LastNameAr}")</span>
+                            }
+                            else
+                            {
+                                <span style="color: var(--mud-palette-text-disabled);">غير معين</span>
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="الإجراءات">
+                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditDeptDialog(context))" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteDept(context))" />
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
+            }
+        </MudTabPanel>
+
+        <!-- Positions Tab -->
+        <MudTabPanel Text="المسميات الوظيفية" Icon="@Icons.Material.Filled.Badge">
+            <div class="d-flex justify-space-between align-center mb-4">
+                <MudText Typo="Typo.h6">المسميات الوظيفية والوظائف</MudText>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreatePosDialog">
+                    إضافة وظيفة جديدة
+                </MudButton>
+            </div>
+
+            @if (isLoadingPos)
+            {
+                <div class="d-flex justify-center my-8">
+                    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+                </div>
+            }
+            else
+            {
+                <MudTable Items="@positions" Dense="true" Hover="true" Bordered="true" Striped="true">
+                    <HeaderContent>
+                        <MudTh>رمز الوظيفة</MudTh>
+                        <MudTh>المسمى الوظيفي (عربي)</MudTh>
+                        <MudTh>المسمى الوظيفي (إنجليزي)</MudTh>
+                        <MudTh>القسم التابع له</MudTh>
+                        <MudTh>الإجراءات</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="رمز الوظيفة">@context.Code</MudTd>
+                        <MudTd DataLabel="المسمى الوظيفي (عربي)">@context.TitleAr</MudTd>
+                        <MudTd DataLabel="المسمى الوظيفي (إنجليزي)">@(context.TitleEn ?? "-")</MudTd>
+                        <MudTd DataLabel="القسم التابع له">
+                            @if (context.Department != null)
+                            {
+                                <MudChip T="string" Color="Color.Info" Size="Size.Small">@context.Department.NameAr</MudChip>
+                            }
+                            else
+                            {
+                                <span style="color: var(--mud-palette-text-disabled);">عام / غير محدد</span>
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="الإجراءات">
+                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditPosDialog(context))" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeletePos(context))" />
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
+            }
+        </MudTabPanel>
+
+        <!-- Org Chart Tab -->
+        <MudTabPanel Text="المخطط الهيكلي" Icon="@Icons.Material.Filled.Schema">
+            <div class="d-flex justify-space-between align-center mb-4">
+                <MudText Typo="Typo.h6">الهيكل الوظيفي والتنظيمي للمؤسسة</MudText>
+                <div class="d-flex align-center gap-2">
+                    <MudButton Variant="@(showGridView ? Variant.Outlined : Variant.Filled)" Color="Color.Primary" OnClick="() => showGridView = false" StartIcon="@Icons.Material.Filled.AccountTree">عرض الشجرة</MudButton>
+                    <MudButton Variant="@(showGridView ? Variant.Filled : Variant.Outlined)" Color="Color.Primary" OnClick="() => showGridView = true" StartIcon="@Icons.Material.Filled.GridView">الرسم التوضيحي للشبكة</MudButton>
+                </div>
+            </div>
+            
+            @if (isLoadingDepts || isLoadingPos)
+            {
+                <div class="d-flex justify-center my-8">
+                    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+                </div>
+            }
+            else
+            {
+                @if (showGridView)
+                {
+                    <div class="org-grid-container">
+                        @foreach (var admin in departments.Where(d => d.ParentDepartmentId == null))
+                        {
+                            var adminDepts = departments.Where(d => d.ParentDepartmentId == admin.Id).ToList();
+                            
+                            <div class="org-admin-card mb-6">
+                                <!-- Administration Header -->
+                                <div class="org-admin-header pa-4 d-flex justify-space-between align-center">
+                                    <div class="d-flex align-center gap-3">
+                                        <div class="org-admin-icon-wrapper">
+                                            <MudIcon Icon="@Icons.Material.Filled.CorporateFare" Class="org-admin-icon" />
+                                        </div>
+                                        <div>
+                                            <div class="d-flex align-center gap-2">
+                                                <MudText Typo="Typo.h6" Class="org-admin-title fw-bold">@admin.NameAr</MudText>
+                                                <span class="org-badge-code">@admin.Code</span>
+                                            </div>
+                                            @if (admin.Manager != null)
+                                            {
+                                                <span class="org-manager-text mt-1 d-block">
+                                                    <MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Small" Class="me-1" />
+                                                    المدير: @($"{admin.Manager.FirstNameAr} {admin.Manager.LastNameAr}")
+                                                </span>
+                                            }
+                                        </div>
+                                    </div>
+                                    <MudChip T="string" Color="Color.Primary" Variant="Variant.Text" Class="fw-semibold">إدارة رئيسية</MudChip>
+                                </div>
+                                
+                                <div class="org-admin-content pa-4">
+                                    @if (adminDepts.Any())
+                                    {
+                                        <div class="org-dept-grid">
+                                            @foreach (var dept in adminDepts)
+                                            {
+                                                var deptUnits = departments.Where(d => d.ParentDepartmentId == dept.Id).ToList();
+                                                var deptPositions = positions.Where(p => p.DepartmentId == dept.Id).ToList();
+                                                
+                                                <div class="org-dept-card">
+                                                    <div class="org-dept-header pa-3 d-flex justify-space-between align-start">
+                                                        <div>
+                                                            <MudText Typo="Typo.subtitle1" Class="org-dept-title fw-semibold">@dept.NameAr</MudText>
+                                                            <div class="d-flex align-center gap-2 mt-1">
+                                                                <span class="org-badge-code">@dept.Code</span>
+                                                                @if (dept.Manager != null)
+                                                                {
+                                                                    <span class="org-manager-text">
+                                                                        المدير: @($"{dept.Manager.FirstNameAr} {dept.Manager.LastNameAr}")
+                                                                    </span>
+                                                                }
+                                                            </div>
+                                                        </div>
+                                                        <MudChip T="string" Color="Color.Secondary" Size="Size.Small" Variant="Variant.Text">قسم</MudChip>
+                                                    </div>
+                                                    
+                                                    <div class="org-dept-body pa-3">
+                                                        <!-- Units in Department -->
+                                                        @if (deptUnits.Any())
+                                                        {
+                                                            <div class="org-units-section">
+                                                                <div class="org-section-title mb-2">الوحدات التنظيمية</div>
+                                                                <div class="org-units-container">
+                                                                    @foreach (var unit in deptUnits)
+                                                                    {
+                                                                        var unitPositions = positions.Where(p => p.DepartmentId == unit.Id).ToList();
+                                                                        
+                                                                        <div class="org-unit-card pa-2 mb-2">
+                                                                            <div class="d-flex justify-space-between align-center mb-1">
+                                                                                <span class="org-unit-title">@unit.NameAr</span>
+                                                                                <span class="org-badge-code">@unit.Code</span>
+                                                                            </div>
+                                                                            @if (unit.Manager != null)
+                                                                            {
+                                                                                <div class="org-manager-text mb-2">المسؤول: @($"{unit.Manager.FirstNameAr} {unit.Manager.LastNameAr}")</div>
+                                                                            }
+                                                                            
+                                                                            <!-- Positions in Unit -->
+                                                                            @if (unitPositions.Any())
+                                                                            {
+                                                                                <div class="org-positions-list">
+                                                                                    @foreach (var pos in unitPositions)
+                                                                                    {
+                                                                                        var posEmployees = employees.Where(e => e.PositionId == pos.Id).ToList();
+                                                                                        <div class="org-position-item d-flex justify-space-between align-center py-1">
+                                                                                            <span class="org-position-title">@pos.TitleAr</span>
+                                                                                            <div class="d-flex align-center">
+                                                                                                @if (posEmployees.Any())
+                                                                                                {
+                                                                                                    @foreach (var emp in posEmployees)
+                                                                                                    {
+                                                                                                        <span class="org-emp-badge">@($"{emp.FirstNameAr} {emp.LastNameAr}")</span>
+                                                                                                    }
+                                                                                                }
+                                                                                                else
+                                                                                                {
+                                                                                                    <span class="org-vacant-badge">شاغرة</span>
+                                                                                                }
+                                                                                            </div>
+                                                                                        </div>
+                                                                                    }
+                                                                                </div>
+                                                                            }
+                                                                            else
+                                                                            {
+                                                                                <span class="text-muted" style="font-size: 11px;">لا يوجد وظائف</span>
+                                                                            }
+                                                                        </div>
+                                                                    }
+                                                                </div>
+                                                            </div>
+                                                        }
+                                                        
+                                                        <!-- Positions directly under Department -->
+                                                        @if (deptPositions.Any())
+                                                        {
+                                                            <div class="org-positions-section mt-3">
+                                                                <div class="org-section-title mb-2">الوظائف المباشرة للقسم</div>
+                                                                <div class="org-positions-list">
+                                                                    @foreach (var pos in deptPositions)
+                                                                    {
+                                                                        var posEmployees = employees.Where(e => e.PositionId == pos.Id).ToList();
+                                                                        <div class="org-position-item d-flex justify-space-between align-center py-1">
+                                                                            <span class="org-position-title">@pos.TitleAr</span>
+                                                                            <div class="d-flex align-center">
+                                                                                @if (posEmployees.Any())
+                                                                                {
+                                                                                    @foreach (var emp in posEmployees)
+                                                                                    {
+                                                                                        <span class="org-emp-badge">@($"{emp.FirstNameAr} {emp.LastNameAr}")</span>
+                                                                                    }
+                                                                                }
+                                                                                else
+                                                                                {
+                                                                                    <span class="org-vacant-badge">شاغرة</span>
+                                                                                }
+                                                                            </div>
+                                                                        </div>
+                                                                    }
+                                                                </div>
+                                                            </div>
+                                                        }
+                                                        
+                                                        @if (!deptUnits.Any() && !deptPositions.Any())
+                                                        {
+                                                            <div class="text-muted text-center py-2" style="font-size: 11px;">لا يوجد وحدات أو وظائف تابعة</div>
+                                                        }
+                                                    </div>
+                                                </div>
+                                            }
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="text-muted text-center py-4">لا يوجد أقسام فرعية تحت هذه الإدارة</div>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="org-tree-card pa-4">
+                        <MudTreeView T="object" Hover="true" Class="org-tree-root">
+                            @foreach (var rootDept in departments.Where(d => d.ParentDepartmentId == null))
+                            {
+                                @RenderDepartmentNode(rootDept)
+                            }
+                        </MudTreeView>
+                    </div>
+                }
+            }
+        </MudTabPanel>
+    </MudTabs>
+</MudContainer>
+
+<!-- Department Dialog -->
+<MudDialog @bind-Visible="isDeptDialogOpen">
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(isEditingDept ? "تعديل بيانات قسم" : "إضافة قسم جديد")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <EditForm Model="@deptModel" OnValidSubmit="SaveDept">
+            <DataAnnotationsValidator />
+            <MudGrid>
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="deptModel.Code" Label="رمز القسم (مثل: IT, HR, FIN)" Required="true" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudSelect T="int?" @bind-Value="deptModel.ParentDepartmentId" Label="القسم الرئيسي (إن وجد)" Variant="Variant.Outlined" Clearable="true">
+                        <MudSelectItem T="int?" Value="@((int?)null)">لا يوجد (قسم رئيسي)</MudSelectItem>
+                        @foreach (var d in departments.Where(x => x.Id != deptModel.Id))
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)d.Id)">@d.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="deptModel.NameAr" Label="الاسم بالعربية" Required="true" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="deptModel.NameEn" Label="الاسم بالإنجليزية (اختياري)" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudSelect T="int?" @bind-Value="deptModel.ManagerId" Label="مدير القسم" Variant="Variant.Outlined" Clearable="true">
+                        <MudSelectItem T="int?" Value="@((int?)null)">غير معين</MudSelectItem>
+                        @foreach (var emp in employees)
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)emp.Id)">@($"{emp.FirstNameAr} {emp.LastNameAr} ({emp.EmployeeNumber})")</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+            </MudGrid>
+            <div class="d-flex justify-end mt-4">
+                <MudButton OnClick="CloseDeptDialog" Class="me-2">إلغاء</MudButton>
+                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary">حفظ</MudButton>
+            </div>
+        </EditForm>
+    </DialogContent>
+</MudDialog>
+
+<!-- Position Dialog -->
+<MudDialog @bind-Visible="isPosDialogOpen">
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(isEditingPos ? "تعديل بيانات وظيفة" : "إضافة وظيفة جديدة")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <EditForm Model="@posModel" OnValidSubmit="SavePos">
+            <DataAnnotationsValidator />
+            <MudGrid>
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="posModel.Code" Label="رمز الوظيفة (مثل: DEV, SNR-ACC)" Required="true" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudSelect T="int?" @bind-Value="posModel.DepartmentId" Label="القسم التابع له (اختياري)" Variant="Variant.Outlined" Clearable="true">
+                        <MudSelectItem T="int?" Value="@((int?)null)">عام (غير مرتبط بقسم محدد)</MudSelectItem>
+                        @foreach (var d in departments)
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)d.Id)">@d.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="posModel.TitleAr" Label="المسمى الوظيفي بالعربية" Required="true" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="posModel.TitleEn" Label="المسمى الوظيفي بالإنجليزية (اختياري)" Variant="Variant.Outlined" />
+                </MudItem>
+            </MudGrid>
+            <div class="d-flex justify-end mt-4">
+                <MudButton OnClick="ClosePosDialog" Class="me-2">إلغاء</MudButton>
+                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary">حفظ</MudButton>
+            </div>
+        </EditForm>
+    </DialogContent>
+</MudDialog>
+
+@code {
+    private bool isLoadingDepts = true;
+    private bool isLoadingPos = true;
+    private bool showGridView = false;
+
+    private List<Department> departments = new();
+    private List<ERPSystem.Domain.HR.Entities.Position> positions = new();
+    private List<Employee> employees = new();
+
+    // Dept Dialog control
+    private bool isDeptDialogOpen = false;
+    private bool isEditingDept = false;
+    private DeptFormModel deptModel = new();
+
+    // Pos Dialog control
+    private bool isPosDialogOpen = false;
+    private bool isEditingPos = false;
+    private PosFormModel posModel = new();
+
+    private class DeptFormModel
+    {
+        public int Id { get; set; }
+        public string Code { get; set; } = string.Empty;
+        public string NameAr { get; set; } = string.Empty;
+        public string? NameEn { get; set; }
+        public int? ParentDepartmentId { get; set; }
+        public int? ManagerId { get; set; }
+    }
+
+    private class PosFormModel
+    {
+        public int Id { get; set; }
+        public string Code { get; set; } = string.Empty;
+        public string TitleAr { get; set; } = string.Empty;
+        public string? TitleEn { get; set; }
+        public int? DepartmentId { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDepartments();
+        await LoadPositions();
+        await LoadEmployees();
+    }
+
+    private async Task LoadDepartments()
+    {
+        isLoadingDepts = true;
+        try
+        {
+            var result = await Http.GetFromJsonAsync<List<Department>>("api/Departments");
+            if (result != null) departments = result;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+            Snackbar.Add("حدث خطأ أثناء تحميل الأقسام", Severity.Error);
+        }
+        finally
+        {
+            isLoadingDepts = false;
+        }
+    }
+
+    private async Task LoadPositions()
+    {
+        isLoadingPos = true;
+        try
+        {
+            var result = await Http.GetFromJsonAsync<List<ERPSystem.Domain.HR.Entities.Position>>("api/Positions");
+            if (result != null) positions = result;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+            Snackbar.Add("حدث خطأ أثناء تحميل الوظائف", Severity.Error);
+        }
+        finally
+        {
+            isLoadingPos = false;
+        }
+    }
+
+    private async Task LoadEmployees()
+    {
+        try
+        {
+            var result = await Http.GetFromJsonAsync<List<Employee>>("api/Employees");
+            if (result != null) employees = result;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+        }
+    }
+
+    // Department operations
+    private void OpenCreateDeptDialog()
+    {
+        isEditingDept = false;
+        deptModel = new DeptFormModel();
+        isDeptDialogOpen = true;
+    }
+
+    private void OpenEditDeptDialog(Department d)
+    {
+        isEditingDept = true;
+        deptModel = new DeptFormModel
+        {
+            Id = d.Id,
+            Code = d.Code,
+            NameAr = d.NameAr,
+            NameEn = d.NameEn,
+            ParentDepartmentId = d.ParentDepartmentId,
+            ManagerId = d.ManagerId
+        };
+        isDeptDialogOpen = true;
+    }
+
+    private void CloseDeptDialog()
+    {
+        isDeptDialogOpen = false;
+    }
+
+    private async Task SaveDept()
+    {
+        try
+        {
+            if (isEditingDept)
+            {
+                var command = new UpdateDepartmentCommand
+                {
+                    Id = deptModel.Id,
+                    Code = deptModel.Code,
+                    NameAr = deptModel.NameAr,
+                    NameEn = deptModel.NameEn,
+                    ParentDepartmentId = deptModel.ParentDepartmentId,
+                    ManagerId = deptModel.ManagerId
+                };
+                var response = await Http.PutAsJsonAsync($"api/Departments/{deptModel.Id}", command);
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم تعديل القسم بنجاح", Severity.Success);
+                    await LoadDepartments();
+                    CloseDeptDialog();
+                }
+                else
+                {
+                    var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                    Snackbar.Add(error?.Message ?? "حدث خطأ غير متوقع", Severity.Error);
+                }
+            }
+            else
+            {
+                var command = new CreateDepartmentCommand
+                {
+                    Code = deptModel.Code,
+                    NameAr = deptModel.NameAr,
+                    NameEn = deptModel.NameEn,
+                    ParentDepartmentId = deptModel.ParentDepartmentId,
+                    ManagerId = deptModel.ManagerId
+                };
+                var response = await Http.PostAsJsonAsync("api/Departments", command);
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم إضافة القسم بنجاح", Severity.Success);
+                    await LoadDepartments();
+                    CloseDeptDialog();
+                }
+                else
+                {
+                    var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                    Snackbar.Add(error?.Message ?? "حدث خطأ غير متوقع", Severity.Error);
+                }
+            }
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("حدث خطأ أثناء حفظ القسم", Severity.Error);
+        }
+    }
+
+    private async Task DeleteDept(Department d)
+    {
+        bool confirmed = await JS.InvokeAsync<bool>("confirm", $"هل أنت متأكد من حذف قسم {d.NameAr}؟");
+        if (confirmed)
+        {
+            try
+            {
+                var response = await Http.DeleteAsync($"api/Departments/{d.Id}");
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم حذف القسم بنجاح", Severity.Success);
+                    await LoadDepartments();
+                }
+                else
+                {
+                    var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                    Snackbar.Add(error?.Message ?? "لا يمكن حذف القسم لوجود علاقات تابعة له", Severity.Error);
+                }
+            }
+            catch (Exception)
+            {
+                Snackbar.Add("حدث خطأ أثناء الحذف", Severity.Error);
+            }
+        }
+    }
+
+    // Position operations
+    private void OpenCreatePosDialog()
+    {
+        isEditingPos = false;
+        posModel = new PosFormModel();
+        isPosDialogOpen = true;
+    }
+
+    private void OpenEditPosDialog(ERPSystem.Domain.HR.Entities.Position p)
+    {
+        isEditingPos = true;
+        posModel = new PosFormModel
+        {
+            Id = p.Id,
+            Code = p.Code,
+            TitleAr = p.TitleAr,
+            TitleEn = p.TitleEn,
+            DepartmentId = p.DepartmentId
+        };
+        isPosDialogOpen = true;
+    }
+
+    private void ClosePosDialog()
+    {
+        isPosDialogOpen = false;
+    }
+
+    private async Task SavePos()
+    {
+        try
+        {
+            if (isEditingPos)
+            {
+                var command = new UpdatePositionCommand
+                {
+                    Id = posModel.Id,
+                    Code = posModel.Code,
+                    TitleAr = posModel.TitleAr,
+                    TitleEn = posModel.TitleEn,
+                    DepartmentId = posModel.DepartmentId
+                };
+                var response = await Http.PutAsJsonAsync($"api/Positions/{posModel.Id}", command);
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم تعديل الوظيفة بنجاح", Severity.Success);
+                    await LoadPositions();
+                    ClosePosDialog();
+                }
+                else
+                {
+                    var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                    Snackbar.Add(error?.Message ?? "حدث خطأ غير متوقع", Severity.Error);
+                }
+            }
+            else
+            {
+                var command = new CreatePositionCommand
+                {
+                    Code = posModel.Code,
+                    TitleAr = posModel.TitleAr,
+                    TitleEn = posModel.TitleEn,
+                    DepartmentId = posModel.DepartmentId
+                };
+                var response = await Http.PostAsJsonAsync("api/Positions", command);
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم إضافة الوظيفة بنجاح", Severity.Success);
+                    await LoadPositions();
+                    ClosePosDialog();
+                }
+                else
+                {
+                    var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                    Snackbar.Add(error?.Message ?? "حدث خطأ غير متوقع", Severity.Error);
+                }
+            }
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("حدث خطأ أثناء حفظ الوظيفة", Severity.Error);
+        }
+    }
+
+    private async Task DeletePos(ERPSystem.Domain.HR.Entities.Position p)
+    {
+        bool confirmed = await JS.InvokeAsync<bool>("confirm", $"هل أنت متأكد من حذف وظيفة {p.TitleAr}؟");
+        if (confirmed)
+        {
+            try
+            {
+                var response = await Http.DeleteAsync($"api/Positions/{p.Id}");
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم حذف الوظيفة بنجاح", Severity.Success);
+                    await LoadPositions();
+                }
+                else
+                {
+                    var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                    Snackbar.Add(error?.Message ?? "لا يمكن حذف الوظيفة لارتباطها بموظفين", Severity.Error);
+                }
+            }
+            catch (Exception)
+            {
+                Snackbar.Add("حدث خطأ أثناء الحذف", Severity.Error);
+            }
+        }
+    }
+
+    private RenderFragment RenderDepartmentNode(Department dept) => __builder => {
+        var subDepts = departments.Where(d => d.ParentDepartmentId == dept.Id).ToList();
+        var deptPositions = positions.Where(p => p.DepartmentId == dept.Id).ToList();
+        
+        <MudTreeViewItem T="object" Value="@dept" Expanded="true">
+            <BodyContent>
+                <div class="d-flex align-center justify-space-between w-100 py-1">
+                    <div class="d-flex align-center gap-3">
+                        <div class="org-dept-icon-wrapper">
+                            <MudIcon Icon="@Icons.Material.Filled.CorporateFare" Color="Color.Primary" Size="Size.Medium" />
+                        </div>
+                        <div>
+                            <MudText Typo="Typo.subtitle2" Class="fw-bold org-text-primary">@dept.NameAr</MudText>
+                            <div class="d-flex align-center gap-2 mt-1">
+                                <span class="org-badge-code">@dept.Code</span>
+                                @if (dept.Manager != null)
+                                {
+                                    <span class="org-manager-text">
+                                        <MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Small" Class="me-1 text-muted" />
+                                        المدير: @($"{dept.Manager.FirstNameAr} {dept.Manager.LastNameAr}")
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="org-manager-text text-danger">بدون مدير معين</span>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                    <MudChip T="string" Color="Color.Primary" Size="Size.Small" Variant="Variant.Text" Class="px-3">قسم إداري</MudChip>
+                </div>
+            </BodyContent>
+            <ChildContent>
+                @foreach (var child in subDepts)
+                {
+                    @RenderDepartmentNode(child)
+                }
+                @foreach (var pos in deptPositions)
+                {
+                    var posEmployees = employees.Where(e => e.PositionId == pos.Id).ToList();
+                    <MudTreeViewItem T="object" Value="@pos" Expanded="true">
+                        <BodyContent>
+                            <div class="d-flex align-center justify-space-between w-100 py-1">
+                                <div class="d-flex align-center gap-3">
+                                    <div class="org-pos-icon-wrapper">
+                                        <MudIcon Icon="@Icons.Material.Filled.Work" Color="Color.Warning" Size="Size.Small" />
+                                    </div>
+                                    <div>
+                                        <MudText Typo="Typo.body2" Class="fw-semibold org-text-secondary">@pos.TitleAr</MudText>
+                                        <div class="d-flex align-center gap-2 mt-1">
+                                            <span class="org-badge-pos-code">@pos.Code</span>
+                                            @if (posEmployees.Any())
+                                            {
+                                                <div class="d-flex gap-1 flex-wrap">
+                                                    @foreach (var emp in posEmployees)
+                                                    {
+                                                        <span class="org-emp-badge">
+                                                            <MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Small" Class="me-1" />
+                                                            @($"{emp.FirstNameAr} {emp.LastNameAr} ({emp.EmployeeNumber})")
+                                                        </span>
+                                                    }
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <span class="org-vacant-badge">شاغرة</span>
+                                            }
+                                        </div>
+                                    </div>
+                                </div>
+                                <MudChip T="string" Color="Color.Warning" Size="Size.Small" Variant="Variant.Text" Class="px-3">وظيفة</MudChip>
+                            </div>
+                        </BodyContent>
+                    </MudTreeViewItem>
+                }
+            </ChildContent>
+        </MudTreeViewItem>
+    };
+
+    private class ErrorResponse
+    {
+        public string Message { get; set; } = string.Empty;
+    }
+}

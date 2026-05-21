@@ -18,7 +18,7 @@ builder.Services.AddScoped<AuthTokenHandler>();
 builder.Services.AddScoped(sp =>
 {
     var handler = sp.GetRequiredService<AuthTokenHandler>();
-    return new HttpClient(handler) { BaseAddress = new Uri("http://localhost:5018") };
+    return new HttpClient(handler) { BaseAddress = new Uri("https://localhost:7107") };
 });
 
 builder.Services.AddScoped<AuthService>();
