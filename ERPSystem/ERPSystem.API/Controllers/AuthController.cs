@@ -28,4 +28,21 @@ public class AuthController : ControllerBase
 
         return Ok(response);
     }
+
+    [HttpPost("change-password")]
+    [Authorize]
+    public async Task<ActionResult> ChangePassword([FromBody] ChangePasswordCommand command)
+    {
+        var userIdClaim = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier);
+        if (userIdClaim == null)
+            return Unauthorized();
+
+        command.UserId = int.Parse(userIdClaim.Value);
+        var success = await _mediator.Send(command);
+
+        if (!success)
+            return BadRequest("كلمة المرور الحالية غير صحيحة");
+
+        return Ok("تم تغيير كلمة المرور بنجاح");
+    }
 }

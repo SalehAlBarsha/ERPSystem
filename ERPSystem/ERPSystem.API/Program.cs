@@ -85,6 +85,18 @@ app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseAuthorization();
 
+// Set current user on DbContext for audit logging
+app.Use(async (context, next) =>
+{
+    if (context.User.Identity?.IsAuthenticated == true)
+    {
+        var dbContext = context.RequestServices.GetRequiredService<ERPDbContext>();
+        var userName = context.User.Identity.Name ?? "Unknown";
+        dbContext.SetCurrentUser(userName);
+    }
+    await next();
+});
+
 app.MapControllers();
 
 app.Run();

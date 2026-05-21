@@ -3,14 +3,25 @@ using ERPSystem.Domain.Accounting.Entities;
 using ERPSystem.Domain.Identity.Entities;
 using ERPSystem.Domain.System.Entities;
 using Microsoft.EntityFrameworkCore;
+using System;
+using System.Linq;
 using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace ERPSystem.Infrastructure.Data;
 
 public class ERPDbContext : DbContext, IERPDbContext
 {
+    private string? _currentUserName;
+
     public ERPDbContext(DbContextOptions<ERPDbContext> options) : base(options)
     {
+    }
+
+    public void SetCurrentUser(string? userName)
+    {
+        _currentUserName = userName;
     }
 
     // Accounting DbSets
@@ -35,6 +46,40 @@ public class ERPDbContext : DbContext, IERPDbContext
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
+
+    public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        // Check if audit logging is enabled
+        bool auditEnabled = false;
+        try
+        {
+            var setting = await SystemSettings
+                .AsNoTracking()
+                .FirstOrDefaultAsync(s => s.Key == "EnableAuditLog", cancellationToken);
+            auditEnabled = setting?.Value == "true";
+        }
+        catch
+        {
+            // Table might not exist yet during initial migration
+        }
+
+        if (auditEnabled)
+        {
+            var auditEntries = AuditableDbContext.GetAuditEntries(ChangeTracker, _currentUserName);
+            var result = await base.SaveChangesAsync(cancellationToken);
+
+            // Save audit entries after the main save (so we have generated IDs)
+            if (auditEntries.Count > 0)
+            {
+                AuditLogs.AddRange(auditEntries);
+                await base.SaveChangesAsync(cancellationToken);
+            }
+
+            return result;
+        }
+
+        return await base.SaveChangesAsync(cancellationToken);
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -64,3 +109,4 @@ public class ERPDbContext : DbContext, IERPDbContext
         modelBuilder.ApplyConfigurationsFromAssembly(Assembly.GetExecutingAssembly());
     }
 }
+

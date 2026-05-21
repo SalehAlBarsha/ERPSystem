@@ -1,0 +1,232 @@
+@page "/settings/audit-log"
+@using ERPSystem.Application.Identity.AuditLogs.Queries
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <MudText Typo="Typo.h5" Class="mb-4">سجل التدقيق</MudText>
+
+    <MudPaper Elevation="1" Class="pa-4 mb-4">
+        <MudGrid>
+            <MudItem xs="12" md="3">
+                <MudTextField @bind-Value="filterUserName" Label="اسم المستخدم" Variant="Variant.Outlined" 
+                              Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Person" />
+            </MudItem>
+            <MudItem xs="12" md="2">
+                <MudSelect T="string" @bind-Value="filterAction" Label="نوع العملية" Variant="Variant.Outlined" Clearable="true">
+                    <MudSelectItem Value="@("Create")">إنشاء</MudSelectItem>
+                    <MudSelectItem Value="@("Update")">تعديل</MudSelectItem>
+                    <MudSelectItem Value="@("Delete")">حذف</MudSelectItem>
+                    <MudSelectItem Value="@("Login")">تسجيل دخول</MudSelectItem>
+                    <MudSelectItem Value="@("Post")">ترحيل</MudSelectItem>
+                    <MudSelectItem Value="@("Unpost")">استرجاع</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="2">
+                <MudSelect T="string" @bind-Value="filterEntityType" Label="نوع السجل" Variant="Variant.Outlined" Clearable="true">
+                    <MudSelectItem Value="@("JournalEntry")">قيد يومي</MudSelectItem>
+                    <MudSelectItem Value="@("Voucher")">سند</MudSelectItem>
+                    <MudSelectItem Value="@("Account")">حساب</MudSelectItem>
+                    <MudSelectItem Value="@("Customer")">عميل</MudSelectItem>
+                    <MudSelectItem Value="@("Vendor")">مورد</MudSelectItem>
+                    <MudSelectItem Value="@("AppUser")">مستخدم</MudSelectItem>
+                    <MudSelectItem Value="@("AppRole")">دور</MudSelectItem>
+                    <MudSelectItem Value="@("SystemSetting")">إعداد</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="2">
+                <MudDatePicker @bind-Date="filterFromDate" Label="من تاريخ" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12" md="2">
+                <MudDatePicker @bind-Date="filterToDate" Label="إلى تاريخ" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12" md="1" Class="d-flex align-end">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadData" FullWidth="true">بحث</MudButton>
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+
+    @if (isLoading)
+    {
+        <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+    }
+    else
+    {
+        <MudTable Items="@auditLogs" Dense="true" Hover="true" Bordered="true" Striped="true">
+            <HeaderContent>
+                <MudTh>التاريخ والوقت</MudTh>
+                <MudTh>المستخدم</MudTh>
+                <MudTh>العملية</MudTh>
+                <MudTh>نوع السجل</MudTh>
+                <MudTh>معرّف السجل</MudTh>
+                <MudTh>التفاصيل</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="التاريخ">@context.Timestamp.ToLocalTime().ToString("yyyy/MM/dd HH:mm:ss")</MudTd>
+                <MudTd DataLabel="المستخدم">@context.UserName</MudTd>
+                <MudTd DataLabel="العملية">
+                    <MudChip T="string" Color="@GetActionColor(context.Action)" Size="Size.Small">@GetActionLabel(context.Action)</MudChip>
+                </MudTd>
+                <MudTd DataLabel="نوع السجل">@GetEntityLabel(context.EntityType)</MudTd>
+                <MudTd DataLabel="معرّف">@(context.EntityId ?? "-")</MudTd>
+                <MudTd DataLabel="التفاصيل">
+                    @if (!string.IsNullOrEmpty(context.OldValues) || !string.IsNullOrEmpty(context.NewValues))
+                    {
+                        <MudIconButton Icon="@Icons.Material.Filled.Visibility" Color="Color.Info" Size="Size.Small" 
+                                       OnClick="@(() => ShowDetails(context))" />
+                    }
+                </MudTd>
+            </RowTemplate>
+            <PagerContent>
+                <MudTablePager PageSizeOptions="new int[]{25, 50, 100}" />
+            </PagerContent>
+        </MudTable>
+
+        @if (totalCount > 0)
+        {
+            <MudText Typo="Typo.body2" Class="mt-2" Color="Color.Secondary">
+                إجمالي السجلات: @totalCount
+            </MudText>
+        }
+    }
+</MudContainer>
+
+<MudDialog @bind-IsVisible="showDetailsDialog">
+    <TitleContent>
+        <MudText Typo="Typo.h6">تفاصيل العملية</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (selectedLog != null)
+        {
+            <MudGrid>
+                <MudItem xs="6">
+                    <MudText Typo="Typo.subtitle2" Class="fw-bold">المستخدم:</MudText>
+                    <MudText>@selectedLog.UserName</MudText>
+                </MudItem>
+                <MudItem xs="6">
+                    <MudText Typo="Typo.subtitle2" Class="fw-bold">التاريخ:</MudText>
+                    <MudText>@selectedLog.Timestamp.ToLocalTime().ToString("yyyy/MM/dd HH:mm:ss")</MudText>
+                </MudItem>
+                <MudItem xs="6">
+                    <MudText Typo="Typo.subtitle2" Class="fw-bold">العملية:</MudText>
+                    <MudText>@GetActionLabel(selectedLog.Action)</MudText>
+                </MudItem>
+                <MudItem xs="6">
+                    <MudText Typo="Typo.subtitle2" Class="fw-bold">نوع السجل:</MudText>
+                    <MudText>@GetEntityLabel(selectedLog.EntityType)</MudText>
+                </MudItem>
+
+                @if (!string.IsNullOrEmpty(selectedLog.OldValues))
+                {
+                    <MudItem xs="12">
+                        <MudText Typo="Typo.subtitle2" Class="fw-bold mb-1">القيم السابقة:</MudText>
+                        <MudPaper Elevation="0" Class="pa-2" Style="background: #fff3e0; direction: ltr; font-family: monospace; font-size: 12px; max-height: 200px; overflow: auto; white-space: pre-wrap;">
+                            @selectedLog.OldValues
+                        </MudPaper>
+                    </MudItem>
+                }
+
+                @if (!string.IsNullOrEmpty(selectedLog.NewValues))
+                {
+                    <MudItem xs="12">
+                        <MudText Typo="Typo.subtitle2" Class="fw-bold mb-1">القيم الجديدة:</MudText>
+                        <MudPaper Elevation="0" Class="pa-2" Style="background: #e8f5e9; direction: ltr; font-family: monospace; font-size: 12px; max-height: 200px; overflow: auto; white-space: pre-wrap;">
+                            @selectedLog.NewValues
+                        </MudPaper>
+                    </MudItem>
+                }
+            </MudGrid>
+        }
+    </DialogContent>
+</MudDialog>
+
+@code {
+    private bool isLoading = true;
+    private List<ERPSystem.Domain.Identity.Entities.AuditLog> auditLogs = new();
+    private int totalCount = 0;
+
+    private string? filterUserName;
+    private string? filterAction;
+    private string? filterEntityType;
+    private DateTime? filterFromDate;
+    private DateTime? filterToDate;
+
+    private bool showDetailsDialog = false;
+    private ERPSystem.Domain.Identity.Entities.AuditLog? selectedLog;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        try
+        {
+            var url = "api/AuditLogs?page=1&pageSize=200";
+            if (!string.IsNullOrWhiteSpace(filterUserName)) url += $"&userName={Uri.EscapeDataString(filterUserName)}";
+            if (!string.IsNullOrWhiteSpace(filterAction)) url += $"&action={filterAction}";
+            if (!string.IsNullOrWhiteSpace(filterEntityType)) url += $"&entityType={filterEntityType}";
+            if (filterFromDate.HasValue) url += $"&fromDate={filterFromDate.Value:yyyy-MM-dd}";
+            if (filterToDate.HasValue) url += $"&toDate={filterToDate.Value:yyyy-MM-dd}";
+
+            var result = await Http.GetFromJsonAsync<AuditLogsResultDto>(url);
+            if (result != null)
+            {
+                auditLogs = result.Items;
+                totalCount = result.TotalCount;
+            }
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("حدث خطأ أثناء تحميل سجل التدقيق", Severity.Error);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ShowDetails(ERPSystem.Domain.Identity.Entities.AuditLog log)
+    {
+        selectedLog = log;
+        showDetailsDialog = true;
+    }
+
+    private Color GetActionColor(string action) => action switch
+    {
+        "Create" => Color.Success,
+        "Update" => Color.Warning,
+        "Delete" => Color.Error,
+        "Login" => Color.Info,
+        "Post" => Color.Primary,
+        "Unpost" => Color.Secondary,
+        _ => Color.Default
+    };
+
+    private string GetActionLabel(string action) => action switch
+    {
+        "Create" => "إنشاء",
+        "Update" => "تعديل",
+        "Delete" => "حذف",
+        "Login" => "تسجيل دخول",
+        "Post" => "ترحيل",
+        "Unpost" => "استرجاع",
+        _ => action
+    };
+
+    private string GetEntityLabel(string entityType) => entityType switch
+    {
+        "JournalEntry" => "قيد يومي",
+        "Voucher" => "سند",
+        "Account" => "حساب",
+        "Customer" => "عميل",
+        "Vendor" => "مورد",
+        "AppUser" => "مستخدم",
+        "AppRole" => "دور",
+        "SystemSetting" => "إعداد",
+        _ => entityType
+    };
+}
