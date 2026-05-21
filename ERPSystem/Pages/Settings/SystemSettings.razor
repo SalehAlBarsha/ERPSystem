@@ -15,8 +15,8 @@
     }
     else
     {
-        <MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-6">
-            <MudTabPanel Text="الإعدادات العامة">
+        <MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true">
+            <MudTabPanel Text="الإعدادات العامة" PanelClass="pa-6">
                 <MudGrid>
                     <MudItem xs="12" md="6">
                         <MudTextField @bind-Value="settingsModel.CompanyNameAr" Label="اسم الشركة (عربي)" Variant="Variant.Outlined" />
@@ -32,7 +32,7 @@
                     </MudItem>
                 </MudGrid>
             </MudTabPanel>
-            <MudTabPanel Text="المحاسبة">
+            <MudTabPanel Text="المحاسبة" PanelClass="pa-6">
                 <MudGrid>
                     <MudItem xs="12" md="6">
                         <MudSelect T="string" @bind-Value="settingsModel.DefaultCurrency" Label="العملة الافتراضية" Variant="Variant.Outlined">
@@ -43,7 +43,7 @@
                     </MudItem>
                 </MudGrid>
             </MudTabPanel>
-            <MudTabPanel Text="الطباعة">
+            <MudTabPanel Text="الطباعة" PanelClass="pa-6">
                 <MudGrid>
                     <MudItem xs="12">
                         <MudTextField @bind-Value="settingsModel.ReportHeader" Label="رأس التقارير" Lines="3" Variant="Variant.Outlined" />
@@ -53,11 +53,39 @@
                     </MudItem>
                 </MudGrid>
             </MudTabPanel>
-            <MudTabPanel Text="الأمان">
+            <MudTabPanel Text="الأمان" PanelClass="pa-6">
                 <MudGrid>
                     <MudItem xs="12">
                         <MudSwitch @bind-Value="settingsModel.EnableAuditLog" Label="تفعيل سجل التدقيق (Audit Log)" Color="Color.Primary" />
                         <MudText Typo="Typo.caption" Color="Color.Secondary">سيتم تسجيل كافة حركات إضافة وتعديل وحذف السجلات.</MudText>
+                    </MudItem>
+                </MudGrid>
+            </MudTabPanel>
+            <MudTabPanel Text="الموارد البشرية" PanelClass="pa-6">
+                <MudGrid>
+                    <MudItem xs="12" md="6">
+                        <MudSelect T="string" @bind-Value="settingsModel.PayrollExpenseAccountId" Label="حساب مصروف الرواتب والأجور" Variant="Variant.Outlined" Clearable="true">
+                            <MudSelectItem Value="@("")">اختر حساب المصروف...</MudSelectItem>
+                            @foreach (var acc in accounts.Where(a => !a.IsSummary))
+                            {
+                                <MudSelectItem Value="@(acc.Id.ToString())">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudSelect T="string" @bind-Value="settingsModel.PayrollPayableAccountId" Label="حساب الرواتب والأجور المستحقة" Variant="Variant.Outlined" Clearable="true">
+                            <MudSelectItem Value="@("")">اختر حساب المستحقات...</MudSelectItem>
+                            @foreach (var acc in accounts.Where(a => !a.IsSummary))
+                            {
+                                <MudSelectItem Value="@(acc.Id.ToString())">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudNumericField @bind-Value="settingsModel.HRAbsenceDeductionRate" Label="عامل خصم الغياب اليومي" Variant="Variant.Outlined" Format="F2" Min="0.0m" Step="0.1m" HelperText="عامل خصم الغياب اليومي (مثال: 1.0 للخصم العادي أو 1.5 للخصم المضاعف)" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudNumericField @bind-Value="settingsModel.HRGracePeriodMinutes" Label="فترة السماح بالتأخير (بالدقائق)" Variant="Variant.Outlined" Min="0" HelperText="عدد الدقائق المسموح بها بعد بداية الوردية (الافتراضي 15 دقيقة)" />
                     </MudItem>
                 </MudGrid>
             </MudTabPanel>
@@ -83,6 +111,7 @@
     private bool isLoading = true;
     private bool isSaving = false;
     private SettingsModel settingsModel = new();
+    private List<AccountDto> accounts = new();
     
     private class SettingsModel
     {
@@ -94,6 +123,10 @@
         public string ReportHeader { get; set; } = string.Empty;
         public string ReportFooter { get; set; } = string.Empty;
         public bool EnableAuditLog { get; set; } = false;
+        public string PayrollExpenseAccountId { get; set; } = string.Empty;
+        public string PayrollPayableAccountId { get; set; } = string.Empty;
+        public decimal HRAbsenceDeductionRate { get; set; } = 1.0m;
+        public int HRGracePeriodMinutes { get; set; } = 15;
     }
 
     protected override async Task OnInitializedAsync()
@@ -106,6 +139,16 @@
         isLoading = true;
         try
         {
+            try
+            {
+                var accountsResult = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts");
+                if (accountsResult != null) accounts = accountsResult;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Failed to load accounts: {ex.Message}");
+            }
+
             var result = await Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings");
             if (result != null)
             {
@@ -119,6 +162,18 @@
                 settingsModel.ReportHeader = dict.GetValueOrDefault("ReportHeader", "");
                 settingsModel.ReportFooter = dict.GetValueOrDefault("ReportFooter", "");
                 settingsModel.EnableAuditLog = dict.GetValueOrDefault("EnableAuditLog", "false") == "true";
+                settingsModel.PayrollExpenseAccountId = dict.GetValueOrDefault("PayrollExpenseAccountId", "");
+                settingsModel.PayrollPayableAccountId = dict.GetValueOrDefault("PayrollPayableAccountId", "");
+                
+                if (decimal.TryParse(dict.GetValueOrDefault("HRAbsenceDeductionRate", "1.00"), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var deductionRate))
+                    settingsModel.HRAbsenceDeductionRate = deductionRate;
+                else
+                    settingsModel.HRAbsenceDeductionRate = 1.0m;
+
+                if (int.TryParse(dict.GetValueOrDefault("HRGracePeriodMinutes", "15"), out var gracePeriod))
+                    settingsModel.HRGracePeriodMinutes = gracePeriod;
+                else
+                    settingsModel.HRGracePeriodMinutes = 15;
             }
         }
         catch (Exception)
@@ -145,7 +200,11 @@
                 { "DefaultCurrency", settingsModel.DefaultCurrency },
                 { "ReportHeader", settingsModel.ReportHeader },
                 { "ReportFooter", settingsModel.ReportFooter },
-                { "EnableAuditLog", settingsModel.EnableAuditLog ? "true" : "false" }
+                { "EnableAuditLog", settingsModel.EnableAuditLog ? "true" : "false" },
+                { "PayrollExpenseAccountId", settingsModel.PayrollExpenseAccountId ?? "" },
+                { "PayrollPayableAccountId", settingsModel.PayrollPayableAccountId ?? "" },
+                { "HRAbsenceDeductionRate", settingsModel.HRAbsenceDeductionRate.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) },
+                { "HRGracePeriodMinutes", settingsModel.HRGracePeriodMinutes.ToString() }
             };
             
             var command = new UpdateSystemSettingsCommand { Settings = dict };

@@ -17,6 +17,7 @@ public class UpdateEmployeeCommand : IRequest<bool>
     public string? LastNameEn { get; set; }
     public int? DepartmentId { get; set; }
     public int? PositionId { get; set; }
+    public int? CostCenterId { get; set; }
     public DateTime HireDate { get; set; }
     public bool IsActive { get; set; }
     public int? UserId { get; set; }
@@ -74,6 +75,7 @@ public class UpdateEmployeeCommandHandler : IRequestHandler<UpdateEmployeeComman
         employee.LastNameEn = request.LastNameEn;
         employee.DepartmentId = request.DepartmentId;
         employee.PositionId = request.PositionId;
+        employee.CostCenterId = request.CostCenterId;
         employee.HireDate = request.HireDate;
         employee.IsActive = request.IsActive;
         employee.UserId = request.UserId;

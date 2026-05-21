@@ -1,0 +1,406 @@
+@page "/hr/payroll"
+@using ERPSystem.Domain.HR.Entities
+@using ERPSystem.Domain.HR.Enums
+@using ERPSystem.Application.HR.Payroll.Commands
+@using ERPSystem.Application.HR.Payroll.Queries
+@using ERPSystem.Application.Accounting.FiscalYears.Queries
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <div class="d-flex justify-space-between align-center mb-4">
+        <MudText Typo="Typo.h5">مسيرات الرواتب والمستحقات</MudText>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.AddCard" OnClick="OpenGenerateDialog">
+            توليد مسير رواتب جديد
+        </MudButton>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="d-flex justify-center my-8">
+            <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+        </div>
+    }
+    else
+    {
+        <MudGrid>
+            <!-- Left Side: List of Payrolls -->
+            <MudItem xs="12" md="4">
+                <MudCard Outlined="true" Class="h-100">
+                    <MudCardHeader>
+                        <CardHeaderContent>
+                            <MudText Typo="Typo.h6">المسيرات المُنشأة</MudText>
+                        </CardHeaderContent>
+                    </MudCardHeader>
+                    <MudCardContent>
+                        @if (payrolls.Count == 0)
+                        {
+                            <div class="text-center pa-8">
+                                <MudIcon Icon="@Icons.Material.Filled.SearchOff" Size="Size.Large" Color="Color.Secondary" Style="opacity: 0.5;" />
+                                <MudText Color="Color.Secondary" Class="mt-2">لا توجد مسيرات رواتب مصدرة بعد</MudText>
+                            </div>
+                        }
+                        else
+                        {
+                            <MudList T="Domain.HR.Entities.Payroll" SelectedValue="selectedPayroll" SelectedValueChanged="OnPayrollSelected" Color="Color.Primary" Clickable="true">
+                                @foreach (var p in payrolls)
+                                {
+                                    <MudListItem Value="p" Class="mb-2 rounded border border-solid">
+                                        <div class="d-flex justify-space-between align-center">
+                                            <div>
+                                                <MudText Typo="Typo.subtitle2" Class="font-weight-bold">@p.PeriodName</MudText>
+                                                <MudText Typo="Typo.caption" Color="Color.Secondary">تاريخ الإصدار: @p.IssueDate.ToString("yyyy/MM/dd")</MudText>
+                                            </div>
+                                            <div class="d-flex flex-column align-end gap-1">
+                                                @if (p.Status == PayrollStatus.Approved)
+                                                {
+                                                    <MudChip T="string" Color="Color.Success" Size="Size.Small" Variant="Variant.Filled">معتمد ومرحل</MudChip>
+                                                }
+                                                else
+                                                {
+                                                    <MudChip T="string" Color="Color.Warning" Size="Size.Small" Variant="Variant.Filled">مسودة</MudChip>
+                                                }
+                                                <MudText Typo="Typo.caption" Class="font-weight-medium font-monospace">@p.TotalNetSalary.ToString("N2") د.ل</MudText>
+                                            </div>
+                                        </div>
+                                    </MudListItem>
+                                }
+                            </MudList>
+                        }
+                    </MudCardContent>
+                </MudCard>
+            </MudItem>
+
+            <!-- Right Side: Payroll Details -->
+            <MudItem xs="12" md="8">
+                @if (selectedPayroll == null)
+                {
+                    <MudPaper Outlined="true" Class="d-flex flex-column align-center justify-center pa-8 h-100" Style="min-height: 300px;">
+                        <MudIcon Icon="@Icons.Material.Filled.Payments" Size="Size.Large" Color="Color.Secondary" Style="font-size: 5rem; opacity: 0.3;" />
+                        <MudText Color="Color.Secondary" Class="mt-4">يرجى تحديد مسير رواتب من القائمة لاستعراض تفاصيله وتعديله أو اعتماده ترحيلياً.</MudText>
+                    </MudPaper>
+                }
+                else
+                {
+                    <MudCard Outlined="true" Class="h-100">
+                        <MudCardHeader>
+                            <CardHeaderContent>
+                                <div class="d-flex justify-space-between align-center">
+                                    <div>
+                                        <MudText Typo="Typo.h6">تفاصيل مسير الرواتب - @selectedPayroll.PeriodName</MudText>
+                                        <MudText Typo="Typo.caption" Color="Color.Secondary">الحالة الحالية: @(selectedPayroll.Status == PayrollStatus.Approved ? "معتمد ومرحل" : "مسودة")</MudText>
+                                    </div>
+                                    @if (selectedPayroll.Status == PayrollStatus.Draft)
+                                    {
+                                        <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.CheckCircle" OnClick="ApproveAndPostPayroll" Disabled="isApproving">
+                                            @if (isApproving)
+                                            {
+                                                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" />
+                                                <span>جاري الترحيل...</span>
+                                            }
+                                            else
+                                            {
+                                                <span>اعتماد وترحيل محاسبياً</span>
+                                            }
+                                        </MudButton>
+                                    }
+                                    else
+                                    {
+                                        <div class="d-flex align-center gap-2">
+                                            <MudIcon Icon="@Icons.Material.Filled.CloudDone" Color="Color.Success" />
+                                            <MudText Color="Color.Success" Class="font-weight-medium">تم ترحيله بقيد محاسبي رقم: </MudText>
+                                            @if (selectedPayroll.JournalEntry != null)
+                                            {
+                                                <MudLink Href="/accounting/journal-entries" Typo="Typo.body2" Underline="Underline.Always" Class="font-weight-bold font-monospace">
+                                                    @selectedPayroll.JournalEntry.EntryNumber
+                                                </MudLink>
+                                            }
+                                            else
+                                            {
+                                                <span class="font-weight-bold font-monospace">PR-@selectedPayroll.Id</span>
+                                            }
+                                        </div>
+                                    }
+                                </div>
+                            </CardHeaderContent>
+                        </MudCardHeader>
+                        <MudCardContent>
+                            <!-- Financial Summary Grid -->
+                            <MudGrid Class="mb-6">
+                                <MudItem xs="6" md="3">
+                                    <MudPaper Class="pa-4 text-center rounded-lg" Style="background: var(--mud-palette-background-grey);">
+                                        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">إجمالي الرواتب الأساسية</MudText>
+                                        <MudText Typo="Typo.subtitle1" Class="font-weight-bold font-monospace">@selectedPayroll.TotalBasicSalary.ToString("N2") د.ل</MudText>
+                                    </MudPaper>
+                                </MudItem>
+                                <MudItem xs="6" md="3">
+                                    <MudPaper Class="pa-4 text-center rounded-lg" Style="background: var(--mud-palette-background-grey);">
+                                        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">إجمالي البدلات</MudText>
+                                        <MudText Typo="Typo.subtitle1" Class="font-weight-bold font-monospace">@selectedPayroll.TotalAllowances.ToString("N2") د.ل</MudText>
+                                    </MudPaper>
+                                </MudItem>
+                                <MudItem xs="6" md="3">
+                                    <MudPaper Class="pa-4 text-center rounded-lg" Style="background: var(--mud-palette-background-grey);">
+                                        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">إجمالي الخصومات والغيابات</MudText>
+                                        <MudText Typo="Typo.subtitle1" Class="font-weight-bold font-monospace text-danger">@selectedPayroll.TotalDeductions.ToString("N2") د.ل</MudText>
+                                    </MudPaper>
+                                </MudItem>
+                                <MudItem xs="6" md="3">
+                                    <MudPaper Class="pa-4 text-center rounded-lg" Style="background: var(--mud-palette-primary-lighten);">
+                                        <MudText Typo="Typo.subtitle2" Class="mud-text-primary">صافي الرواتب المستحقة</MudText>
+                                        <MudText Typo="Typo.h6" Class="font-weight-bold font-monospace mud-text-primary">@selectedPayroll.TotalNetSalary.ToString("N2") د.ل</MudText>
+                                    </MudPaper>
+                                </MudItem>
+                            </MudGrid>
+
+                            <!-- Lines Detail Table -->
+                            <MudTable Items="@selectedPayroll.Lines" Dense="true" Hover="true" Bordered="true" Striped="true">
+                                <HeaderContent>
+                                    <MudTh>رقم الموظف</MudTh>
+                                    <MudTh>اسم الموظف</MudTh>
+                                    <MudTh>مركز التكلفة</MudTh>
+                                    <MudTh>الأساسي</MudTh>
+                                    <MudTh>البدلات</MudTh>
+                                    <MudTh>خصم الغياب</MudTh>
+                                    <MudTh>الصافي</MudTh>
+                                    <MudTh>ملاحظات</MudTh>
+                                </HeaderContent>
+                                <RowTemplate>
+                                    <MudTd>@context.Employee?.EmployeeNumber</MudTd>
+                                    <MudTd>@($"{context.Employee?.FirstNameAr} {context.Employee?.LastNameAr}")</MudTd>
+                                    <MudTd>
+                                        @if (context.Employee?.CostCenter != null)
+                                        {
+                                            <MudChip T="string" Color="Color.Info" Size="Size.Small" Variant="Variant.Outlined">@context.Employee.CostCenter.NameAr</MudChip>
+                                        }
+                                        else
+                                        {
+                                            <span style="color: var(--mud-palette-text-disabled);">عام / غير محدد</span>
+                                        }
+                                    </MudTd>
+                                    <MudTd Class="font-monospace">@context.BasicSalary.ToString("N2")</MudTd>
+                                    <MudTd Class="font-monospace">@((context.HousingAllowance + context.TransportationAllowance + context.OtherAllowances).ToString("N2"))</MudTd>
+                                    <MudTd Class="font-monospace text-danger">@context.AbsenceDeductions.ToString("N2")</MudTd>
+                                    <MudTd Class="font-monospace font-weight-bold">@context.NetSalary.ToString("N2")</MudTd>
+                                    <MudTd>@context.Notes</MudTd>
+                                </RowTemplate>
+                            </MudTable>
+                        </MudCardContent>
+                    </MudCard>
+                }
+            </MudItem>
+        </MudGrid>
+    }
+</MudContainer>
+
+<!-- Dialog: Generate Payroll -->
+<MudDialog @bind-Visible="isGenerateDialogOpen" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true }">
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@Icons.Material.Filled.PostAdd" Class="me-2 align-middle" />
+            توليد مسير رواتب جديد
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudGrid>
+            <MudItem xs="12">
+                <MudSelect T="int" @bind-Value="targetFiscalPeriodId" Label="الفترة المالية المفتوحة" Variant="Variant.Outlined">
+                    @foreach (var p in openPeriods)
+                    {
+                        <MudSelectItem Value="@p.Id">@p.PeriodName</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-2 d-block">
+                    سيقوم النظام باحتساب أيام غياب الموظفين بناءً على سجلات الحضور والانصراف خلال فترة الشهر المحددة وتطبيق لوائح الخصم.
+                </MudText>
+            </MudItem>
+        </MudGrid>
+        <div class="d-flex justify-end mt-4">
+            <MudButton OnClick="CloseGenerateDialog" Class="me-2">إلغاء</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="GeneratePayroll" Disabled="isGenerating">
+                @if (isGenerating)
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" />
+                    <span>جاري الاحتساب...</span>
+                }
+                else
+                {
+                    <span>توليد مسودة المسير</span>
+                }
+            </MudButton>
+        </div>
+    </DialogContent>
+</MudDialog>
+
+@code {
+    private bool isLoading = true;
+    private List<Domain.HR.Entities.Payroll> payrolls = new();
+    private Domain.HR.Entities.Payroll? selectedPayroll;
+
+    // Generate Dialog state
+    private bool isGenerateDialogOpen = false;
+    private bool isGenerating = false;
+    private int targetFiscalPeriodId;
+    private List<FiscalPeriodDto> openPeriods = new();
+
+    // Action states
+    private bool isApproving = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadPayrolls();
+        await LoadOpenFiscalPeriods();
+    }
+
+    private async Task LoadPayrolls()
+    {
+        isLoading = true;
+        try
+        {
+            var result = await Http.GetFromJsonAsync<List<Domain.HR.Entities.Payroll>>("api/Payroll");
+            if (result != null)
+            {
+                payrolls = result.OrderByDescending(p => p.IssueDate).ToList();
+                if (selectedPayroll != null)
+                {
+                    selectedPayroll = payrolls.FirstOrDefault(p => p.Id == selectedPayroll.Id);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("حدث خطأ أثناء تحميل مسيرات الرواتب", Severity.Error);
+            Console.WriteLine(ex.Message);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadOpenFiscalPeriods()
+    {
+        try
+        {
+            var result = await Http.GetFromJsonAsync<List<FiscalYearDto>>("api/FiscalYears");
+            if (result != null)
+            {
+                openPeriods = result
+                    .Where(y => !y.IsClosed)
+                    .SelectMany(y => y.Periods)
+                    .Where(p => !p.IsClosed)
+                    .ToList();
+
+                if (openPeriods.Count > 0)
+                {
+                    targetFiscalPeriodId = openPeriods.First().Id;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Failed to load fiscal periods: {ex.Message}");
+        }
+    }
+
+    private void OnPayrollSelected(Domain.HR.Entities.Payroll payroll)
+    {
+        selectedPayroll = payroll;
+    }
+
+    private void OpenGenerateDialog()
+    {
+        if (openPeriods.Count == 0)
+        {
+            Snackbar.Add("لا توجد فترات مالية مفتوحة لتوليد الرواتب لها", Severity.Warning);
+            return;
+        }
+        isGenerateDialogOpen = true;
+    }
+
+    private void CloseGenerateDialog()
+    {
+        isGenerateDialogOpen = false;
+    }
+
+    private async Task GeneratePayroll()
+    {
+        isGenerating = true;
+        try
+        {
+            var command = new GeneratePayrollCommand
+            {
+                FiscalPeriodId = targetFiscalPeriodId
+            };
+
+            var response = await Http.PostAsJsonAsync("api/Payroll/generate", command);
+            if (response.IsSuccessStatusCode)
+            {
+                var newId = await response.Content.ReadFromJsonAsync<int>();
+                Snackbar.Add("تم توليد مسودة مسير الرواتب بنجاح واحتساب الخصومات", Severity.Success);
+                await LoadPayrolls();
+                
+                // Select newly generated payroll
+                selectedPayroll = payrolls.FirstOrDefault(p => p.Id == newId);
+                CloseGenerateDialog();
+            }
+            else
+            {
+                var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                Snackbar.Add(error?.Message ?? "فشل توليد مسير الرواتب", Severity.Error);
+            }
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("حدث خطأ أثناء إرسال الطلب", Severity.Error);
+        }
+        finally
+        {
+            isGenerating = false;
+        }
+    }
+
+    private async Task ApproveAndPostPayroll()
+    {
+        if (selectedPayroll == null) return;
+
+        bool confirmed = await JS.InvokeAsync<bool>("confirm", $"هل أنت متأكد من اعتماد مسير الرواتب لشهر {selectedPayroll.PeriodName} وترحيله للقيود اليومية؟ لا يمكن التراجع عن هذا الإجراء.");
+        if (!confirmed) return;
+
+        isApproving = true;
+        try
+        {
+            var command = new ApprovePayrollCommand
+            {
+                PayrollId = selectedPayroll.Id
+            };
+
+            var response = await Http.PostAsJsonAsync("api/Payroll/approve", command);
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم اعتماد مسير الرواتب وترحيل القيد المحاسبي التلقائي بنجاح بالدينار الليبي (LYD)", Severity.Success);
+                await LoadPayrolls();
+            }
+            else
+            {
+                var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                Snackbar.Add(error?.Message ?? "فشل اعتماد مسير الرواتب", Severity.Error);
+            }
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("حدث خطأ أثناء الترحيل", Severity.Error);
+        }
+        finally
+        {
+            isApproving = false;
+        }
+    }
+
+    private class ErrorResponse
+    {
+        public string Message { get; set; } = string.Empty;
+    }
+}

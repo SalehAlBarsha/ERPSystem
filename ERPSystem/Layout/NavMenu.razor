@@ -94,9 +94,9 @@ else if (CurrentModule == "settings")
         <span>سجل التدقيق</span>
     </a>
 }
-else if (CurrentModule == "hr")
+else if (CurrentModule == "employees")
 {
-    <div class="erp-nav-label">عمليات الموارد البشرية</div>
+    <div class="erp-nav-label">إدارة الموظفين</div>
     <a href="/hr/employees" class="erp-nav-item @IsActive("/hr/employees")">
         <MudIcon Icon="@Icons.Material.Filled.Badge" class="nav-icon" Size="Size.Small" />
         <span>إدارة الموظفين</span>
@@ -104,6 +104,26 @@ else if (CurrentModule == "hr")
     <a href="/hr/org-structure" class="erp-nav-item @IsActive("/hr/org-structure")">
         <MudIcon Icon="@Icons.Material.Filled.AccountTree" class="nav-icon" Size="Size.Small" />
         <span>الهيكل التنظيمي</span>
+    </a>
+}
+else if (CurrentModule == "attendance")
+{
+    <div class="erp-nav-label">الحضور والانصراف</div>
+    <a href="/hr/attendance" class="erp-nav-item @IsActive("/hr/attendance")">
+        <MudIcon Icon="@Icons.Material.Filled.Fingerprint" class="nav-icon" Size="Size.Small" />
+        <span>الحضور والانصراف</span>
+    </a>
+    <a href="/hr/leaves" class="erp-nav-item @IsActive("/hr/leaves")">
+        <MudIcon Icon="@Icons.Material.Filled.DateRange" class="nav-icon" Size="Size.Small" />
+        <span>الإجازات</span>
+    </a>
+}
+else if (CurrentModule == "payroll")
+{
+    <div class="erp-nav-label">الرواتب والمسيرات</div>
+    <a href="/hr/payroll" class="erp-nav-item @IsActive("/hr/payroll")">
+        <MudIcon Icon="@Icons.Material.Filled.Payments" class="nav-icon" Size="Size.Small" />
+        <span>مسير الرواتب</span>
     </a>
 }
 else
@@ -138,7 +158,9 @@ else
         else if (CurrentPath.Contains("/sales")) CurrentModule = "sales";
         else if (CurrentPath.Contains("/inventory")) CurrentModule = "inventory";
         else if (CurrentPath.Contains("/settings")) CurrentModule = "settings";
-        else if (CurrentPath.Contains("/hr")) CurrentModule = "hr";
+        else if (CurrentPath.Contains("/hr/attendance") || CurrentPath.Contains("/hr/leaves")) CurrentModule = "attendance";
+        else if (CurrentPath.Contains("/hr/payroll")) CurrentModule = "payroll";
+        else if (CurrentPath.Contains("/hr")) CurrentModule = "employees";
         else CurrentModule = "dashboard";
     }
 

@@ -1,0 +1,149 @@
+using ERPSystem.Application.Common.Interfaces;
+using ERPSystem.Domain.HR.Enums;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace ERPSystem.Application.HR.Attendance.Queries;
+
+public class AttendanceReportDto
+{
+    public int Year { get; set; }
+    public int Month { get; set; }
+    public List<EmployeeAttendanceSummaryDto> Summaries { get; set; } = new();
+    public List<AttendanceRecordDetailDto> IndividualRecords { get; set; } = new();
+}
+
+public class EmployeeAttendanceSummaryDto
+{
+    public int EmployeeId { get; set; }
+    public string EmployeeNumber { get; set; } = string.Empty;
+    public string EmployeeNameAr { get; set; } = string.Empty;
+    public string DepartmentName { get; set; } = string.Empty;
+    public string PositionName { get; set; } = string.Empty;
+    public int PresentCount { get; set; }
+    public int AbsentCount { get; set; }
+    public int LateCount { get; set; }
+    public int OnLeaveCount { get; set; }
+    public double TotalWorkHours { get; set; }
+}
+
+public class AttendanceRecordDetailDto
+{
+    public int Id { get; set; }
+    public DateTime Date { get; set; }
+    public AttendanceStatus Status { get; set; }
+    public DateTime? CheckInTime { get; set; }
+    public DateTime? CheckOutTime { get; set; }
+    public string? CheckInDevice { get; set; }
+    public string? CheckOutDevice { get; set; }
+    public double? CheckInLatitude { get; set; }
+    public double? CheckInLongitude { get; set; }
+    public double? CheckOutLatitude { get; set; }
+    public double? CheckOutLongitude { get; set; }
+    public string? Notes { get; set; }
+}
+
+public class GetAttendanceReportQuery : IRequest<AttendanceReportDto>
+{
+    public int Year { get; set; }
+    public int Month { get; set; }
+    public int? EmployeeId { get; set; }
+}
+
+public class GetAttendanceReportQueryHandler : IRequestHandler<GetAttendanceReportQuery, AttendanceReportDto>
+{
+    private readonly IERPDbContext _context;
+
+    public GetAttendanceReportQueryHandler(IERPDbContext context)
+    {
+        _context = context;
+    }
+
+    public async Task<AttendanceReportDto> Handle(GetAttendanceReportQuery request, CancellationToken cancellationToken)
+    {
+        var startDate = new DateTime(request.Year, request.Month, 1);
+        var endDate = startDate.AddMonths(1).AddDays(-1);
+
+        var report = new AttendanceReportDto
+        {
+            Year = request.Year,
+            Month = request.Month
+        };
+
+        // Fetch all active employees
+        var employeesQuery = _context.Employees
+            .Include(e => e.Department)
+            .Include(e => e.Position)
+            .Where(e => e.IsActive);
+
+        if (request.EmployeeId.HasValue)
+        {
+            employeesQuery = employeesQuery.Where(e => e.Id == request.EmployeeId.Value);
+        }
+
+        var employees = await employeesQuery.ToListAsync(cancellationToken);
+
+        // Fetch all attendance records for this month
+        var records = await _context.AttendanceRecords
+            .Where(a => a.Date >= startDate && a.Date <= endDate)
+            .ToListAsync(cancellationToken);
+
+        foreach (var emp in employees)
+        {
+            var empRecords = records.Where(r => r.EmployeeId == emp.Id).ToList();
+
+            var summary = new EmployeeAttendanceSummaryDto
+            {
+                EmployeeId = emp.Id,
+                EmployeeNumber = emp.EmployeeNumber,
+                EmployeeNameAr = $"{emp.FirstNameAr} {emp.LastNameAr}",
+                DepartmentName = emp.Department?.NameAr ?? "غير محدد",
+                PositionName = emp.Position?.TitleAr ?? "غير محدد",
+                PresentCount = empRecords.Count(r => r.Status == AttendanceStatus.Present || r.Status == AttendanceStatus.Late),
+                AbsentCount = empRecords.Count(r => r.Status == AttendanceStatus.Absent),
+                LateCount = empRecords.Count(r => r.Status == AttendanceStatus.Late),
+                OnLeaveCount = empRecords.Count(r => r.Status == AttendanceStatus.OnLeave)
+            };
+
+            // Calculate work hours
+            double totalWorkHours = 0;
+            foreach (var rec in empRecords)
+            {
+                if (rec.CheckInTime.HasValue && rec.CheckOutTime.HasValue)
+                {
+                    totalWorkHours += (rec.CheckOutTime.Value - rec.CheckInTime.Value).TotalHours;
+                }
+            }
+            summary.TotalWorkHours = Math.Round(totalWorkHours, 2);
+
+            report.Summaries.Add(summary);
+
+            // If we are querying a single employee, populate individual records
+            if (request.EmployeeId.HasValue)
+            {
+                report.IndividualRecords = empRecords.Select(r => new AttendanceRecordDetailDto
+                {
+                    Id = r.Id,
+                    Date = r.Date,
+                    Status = r.Status,
+                    CheckInTime = r.CheckInTime,
+                    CheckOutTime = r.CheckOutTime,
+                    CheckInDevice = r.CheckInDevice,
+                    CheckOutDevice = r.CheckOutDevice,
+                    CheckInLatitude = r.CheckInLatitude,
+                    CheckInLongitude = r.CheckInLongitude,
+                    CheckOutLatitude = r.CheckOutLatitude,
+                    CheckOutLongitude = r.CheckOutLongitude,
+                    Notes = r.Notes
+                }).OrderBy(r => r.Date).ToList();
+            }
+        }
+
+        return report;
+    }
+}

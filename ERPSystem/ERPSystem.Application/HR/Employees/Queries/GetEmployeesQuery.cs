@@ -27,6 +27,7 @@ public class GetEmployeesQueryHandler : IRequestHandler<GetEmployeesQuery, List<
             .Include(e => e.User)
             .Include(e => e.Department)
             .Include(e => e.Position)
+            .Include(e => e.CostCenter)
             .ToListAsync(cancellationToken);
     }
 }

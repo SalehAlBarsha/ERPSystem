@@ -81,7 +81,13 @@ public static class DbInitializer
                 new SystemSetting { Key = "DefaultCurrency", Value = "LYD", Group = "Accounting" },
                 new SystemSetting { Key = "EnableAuditLog", Value = "true", Group = "Security" },
                 new SystemSetting { Key = "ReportHeader", Value = "رأس التقرير الافتراضي", Group = "Printing" },
-                new SystemSetting { Key = "ReportFooter", Value = "تذييل التقرير الافتراضي", Group = "Printing" }
+                new SystemSetting { Key = "ReportFooter", Value = "تذييل التقرير الافتراضي", Group = "Printing" },
+                
+                // HR Regulations & Account Bindings
+                new SystemSetting { Key = "PayrollExpenseAccountId", Value = "", Group = "HR" },
+                new SystemSetting { Key = "PayrollPayableAccountId", Value = "", Group = "HR" },
+                new SystemSetting { Key = "HRAbsenceDeductionRate", Value = "1.0", Group = "HR" },
+                new SystemSetting { Key = "HRGracePeriodMinutes", Value = "15", Group = "HR" }
             };
             context.SystemSettings.AddRange(settings);
             context.SaveChanges();
@@ -118,7 +124,19 @@ public static class DbInitializer
                 new Permission { Code = "MasterData.Vendors", NameAr = "الموردين", Module = "Accounting", Group = "MasterData" },
                 new Permission { Code = "MasterData.Banks", NameAr = "البنوك", Module = "Accounting", Group = "MasterData" },
                 new Permission { Code = "MasterData.Safes", NameAr = "الخزائن", Module = "Accounting", Group = "MasterData" },
-                new Permission { Code = "MasterData.Currencies", NameAr = "العملات", Module = "Accounting", Group = "MasterData" }
+                new Permission { Code = "MasterData.Currencies", NameAr = "العملات", Module = "Accounting", Group = "MasterData" },
+                
+                // HR Modules (Leaves, Attendance, Payroll)
+                new Permission { Code = "Leaves.View", NameAr = "عرض الإجازات", Module = "HR", Group = "Leaves" },
+                new Permission { Code = "Leaves.Create", NameAr = "طلب إجازة", Module = "HR", Group = "Leaves" },
+                new Permission { Code = "Leaves.Approve", NameAr = "اعتماد الإجازات", Module = "HR", Group = "Leaves" },
+                
+                new Permission { Code = "Attendance.View", NameAr = "عرض الحضور", Module = "HR", Group = "Attendance" },
+                new Permission { Code = "Attendance.Edit", NameAr = "تسجيل الحضور والغياب", Module = "HR", Group = "Attendance" },
+                
+                new Permission { Code = "Payroll.View", NameAr = "عرض مسيرات الرواتب", Module = "HR", Group = "Payroll" },
+                new Permission { Code = "Payroll.Create", NameAr = "إنشاء مسير رواتب", Module = "HR", Group = "Payroll" },
+                new Permission { Code = "Payroll.Post", NameAr = "اعتماد وترحيل الرواتب", Module = "HR", Group = "Payroll" }
             };
             context.Permissions.AddRange(permissions);
             context.SaveChanges();

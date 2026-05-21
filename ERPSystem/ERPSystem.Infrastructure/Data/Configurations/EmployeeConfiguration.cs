@@ -30,6 +30,12 @@ public class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
                .HasForeignKey(e => e.PositionId)
                .OnDelete(DeleteBehavior.Restrict);
 
+        // Relationship to Cost Center
+        builder.HasOne(e => e.CostCenter)
+               .WithMany()
+               .HasForeignKey(e => e.CostCenterId)
+               .OnDelete(DeleteBehavior.Restrict);
+
         // Optional relationship to AppUser
         // Make UserId unique so a user cannot be assigned to multiple employees
         builder.HasIndex(e => e.UserId).IsUnique().HasFilter("[UserId] IS NOT NULL");

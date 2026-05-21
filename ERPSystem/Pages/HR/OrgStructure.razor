@@ -12,9 +12,9 @@
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
     <MudText Typo="Typo.h5" Class="mb-4">الهيكل التنظيمي</MudText>
 
-    <MudTabs Elevation="4" Rounded="true" Color="Color.Primary" ApplyEffectsToContainer="true" PanelClass="pa-6">
+    <MudTabs Elevation="4" Rounded="true" Color="Color.Primary" ApplyEffectsToContainer="true">
         <!-- Departments Tab -->
-        <MudTabPanel Text="إدارة الأقسام" Icon="@Icons.Material.Filled.AccountTree">
+        <MudTabPanel Text="إدارة الأقسام" Icon="@Icons.Material.Filled.AccountTree" PanelClass="pa-6">
             <div class="d-flex justify-space-between align-center mb-4">
                 <MudText Typo="Typo.h6">الأقسام الإدارية</MudText>
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDeptDialog">
@@ -73,7 +73,7 @@
         </MudTabPanel>
 
         <!-- Positions Tab -->
-        <MudTabPanel Text="المسميات الوظيفية" Icon="@Icons.Material.Filled.Badge">
+        <MudTabPanel Text="المسميات الوظيفية" Icon="@Icons.Material.Filled.Badge" PanelClass="pa-6">
             <div class="d-flex justify-space-between align-center mb-4">
                 <MudText Typo="Typo.h6">المسميات الوظيفية والوظائف</MudText>
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreatePosDialog">
@@ -121,7 +121,7 @@
         </MudTabPanel>
 
         <!-- Org Chart Tab -->
-        <MudTabPanel Text="المخطط الهيكلي" Icon="@Icons.Material.Filled.Schema">
+        <MudTabPanel Text="المخطط الهيكلي" Icon="@Icons.Material.Filled.Schema" PanelClass="pa-6">
             <div class="d-flex justify-space-between align-center mb-4">
                 <MudText Typo="Typo.h6">الهيكل الوظيفي والتنظيمي للمؤسسة</MudText>
                 <div class="d-flex align-center gap-2">

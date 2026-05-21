@@ -1,5 +1,6 @@
 @inherits LayoutComponentBase
 @inject NavigationManager NavigationManager
+@inject IJSRuntime JS
 
 <MudThemeProvider @ref="@_themeProvider" @bind-IsDarkMode="@_isDarkMode" Theme="_theme" />
 
@@ -23,7 +24,7 @@
 
         <div class="erp-topbar-actions">
             <MudIconButton Icon="@Icons.Material.Filled.Brightness4" Size="Size.Small"
-                           OnClick="@((e) => _isDarkMode = !_isDarkMode)" />
+                           OnClick="ToggleDarkMode" />
             <MudIconButton Icon="@Icons.Material.Outlined.Notifications" Size="Size.Small" />
             <MudIconButton Icon="@Icons.Material.Filled.Settings" Size="Size.Small" />
         </div>
@@ -78,10 +79,20 @@
                 <span class="erp-dock-tooltip">التقارير</span>
                 <MudIcon Icon="@Icons.Material.Filled.Assessment" />
             </button>
-            <button class="erp-dock-item @(_selectedModule == "hr" ? "active" : "")"
-                    @onclick="@(() => NavigateTo("hr"))">
+            <button class="erp-dock-item @(_selectedModule == "employees" ? "active" : "")"
+                    @onclick="@(() => NavigateTo("hr/employees"))">
                 <span class="erp-dock-tooltip">الموظفين</span>
                 <MudIcon Icon="@Icons.Material.Filled.People" />
+            </button>
+            <button class="erp-dock-item @(_selectedModule == "attendance" ? "active" : "")"
+                    @onclick="@(() => NavigateTo("hr/attendance"))">
+                <span class="erp-dock-tooltip">الحضور والانصراف</span>
+                <MudIcon Icon="@Icons.Material.Filled.Fingerprint" />
+            </button>
+            <button class="erp-dock-item @(_selectedModule == "payroll" ? "active" : "")"
+                    @onclick="@(() => NavigateTo("hr/payroll"))">
+                <span class="erp-dock-tooltip">المرتبات</span>
+                <MudIcon Icon="@Icons.Material.Filled.Payments" />
             </button>
             <button class="erp-dock-item @(_selectedModule == "settings" ? "active" : "")"
                     @onclick="@(() => NavigateTo("settings"))">
@@ -108,6 +119,16 @@
         };
     }
 
+    private async Task ToggleDarkMode()
+    {
+        _isDarkMode = !_isDarkMode;
+        try
+        {
+            await JS.InvokeVoidAsync("eval", $"document.documentElement.setAttribute('data-theme', '{(_isDarkMode ? "dark" : "light")}')");
+        }
+        catch { }
+    }
+
     void UpdateModule(string uri)
     {
         uri = uri.ToLower();
@@ -115,7 +136,9 @@
         else if (uri.Contains("/sales")) _selectedModule = "sales";
         else if (uri.Contains("/inventory")) _selectedModule = "inventory";
         else if (uri.Contains("/settings")) _selectedModule = "settings";
-        else if (uri.Contains("/hr")) _selectedModule = "hr";
+        else if (uri.Contains("/hr/attendance") || uri.Contains("/hr/leaves")) _selectedModule = "attendance";
+        else if (uri.Contains("/hr/payroll")) _selectedModule = "payroll";
+        else if (uri.Contains("/hr")) _selectedModule = "employees";
         else if (uri.Contains("/reports")) _selectedModule = "reports";
         else if (uri.Contains("/finance")) _selectedModule = "finance";
         else _selectedModule = "dashboard";
@@ -129,7 +152,9 @@
             "sales" => "المبيعات",
             "inventory" => "المخزون",
             "settings" => "الإعدادات",
-            "hr" => "الموارد البشرية",
+            "employees" => "الموظفين",
+            "attendance" => "الحضور والانصراف",
+            "payroll" => "المرتبات",
             "reports" => "التقارير",
             "finance" => "المالية",
             _ => "الرئيسية"
@@ -144,7 +169,9 @@
             "sales" => Icons.Material.Filled.ShoppingCart,
             "inventory" => Icons.Material.Filled.Inventory2,
             "settings" => Icons.Material.Filled.Settings,
-            "hr" => Icons.Material.Filled.People,
+            "employees" => Icons.Material.Filled.People,
+            "attendance" => Icons.Material.Filled.Fingerprint,
+            "payroll" => Icons.Material.Filled.Payments,
             "reports" => Icons.Material.Filled.Assessment,
             "finance" => Icons.Material.Filled.AttachMoney,
             _ => Icons.Material.Filled.GridView

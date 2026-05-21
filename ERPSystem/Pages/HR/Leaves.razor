@@ -1,0 +1,317 @@
+@page "/hr/leaves"
+@using ERPSystem.Domain.HR.Entities
+@using ERPSystem.Domain.HR.Enums
+@using ERPSystem.Application.HR.Leaves.Commands
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <div class="d-flex justify-space-between align-center mb-4">
+        <MudText Typo="Typo.h5">إدارة الإجازات</MudText>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
+            تقديم طلب إجازة جديد
+        </MudButton>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="d-flex justify-center my-8">
+            <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+        </div>
+    }
+    else
+    {
+        <MudCard Outlined="true" Class="mb-4">
+            <MudCardContent>
+                <MudGrid>
+                    <MudItem xs="12" md="4">
+                        <MudSelect T="int?" Value="selectedFilterEmployeeId" ValueChanged="OnFilterEmployeeChanged" Label="تصفية بحسب الموظف" Variant="Variant.Outlined" Clearable="true">
+                            <MudSelectItem T="int?" Value="@((int?)null)">كل الموظفين</MudSelectItem>
+                            @foreach (var emp in employees)
+                            {
+                                <MudSelectItem T="int?" Value="@((int?)emp.Id)">@($"{emp.EmployeeNumber} - {emp.FirstNameAr} {emp.LastNameAr}")</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                </MudGrid>
+            </MudCardContent>
+        </MudCard>
+
+        <MudTable Items="@leaveRequests" Dense="true" Hover="true" Bordered="true" Striped="true">
+            <HeaderContent>
+                <MudTh>رقم الموظف</MudTh>
+                <MudTh>اسم الموظف</MudTh>
+                <MudTh>نوع الإجازة</MudTh>
+                <MudTh>تاريخ البدء</MudTh>
+                <MudTh>تاريخ الانتهاء</MudTh>
+                <MudTh>الأيام</MudTh>
+                <MudTh>السبب</MudTh>
+                <MudTh>الحالة</MudTh>
+                <MudTh>الاعتماد بواسطة</MudTh>
+                <MudTh>الإجراءات</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="رقم الموظف">@context.Employee?.EmployeeNumber</MudTd>
+                <MudTd DataLabel="اسم الموظف">@($"{context.Employee?.FirstNameAr} {context.Employee?.LastNameAr}")</MudTd>
+                <MudTd DataLabel="نوع الإجازة">@GetLeaveTypeName(context.LeaveType)</MudTd>
+                <MudTd DataLabel="تاريخ البدء">@context.StartDate.ToString("yyyy/MM/dd")</MudTd>
+                <MudTd DataLabel="تاريخ الانتهاء">@context.EndDate.ToString("yyyy/MM/dd")</MudTd>
+                <MudTd DataLabel="الأيام">@((context.EndDate - context.StartDate).Days + 1)</MudTd>
+                <MudTd DataLabel="السبب">@context.Reason</MudTd>
+                <MudTd DataLabel="الحالة">
+                    @switch (context.Status)
+                    {
+                        case LeaveStatus.Pending:
+                            <MudChip T="string" Color="Color.Warning" Size="Size.Small">معلق</MudChip>
+                            break;
+                        case LeaveStatus.Approved:
+                            <MudChip T="string" Color="Color.Success" Size="Size.Small">مقبول</MudChip>
+                            break;
+                        case LeaveStatus.Rejected:
+                            <MudChip T="string" Color="Color.Error" Size="Size.Small">مرفوض</MudChip>
+                            break;
+                    }
+                </MudTd>
+                <MudTd DataLabel="الاعتماد بواسطة">
+                    @if (context.ApprovedBy != null)
+                    {
+                        <span>@context.ApprovedBy.FullNameAr</span>
+                    }
+                    else if (context.Status != LeaveStatus.Pending)
+                    {
+                        <span style="color: var(--mud-palette-text-disabled);">النظام</span>
+                    }
+                    else
+                    {
+                        <span style="color: var(--mud-palette-text-disabled);">-</span>
+                    }
+                </MudTd>
+                <MudTd DataLabel="الإجراءات">
+                    @if (context.Status == LeaveStatus.Pending)
+                    {
+                        <div class="d-flex gap-1">
+                            <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Small" OnClick="@(() => UpdateStatus(context.Id, LeaveStatus.Approved))">موافقة</MudButton>
+                            <MudButton Variant="Variant.Filled" Color="Color.Error" Size="Size.Small" OnClick="@(() => UpdateStatus(context.Id, LeaveStatus.Rejected))">رفض</MudButton>
+                        </div>
+                    }
+                    else
+                    {
+                        <span style="color: var(--mud-palette-text-disabled);">مكتمل</span>
+                    }
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
+</MudContainer>
+
+<MudDialog @bind-Visible="isDialogOpen" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true }">
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@Icons.Material.Filled.NoteAdd" Class="me-2 align-middle" />
+            تقديم طلب إجازة جديد
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <EditForm Model="@leaveModel" OnValidSubmit="SaveLeaveRequest">
+            <DataAnnotationsValidator />
+            <MudGrid>
+                <MudItem xs="12">
+                    <MudSelect T="int" @bind-Value="leaveModel.EmployeeId" Label="الموظف" Required="true" Variant="Variant.Outlined">
+                        @foreach (var emp in employees)
+                        {
+                            <MudSelectItem T="int" Value="@emp.Id">@($"{emp.EmployeeNumber} - {emp.FirstNameAr} {emp.LastNameAr}")</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12">
+                    <MudSelect T="LeaveType" @bind-Value="leaveModel.LeaveType" Label="نوع الإجازة" Required="true" Variant="Variant.Outlined">
+                        <MudSelectItem Value="@LeaveType.Annual">إجازة سنوية</MudSelectItem>
+                        <MudSelectItem Value="@LeaveType.Sick">إجازة مرضية</MudSelectItem>
+                        <MudSelectItem Value="@LeaveType.Emergency">إجازة طارئة</MudSelectItem>
+                        <MudSelectItem Value="@LeaveType.Unpaid">إجازة بدون راتب</MudSelectItem>
+                        <MudSelectItem Value="@LeaveType.Maternity">إجازة أمومة</MudSelectItem>
+                        <MudSelectItem Value="@LeaveType.Paternity">إجازة أبوة</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudDatePicker @bind-Date="leaveModel.StartDate" Label="تاريخ البدء" Required="true" Variant="Variant.Outlined" Editable="true" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudDatePicker @bind-Date="leaveModel.EndDate" Label="تاريخ الانتهاء" Required="true" Variant="Variant.Outlined" Editable="true" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="leaveModel.Reason" Label="السبب / الملاحظات" Required="true" Variant="Variant.Outlined" Lines="3" />
+                </MudItem>
+            </MudGrid>
+            <div class="d-flex justify-end mt-4">
+                <MudButton OnClick="CloseDialog" Class="me-2">إلغاء</MudButton>
+                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary">إرسال الطلب</MudButton>
+            </div>
+        </EditForm>
+    </DialogContent>
+</MudDialog>
+
+@code {
+    private bool isLoading = true;
+    private List<LeaveRequest> leaveRequests = new();
+    private List<Employee> employees = new();
+    private int? selectedFilterEmployeeId;
+    private bool isDialogOpen = false;
+    private LeaveRequestFormModel leaveModel = new();
+
+    private class LeaveRequestFormModel
+    {
+        public int EmployeeId { get; set; }
+        public LeaveType LeaveType { get; set; } = LeaveType.Annual;
+        public DateTime? StartDate { get; set; } = DateTime.Today;
+        public DateTime? EndDate { get; set; } = DateTime.Today.AddDays(1);
+        public string Reason { get; set; } = string.Empty;
+        public string Notes { get; set; } = string.Empty;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadEmployees();
+        await LoadLeaveRequests();
+    }
+
+    private async Task LoadEmployees()
+    {
+        try
+        {
+            var result = await Http.GetFromJsonAsync<List<Employee>>("api/Employees");
+            if (result != null) employees = result.Where(e => e.IsActive).ToList();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+        }
+    }
+
+    private async Task LoadLeaveRequests()
+    {
+        isLoading = true;
+        try
+        {
+            var url = "api/Leaves";
+            if (selectedFilterEmployeeId.HasValue)
+            {
+                url += $"?employeeId={selectedFilterEmployeeId.Value}";
+            }
+            var result = await Http.GetFromJsonAsync<List<LeaveRequest>>(url);
+            if (result != null) leaveRequests = result;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("حدث خطأ أثناء تحميل طلبات الإجازات", Severity.Error);
+            Console.WriteLine(ex.Message);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task OnFilterEmployeeChanged(int? empId)
+    {
+        selectedFilterEmployeeId = empId;
+        await LoadLeaveRequests();
+    }
+
+    private void OpenCreateDialog()
+    {
+        leaveModel = new LeaveRequestFormModel();
+        if (employees.Count > 0)
+        {
+            leaveModel.EmployeeId = employees.First().Id;
+        }
+        isDialogOpen = true;
+    }
+
+    private void CloseDialog()
+    {
+        isDialogOpen = false;
+    }
+
+    private async Task SaveLeaveRequest()
+    {
+        try
+        {
+            if (leaveModel.EndDate < leaveModel.StartDate)
+            {
+                Snackbar.Add("تاريخ الانتهاء لا يمكن أن يكون قبل تاريخ البدء", Severity.Warning);
+                return;
+            }
+
+            var command = new CreateLeaveRequestCommand
+            {
+                EmployeeId = leaveModel.EmployeeId,
+                LeaveType = leaveModel.LeaveType,
+                StartDate = leaveModel.StartDate ?? DateTime.Today,
+                EndDate = leaveModel.EndDate ?? DateTime.Today,
+                Reason = leaveModel.Reason,
+                Notes = leaveModel.Notes
+            };
+
+            var response = await Http.PostAsJsonAsync("api/Leaves", command);
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم تقديم طلب الإجازة بنجاح", Severity.Success);
+                await LoadLeaveRequests();
+                CloseDialog();
+            }
+            else
+            {
+                var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                Snackbar.Add(error?.Message ?? "فشل تقديم طلب الإجازة", Severity.Error);
+            }
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("حدث خطأ أثناء إرسال الطلب", Severity.Error);
+        }
+    }
+
+    private async Task UpdateStatus(int leaveId, LeaveStatus status)
+    {
+        try
+        {
+            var response = await Http.PutAsJsonAsync($"api/Leaves/{leaveId}/status", new { status = status });
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم تحديث حالة طلب الإجازة بنجاح", Severity.Success);
+                await LoadLeaveRequests();
+            }
+            else
+            {
+                var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                Snackbar.Add(error?.Message ?? "فشل تحديث حالة الطلب", Severity.Error);
+            }
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("حدث خطأ أثناء التحديث", Severity.Error);
+        }
+    }
+
+    private string GetLeaveTypeName(LeaveType type)
+    {
+        return type switch
+        {
+            LeaveType.Annual => "سنوية",
+            LeaveType.Sick => "مرضية",
+            LeaveType.Emergency => "طارئة",
+            LeaveType.Unpaid => "بدون راتب",
+            LeaveType.Maternity => "أمومة",
+            LeaveType.Paternity => "أبوة",
+            _ => "أخرى"
+        };
+    }
+
+    private class ErrorResponse
+    {
+        public string Message { get; set; } = string.Empty;
+    }
+}

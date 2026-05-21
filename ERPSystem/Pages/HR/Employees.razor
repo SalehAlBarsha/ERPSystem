@@ -4,6 +4,7 @@
 @using ERPSystem.Domain.HR.Entities
 @using ERPSystem.Domain.Identity.Entities
 @using ERPSystem.Domain.System.Entities
+@using ERPSystem.Application.Accounting.CostCenters
 @using System.Net.Http.Json
 @inject HttpClient Http
 @inject ISnackbar Snackbar
@@ -119,6 +120,10 @@
                                             <div class="d-flex justify-space-between">
                                                 <MudText Typo="Typo.body2" Color="Color.Secondary">رقم العقد:</MudText>
                                                 <MudText Typo="Typo.body2" Class="font-weight-medium">@(context.ContractNumber ?? "-")</MudText>
+                                            </div>
+                                            <div class="d-flex justify-space-between">
+                                                <MudText Typo="Typo.body2" Color="Color.Secondary">مركز التكلفة:</MudText>
+                                                <MudText Typo="Typo.body2" Class="font-weight-medium">@(context.CostCenter?.NameAr ?? "عام / غير محدد")</MudText>
                                             </div>
                                             <div class="d-flex justify-space-between">
                                                 <MudText Typo="Typo.body2" Color="Color.Secondary">نوع العقد:</MudText>
@@ -285,6 +290,15 @@
                                 }
                             </MudSelect>
                         </MudItem>
+                        <MudItem xs="12" md="6">
+                            <MudSelect T="int?" @bind-Value="employeeModel.CostCenterId" Label="مركز التكلفة" Variant="Variant.Outlined" Clearable="true">
+                                <MudSelectItem T="int?" Value="@((int?)null)">عام / غير محدد</MudSelectItem>
+                                @foreach (var cc in costCenters)
+                                {
+                                    <MudSelectItem T="int?" Value="@((int?)cc.Id)">@($"{cc.Code} - {cc.NameAr}")</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudItem>
                         <MudItem xs="12" md="6" Class="d-flex align-center">
                             <MudSwitch @bind-Value="employeeModel.IsActive" Label="الموظف نشط" Color="Color.Primary" />
                         </MudItem>
@@ -369,6 +383,7 @@
     private List<AppUser> users = new();
     private List<Department> departments = new();
     private List<ERPSystem.Domain.HR.Entities.Position> positions = new();
+    private List<CostCenterDto> costCenters = new();
 
     private bool isDialogOpen = false;
     private bool isEditing = false;
@@ -397,6 +412,7 @@
         public string? LastNameEn { get; set; }
         public int? DepartmentId { get; set; }
         public int? PositionId { get; set; }
+        public int? CostCenterId { get; set; }
         public DateTime? HireDate { get; set; } = DateTime.Today;
         public bool IsActive { get; set; } = true;
         public int? UserId { get; set; }
@@ -570,11 +586,13 @@
             var usersResult = await Http.GetFromJsonAsync<List<AppUser>>("api/Users");
             var departmentsResult = await Http.GetFromJsonAsync<List<Department>>("api/Departments");
             var positionsResult = await Http.GetFromJsonAsync<List<ERPSystem.Domain.HR.Entities.Position>>("api/Positions");
+            var costCentersResult = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters");
 
             if (employeesResult != null) employees = employeesResult;
             if (usersResult != null) users = usersResult;
             if (departmentsResult != null) departments = departmentsResult;
             if (positionsResult != null) positions = positionsResult;
+            if (costCentersResult != null) costCenters = costCentersResult;
 
             try
             {
@@ -628,6 +646,7 @@
             LastNameEn = emp.LastNameEn,
             DepartmentId = emp.DepartmentId,
             PositionId = emp.PositionId,
+            CostCenterId = emp.CostCenterId,
             HireDate = emp.HireDate,
             IsActive = emp.IsActive,
             UserId = emp.UserId,
@@ -668,6 +687,7 @@
                     LastNameEn = employeeModel.LastNameEn,
                     DepartmentId = employeeModel.DepartmentId,
                     PositionId = employeeModel.PositionId,
+                    CostCenterId = employeeModel.CostCenterId,
                     HireDate = employeeModel.HireDate ?? DateTime.Today,
                     IsActive = employeeModel.IsActive,
                     UserId = employeeModel.UserId,
@@ -707,6 +727,7 @@
                     LastNameEn = employeeModel.LastNameEn,
                     DepartmentId = employeeModel.DepartmentId,
                     PositionId = employeeModel.PositionId,
+                    CostCenterId = employeeModel.CostCenterId,
                     HireDate = employeeModel.HireDate ?? DateTime.Today,
                     IsActive = employeeModel.IsActive,
                     UserId = employeeModel.UserId,

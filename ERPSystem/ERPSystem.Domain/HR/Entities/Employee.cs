@@ -1,5 +1,6 @@
 using ERPSystem.Domain.Common;
 using ERPSystem.Domain.Identity.Entities;
+using ERPSystem.Domain.Accounting.Entities;
 using System;
 
 namespace ERPSystem.Domain.HR.Entities;
@@ -21,6 +22,10 @@ public class Employee : AuditableEntity
     // Position Relationship
     public int? PositionId { get; set; }
     public Position? Position { get; set; }
+
+    // Cost Center Relationship
+    public int? CostCenterId { get; set; }
+    public CostCenter? CostCenter { get; set; }
 
     // Link to System User
     public int? UserId { get; set; }

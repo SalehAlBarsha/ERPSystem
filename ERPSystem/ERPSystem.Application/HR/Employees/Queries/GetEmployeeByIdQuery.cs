@@ -27,6 +27,7 @@ public class GetEmployeeByIdQueryHandler : IRequestHandler<GetEmployeeByIdQuery,
             .Include(e => e.User)
             .Include(e => e.Department)
             .Include(e => e.Position)
+            .Include(e => e.CostCenter)
             .FirstOrDefaultAsync(e => e.Id == request.Id, cancellationToken);
     }
 }

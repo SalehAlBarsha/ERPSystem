@@ -32,5 +32,11 @@ public interface IERPDbContext
     DbSet<AuditLog> AuditLogs { get; }
     DbSet<SystemSetting> SystemSettings { get; }
     
+    // HR Phase 2 DbSets
+    DbSet<LeaveRequest> LeaveRequests { get; }
+    DbSet<AttendanceRecord> AttendanceRecords { get; }
+    DbSet<Payroll> Payrolls { get; }
+    DbSet<PayrollLine> PayrollLines { get; }
+    
     Task<int> SaveChangesAsync(CancellationToken cancellationToken);
 }

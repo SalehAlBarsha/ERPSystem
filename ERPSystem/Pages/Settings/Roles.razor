@@ -52,7 +52,7 @@
     }
 </MudContainer>
 
-<MudDialog @bind-Visible="isDialogOpen" MaxWidth="MaxWidth.Medium" FullWidth="true">
+<MudDialog @bind-Visible="isDialogOpen" Options="dialogOptions">
     <TitleContent>
         <MudText Typo="Typo.h6">@(isEditing ? "تعديل دور" : "إضافة دور جديد")</MudText>
     </TitleContent>
@@ -107,6 +107,7 @@
     private bool isDialogOpen = false;
     private bool isEditing = false;
     private RoleFormModel roleModel = new();
+    private DialogOptions dialogOptions = new() { MaxWidth = MaxWidth.Medium, FullWidth = true };
 
     private class RoleFormModel
     {

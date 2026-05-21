@@ -17,6 +17,7 @@ public class CreateEmployeeCommand : IRequest<int>
     public string? LastNameEn { get; set; }
     public int? DepartmentId { get; set; }
     public int? PositionId { get; set; }
+    public int? CostCenterId { get; set; }
     public DateTime HireDate { get; set; }
     public bool IsActive { get; set; } = true;
     public int? UserId { get; set; }
@@ -72,6 +73,7 @@ public class CreateEmployeeCommandHandler : IRequestHandler<CreateEmployeeComman
             LastNameEn = request.LastNameEn,
             DepartmentId = request.DepartmentId,
             PositionId = request.PositionId,
+            CostCenterId = request.CostCenterId,
             HireDate = request.HireDate,
             IsActive = request.IsActive,
             UserId = request.UserId,
