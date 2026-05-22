@@ -247,7 +247,7 @@
                     <MudSelect T="int" @bind-Value="reportYear" Label="السنة" Variant="Variant.Outlined">
                         @for (int y = 2030; y >= 2019; y--)
                         {
-                            <MudSelectItem Value="@y">@y</MudSelectItem>
+                            <MudSelectItem T="int" Value="@y">@y</MudSelectItem>
                         }
                     </MudSelect>
                 </MudItem>
@@ -255,7 +255,7 @@
                     <MudSelect T="int" @bind-Value="reportMonth" Label="الشهر" Variant="Variant.Outlined">
                         @for (int m = 1; m <= 12; m++)
                         {
-                            <MudSelectItem Value="@m">@GetMonthNameAr(m)</MudSelectItem>
+                            <MudSelectItem T="int" Value="@m">@GetMonthNameAr(m)</MudSelectItem>
                         }
                     </MudSelect>
                 </MudItem>
@@ -419,7 +419,7 @@
                     <MudSelect T="int" @bind-Value="compYear" Label="السنة" Variant="Variant.Outlined">
                         @for (int y = 2030; y >= 2019; y--)
                         {
-                            <MudSelectItem Value="@y">@y</MudSelectItem>
+                            <MudSelectItem T="int" Value="@y">@y</MudSelectItem>
                         }
                     </MudSelect>
                 </MudItem>
@@ -427,7 +427,7 @@
                     <MudSelect T="int" @bind-Value="compMonth" Label="الشهر" Variant="Variant.Outlined">
                         @for (int m = 1; m <= 12; m++)
                         {
-                            <MudSelectItem Value="@m">@GetMonthNameAr(m)</MudSelectItem>
+                            <MudSelectItem T="int" Value="@m">@GetMonthNameAr(m)</MudSelectItem>
                         }
                     </MudSelect>
                 </MudItem>
@@ -514,7 +514,7 @@
                     <MudSelect T="int" Value="calYear" ValueChanged="OnCalYearChanged" Label="السنة" Variant="Variant.Outlined" Margin="Margin.Dense">
                         @for (int y = 2030; y >= 2019; y--)
                         {
-                            <MudSelectItem Value="@y">@y</MudSelectItem>
+                            <MudSelectItem T="int" Value="@y">@y</MudSelectItem>
                         }
                     </MudSelect>
                 </MudItem>
@@ -522,7 +522,7 @@
                     <MudSelect T="int" Value="calMonth" ValueChanged="OnCalMonthChanged" Label="الشهر" Variant="Variant.Outlined" Margin="Margin.Dense">
                         @for (int m = 1; m <= 12; m++)
                         {
-                            <MudSelectItem Value="@m">@GetMonthNameAr(m)</MudSelectItem>
+                            <MudSelectItem T="int" Value="@m">@GetMonthNameAr(m)</MudSelectItem>
                         }
                     </MudSelect>
                 </MudItem>

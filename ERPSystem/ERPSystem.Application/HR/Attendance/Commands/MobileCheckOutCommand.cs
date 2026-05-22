@@ -39,8 +39,9 @@ public class MobileCheckOutCommandHandler : IRequestHandler<MobileCheckOutComman
             throw new InvalidOperationException("المستخدم غير مرتبط بأي موظف في النظام.");
         }
 
-        var localNow = DateTime.Now;
-        var dateOnly = localNow.Date;
+        // Use UTC for consistency with storage timestamps
+        var utcNow = DateTime.UtcNow;
+        var dateOnly = utcNow.Date;
 
         // Check if attendance record exists for today
         var record = await _context.AttendanceRecords
@@ -64,13 +65,13 @@ public class MobileCheckOutCommandHandler : IRequestHandler<MobileCheckOutComman
                 var policy = employee.AttendancePolicy;
                 var expectedEndDateTime = dateOnly.Add(policy.EndTime1);
                 var earlyLeaveThreshold = expectedEndDateTime.AddMinutes(-policy.EarlyLeaveGracePeriodMinutes);
-                if (localNow < earlyLeaveThreshold)
+                if (utcNow < earlyLeaveThreshold)
                 {
-                    earlyLeaveMinutes = (int)(expectedEndDateTime - localNow).TotalMinutes;
+                    earlyLeaveMinutes = (int)(expectedEndDateTime - utcNow).TotalMinutes;
                 }
             }
 
-            record.CheckOutTime = localNow;
+            record.CheckOutTime = utcNow;
             record.CheckOutLatitude = request.Latitude;
             record.CheckOutLongitude = request.Longitude;
             record.CheckOutDevice = request.DeviceIdentifier;
@@ -87,13 +88,13 @@ public class MobileCheckOutCommandHandler : IRequestHandler<MobileCheckOutComman
                 var policy = employee.AttendancePolicy;
                 var expectedEndDateTime = dateOnly.Add(policy.EndTime2.Value);
                 var earlyLeaveThreshold = expectedEndDateTime.AddMinutes(-policy.EarlyLeaveGracePeriodMinutes);
-                if (localNow < earlyLeaveThreshold)
+                if (utcNow < earlyLeaveThreshold)
                 {
-                    earlyLeaveMinutes = (int)(expectedEndDateTime - localNow).TotalMinutes;
+                    earlyLeaveMinutes = (int)(expectedEndDateTime - utcNow).TotalMinutes;
                 }
             }
 
-            record.CheckOutTime2 = localNow;
+            record.CheckOutTime2 = utcNow;
             record.CheckOutLatitude2 = request.Latitude;
             record.CheckOutLongitude2 = request.Longitude;
             record.CheckOutDevice2 = request.DeviceIdentifier;

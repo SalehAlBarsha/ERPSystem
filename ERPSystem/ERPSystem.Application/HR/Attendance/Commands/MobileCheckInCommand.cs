@@ -39,10 +39,11 @@ public class MobileCheckInCommandHandler : IRequestHandler<MobileCheckInCommand,
             throw new InvalidOperationException("المستخدم غير مرتبط بأي موظف في النظام.");
         }
 
-        var today = DateTime.UtcNow.Date; // Using UTC date or Local date? Let's use today's local date or just DateTime.Today.
-        // Let's use local Libyan time or standard local time
-        var localNow = DateTime.Now;
-        var dateOnly = localNow.Date;
+        // Use UTC for storage and date derivation to keep timestamps consistent across clients/servers.
+        // Note: policy times are TimeSpan and assumed to be relative to server local day boundaries —
+        // converting to local presentation should be handled in UI/reporting later if needed.
+        var utcNow = DateTime.UtcNow;
+        var dateOnly = utcNow.Date;
 
         // Check if attendance record already exists for today
         var record = await _context.AttendanceRecords
@@ -59,10 +60,10 @@ public class MobileCheckInCommandHandler : IRequestHandler<MobileCheckInCommand,
             var expectedStartDateTime = dateOnly.Add(expectedStartTime);
             var lateThreshold = expectedStartDateTime.AddMinutes(policy.LateGracePeriodMinutes);
 
-            if (localNow > lateThreshold)
+            if (utcNow > lateThreshold)
             {
                 status = AttendanceStatus.Late;
-                lateMinutes = (int)(localNow - expectedStartDateTime).TotalMinutes;
+                lateMinutes = (int)(utcNow - expectedStartDateTime).TotalMinutes;
             }
         }
         else
@@ -79,10 +80,10 @@ public class MobileCheckInCommandHandler : IRequestHandler<MobileCheckInCommand,
             var shiftStart = dateOnly.AddHours(8); // 08:00 AM
             var lateThreshold = shiftStart.AddMinutes(gracePeriodMins);
 
-            if (localNow > lateThreshold)
+            if (utcNow > lateThreshold)
             {
                 status = AttendanceStatus.Late;
-                lateMinutes = (int)(localNow - shiftStart).TotalMinutes;
+                lateMinutes = (int)(utcNow - shiftStart).TotalMinutes;
             }
         }
 
@@ -93,7 +94,7 @@ public class MobileCheckInCommandHandler : IRequestHandler<MobileCheckInCommand,
                 EmployeeId = employee.Id,
                 Date = dateOnly,
                 Status = status,
-                CheckInTime = localNow,
+                CheckInTime = utcNow,
                 CheckInLatitude = request.Latitude,
                 CheckInLongitude = request.Longitude,
                 CheckInDevice = request.DeviceIdentifier,
@@ -115,7 +116,7 @@ public class MobileCheckInCommandHandler : IRequestHandler<MobileCheckInCommand,
             if (!record.CheckInTime.HasValue)
             {
                 record.Status = status;
-                record.CheckInTime = localNow;
+                record.CheckInTime = utcNow;
                 record.CheckInLatitude = request.Latitude;
                 record.CheckInLongitude = request.Longitude;
                 record.CheckInDevice = request.DeviceIdentifier;
@@ -130,7 +131,7 @@ public class MobileCheckInCommandHandler : IRequestHandler<MobileCheckInCommand,
                 {
                     record.Status = status;
                 }
-                record.CheckInTime2 = localNow;
+                record.CheckInTime2 = utcNow;
                 record.CheckInLatitude2 = request.Latitude;
                 record.CheckInLongitude2 = request.Longitude;
                 record.CheckInDevice2 = request.DeviceIdentifier;
