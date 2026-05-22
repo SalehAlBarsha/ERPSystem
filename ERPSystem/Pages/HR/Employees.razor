@@ -15,9 +15,28 @@
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
     <div class="d-flex justify-space-between align-center mb-4">
         <MudText Typo="Typo.h5">إدارة الموظفين</MudText>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
-            إضافة موظف جديد
-        </MudButton>
+        <div class="d-flex align-center">
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Success"
+                       StartIcon="@Icons.Material.Filled.Download"
+                       OnClick="ExportToExcel"
+                       Class="me-2">
+                تصدير لإكسيل
+            </MudButton>
+            <MudFileUpload T="IBrowserFile" FilesChanged="UploadEmployeesExcel" Accept=".xlsx" Class="mt-0 me-2">
+                <ActivatorContent>
+                    <MudButton HtmlTag="label"
+                               Variant="Variant.Outlined"
+                               Color="Color.Secondary"
+                               StartIcon="@Icons.Material.Filled.FileUpload">
+                        رفع من Excel
+                    </MudButton>
+                </ActivatorContent>
+            </MudFileUpload>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
+                إضافة موظف جديد
+            </MudButton>
+        </div>
     </div>
 
     @if (isLoading)
@@ -32,10 +51,10 @@
             <MudCardContent>
                 <MudGrid>
                     <MudItem xs="12" md="4">
-                        <MudTextField @bind-Value="searchString" Placeholder="بحث بالاسم أو الرقم الوظيفي..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0" Clearable="true"></MudTextField>
+                        <MudTextField T="string" Value="@searchString" ValueChanged="OnSearch" Placeholder="بحث بالاسم أو الرقم الوظيفي..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0" Clearable="true"></MudTextField>
                     </MudItem>
                     <MudItem xs="12" md="3">
-                        <MudSelect T="int?" @bind-Value="filterDeptId" Label="تصفية بالإدارة/القسم" Clearable="true">
+                        <MudSelect T="int?" Value="@filterDeptId" ValueChanged="OnFilterDeptChanged" Label="تصفية بالإدارة/القسم" Clearable="true">
                             <MudSelectItem T="int?" Value="@((int?)null)">الكل</MudSelectItem>
                             @foreach (var dept in departments)
                             {
@@ -44,14 +63,14 @@
                         </MudSelect>
                     </MudItem>
                     <MudItem xs="12" md="3">
-                        <MudSelect T="bool?" @bind-Value="filterIsActive" Label="تصفية بالحالة" Clearable="true">
+                        <MudSelect T="bool?" Value="@filterIsActive" ValueChanged="OnFilterIsActiveChanged" Label="تصفية بالحالة" Clearable="true">
                             <MudSelectItem T="bool?" Value="@((bool?)null)">الكل</MudSelectItem>
                             <MudSelectItem T="bool?" Value="true">نشط</MudSelectItem>
                             <MudSelectItem T="bool?" Value="false">موقف</MudSelectItem>
                         </MudSelect>
                     </MudItem>
                     <MudItem xs="12" md="2">
-                        <MudSelect T="int?" @bind-Value="filterPositionId" Label="المسمى الوظيفي" Clearable="true">
+                        <MudSelect T="int?" Value="@filterPositionId" ValueChanged="OnFilterPositionChanged" Label="المسمى الوظيفي" Clearable="true">
                             <MudSelectItem T="int?" Value="@((int?)null)">الكل</MudSelectItem>
                             @foreach (var pos in positions)
                             {
@@ -63,7 +82,7 @@
             </MudCardContent>
         </MudCard>
 
-        <MudTable Items="@FilteredEmployees" Dense="true" Hover="true" Bordered="true" Striped="true">
+        <MudTable T="Employee" ServerData="ServerReload" @ref="table" Dense="true" Hover="true" Bordered="true" Striped="true">
             <ColGroup>
                 <col style="width: 50px;" />
                 <col />
@@ -137,8 +156,12 @@
                     }
                 </MudTd>
                 <MudTd DataLabel="الإجراءات">
-                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(async () => await OpenEditDialog(context))" />
-                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteEmployee(context))" />
+                    <MudMenu Icon="@Icons.Material.Filled.MoreVert" Color="Color.Primary" Size="Size.Small" AnchorOrigin="Origin.BottomLeft">
+                        <MudMenuItem Icon="@Icons.Material.Filled.Edit" OnClick="@(async () => await OpenEditDialog(context))">تعديل بيانات الموظف</MudMenuItem>
+                        <MudMenuItem Icon="@Icons.Material.Filled.WorkHistory" OnClick="@(() => OpenChangePositionDialog(context))">تغيير الوظيفة</MudMenuItem>
+                        <MudMenuItem Icon="@Icons.Material.Filled.Badge" OnClick="@(() => OpenIdCardDialog(context))">طباعة الهوية</MudMenuItem>
+                        <MudMenuItem Icon="@Icons.Material.Filled.Delete" IconColor="Color.Error" OnClick="@(() => DeleteEmployee(context))">حذف الموظف</MudMenuItem>
+                    </MudMenu>
                 </MudTd>
             </RowTemplate>
             <ChildRowContent>
@@ -655,6 +678,139 @@
     </DialogContent>
 </MudDialog>
 
+<!-- Change Position Dialog -->
+<MudDialog @bind-Visible="isChangePositionDialogOpen" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true }">
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@Icons.Material.Filled.WorkHistory" Class="me-2 align-middle" />
+            تغيير وظيفة: @selectedEmployeeForPosition?.FirstNameAr @selectedEmployeeForPosition?.LastNameAr
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudGrid>
+            <MudItem xs="12">
+                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">الوظيفة الحالية: @selectedEmployeeForPosition?.Position?.TitleAr</MudText>
+                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">الإدارة الحالية: @GetEmployeeDeptName(selectedEmployeeForPosition)</MudText>
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudSelect T="int?" Value="changePosAdminId" ValueChanged="OnChangePosAdminChanged" Label="الإدارة الجديدة" Required="true" Variant="Variant.Outlined" Clearable="true">
+                    <MudSelectItem T="int?" Value="@((int?)null)">اختر الإدارة...</MudSelectItem>
+                    @foreach (var dept in departments.Where(d => d.ParentDepartmentId == null))
+                    {
+                        <MudSelectItem T="int?" Value="@((int?)dept.Id)">@dept.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudSelect T="int?" Value="changePosDeptId" ValueChanged="OnChangePosDeptChanged" Label="القسم الجديد" Variant="Variant.Outlined" Clearable="true" Disabled="@(changePosAdminId == null || !departments.Any(d => d.ParentDepartmentId == changePosAdminId))">
+                    <MudSelectItem T="int?" Value="@((int?)null)">اختر القسم...</MudSelectItem>
+                    @if (changePosAdminId != null)
+                    {
+                        @foreach (var dept in departments.Where(d => d.ParentDepartmentId == changePosAdminId))
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)dept.Id)">@dept.NameAr</MudSelectItem>
+                        }
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12">
+                <MudSelect T="int?" @bind-Value="changePositionCommand.NewPositionId" Label="المسمى الوظيفي الجديد" Required="true" Variant="Variant.Outlined" Clearable="true" Disabled="@(changePosAdminId == null)">
+                    <MudSelectItem T="int?" Value="@((int?)null)">اختر الوظيفة...</MudSelectItem>
+                    @foreach (var pos in GetFilteredChangePositions())
+                    {
+                        <MudSelectItem T="int?" Value="@((int?)pos.Id)">@pos.TitleAr</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12">
+                <MudDatePicker @bind-Date="changePositionCommand.ChangeDate" Label="تاريخ التغيير" Required="true" Variant="Variant.Outlined" Editable="true" />
+            </MudItem>
+            <MudItem xs="12">
+                <MudTextField @bind-Value="changePositionCommand.Reason" Label="السبب" Required="true" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12">
+                <MudTextField @bind-Value="changePositionCommand.Notes" Label="ملاحظات" Variant="Variant.Outlined" Lines="2" />
+            </MudItem>
+        </MudGrid>
+        <div class="d-flex justify-end mt-4">
+            <MudButton OnClick="() => isChangePositionDialogOpen = false" Class="me-2">إلغاء</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SavePositionChange">حفظ التغيير</MudButton>
+        </div>
+    </DialogContent>
+</MudDialog>
+
+<style>
+    @@media print {
+        body * {
+            visibility: hidden;
+        }
+        #id-card-print-section, #id-card-print-section * {
+            visibility: visible;
+        }
+        #id-card-print-section {
+            position: absolute;
+            left: 50%;
+            top: 50px;
+            transform: translateX(-50%);
+            width: 100%;
+            display: flex;
+            justify-content: center;
+        }
+        .no-print {
+            display: none !important;
+        }
+    }
+</style>
+
+<MudDialog @bind-Visible="isIdCardDialogOpen" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true }">
+    <DialogContent>
+        @if (selectedEmployeeForIdCard != null)
+        {
+            <div id="id-card-print-section" class="d-flex justify-center pa-4">
+                <MudCard Elevation="4" Style="width: 350px; border-radius: 16px; overflow: hidden; background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%); direction: rtl;">
+                    <div style="background-color: var(--mud-palette-primary); height: 80px; position: relative;">
+                        <div class="d-flex justify-center align-center h-100">
+                            <MudText Typo="Typo.h5" Style="color: white; font-weight: bold;">بطاقة موظف</MudText>
+                        </div>
+                    </div>
+                    <div class="d-flex justify-center" style="margin-top: -40px; position: relative; z-index: 2;">
+                        <MudAvatar Style="width: 80px; height: 80px; border: 4px solid white; background-color: #e0e0e0;">
+                            <MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Large" Color="Color.Default" />
+                        </MudAvatar>
+                    </div>
+                    <MudCardContent Class="text-center pb-2 mt-2">
+                        <MudText Typo="Typo.h6" Class="font-weight-bold mb-1">@selectedEmployeeForIdCard.FirstNameAr @selectedEmployeeForIdCard.LastNameAr</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">@(selectedEmployeeForIdCard.Position?.TitleAr ?? "غير محدد")</MudText>
+                        
+                        <div class="d-flex flex-column align-start mt-4 px-4" style="text-align: right; border-top: 1px dashed #ccc; padding-top: 16px;">
+                            <div class="mb-3 d-flex w-100 justify-space-between align-center">
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">الرقم الوظيفي</MudText>
+                                <MudText Typo="Typo.body1" Class="font-weight-bold">@selectedEmployeeForIdCard.EmployeeNumber</MudText>
+                            </div>
+                            <div class="mb-3 d-flex w-100 justify-space-between align-center">
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">الإدارة / القسم</MudText>
+                                <MudText Typo="Typo.body2" Class="font-weight-medium">@GetEmployeeDeptName(selectedEmployeeForIdCard)</MudText>
+                            </div>
+                            <div class="mb-2 d-flex w-100 justify-space-between align-center">
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">تاريخ التعيين</MudText>
+                                <MudText Typo="Typo.body2" Class="font-weight-medium">@selectedEmployeeForIdCard.HireDate.ToString("yyyy/MM/dd")</MudText>
+                            </div>
+                        </div>
+                    </MudCardContent>
+                    <div class="d-flex justify-center pa-4 mt-2" style="background-color: white;">
+                        <div style="width: 200px; height: 40px; background-image: repeating-linear-gradient(90deg, #000, #000 2px, transparent 2px, transparent 4px, #000 4px, #000 6px, transparent 6px, transparent 9px); opacity: 0.8;"></div>
+                    </div>
+                </MudCard>
+            </div>
+            
+            <div class="d-flex justify-end mt-4 no-print">
+                <MudButton Variant="Variant.Outlined" OnClick="() => isIdCardDialogOpen = false" Class="me-2">إغلاق</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print" OnClick="PrintIdCard">طباعة</MudButton>
+            </div>
+        }
+    </DialogContent>
+</MudDialog>
+
 @code {
     private bool isLoading = true;
     private string searchString = "";
@@ -662,17 +818,91 @@
     private bool? filterIsActive = null;
     private int? filterPositionId = null;
 
-    private IEnumerable<Employee> FilteredEmployees => employees.Where(e =>
-        (string.IsNullOrWhiteSpace(searchString) || 
-         e.EmployeeNumber.Contains(searchString, StringComparison.OrdinalIgnoreCase) || 
-         (e.FirstNameAr + " " + e.LastNameAr).Contains(searchString, StringComparison.OrdinalIgnoreCase) ||
-         (!string.IsNullOrWhiteSpace(e.FirstNameEn) && (e.FirstNameEn + " " + e.LastNameEn).Contains(searchString, StringComparison.OrdinalIgnoreCase))) &&
-        (!filterDeptId.HasValue || e.DepartmentId == filterDeptId || departments.Any(d => d.Id == e.DepartmentId && (d.ParentDepartmentId == filterDeptId || d.ParentDepartmentId != null && departments.Any(p => p.Id == d.ParentDepartmentId && p.ParentDepartmentId == filterDeptId)))) &&
-        (!filterIsActive.HasValue || e.IsActive == filterIsActive) &&
-        (!filterPositionId.HasValue || e.PositionId == filterPositionId)
-    );
+    private MudTable<Employee> table;
     private string currencySymbol = "د.ل";
-    private List<Employee> employees = new();
+
+    private void OnSearch(string text)
+    {
+        searchString = text;
+        table?.ReloadServerData();
+    }
+
+    private void OnFilterDeptChanged(int? id)
+    {
+        filterDeptId = id;
+        table?.ReloadServerData();
+    }
+
+    private void OnFilterIsActiveChanged(bool? val)
+    {
+        filterIsActive = val;
+        table?.ReloadServerData();
+    }
+
+    private void OnFilterPositionChanged(int? id)
+    {
+        filterPositionId = id;
+        table?.ReloadServerData();
+    }
+
+    private async Task<TableData<Employee>> ServerReload(TableState state, CancellationToken token)
+    {
+        try
+        {
+            var query = new System.Text.StringBuilder($"api/Employees/paged?pageNumber={state.Page}&pageSize={state.PageSize}");
+            
+            if (!string.IsNullOrWhiteSpace(searchString))
+                query.Append($"&searchString={Uri.EscapeDataString(searchString)}");
+                
+            if (filterDeptId.HasValue)
+                query.Append($"&departmentId={filterDeptId.Value}");
+                
+            if (filterPositionId.HasValue)
+                query.Append($"&positionId={filterPositionId.Value}");
+                
+            if (filterIsActive.HasValue)
+                query.Append($"&status={(filterIsActive.Value ? "Active" : "Suspended")}");
+
+            if (!string.IsNullOrWhiteSpace(state.SortLabel))
+            {
+                query.Append($"&sortLabel={state.SortLabel}");
+                query.Append($"&sortDirection={(state.SortDirection == SortDirection.Descending ? "Descending" : "Ascending")}");
+            }
+
+            var result = await Http.GetFromJsonAsync<ERPSystem.Application.Common.Models.PagedResult<Employee>>(query.ToString());
+            
+            if (result != null)
+            {
+                return new TableData<Employee> { TotalItems = result.TotalItems, Items = result.Items };
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في جلب البيانات: {ex.Message}", Severity.Error);
+        }
+
+        return new TableData<Employee> { TotalItems = 0, Items = new List<Employee>() };
+    }
+
+    private async Task ExportToExcel()
+    {
+        var query = new System.Text.StringBuilder($"api/Employees/export?");
+        
+        if (!string.IsNullOrWhiteSpace(searchString))
+            query.Append($"&searchString={Uri.EscapeDataString(searchString)}");
+            
+        if (filterDeptId.HasValue)
+            query.Append($"&departmentId={filterDeptId.Value}");
+            
+        if (filterPositionId.HasValue)
+            query.Append($"&positionId={filterPositionId.Value}");
+            
+        if (filterIsActive.HasValue)
+            query.Append($"&isActive={(filterIsActive.Value ? "true" : "false")}");
+
+        var url = query.ToString();
+        await JS.InvokeVoidAsync("open", url, "_blank");
+    }
     private List<AppUser> users = new();
     private List<Department> departments = new();
     private List<ERPSystem.Domain.HR.Entities.Position> positions = new();
@@ -718,8 +948,11 @@
         public string? Notes { get; set; }
     }
 
-    private bool isDialogOpen = false;
-    private bool isEditing = false;
+    private bool isDialogOpen;
+    private bool isEditing;
+    private bool isChangePositionDialogOpen;
+    private bool isIdCardDialogOpen;
+    private Employee? selectedEmployeeForIdCard;
     private EmployeeFormModel employeeModel = new();
     private HashSet<int> expandedEmployees = new();
 
@@ -771,12 +1004,18 @@
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadData();
+        await LoadData(); if (table != null) await table.ReloadServerData();
     }
 
     private int? selectedAdminId;
     private int? selectedDeptId;
     private int? selectedUnitId;
+    
+    // Position change state
+    private Employee? selectedEmployeeForPosition;
+    private ChangeEmployeePositionCommand changePositionCommand = new();
+    private int? changePosAdminId;
+    private int? changePosDeptId;
 
     private void OnAdminChanged(int? newAdminId)
     {
@@ -916,14 +1155,12 @@
         isLoading = true;
         try
         {
-            var employeesResult = await Http.GetFromJsonAsync<List<Employee>>("api/Employees");
             var usersResult = await Http.GetFromJsonAsync<List<AppUser>>("api/Users");
             var departmentsResult = await Http.GetFromJsonAsync<List<Department>>("api/Departments");
             var positionsResult = await Http.GetFromJsonAsync<List<ERPSystem.Domain.HR.Entities.Position>>("api/Positions");
             var costCentersResult = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters");
             var policiesResult = await Http.GetFromJsonAsync<List<ERPSystem.Application.HR.AttendancePolicies.AttendancePolicyDto>>("api/AttendancePolicy");
 
-            if (employeesResult != null) employees = employeesResult;
             if (usersResult != null) users = usersResult;
             if (departmentsResult != null) departments = departmentsResult;
             if (positionsResult != null) positions = positionsResult;
@@ -1347,7 +1584,7 @@
                 if (response.IsSuccessStatusCode)
                 {
                     Snackbar.Add("تم تعديل بيانات الموظف بنجاح", Severity.Success);
-                    await LoadData();
+                    await LoadData(); if (table != null) await table.ReloadServerData();
                     CloseDialog();
                 }
                 else
@@ -1388,7 +1625,7 @@
                 if (response.IsSuccessStatusCode)
                 {
                     Snackbar.Add("تم إضافة الموظف بنجاح", Severity.Success);
-                    await LoadData();
+                    await LoadData(); if (table != null) await table.ReloadServerData();
                     CloseDialog();
                 }
                 else
@@ -1416,7 +1653,7 @@
                 if (response.IsSuccessStatusCode)
                 {
                     Snackbar.Add("تم حذف الموظف بنجاح", Severity.Success);
-                    await LoadData();
+                    await LoadData(); if (table != null) await table.ReloadServerData();
                 }
                 else
                 {
@@ -1433,5 +1670,152 @@
     private class ErrorResponse
     {
         public string Message { get; set; } = string.Empty;
+    }
+    private void OpenChangePositionDialog(Employee emp)
+    {
+        selectedEmployeeForPosition = emp;
+        changePositionCommand = new ChangeEmployeePositionCommand
+        {
+            EmployeeId = emp.Id,
+            ChangeDate = DateTime.Today
+        };
+        
+        // Reset cascading dropdowns
+        changePosAdminId = null;
+        changePosDeptId = null;
+        
+        isChangePositionDialogOpen = true;
+    }
+
+    private void OnChangePosAdminChanged(int? newValue)
+    {
+        changePosAdminId = newValue;
+        changePosDeptId = null;
+        changePositionCommand.NewDepartmentId = newValue;
+        changePositionCommand.NewPositionId = null;
+    }
+
+    private void OnChangePosDeptChanged(int? newValue)
+    {
+        changePosDeptId = newValue;
+        if (newValue.HasValue)
+        {
+            changePositionCommand.NewDepartmentId = newValue;
+        }
+        else
+        {
+            changePositionCommand.NewDepartmentId = changePosAdminId;
+        }
+        changePositionCommand.NewPositionId = null;
+    }
+
+    private IEnumerable<ERPSystem.Domain.HR.Entities.Position> GetFilteredChangePositions()
+    {
+        var deptId = changePosDeptId ?? changePosAdminId;
+        if (deptId == null)
+            return Array.Empty<ERPSystem.Domain.HR.Entities.Position>();
+            
+        return positions.Where(p => p.DepartmentId == deptId);
+    }
+
+    private async Task SavePositionChange()
+    {
+        if (changePositionCommand.NewPositionId == null || string.IsNullOrWhiteSpace(changePositionCommand.Reason))
+        {
+            Snackbar.Add("يرجى إكمال جميع الحقول المطلوبة", Severity.Warning);
+            return;
+        }
+
+        try
+        {
+            var response = await Http.PutAsJsonAsync($"api/Employees/{selectedEmployeeForPosition!.Id}/position", changePositionCommand);
+            
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم تغيير وظيفة الموظف بنجاح وحفظ السجل التاريخي", Severity.Success);
+                isChangePositionDialogOpen = false;
+                await LoadData(); if (table != null) await table.ReloadServerData();
+            }
+            else
+            {
+                Snackbar.Add("حدث خطأ أثناء تغيير الوظيفة", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task UploadEmployeesExcel(IBrowserFile file)
+    {
+        if (file == null) return;
+        
+        try
+        {
+            using var content = new MultipartFormDataContent();
+            using var stream = file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024); // 10 MB limit
+            using var streamContent = new StreamContent(stream);
+            streamContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(file.ContentType ?? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            content.Add(streamContent, "file", file.Name);
+
+            var response = await Http.PostAsync("api/Employees/import", content);
+            
+            if (response.IsSuccessStatusCode)
+            {
+                var result = await response.Content.ReadFromJsonAsync<ImportEmployeesResult>();
+                if (result != null && result.Success)
+                {
+                    Snackbar.Add($"تم استيراد {result.ImportedCount} موظف بنجاح.", Severity.Success);
+                    await LoadData(); if (table != null) await table.ReloadServerData();
+                }
+                else if (result != null)
+                {
+                    Snackbar.Add($"تم الاستيراد جزئياً. عدد الموظفين المضافين: {result.ImportedCount}. الأخطاء: {result.Errors.Count}", Severity.Warning);
+                    foreach(var err in result.Errors)
+                    {
+                        Snackbar.Add(err, Severity.Error);
+                    }
+                    await LoadData(); if (table != null) await table.ReloadServerData();
+                }
+            }
+            else
+            {
+                try
+                {
+                    var errorResult = await response.Content.ReadFromJsonAsync<ImportEmployeesResult>();
+                    if (errorResult != null && errorResult.Errors.Any())
+                    {
+                        foreach(var err in errorResult.Errors)
+                        {
+                            Snackbar.Add(err, Severity.Error);
+                        }
+                    }
+                    else
+                    {
+                        Snackbar.Add("حدث خطأ أثناء رفع الملف (1)", Severity.Error);
+                    }
+                }
+                catch
+                {
+                    Snackbar.Add("حدث خطأ أثناء رفع الملف (2)", Severity.Error);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private void OpenIdCardDialog(Employee emp)
+    {
+        selectedEmployeeForIdCard = emp;
+        isIdCardDialogOpen = true;
+    }
+
+    private async Task PrintIdCard()
+    {
+        await JS.InvokeVoidAsync("window.print");
     }
 }

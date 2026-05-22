@@ -6,7 +6,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Http;
 
 namespace ERPSystem.API.Controllers;
 
@@ -26,6 +28,12 @@ public class EmployeesController : ControllerBase
     public async Task<ActionResult<List<Employee>>> GetAll()
     {
         return Ok(await _mediator.Send(new GetEmployeesQuery()));
+    }
+
+    [HttpGet("paged")]
+    public async Task<ActionResult<ERPSystem.Application.Common.Models.PagedResult<Employee>>> GetPaged([FromQuery] GetEmployeesPagedQuery query)
+    {
+        return Ok(await _mediator.Send(query));
     }
 
     [HttpGet("{id}")]
@@ -93,5 +101,56 @@ public class EmployeesController : ControllerBase
             return NotFound();
 
         return NoContent();
+    }
+
+    [HttpPut("{id}/position")]
+    public async Task<ActionResult> ChangePosition(int id, [FromBody] ChangeEmployeePositionCommand command)
+    {
+        if (id != command.EmployeeId)
+            return BadRequest();
+
+        var success = await _mediator.Send(command);
+        if (!success)
+            return NotFound();
+
+        return NoContent();
+    }
+    [HttpPost("import")]
+    public async Task<ActionResult<ImportEmployeesResult>> Import(IFormFile file)
+    {
+        if (file == null || file.Length == 0)
+        {
+            return BadRequest(new { message = "الرجاء اختيار ملف صالح." });
+        }
+
+        if (!file.FileName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(new { message = "يجب أن يكون الملف بصيغة إكسيل (.xlsx)." });
+        }
+
+        using var ms = new MemoryStream();
+        await file.CopyToAsync(ms);
+        
+        var command = new ImportEmployeesCommand
+        {
+            FileName = file.FileName,
+            FileContent = ms.ToArray()
+        };
+
+        var result = await _mediator.Send(command);
+        
+        if (!result.Success && result.ImportedCount == 0)
+        {
+            return BadRequest(result);
+        }
+
+        return Ok(result);
+    }
+
+    [HttpGet("export")]
+    public async Task<IActionResult> Export([FromQuery] ExportEmployeesQuery query)
+    {
+        var fileContent = await _mediator.Send(query);
+        return File(fileContent, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Employees.xlsx");
     }
 }

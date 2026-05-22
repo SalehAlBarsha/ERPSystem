@@ -1284,6 +1284,66 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.ToTable("EmployeeDocuments");
                 });
 
+            modelBuilder.Entity("ERPSystem.Domain.HR.Entities.EmployeePositionHistory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("ChangeDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("EmployeeId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("NewDepartmentId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("NewPositionId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("OldDepartmentId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("OldPositionId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId");
+
+                    b.HasIndex("NewDepartmentId");
+
+                    b.HasIndex("NewPositionId");
+
+                    b.HasIndex("OldDepartmentId");
+
+                    b.HasIndex("OldPositionId");
+
+                    b.ToTable("EmployeePositionHistories");
+                });
+
             modelBuilder.Entity("ERPSystem.Domain.HR.Entities.LeaveAllocation", b =>
                 {
                     b.Property<int>("Id")
@@ -2044,6 +2104,41 @@ namespace ERPSystem.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Employee");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.HR.Entities.EmployeePositionHistory", b =>
+                {
+                    b.HasOne("ERPSystem.Domain.HR.Entities.Employee", "Employee")
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ERPSystem.Domain.HR.Entities.Department", "NewDepartment")
+                        .WithMany()
+                        .HasForeignKey("NewDepartmentId");
+
+                    b.HasOne("ERPSystem.Domain.HR.Entities.Position", "NewPosition")
+                        .WithMany()
+                        .HasForeignKey("NewPositionId");
+
+                    b.HasOne("ERPSystem.Domain.HR.Entities.Department", "OldDepartment")
+                        .WithMany()
+                        .HasForeignKey("OldDepartmentId");
+
+                    b.HasOne("ERPSystem.Domain.HR.Entities.Position", "OldPosition")
+                        .WithMany()
+                        .HasForeignKey("OldPositionId");
+
+                    b.Navigation("Employee");
+
+                    b.Navigation("NewDepartment");
+
+                    b.Navigation("NewPosition");
+
+                    b.Navigation("OldDepartment");
+
+                    b.Navigation("OldPosition");
                 });
 
             modelBuilder.Entity("ERPSystem.Domain.HR.Entities.LeaveAllocation", b =>

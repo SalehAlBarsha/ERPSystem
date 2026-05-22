@@ -45,6 +45,7 @@ public interface IERPDbContext
     DbSet<LeaveAllocation> LeaveAllocations { get; }
     DbSet<AttendanceCorrection> AttendanceCorrections { get; }
     DbSet<BiometricDevice> BiometricDevices { get; }
+    DbSet<EmployeePositionHistory> EmployeePositionHistories { get; }
     
     Task<int> SaveChangesAsync(CancellationToken cancellationToken);
 }
