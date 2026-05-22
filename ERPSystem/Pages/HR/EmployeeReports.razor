@@ -1,0 +1,246 @@
+@page "/hr/reports"
+@using ERPSystem.Domain.HR.Entities
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <div class="d-flex justify-space-between align-center mb-6">
+        <MudText Typo="Typo.h5" Class="font-weight-bold">تقارير الموظفين</MudText>
+        <div class="d-flex gap-2">
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadData">
+                تحديث
+            </MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print" OnClick="PrintReport">
+                طباعة التقرير الحالي
+            </MudButton>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="d-flex justify-center my-8">
+            <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+        </div>
+    }
+    else
+    {
+        <MudCard Elevation="2" Class="rounded-lg">
+            <MudTabs Elevation="0" Rounded="true" ApplyEffectsToContainer="true" @bind-ActivePanelIndex="activeTabIndex">
+                
+                <!-- تقرير بيانات الموظفين العام -->
+                <MudTabPanel Text="دليل الموظفين" Icon="@Icons.Material.Filled.People">
+                    <MudCardContent id="print-area-0">
+                        <MudText Typo="Typo.h6" Class="mb-4 d-none print-only">دليل الموظفين العام - @DateTime.Now.ToString("yyyy/MM/dd")</MudText>
+                        <MudTable Items="@employees" Dense="true" Hover="true" Bordered="true" Striped="true" CustomPager="true">
+                            <HeaderContent>
+                                <MudTh>الرقم الوظيفي</MudTh>
+                                <MudTh>الاسم</MudTh>
+                                <MudTh>الإدارة</MudTh>
+                                <MudTh>المسمى الوظيفي</MudTh>
+                                <MudTh>تاريخ التعيين</MudTh>
+                                <MudTh>الراتب الأساسي</MudTh>
+                                <MudTh>الحالة</MudTh>
+                            </HeaderContent>
+                            <RowTemplate>
+                                <MudTd>@context.EmployeeNumber</MudTd>
+                                <MudTd>@context.FirstNameAr @context.LastNameAr</MudTd>
+                                <MudTd>@(departments.FirstOrDefault(d => d.Id == context.DepartmentId)?.NameAr ?? "-")</MudTd>
+                                <MudTd>@(positions.FirstOrDefault(p => p.Id == context.PositionId)?.TitleAr ?? "-")</MudTd>
+                                <MudTd>@context.HireDate.ToString("yyyy/MM/dd")</MudTd>
+                                <MudTd>@context.BasicSalary</MudTd>
+                                <MudTd>
+                                    @if(context.IsActive)
+                                    {
+                                        <MudChip T="string" Color="Color.Success" Size="Size.Small">نشط</MudChip>
+                                    }
+                                    else
+                                    {
+                                        <MudChip T="string" Color="Color.Error" Size="Size.Small">موقوف</MudChip>
+                                    }
+                                </MudTd>
+                            </RowTemplate>
+                            <PagerContent>
+                                <MudTablePager PageSizeOptions="new int[]{10, 25, 50, 100}" />
+                            </PagerContent>
+                        </MudTable>
+                    </MudCardContent>
+                </MudTabPanel>
+
+                <!-- تقرير العقود المنتهية -->
+                <MudTabPanel Text="تقرير العقود" Icon="@Icons.Material.Filled.Assignment">
+                    <MudCardContent id="print-area-1">
+                        <MudText Typo="Typo.h6" Class="mb-4 d-none print-only">تقرير العقود المنتهية والقريبة من الانتهاء - @DateTime.Now.ToString("yyyy/MM/dd")</MudText>
+                        
+                        <div class="mb-4 no-print">
+                            <MudSelect T="int" @bind-Value="contractFilterDays" Label="فترة التنبيه (بالأيام)" Variant="Variant.Outlined">
+                                <MudSelectItem Value="30">خلال شهر (30 يوم)</MudSelectItem>
+                                <MudSelectItem Value="60">خلال شهرين (60 يوم)</MudSelectItem>
+                                <MudSelectItem Value="90">خلال 3 أشهر (90 يوم)</MudSelectItem>
+                            </MudSelect>
+                        </div>
+
+                        <MudTable Items="@ExpiringContracts" Dense="true" Hover="true" Bordered="true" Striped="true">
+                            <HeaderContent>
+                                <MudTh>رقم الموظف</MudTh>
+                                <MudTh>اسم الموظف</MudTh>
+                                <MudTh>تاريخ بداية العقد</MudTh>
+                                <MudTh>تاريخ نهاية العقد</MudTh>
+                                <MudTh>الأيام المتبقية</MudTh>
+                                <MudTh>حالة العقد</MudTh>
+                            </HeaderContent>
+                            <RowTemplate>
+                                <MudTd>@context.EmployeeNumber</MudTd>
+                                <MudTd>@context.FirstNameAr @context.LastNameAr</MudTd>
+                                <MudTd>@(context.ContractStartDate?.ToString("yyyy/MM/dd") ?? "-")</MudTd>
+                                <MudTd>@(context.ContractEndDate?.ToString("yyyy/MM/dd") ?? "-")</MudTd>
+                                <MudTd>
+                                    @(context.ContractEndDate.HasValue ? (context.ContractEndDate.Value.Date - DateTime.Today).Days : 0)
+                                </MudTd>
+                                <MudTd>
+                                    @if(context.ContractEndDate.HasValue && context.ContractEndDate.Value.Date < DateTime.Today)
+                                    {
+                                        <MudChip T="string" Color="Color.Error" Size="Size.Small">منتهي</MudChip>
+                                    }
+                                    else
+                                    {
+                                        <MudChip T="string" Color="Color.Warning" Size="Size.Small">قريب من الانتهاء</MudChip>
+                                    }
+                                </MudTd>
+                            </RowTemplate>
+                        </MudTable>
+                    </MudCardContent>
+                </MudTabPanel>
+
+                <!-- تقرير الوثائق -->
+                <MudTabPanel Text="تقرير الوثائق" Icon="@Icons.Material.Filled.FolderShared">
+                    <MudCardContent id="print-area-2">
+                        <MudText Typo="Typo.h6" Class="mb-4 d-none print-only">تقرير الوثائق المنتهية والقريبة من الانتهاء - @DateTime.Now.ToString("yyyy/MM/dd")</MudText>
+                        
+                        <div class="mb-4 no-print">
+                            <MudSelect T="int" @bind-Value="documentFilterDays" Label="فترة التنبيه (بالأيام)" Variant="Variant.Outlined">
+                                <MudSelectItem Value="30">خلال شهر (30 يوم)</MudSelectItem>
+                                <MudSelectItem Value="60">خلال شهرين (60 يوم)</MudSelectItem>
+                                <MudSelectItem Value="90">خلال 3 أشهر (90 يوم)</MudSelectItem>
+                            </MudSelect>
+                        </div>
+
+                        <MudTable Items="@ExpiringDocuments" Dense="true" Hover="true" Bordered="true" Striped="true">
+                            <HeaderContent>
+                                <MudTh>اسم الموظف</MudTh>
+                                <MudTh>نوع الوثيقة</MudTh>
+                                <MudTh>رقم الوثيقة</MudTh>
+                                <MudTh>تاريخ الانتهاء</MudTh>
+                                <MudTh>الأيام المتبقية</MudTh>
+                                <MudTh>الحالة</MudTh>
+                            </HeaderContent>
+                            <RowTemplate>
+                                <MudTd>@(employees.FirstOrDefault(e => e.Id == context.EmployeeId)?.FirstNameAr ?? "-") @(employees.FirstOrDefault(e => e.Id == context.EmployeeId)?.LastNameAr ?? "")</MudTd>
+                                <MudTd>@context.DocumentType</MudTd>
+                                <MudTd>@context.DocumentNumber</MudTd>
+                                <MudTd>@context.ExpiryDate.ToString("yyyy/MM/dd")</MudTd>
+                                <MudTd>
+                                    @((context.ExpiryDate.Date - DateTime.Today).Days)
+                                </MudTd>
+                                <MudTd>
+                                    @if(context.ExpiryDate.Date < DateTime.Today)
+                                    {
+                                        <MudChip T="string" Color="Color.Error" Size="Size.Small">منتهية</MudChip>
+                                    }
+                                    else
+                                    {
+                                        <MudChip T="string" Color="Color.Warning" Size="Size.Small">قريبة من الانتهاء</MudChip>
+                                    }
+                                </MudTd>
+                            </RowTemplate>
+                        </MudTable>
+                    </MudCardContent>
+                </MudTabPanel>
+            </MudTabs>
+        </MudCard>
+    }
+</MudContainer>
+
+<style>
+    @("@media print {")
+        body * {
+            visibility: hidden;
+        }
+        #print-area-0, #print-area-0 *,
+        #print-area-1, #print-area-1 *,
+        #print-area-2, #print-area-2 * {
+            visibility: visible;
+        }
+        #print-area-0, #print-area-1, #print-area-2 {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+        }
+        .print-only {
+            display: block !important;
+        }
+        .no-print {
+            display: none !important;
+        }
+        .mud-table-pager {
+            display: none !important;
+        }
+    @("}")
+</style>
+
+@code {
+    private bool isLoading = true;
+    private int activeTabIndex = 0;
+    
+    private int contractFilterDays = 60;
+    private int documentFilterDays = 60;
+
+    private List<Employee> employees = new();
+    private List<Department> departments = new();
+    private List<ERPSystem.Domain.HR.Entities.Position> positions = new();
+    private List<EmployeeDocument> documents = new();
+
+    private IEnumerable<Employee> ExpiringContracts => employees.Where(e => e.IsActive && e.ContractEndDate.HasValue && (e.ContractEndDate.Value.Date - DateTime.Today).Days <= contractFilterDays).OrderBy(e => e.ContractEndDate);
+    private IEnumerable<EmployeeDocument> ExpiringDocuments => documents.Where(d => (d.ExpiryDate.Date - DateTime.Today).Days <= documentFilterDays).OrderBy(d => d.ExpiryDate);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        try
+        {
+            var emps = await Http.GetFromJsonAsync<List<Employee>>("api/Employees");
+            if (emps != null) employees = emps;
+
+            var depts = await Http.GetFromJsonAsync<List<Department>>("api/Departments");
+            if (depts != null) departments = depts;
+
+            var pos = await Http.GetFromJsonAsync<List<ERPSystem.Domain.HR.Entities.Position>>("api/Positions");
+            if (pos != null) positions = pos;
+
+            var docs = await Http.GetFromJsonAsync<List<EmployeeDocument>>("api/EmployeeDocuments");
+            if (docs != null) documents = docs;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+            Snackbar.Add("حدث خطأ أثناء تحميل البيانات", Severity.Error);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task PrintReport()
+    {
+        // Add a class to body to know which tab is printing if needed, or simply invoke print
+        await JS.InvokeVoidAsync("window.print");
+    }
+}
