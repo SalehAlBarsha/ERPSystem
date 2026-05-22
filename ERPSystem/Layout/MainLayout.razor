@@ -61,11 +61,13 @@
                 <span class="erp-dock-tooltip">المبيعات</span>
                 <MudIcon Icon="@Icons.Material.Filled.ShoppingCart" />
             </button>
-            <button class="erp-dock-item @(_selectedModule == "accounting" ? "active" : "")"
-                    @onclick="@(() => NavigateTo("accounting"))">
-                <span class="erp-dock-tooltip">المحاسبة</span>
-                <MudIcon Icon="@Icons.Material.Filled.AccountBalance" />
-            </button>
+            <AuthorizeView Policy="JournalEntries.View">
+                <button class="erp-dock-item @(_selectedModule == "accounting" ? "active" : "")"
+                        @onclick="@(() => NavigateTo("accounting"))">
+                    <span class="erp-dock-tooltip">المحاسبة</span>
+                    <MudIcon Icon="@Icons.Material.Filled.AccountBalance" />
+                </button>
+            </AuthorizeView>
             <button class="erp-dock-item @(_selectedModule == "finance" ? "active" : "")"
                     @onclick="@(() => NavigateTo("finance"))">
                 <span class="erp-dock-tooltip">المالية</span>
@@ -76,31 +78,41 @@
                 <span class="erp-dock-tooltip">المخزون</span>
                 <MudIcon Icon="@Icons.Material.Filled.Inventory2" />
             </button>
-            <button class="erp-dock-item @(_selectedModule == "reports" ? "active" : "")"
-                    @onclick="@(() => NavigateTo("reports"))">
-                <span class="erp-dock-tooltip">التقارير</span>
-                <MudIcon Icon="@Icons.Material.Filled.Assessment" />
-            </button>
-            <button class="erp-dock-item @(_selectedModule == "employees" ? "active" : "")"
-                    @onclick="@(() => NavigateTo("hr/employees"))">
-                <span class="erp-dock-tooltip">الموظفين</span>
-                <MudIcon Icon="@Icons.Material.Filled.People" />
-            </button>
-            <button class="erp-dock-item @(_selectedModule == "attendance" ? "active" : "")"
-                    @onclick="@(() => NavigateTo("hr/attendance"))">
-                <span class="erp-dock-tooltip">الحضور والانصراف</span>
-                <MudIcon Icon="@Icons.Material.Filled.Fingerprint" />
-            </button>
-            <button class="erp-dock-item @(_selectedModule == "payroll" ? "active" : "")"
-                    @onclick="@(() => NavigateTo("hr/payroll"))">
-                <span class="erp-dock-tooltip">المرتبات</span>
-                <MudIcon Icon="@Icons.Material.Filled.Payments" />
-            </button>
-            <button class="erp-dock-item @(_selectedModule == "settings" ? "active" : "")"
-                    @onclick="@(() => NavigateTo("settings"))">
-                <span class="erp-dock-tooltip">الإعدادات</span>
-                <MudIcon Icon="@Icons.Material.Filled.Settings" />
-            </button>
+            <AuthorizeView Policy="Reports.AccountStatement">
+                <button class="erp-dock-item @(_selectedModule == "reports" ? "active" : "")"
+                        @onclick="@(() => NavigateTo("reports"))">
+                    <span class="erp-dock-tooltip">التقارير</span>
+                    <MudIcon Icon="@Icons.Material.Filled.Assessment" />
+                </button>
+            </AuthorizeView>
+            <AuthorizeView Policy="Employees.View">
+                <button class="erp-dock-item @(_selectedModule == "employees" ? "active" : "")"
+                        @onclick="@(() => NavigateTo("hr/employees"))">
+                    <span class="erp-dock-tooltip">الموظفين</span>
+                    <MudIcon Icon="@Icons.Material.Filled.People" />
+                </button>
+            </AuthorizeView>
+            <AuthorizeView Policy="Attendance.View">
+                <button class="erp-dock-item @(_selectedModule == "attendance" ? "active" : "")"
+                        @onclick="@(() => NavigateTo("hr/attendance"))">
+                    <span class="erp-dock-tooltip">الحضور والانصراف</span>
+                    <MudIcon Icon="@Icons.Material.Filled.Fingerprint" />
+                </button>
+            </AuthorizeView>
+            <AuthorizeView Policy="Payroll.View">
+                <button class="erp-dock-item @(_selectedModule == "payroll" ? "active" : "")"
+                        @onclick="@(() => NavigateTo("hr/payroll"))">
+                    <span class="erp-dock-tooltip">المرتبات</span>
+                    <MudIcon Icon="@Icons.Material.Filled.Payments" />
+                </button>
+            </AuthorizeView>
+            <AuthorizeView Policy="Settings.View">
+                <button class="erp-dock-item @(_selectedModule == "settings" ? "active" : "")"
+                        @onclick="@(() => NavigateTo("settings"))">
+                    <span class="erp-dock-tooltip">الإعدادات</span>
+                    <MudIcon Icon="@Icons.Material.Filled.Settings" />
+                </button>
+            </AuthorizeView>
         </div>
     </div>
 </MudRTLProvider>

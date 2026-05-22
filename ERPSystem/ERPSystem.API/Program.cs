@@ -23,6 +23,10 @@ builder.Services.AddDbContext<ERPDbContext>(options =>
 builder.Services.AddScoped<IERPDbContext>(provider => provider.GetRequiredService<ERPDbContext>());
 builder.Services.AddApplication();
 
+// Register Custom Authorization Providers
+builder.Services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationPolicyProvider, ERPSystem.API.Security.PermissionPolicyProvider>();
+builder.Services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, ERPSystem.API.Security.PermissionAuthorizationHandler>();
+
 // JWT Authentication
 var key = Encoding.ASCII.GetBytes(builder.Configuration["Jwt:Key"] ?? "default_very_long_secret_key_for_erp_system_123");
 builder.Services.AddAuthentication(options =>

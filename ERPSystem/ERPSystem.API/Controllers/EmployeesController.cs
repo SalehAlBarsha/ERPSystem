@@ -14,7 +14,7 @@ namespace ERPSystem.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize]
+[Authorize(Policy = "Employees.View")]
 public class EmployeesController : ControllerBase
 {
     private readonly IMediator _mediator;
@@ -47,6 +47,7 @@ public class EmployeesController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Policy = "Employees.Create")]
     public async Task<ActionResult<int>> Create([FromBody] CreateEmployeeCommand command)
     {
         try
@@ -61,6 +62,7 @@ public class EmployeesController : ControllerBase
     }
 
     [HttpPut("{id}")]
+    [Authorize(Policy = "Employees.Edit")]
     public async Task<ActionResult> Update(int id, [FromBody] UpdateEmployeeCommand command)
     {
         if (id != command.Id)
@@ -81,6 +83,7 @@ public class EmployeesController : ControllerBase
     }
 
     [HttpDelete("{id}")]
+    [Authorize(Policy = "Employees.Delete")]
     public async Task<ActionResult> Delete(int id)
     {
         var success = await _mediator.Send(new DeleteEmployeeCommand { Id = id });
@@ -91,6 +94,7 @@ public class EmployeesController : ControllerBase
     }
 
     [HttpPut("{id}/contract")]
+    [Authorize(Policy = "Employees.Edit")]
     public async Task<ActionResult> UpdateContract(int id, [FromBody] UpdateEmployeeContractCommand command)
     {
         if (id != command.EmployeeId)
@@ -104,6 +108,7 @@ public class EmployeesController : ControllerBase
     }
 
     [HttpPut("{id}/position")]
+    [Authorize(Policy = "Employees.Edit")]
     public async Task<ActionResult> ChangePosition(int id, [FromBody] ChangeEmployeePositionCommand command)
     {
         if (id != command.EmployeeId)
@@ -116,6 +121,7 @@ public class EmployeesController : ControllerBase
         return NoContent();
     }
     [HttpPost("import")]
+    [Authorize(Policy = "Employees.Create")]
     public async Task<ActionResult<ImportEmployeesResult>> Import(IFormFile file)
     {
         if (file == null || file.Length == 0)
@@ -148,6 +154,7 @@ public class EmployeesController : ControllerBase
     }
 
     [HttpGet("export")]
+    [Authorize(Policy = "Employees.View")]
     public async Task<IActionResult> Export([FromQuery] ExportEmployeesQuery query)
     {
         var fileContent = await _mediator.Send(query);
