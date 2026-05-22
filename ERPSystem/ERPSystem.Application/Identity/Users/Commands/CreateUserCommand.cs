@@ -15,7 +15,6 @@ public class CreateUserCommand : IRequest<int>
     public string Email { get; set; } = string.Empty;
     public string Password { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
-    public int RoleId { get; set; }
 }
 
 public class CreateUserCommandHandler : IRequestHandler<CreateUserCommand, int>
@@ -39,7 +38,6 @@ public class CreateUserCommandHandler : IRequestHandler<CreateUserCommand, int>
             Email = request.Email,
             PasswordHash = passwordHash,
             IsActive = request.IsActive,
-            RoleId = request.RoleId,
             CreatedAt = DateTime.UtcNow
         };
 

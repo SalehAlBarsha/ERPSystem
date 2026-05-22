@@ -62,6 +62,22 @@ public class UsersController : ControllerBase
         return NoContent();
     }
 
+    [HttpPut("{id}/roles")]
+    public async Task<ActionResult> UpdateRoles(int id, [FromBody] List<int> roleIds)
+    {
+        var command = new UpdateUserRolesCommand
+        {
+            UserId = id,
+            RoleIds = roleIds
+        };
+
+        var success = await _mediator.Send(command);
+        if (!success)
+            return NotFound();
+
+        return NoContent();
+    }
+
     [HttpDelete("{id}")]
     public async Task<ActionResult> Delete(int id)
     {

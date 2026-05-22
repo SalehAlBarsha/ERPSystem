@@ -22,6 +22,21 @@ namespace ERPSystem.Infrastructure.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("AppRoleAppUser", b =>
+                {
+                    b.Property<int>("RolesId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UsersId")
+                        .HasColumnType("int");
+
+                    b.HasKey("RolesId", "UsersId");
+
+                    b.HasIndex("UsersId");
+
+                    b.ToTable("AppRoleAppUser");
+                });
+
             modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.Account", b =>
                 {
                     b.Property<int>("Id")
@@ -1671,9 +1686,6 @@ namespace ERPSystem.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<int>("RoleId")
-                        .HasColumnType("int");
-
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 
@@ -1685,8 +1697,6 @@ namespace ERPSystem.Infrastructure.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("RoleId");
 
                     b.ToTable("AppUsers");
                 });
@@ -1812,6 +1822,21 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("SystemSettings");
+                });
+
+            modelBuilder.Entity("AppRoleAppUser", b =>
+                {
+                    b.HasOne("ERPSystem.Domain.Identity.Entities.AppRole", null)
+                        .WithMany()
+                        .HasForeignKey("RolesId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ERPSystem.Domain.Identity.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UsersId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.Account", b =>
@@ -2217,17 +2242,6 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Navigation("Department");
                 });
 
-            modelBuilder.Entity("ERPSystem.Domain.Identity.Entities.AppUser", b =>
-                {
-                    b.HasOne("ERPSystem.Domain.Identity.Entities.AppRole", "Role")
-                        .WithMany("Users")
-                        .HasForeignKey("RoleId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Role");
-                });
-
             modelBuilder.Entity("ERPSystem.Domain.Identity.Entities.RolePermission", b =>
                 {
                     b.HasOne("ERPSystem.Domain.Identity.Entities.Permission", "Permission")
@@ -2294,8 +2308,6 @@ namespace ERPSystem.Infrastructure.Migrations
             modelBuilder.Entity("ERPSystem.Domain.Identity.Entities.AppRole", b =>
                 {
                     b.Navigation("Permissions");
-
-                    b.Navigation("Users");
                 });
 #pragma warning restore 612, 618
         }

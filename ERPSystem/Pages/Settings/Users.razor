@@ -41,7 +41,7 @@
                 <MudTd DataLabel="اسم المستخدم">@context.Username</MudTd>
                 <MudTd DataLabel="الاسم الكامل">@context.FullNameAr</MudTd>
                 <MudTd DataLabel="البريد الإلكتروني">@context.Email</MudTd>
-                <MudTd DataLabel="الدور">@(context.Role?.NameAr ?? "-")</MudTd>
+                <MudTd DataLabel="الأدوار">@(string.Join(", ", context.Roles.Select(r => r.NameAr)))</MudTd>
                 <MudTd DataLabel="الحالة">
                     @if (context.IsActive)
                     {
@@ -55,6 +55,7 @@
                 <MudTd DataLabel="آخر دخول">@(context.LastLoginAt?.ToString("yyyy/MM/dd HH:mm") ?? "-")</MudTd>
                 <MudTd DataLabel="الإجراءات">
                     <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditDialog(context))" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Shield" Color="Color.Secondary" Size="Size.Small" OnClick="@(() => OpenRolesDialog(context))" Title="تحديد الصلاحيات" />
                     @if (context.Username != "admin")
                     {
                         <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteUser(context))" />
@@ -92,14 +93,7 @@
                     <MudTextField @bind-Value="userModel.Password" Label="@(isEditing ? "كلمة المرور (اتركه فارغاً لعدم التغيير)" : "كلمة المرور")" 
                                   InputType="InputType.Password" Required="@(!isEditing)" Variant="Variant.Outlined" />
                 </MudItem>
-                <MudItem xs="12" md="6">
-                    <MudSelect T="int" @bind-Value="userModel.RoleId" Label="الدور" Required="true" Variant="Variant.Outlined">
-                        @foreach (var role in roles)
-                        {
-                            <MudSelectItem Value="@role.Id">@role.NameAr</MudSelectItem>
-                        }
-                    </MudSelect>
-                </MudItem>
+
                 <MudItem xs="12">
                     <MudSwitch @bind-Value="userModel.IsActive" Label="حساب نشط" Color="Color.Primary" />
                 </MudItem>
@@ -132,7 +126,6 @@
         public string Email { get; set; } = string.Empty;
         public string? Password { get; set; }
         public bool IsActive { get; set; } = true;
-        public int RoleId { get; set; }
     }
 
     protected override async Task OnInitializedAsync()
@@ -192,8 +185,7 @@
             FullNameAr = user.FullNameAr,
             FullNameEn = user.FullNameEn,
             Email = user.Email,
-            IsActive = user.IsActive,
-            RoleId = user.RoleId
+            IsActive = user.IsActive
         };
         isDialogOpen = true;
     }
@@ -216,9 +208,7 @@
                     FullNameAr = userModel.FullNameAr,
                     FullNameEn = userModel.FullNameEn,
                     Email = userModel.Email,
-                    Password = userModel.Password,
-                    IsActive = userModel.IsActive,
-                    RoleId = userModel.RoleId
+                    IsActive = userModel.IsActive
                 };
                 var response = await Http.PutAsJsonAsync($"api/Users/{userModel.Id}", command);
                 if (response.IsSuccessStatusCode)
@@ -236,9 +226,7 @@
                     FullNameAr = userModel.FullNameAr,
                     FullNameEn = userModel.FullNameEn,
                     Email = userModel.Email,
-                    Password = userModel.Password ?? string.Empty,
-                    IsActive = userModel.IsActive,
-                    RoleId = userModel.RoleId
+                    IsActive = userModel.IsActive
                 };
                 var response = await Http.PostAsJsonAsync("api/Users", command);
                 if (response.IsSuccessStatusCode)
@@ -276,4 +264,64 @@
             }
         }
     }
+
+    // Role assignment dialog
+    private bool isRolesDialogOpen = false;
+    private AppUser? selectedUserForRoles;
+    private IReadOnlyCollection<int> selectedRoleIds = new HashSet<int>();
+
+    private void OnRoleIdsChanged(IEnumerable<int> values)
+    {
+        selectedRoleIds = values.ToHashSet();
+    }
+
+    private void OpenRolesDialog(AppUser user)
+    {
+        selectedUserForRoles = user;
+        selectedRoleIds = user.Roles.Select(r => r.Id).ToHashSet();
+        isRolesDialogOpen = true;
+    }
+
+    private void CloseRolesDialog()
+    {
+        isRolesDialogOpen = false;
+        selectedUserForRoles = null;
+    }
+
+    private async Task SaveUserRoles()
+    {
+        if (selectedUserForRoles == null) return;
+        try
+        {
+            var response = await Http.PutAsJsonAsync($"api/Users/{selectedUserForRoles.Id}/roles", selectedRoleIds.ToList());
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم تحديث أدوار المستخدم بنجاح", Severity.Success);
+                await table.ReloadServerData();
+                CloseRolesDialog();
+            }
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("حدث خطأ أثناء حفظ الأدوار", Severity.Error);
+        }
+    }
 }
+
+<MudDialog @bind-Visible="isRolesDialogOpen">
+    <TitleContent>
+        <MudText Typo="Typo.h6">تحديد أدوار: @selectedUserForRoles?.FullNameAr</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudSelect T="int" SelectedValues="@selectedRoleIds" SelectedValuesChanged="OnRoleIdsChanged" MultiSelection="true" Label="الأدوار الممنوحة" Variant="Variant.Outlined">
+            @foreach (var role in roles)
+            {
+                <MudSelectItem Value="@role.Id">@role.NameAr</MudSelectItem>
+            }
+        </MudSelect>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="CloseRolesDialog" Class="me-2">إلغاء</MudButton>
+        <MudButton OnClick="SaveUserRoles" Variant="Variant.Filled" Color="Color.Primary">حفظ الأدوار</MudButton>
+    </DialogActions>
+</MudDialog>

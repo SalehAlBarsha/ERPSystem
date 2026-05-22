@@ -16,7 +16,6 @@ public class UpdateUserCommand : IRequest<bool>
     public string Email { get; set; } = string.Empty;
     public string? Password { get; set; }
     public bool IsActive { get; set; }
-    public int RoleId { get; set; }
 }
 
 public class UpdateUserCommandHandler : IRequestHandler<UpdateUserCommand, bool>
@@ -39,7 +38,6 @@ public class UpdateUserCommandHandler : IRequestHandler<UpdateUserCommand, bool>
         user.FullNameEn = request.FullNameEn;
         user.Email = request.Email;
         user.IsActive = request.IsActive;
-        user.RoleId = request.RoleId;
         user.UpdatedAt = DateTime.UtcNow;
 
         if (!string.IsNullOrEmpty(request.Password))

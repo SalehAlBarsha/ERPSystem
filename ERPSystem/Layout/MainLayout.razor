@@ -2,6 +2,7 @@
 @inject NavigationManager NavigationManager
 @inject IJSRuntime JS
 @inject ERPSystem.Services.AuthService AuthService
+@inject AuthenticationStateProvider AuthStateProvider
 
 <MudThemeProvider @ref="@_themeProvider" @bind-IsDarkMode="@_isDarkMode" Theme="_theme" />
 
@@ -28,7 +29,27 @@
                            OnClick="ToggleDarkMode" Title="تغيير المظهر" />
             <MudIconButton Icon="@Icons.Material.Outlined.Notifications" Size="Size.Small" Title="الإشعارات" />
             <MudIconButton Icon="@Icons.Material.Filled.Settings" Size="Size.Small" Title="الإعدادات" OnClick="@(() => NavigateTo("settings"))" />
-            <MudIconButton Icon="@Icons.Material.Filled.Logout" Size="Size.Small" Color="Color.Error" Title="تسجيل خروج" OnClick="Logout" />
+            
+            <AuthorizeView>
+                <Authorized Context="authState">
+                    <MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Dense="true" Class="ms-2">
+                        <ActivatorContent>
+                            <MudAvatar Color="Color.Primary" Size="Size.Small">
+                                @(authState.User.Identity?.Name?.FirstOrDefault().ToString().ToUpper() ?? "U")
+                            </MudAvatar>
+                        </ActivatorContent>
+                        <ChildContent>
+                            <div class="px-4 py-2">
+                                <MudText Typo="Typo.subtitle2" Class="fw-bold">@authState.User.Identity?.Name</MudText>
+                                <MudText Typo="Typo.body2" Class="text-muted">@(authState.User.Claims.FirstOrDefault(c => c.Type == "Role")?.Value)</MudText>
+                            </div>
+                            <MudDivider />
+                            <MudMenuItem Icon="@Icons.Material.Filled.Person" OnClick="@(() => NavigateTo("profile"))">الملف الشخصي</MudMenuItem>
+                            <MudMenuItem Icon="@Icons.Material.Filled.Logout" IconColor="Color.Error" OnClick="Logout">تسجيل الخروج</MudMenuItem>
+                        </ChildContent>
+                    </MudMenu>
+                </Authorized>
+            </AuthorizeView>
         </div>
     </div>
 

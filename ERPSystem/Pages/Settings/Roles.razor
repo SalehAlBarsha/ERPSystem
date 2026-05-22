@@ -73,35 +73,42 @@
                 
                 <MudItem xs="12">
                     <MudText Typo="Typo.subtitle1" Class="mb-2 fw-bold">الصلاحيات:</MudText>
-                    <MudTabs Elevation="1" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-4" Outlined="true">
+                    <div class="d-flex flex-column gap-4">
                         @foreach (var moduleGroup in permissions.GroupBy(p => p.Module))
                         {
-                            <MudTabPanel Text="@GetModuleName(moduleGroup.Key)">
-                                <MudTable Items="@moduleGroup.GroupBy(p => p.Group)" Dense="true" Hover="true" Elevation="0" Breakpoint="Breakpoint.Sm">
-                                    <HeaderContent>
-                                        <MudTh>الشاشة / القسم</MudTh>
-                                        <MudTh>الإجراءات المتاحة</MudTh>
-                                    </HeaderContent>
-                                    <RowTemplate Context="permGroup">
-                                        <MudTd DataLabel="الشاشة">
-                                            <MudText Typo="Typo.subtitle2" Class="fw-bold text-primary">@GetGroupName(permGroup.Key)</MudText>
-                                        </MudTd>
-                                        <MudTd DataLabel="الإجراءات">
-                                            <div class="d-flex flex-wrap gap-4">
-                                                @foreach (var perm in permGroup)
-                                                {
-                                                    <MudCheckBox T="bool" Label="@perm.NameAr" 
-                                                                 Value="@roleModel.PermissionIds.Contains(perm.Id)" 
-                                                                 ValueChanged="@(b => TogglePermission(perm.Id, b))" 
-                                                                 Color="Color.Primary" Size="Size.Small" Dense="true" />
-                                                }
-                                            </div>
-                                        </MudTd>
-                                    </RowTemplate>
-                                </MudTable>
-                            </MudTabPanel>
+                            <MudCard Elevation="1" Outlined="true">
+                                <MudCardHeader>
+                                    <CardHeaderContent>
+                                        <MudText Typo="Typo.h6" Color="Color.Primary">@GetModuleName(moduleGroup.Key)</MudText>
+                                    </CardHeaderContent>
+                                </MudCardHeader>
+                                <MudCardContent>
+                                    <MudTable Items="@moduleGroup.GroupBy(p => p.Group)" Dense="true" Hover="true" Elevation="0" Breakpoint="Breakpoint.Sm">
+                                        <HeaderContent>
+                                            <MudTh>الشاشة / القسم</MudTh>
+                                            <MudTh>الإجراءات المتاحة</MudTh>
+                                        </HeaderContent>
+                                        <RowTemplate Context="permGroup">
+                                            <MudTd DataLabel="الشاشة">
+                                                <MudText Typo="Typo.subtitle2" Class="fw-bold text-secondary">@GetGroupName(permGroup.Key)</MudText>
+                                            </MudTd>
+                                            <MudTd DataLabel="الإجراءات">
+                                                <div class="d-flex flex-wrap gap-4">
+                                                    @foreach (var perm in permGroup)
+                                                    {
+                                                        <MudCheckBox T="bool" Label="@perm.NameAr" 
+                                                                     Value="@roleModel.PermissionIds.Contains(perm.Id)" 
+                                                                     ValueChanged="@(b => TogglePermission(perm.Id, b))" 
+                                                                     Color="Color.Primary" Size="Size.Small" Dense="true" />
+                                                    }
+                                                </div>
+                                            </MudTd>
+                                        </RowTemplate>
+                                    </MudTable>
+                                </MudCardContent>
+                            </MudCard>
                         }
-                    </MudTabs>
+                    </div>
                 </MudItem>
             </MudGrid>
             <div class="d-flex justify-end mt-4">

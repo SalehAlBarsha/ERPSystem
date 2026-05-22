@@ -33,7 +33,7 @@ public class GetUsersPagedQueryHandler : IRequestHandler<GetUsersPagedQuery, Use
 
     public async Task<UsersPagedResultDto> Handle(GetUsersPagedQuery request, CancellationToken cancellationToken)
     {
-        var query = _context.AppUsers.Include(u => u.Role).AsQueryable();
+        var query = _context.AppUsers.Include(u => u.Roles).AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(request.SearchString))
         {

@@ -14,6 +14,5 @@ public class AppUser : AuditableEntity
     public DateTime? LastLoginAt { get; set; }
     
     // Navigation
-    public int RoleId { get; set; }
-    public AppRole Role { get; set; } = null!;
+    public ICollection<AppRole> Roles { get; set; } = new List<AppRole>();
 }

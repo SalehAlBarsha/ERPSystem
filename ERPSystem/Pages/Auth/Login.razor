@@ -8,25 +8,22 @@
 @inject ISnackbar Snackbar
 @inject AuthenticationStateProvider AuthStateProvider
 
-<MudGrid Spacing="0" Style="height: 100vh; overflow: hidden; margin: 0;">
-    <MudItem xs="0" md="6" lg="7" Class="d-none d-md-flex flex-column justify-center align-center pa-8" Style="background: linear-gradient(135deg, #4361ee 0%, #3a0ca3 100%); color: white;">
-        <div style="width: 100px; height: 100px; background: rgba(255,255,255,0.15); border-radius: 24px; display: flex; justify-content: center; align-items: center; margin-bottom: 32px; backdrop-filter: blur(10px);">
+<MudGrid Spacing="0" Style="height: 100vh; overflow: hidden; margin: 0; background-color: #f8f9fc;">
+    <MudItem xs="0" md="6" lg="7" Class="d-none d-md-flex flex-column justify-center align-center pa-8" Style="background-color: #ffffff; border-left: 1px solid #e2e8f0;">
+        <div style="width: 100px; height: 100px; background: #4361ee; color: white; border-radius: 24px; display: flex; justify-content: center; align-items: center; margin-bottom: 32px; box-shadow: 0 10px 25px rgba(67, 97, 238, 0.4);">
             <MudText Typo="Typo.h2" Style="font-weight: 800;">E</MudText>
         </div>
-        <MudText Typo="Typo.h3" Class="fw-bold mb-4" Style="text-shadow: 0 2px 10px rgba(0,0,0,0.2);">نظام ERP المتكامل</MudText>
-        <MudText Typo="Typo.h6" Style="opacity: 0.9; max-width: 450px; text-align: center; font-weight: 300; line-height: 1.8;">
+        <MudText Typo="Typo.h3" Class="fw-bold mb-4" Style="color: #1e293b;">نظام ERP المتكامل</MudText>
+        <MudText Typo="Typo.h6" Style="color: #64748b; max-width: 450px; text-align: center; font-weight: 300; line-height: 1.8;">
             إدارة أعمالك ومواردك بكل سهولة وأمان من خلال منصة واحدة شاملة ومترابطة.
         </MudText>
     </MudItem>
 
-    <MudItem xs="12" md="6" lg="5" Class="d-flex justify-center align-center" Style="background-color: #f8f9fc; padding: 2rem;">
-        <MudPaper Elevation="4" Class="pa-8" Style="width: 100%; max-width: 450px; border-radius: 16px;">
+    <MudItem xs="12" md="6" lg="5" Class="d-flex justify-center align-center" Style="padding: 2rem;">
+        <MudPaper Elevation="0" Class="pa-8" Style="width: 100%; max-width: 450px; border-radius: 16px; background-color: transparent;">
             <div class="d-flex flex-column align-center justify-center mb-8">
-                <div style="width: 64px; height: 64px; background: #eef2ff; border-radius: 50%; display: flex; justify-content: center; align-items: center; margin-bottom: 16px;">
-                    <MudIcon Icon="@Icons.Material.Filled.Lock" Color="Color.Primary" Size="Size.Large" />
-                </div>
-                <MudText Typo="Typo.h5" Class="fw-bold mb-1" Style="color: #1e293b;">مرحباً بك مجدداً</MudText>
-                <MudText Typo="Typo.body2" Style="color: #64748b;">الرجاء إدخال بياناتك لتسجيل الدخول</MudText>
+                <MudText Typo="Typo.h4" Class="fw-bold mb-2" Style="color: #1e293b;">تسجيل الدخول</MudText>
+                <MudText Typo="Typo.body1" Style="color: #64748b;">أدخل تفاصيل حسابك للوصول إلى النظام</MudText>
             </div>
 
             <EditForm Model="@loginModel" OnValidSubmit="HandleLogin">

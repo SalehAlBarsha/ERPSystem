@@ -35,7 +35,7 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponseDt
     public async Task<LoginResponseDto?> Handle(LoginCommand request, CancellationToken cancellationToken)
     {
         var user = await _context.AppUsers
-            .Include(u => u.Role)
+            .Include(u => u.Roles)
             .ThenInclude(r => r.Permissions)
             .ThenInclude(rp => rp.Permission)
             .FirstOrDefaultAsync(u => u.Username == request.Username, cancellationToken);
@@ -47,7 +47,22 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponseDt
         if (!isPasswordValid)
             return null;
 
-        var permissions = user.Role.Permissions.Select(rp => rp.Permission.Code).ToList();
+        bool isAdmin = user.Roles.Any(r => r.IsSystem && (r.NameEn == "System Admin" || r.NameAr == "مدير النظام" || r.NameEn == "Admin"));
+        List<string> permissions;
+
+        if (isAdmin)
+        {
+            // Admin gets all permissions in the system automatically
+            permissions = await _context.Permissions.Select(p => p.Code).ToListAsync(cancellationToken);
+        }
+        else
+        {
+            permissions = user.Roles
+                .SelectMany(r => r.Permissions)
+                .Select(rp => rp.Permission.Code)
+                .Distinct()
+                .ToList();
+        }
         
         var tokenHandler = new JwtSecurityTokenHandler();
         var key = Encoding.ASCII.GetBytes(_configuration["Jwt:Key"] ?? "default_very_long_secret_key_for_erp_system_123");
@@ -57,7 +72,7 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponseDt
             {
                 new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
                 new Claim(ClaimTypes.Name, user.Username),
-                new Claim(ClaimTypes.Role, user.Role.NameEn ?? user.Role.NameAr)
+                new Claim(ClaimTypes.Role, string.Join(",", user.Roles.Select(r => r.NameEn ?? r.NameAr)))
             }),
             Expires = DateTime.UtcNow.AddDays(7),
             SigningCredentials = new SigningCredentials(new SymmetricSecurityKey(key), SecurityAlgorithms.HmacSha256Signature),
@@ -85,7 +100,7 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponseDt
                 Id = user.Id,
                 Username = user.Username,
                 FullName = user.FullNameAr,
-                RoleName = user.Role.NameAr,
+                RoleName = string.Join(", ", user.Roles.Select(r => r.NameAr)),
                 Permissions = permissions
             }
         };

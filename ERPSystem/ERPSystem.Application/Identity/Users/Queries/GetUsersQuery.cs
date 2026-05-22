@@ -24,7 +24,7 @@ public class GetUsersQueryHandler : IRequestHandler<GetUsersQuery, List<AppUser>
     public async Task<List<AppUser>> Handle(GetUsersQuery request, CancellationToken cancellationToken)
     {
         return await _context.AppUsers
-            .Include(u => u.Role)
+            .Include(u => u.Roles)
             .ToListAsync(cancellationToken);
     }
 }

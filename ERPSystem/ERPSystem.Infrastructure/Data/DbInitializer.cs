@@ -205,9 +205,9 @@ public static class DbInitializer
                 Email = "admin@erp.com",
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword("Admin@123"),
                 IsActive = true,
-                RoleId = adminRole.Id,
                 CreatedAt = DateTime.UtcNow
             };
+            adminUser.Roles.Add(adminRole);
             context.AppUsers.Add(adminUser);
             context.SaveChanges();
         }
