@@ -27,6 +27,21 @@ public class UsersController : ControllerBase
         return Ok(await _mediator.Send(new GetUsersQuery()));
     }
 
+    [HttpGet("paged")]
+    public async Task<ActionResult<UsersPagedResultDto>> GetPaged(
+        [FromQuery] string? searchString = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10)
+    {
+        var query = new GetUsersPagedQuery
+        {
+            SearchString = searchString,
+            Page = page,
+            PageSize = pageSize
+        };
+        return Ok(await _mediator.Send(query));
+    }
+
     [HttpPost]
     public async Task<ActionResult<int>> Create([FromBody] CreateUserCommand command)
     {

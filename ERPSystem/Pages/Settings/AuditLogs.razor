@@ -42,7 +42,7 @@
                 <MudDatePicker @bind-Date="filterToDate" Label="إلى تاريخ" Variant="Variant.Outlined" />
             </MudItem>
             <MudItem xs="12" md="1" Class="d-flex align-end">
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadData" FullWidth="true">بحث</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="() => table?.ReloadServerData()" FullWidth="true">بحث</MudButton>
             </MudItem>
         </MudGrid>
     </MudPaper>
@@ -53,7 +53,7 @@
     }
     else
     {
-        <MudTable Items="@auditLogs" Dense="true" Hover="true" Bordered="true" Striped="true">
+        <MudTable T="ERPSystem.Domain.Identity.Entities.AuditLog" ServerData="ServerReload" @ref="table" Dense="true" Hover="true" Bordered="true" Striped="true">
             <HeaderContent>
                 <MudTh>التاريخ والوقت</MudTh>
                 <MudTh>المستخدم</MudTh>
@@ -142,8 +142,8 @@
 </MudDialog>
 
 @code {
-    private bool isLoading = true;
-    private List<ERPSystem.Domain.Identity.Entities.AuditLog> auditLogs = new();
+    private bool isLoading = false;
+    private MudTable<ERPSystem.Domain.Identity.Entities.AuditLog> table;
     private int totalCount = 0;
 
     private string? filterUserName;
@@ -155,38 +155,31 @@
     private bool showDetailsDialog = false;
     private ERPSystem.Domain.Identity.Entities.AuditLog? selectedLog;
 
-    protected override async Task OnInitializedAsync()
+    private async Task<TableData<ERPSystem.Domain.Identity.Entities.AuditLog>> ServerReload(TableState state, CancellationToken token)
     {
-        await LoadData();
-    }
-
-    private async Task LoadData()
-    {
-        isLoading = true;
         try
         {
-            var url = "api/AuditLogs?page=1&pageSize=200";
+            var url = $"api/AuditLogs?page={state.Page + 1}&pageSize={state.PageSize}";
             if (!string.IsNullOrWhiteSpace(filterUserName)) url += $"&userName={Uri.EscapeDataString(filterUserName)}";
             if (!string.IsNullOrWhiteSpace(filterAction)) url += $"&action={filterAction}";
             if (!string.IsNullOrWhiteSpace(filterEntityType)) url += $"&entityType={filterEntityType}";
             if (filterFromDate.HasValue) url += $"&fromDate={filterFromDate.Value:yyyy-MM-dd}";
             if (filterToDate.HasValue) url += $"&toDate={filterToDate.Value:yyyy-MM-dd}";
 
-            var result = await Http.GetFromJsonAsync<AuditLogsResultDto>(url);
+            var result = await Http.GetFromJsonAsync<AuditLogsResultDto>(url, token);
             if (result != null)
             {
-                auditLogs = result.Items;
                 totalCount = result.TotalCount;
+                return new TableData<ERPSystem.Domain.Identity.Entities.AuditLog> { TotalItems = result.TotalCount, Items = result.Items };
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             Snackbar.Add("حدث خطأ أثناء تحميل سجل التدقيق", Severity.Error);
+            Console.WriteLine(ex);
         }
-        finally
-        {
-            isLoading = false;
-        }
+
+        return new TableData<ERPSystem.Domain.Identity.Entities.AuditLog> { TotalItems = 0, Items = new List<ERPSystem.Domain.Identity.Entities.AuditLog>() };
     }
 
     private void ShowDetails(ERPSystem.Domain.Identity.Entities.AuditLog log)

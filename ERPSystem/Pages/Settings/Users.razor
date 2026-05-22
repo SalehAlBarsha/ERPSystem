@@ -10,9 +10,14 @@
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
     <div class="d-flex justify-space-between align-center mb-4">
         <MudText Typo="Typo.h5">إدارة المستخدمين</MudText>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
-            إضافة مستخدم جديد
-        </MudButton>
+        <div class="d-flex align-center">
+            <MudTextField @bind-Value="searchString" Placeholder="بحث عن مستخدم..." Adornment="Adornment.Start" 
+                          AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0 me-4"
+                          OnKeyDown="@(e => { if (e.Key == "Enter") table?.ReloadServerData(); })" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
+                إضافة مستخدم جديد
+            </MudButton>
+        </div>
     </div>
 
     @if (isLoading)
@@ -21,7 +26,7 @@
     }
     else
     {
-        <MudTable Items="@users" Dense="true" Hover="true" Bordered="true" Striped="true">
+        <MudTable T="AppUser" ServerData="ServerReload" @ref="table" Dense="true" Hover="true" Bordered="true" Striped="true">
             <HeaderContent>
                 <MudTh>اسم المستخدم</MudTh>
                 <MudTh>الاسم الكامل</MudTh>
@@ -55,6 +60,9 @@
                     }
                 </MudTd>
             </RowTemplate>
+            <PagerContent>
+                <MudTablePager PageSizeOptions="new int[]{10, 25, 50}" />
+            </PagerContent>
         </MudTable>
     }
 </MudContainer>
@@ -104,8 +112,10 @@
 </MudDialog>
 
 @code {
-    private bool isLoading = true;
-    private List<AppUser> users = new();
+    private bool isLoading = false;
+    private MudTable<AppUser> table;
+    private string searchString = "";
+    
     private List<AppRole> roles = new();
     
     private bool isDialogOpen = false;
@@ -126,28 +136,42 @@
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadData();
+        await LoadRoles();
     }
 
-    private async Task LoadData()
+    private async Task LoadRoles()
     {
-        isLoading = true;
         try
         {
-            var usersResult = await Http.GetFromJsonAsync<List<AppUser>>("api/Users");
             var rolesResult = await Http.GetFromJsonAsync<List<AppRole>>("api/Roles");
-            
-            if (usersResult != null) users = usersResult;
             if (rolesResult != null) roles = rolesResult;
         }
         catch (Exception)
         {
-            Snackbar.Add("حدث خطأ أثناء تحميل البيانات", Severity.Error);
+            Snackbar.Add("حدث خطأ أثناء تحميل الأدوار", Severity.Error);
         }
-        finally
+    }
+
+    private async Task<TableData<AppUser>> ServerReload(TableState state, CancellationToken token)
+    {
+        try
         {
-            isLoading = false;
+            var url = $"api/Users/paged?page={state.Page + 1}&pageSize={state.PageSize}";
+            if (!string.IsNullOrWhiteSpace(searchString))
+                url += $"&searchString={Uri.EscapeDataString(searchString)}";
+
+            var result = await Http.GetFromJsonAsync<ERPSystem.Application.Identity.Users.Queries.UsersPagedResultDto>(url, token);
+            if (result != null)
+            {
+                return new TableData<AppUser> { TotalItems = result.TotalCount, Items = result.Items };
+            }
         }
+        catch (Exception)
+        {
+            Snackbar.Add("حدث خطأ أثناء تحميل المستخدمين", Severity.Error);
+        }
+
+        return new TableData<AppUser> { TotalItems = 0, Items = new List<AppUser>() };
     }
 
     private void OpenCreateDialog()
@@ -199,7 +223,7 @@
                 if (response.IsSuccessStatusCode)
                 {
                     Snackbar.Add("تم تعديل المستخدم بنجاح", Severity.Success);
-                    await LoadData();
+                    await table.ReloadServerData();
                     CloseDialog();
                 }
             }
@@ -219,7 +243,7 @@
                 if (response.IsSuccessStatusCode)
                 {
                     Snackbar.Add("تم إضافة المستخدم بنجاح", Severity.Success);
-                    await LoadData();
+                    await table.ReloadServerData();
                     CloseDialog();
                 }
             }
@@ -242,7 +266,7 @@
                 if (response.IsSuccessStatusCode)
                 {
                     Snackbar.Add("تم حذف المستخدم بنجاح", Severity.Success);
-                    await LoadData();
+                    await table.ReloadServerData();
                 }
             }
             catch (Exception)
