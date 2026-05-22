@@ -300,6 +300,18 @@
                                 <MudText Typo="Typo.h4" Color="Color.Info" Class="font-weight-bold">@summary.TotalWorkHours</MudText>
                             </MudPaper>
                         </MudItem>
+                        <MudItem xs="6" md="3">
+                            <MudPaper Class="pa-4 text-center rounded-lg mud-elevation-1" Style="background: var(--mud-palette-background-grey);">
+                                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">دقائق التأخير الإجمالية</MudText>
+                                <MudText Typo="Typo.h4" Color="Color.Warning" Class="font-weight-bold">@summary.TotalLateMinutes</MudText>
+                            </MudPaper>
+                        </MudItem>
+                        <MudItem xs="6" md="3">
+                            <MudPaper Class="pa-4 text-center rounded-lg mud-elevation-1" Style="background: var(--mud-palette-background-grey);">
+                                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">دقائق الانصراف المبكر</MudText>
+                                <MudText Typo="Typo.h4" Color="Color.Warning" Class="font-weight-bold">@summary.TotalEarlyLeaveMinutes</MudText>
+                            </MudPaper>
+                        </MudItem>
                     </MudGrid>
                 }
 
@@ -312,6 +324,8 @@
                         <MudTh>انصراف أول</MudTh>
                         <MudTh>حضور ثاني</MudTh>
                         <MudTh>انصراف ثاني</MudTh>
+                        <MudTh>تأخير (د)</MudTh>
+                        <MudTh>مبكر (د)</MudTh>
                         <MudTh>GPS أول</MudTh>
                         <MudTh>GPS ثاني</MudTh>
                         <MudTh>ملاحظات</MudTh>
@@ -340,6 +354,26 @@
                         <MudTd>@(context.CheckOutTime?.ToString("HH:mm") ?? "-")</MudTd>
                         <MudTd>@(context.CheckInTime2?.ToString("HH:mm") ?? "-")</MudTd>
                         <MudTd>@(context.CheckOutTime2?.ToString("HH:mm") ?? "-")</MudTd>
+                        <MudTd>
+                            @if (context.LateMinutes.HasValue && context.LateMinutes > 0)
+                            {
+                                <MudText Color="Color.Error" Typo="Typo.body2">@context.LateMinutes</MudText>
+                            }
+                            else
+                            {
+                                <span>-</span>
+                            }
+                        </MudTd>
+                        <MudTd>
+                            @if (context.EarlyLeaveMinutes.HasValue && context.EarlyLeaveMinutes > 0)
+                            {
+                                <MudText Color="Color.Error" Typo="Typo.body2">@context.EarlyLeaveMinutes</MudText>
+                            }
+                            else
+                            {
+                                <span>-</span>
+                            }
+                        </MudTd>
                         <MudTd>
                             @if (context.CheckInLatitude.HasValue && context.CheckInLongitude.HasValue)
                             {
@@ -420,6 +454,8 @@
                         <MudTh>أيام التأخير</MudTh>
                         <MudTh>أيام الغياب</MudTh>
                         <MudTh>أيام الإجازات</MudTh>
+                        <MudTh>إجمالي التأخير (د)</MudTh>
+                        <MudTh>إجمالي خروج مبكر (د)</MudTh>
                         <MudTh>إجمالي ساعات العمل</MudTh>
                     </HeaderContent>
                     <RowTemplate>
@@ -431,6 +467,26 @@
                         <MudTd><MudText Color="Color.Warning" Typo="Typo.body2">@context.LateCount</MudText></MudTd>
                         <MudTd><MudText Color="Color.Error" Typo="Typo.body2">@context.AbsentCount</MudText></MudTd>
                         <MudTd><MudText Color="Color.Info" Typo="Typo.body2">@context.OnLeaveCount</MudText></MudTd>
+                        <MudTd>
+                            @if (context.TotalLateMinutes > 0)
+                            {
+                                <MudText Color="Color.Error" Typo="Typo.body2">@context.TotalLateMinutes</MudText>
+                            }
+                            else
+                            {
+                                <span>0</span>
+                            }
+                        </MudTd>
+                        <MudTd>
+                            @if (context.TotalEarlyLeaveMinutes > 0)
+                            {
+                                <MudText Color="Color.Error" Typo="Typo.body2">@context.TotalEarlyLeaveMinutes</MudText>
+                            }
+                            else
+                            {
+                                <span>0</span>
+                            }
+                        </MudTd>
                         <MudTd Class="font-weight-bold">@context.TotalWorkHours</MudTd>
                     </RowTemplate>
                 </MudTable>

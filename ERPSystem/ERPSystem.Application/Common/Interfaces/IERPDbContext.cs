@@ -35,6 +35,7 @@ public interface IERPDbContext
     // HR Phase 2 DbSets
     DbSet<LeaveRequest> LeaveRequests { get; }
     DbSet<AttendanceRecord> AttendanceRecords { get; }
+    DbSet<AttendancePolicy> AttendancePolicies { get; }
     DbSet<Payroll> Payrolls { get; }
     DbSet<PayrollLine> PayrollLines { get; }
     

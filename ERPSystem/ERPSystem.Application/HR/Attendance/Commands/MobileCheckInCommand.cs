@@ -31,6 +31,7 @@ public class MobileCheckInCommandHandler : IRequestHandler<MobileCheckInCommand,
     {
         // Resolve Employee from UserId
         var employee = await _context.Employees
+            .Include(e => e.AttendancePolicy)
             .FirstOrDefaultAsync(e => e.UserId == request.UserId, cancellationToken);
 
         if (employee == null)
@@ -47,23 +48,42 @@ public class MobileCheckInCommandHandler : IRequestHandler<MobileCheckInCommand,
         var record = await _context.AttendanceRecords
             .FirstOrDefaultAsync(r => r.EmployeeId == employee.Id && r.Date == dateOnly, cancellationToken);
 
-        // Fetch Grace Period from settings (default to 15 mins)
-        int gracePeriodMins = 15;
-        var setting = await _context.SystemSettings
-            .FirstOrDefaultAsync(s => s.Key == "HRGracePeriodMinutes", cancellationToken);
-        if (setting != null && int.TryParse(setting.Value, out int mins))
-        {
-            gracePeriodMins = mins;
-        }
-
-        // Determine Status: Standard shift start is 08:00 AM. Grace period applies.
-        var shiftStart = dateOnly.AddHours(8); // 08:00 AM
-        var lateThreshold = shiftStart.AddMinutes(gracePeriodMins);
-
+        int lateMinutes = 0;
         var status = AttendanceStatus.Present;
-        if (localNow > lateThreshold)
+
+        if (employee.AttendancePolicy != null && employee.AttendancePolicy.IsActive)
         {
-            status = AttendanceStatus.Late;
+            var policy = employee.AttendancePolicy;
+            bool isShift2 = record != null && record.CheckInTime.HasValue;
+            var expectedStartTime = isShift2 && policy.StartTime2.HasValue ? policy.StartTime2.Value : policy.StartTime1;
+            var expectedStartDateTime = dateOnly.Add(expectedStartTime);
+            var lateThreshold = expectedStartDateTime.AddMinutes(policy.LateGracePeriodMinutes);
+
+            if (localNow > lateThreshold)
+            {
+                status = AttendanceStatus.Late;
+                lateMinutes = (int)(localNow - expectedStartDateTime).TotalMinutes;
+            }
+        }
+        else
+        {
+            // Fetch Grace Period from settings (default to 15 mins)
+            int gracePeriodMins = 15;
+            var setting = await _context.SystemSettings
+                .FirstOrDefaultAsync(s => s.Key == "HRGracePeriodMinutes", cancellationToken);
+            if (setting != null && int.TryParse(setting.Value, out int mins))
+            {
+                gracePeriodMins = mins;
+            }
+
+            var shiftStart = dateOnly.AddHours(8); // 08:00 AM
+            var lateThreshold = shiftStart.AddMinutes(gracePeriodMins);
+
+            if (localNow > lateThreshold)
+            {
+                status = AttendanceStatus.Late;
+                lateMinutes = (int)(localNow - shiftStart).TotalMinutes;
+            }
         }
 
         if (record == null)
@@ -78,6 +98,7 @@ public class MobileCheckInCommandHandler : IRequestHandler<MobileCheckInCommand,
                 CheckInLongitude = request.Longitude,
                 CheckInDevice = request.DeviceIdentifier,
                 Notes = request.Notes ?? "تسجيل دخول الفترة الأولى من الجوال",
+                LateMinutes = lateMinutes > 0 ? lateMinutes : null,
                 CreatedAt = DateTime.UtcNow,
                 CreatedBy = employee.EmployeeNumber
             };
@@ -98,6 +119,7 @@ public class MobileCheckInCommandHandler : IRequestHandler<MobileCheckInCommand,
                 record.CheckInLatitude = request.Latitude;
                 record.CheckInLongitude = request.Longitude;
                 record.CheckInDevice = request.DeviceIdentifier;
+                record.LateMinutes = lateMinutes > 0 ? lateMinutes : null;
                 record.Notes = (record.Notes ?? "") + " | تسجيل دخول الفترة الأولى من الجوال";
                 record.UpdatedAt = DateTime.UtcNow;
                 record.UpdatedBy = employee.EmployeeNumber;
@@ -112,6 +134,10 @@ public class MobileCheckInCommandHandler : IRequestHandler<MobileCheckInCommand,
                 record.CheckInLatitude2 = request.Latitude;
                 record.CheckInLongitude2 = request.Longitude;
                 record.CheckInDevice2 = request.DeviceIdentifier;
+                if (lateMinutes > 0)
+                {
+                    record.LateMinutes = (record.LateMinutes ?? 0) + lateMinutes;
+                }
                 record.Notes = (record.Notes ?? "") + " | تسجيل دخول الفترة الثانية من الجوال";
                 record.UpdatedAt = DateTime.UtcNow;
                 record.UpdatedBy = employee.EmployeeNumber;

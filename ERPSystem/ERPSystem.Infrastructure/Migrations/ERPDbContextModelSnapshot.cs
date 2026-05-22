@@ -746,6 +746,62 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.ToTable("VoucherLines");
                 });
 
+            modelBuilder.Entity("ERPSystem.Domain.HR.Entities.AttendancePolicy", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("EarlyLeaveGracePeriodMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<TimeSpan>("EndTime1")
+                        .HasColumnType("time");
+
+                    b.Property<TimeSpan?>("EndTime2")
+                        .HasColumnType("time");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("LateGracePeriodMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<string>("NameAr")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("NameEn")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<TimeSpan>("StartTime1")
+                        .HasColumnType("time");
+
+                    b.Property<TimeSpan?>("StartTime2")
+                        .HasColumnType("time");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("AttendancePolicies");
+                });
+
             modelBuilder.Entity("ERPSystem.Domain.HR.Entities.AttendanceRecord", b =>
                 {
                     b.Property<int>("Id")
@@ -815,7 +871,13 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Property<DateTime>("Date")
                         .HasColumnType("datetime2");
 
+                    b.Property<int?>("EarlyLeaveMinutes")
+                        .HasColumnType("int");
+
                     b.Property<int>("EmployeeId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("LateMinutes")
                         .HasColumnType("int");
 
                     b.Property<string>("Notes")
@@ -898,6 +960,9 @@ namespace ERPSystem.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("AttendancePolicyId")
+                        .HasColumnType("int");
 
                     b.Property<string>("BankAccountNumber")
                         .HasMaxLength(100)
@@ -991,6 +1056,8 @@ namespace ERPSystem.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AttendancePolicyId");
 
                     b.HasIndex("CostCenterId");
 
@@ -1659,6 +1726,11 @@ namespace ERPSystem.Infrastructure.Migrations
 
             modelBuilder.Entity("ERPSystem.Domain.HR.Entities.Employee", b =>
                 {
+                    b.HasOne("ERPSystem.Domain.HR.Entities.AttendancePolicy", "AttendancePolicy")
+                        .WithMany()
+                        .HasForeignKey("AttendancePolicyId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("ERPSystem.Domain.Accounting.Entities.CostCenter", "CostCenter")
                         .WithMany()
                         .HasForeignKey("CostCenterId")
@@ -1678,6 +1750,8 @@ namespace ERPSystem.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("AttendancePolicy");
 
                     b.Navigation("CostCenter");
 

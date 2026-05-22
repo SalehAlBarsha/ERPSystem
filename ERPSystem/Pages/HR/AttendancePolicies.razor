@@ -1,0 +1,191 @@
+@page "/hr/policies"
+@using ERPSystem.Application.HR.AttendancePolicies
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <div class="d-flex justify-space-between align-center mb-4">
+        <MudText Typo="Typo.h5">إدارة لوائح الحضور والانصراف</MudText>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
+            إضافة لائحة جديدة
+        </MudButton>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="d-flex justify-center my-8">
+            <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+        </div>
+    }
+    else
+    {
+        <MudTable Items="@policies" Dense="true" Hover="true" Bordered="true" Striped="true">
+            <HeaderContent>
+                <MudTh>اسم اللائحة (عربي)</MudTh>
+                <MudTh>بداية الفترة 1</MudTh>
+                <MudTh>نهاية الفترة 1</MudTh>
+                <MudTh>بداية الفترة 2</MudTh>
+                <MudTh>نهاية الفترة 2</MudTh>
+                <MudTh>سماح التأخير (دقائق)</MudTh>
+                <MudTh>سماح الانصراف المبكر (دقائق)</MudTh>
+                <MudTh>الحالة</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="اسم اللائحة (عربي)">@context.NameAr</MudTd>
+                <MudTd DataLabel="بداية الفترة 1">@context.StartTime1.ToString(@"hh\:mm")</MudTd>
+                <MudTd DataLabel="نهاية الفترة 1">@context.EndTime1.ToString(@"hh\:mm")</MudTd>
+                <MudTd DataLabel="بداية الفترة 2">@(context.StartTime2?.ToString(@"hh\:mm") ?? "-")</MudTd>
+                <MudTd DataLabel="نهاية الفترة 2">@(context.EndTime2?.ToString(@"hh\:mm") ?? "-")</MudTd>
+                <MudTd DataLabel="سماح التأخير (دقائق)">@context.LateGracePeriodMinutes</MudTd>
+                <MudTd DataLabel="سماح الانصراف المبكر (دقائق)">@context.EarlyLeaveGracePeriodMinutes</MudTd>
+                <MudTd DataLabel="الحالة">
+                    @if (context.IsActive)
+                    {
+                        <MudChip T="string" Color="Color.Success" Size="Size.Small">مفعل</MudChip>
+                    }
+                    else
+                    {
+                        <MudChip T="string" Color="Color.Error" Size="Size.Small">معطل</MudChip>
+                    }
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
+</MudContainer>
+
+<MudDialog @bind-Visible="isDialogOpen" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true }">
+    <TitleContent>
+        <MudText Typo="Typo.h6">إضافة لائحة دوام جديدة</MudText>
+    </TitleContent>
+    <DialogContent>
+        <EditForm Model="@policyModel" OnValidSubmit="SavePolicy">
+            <DataAnnotationsValidator />
+            <MudGrid>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="policyModel.NameAr" Label="اسم اللائحة (عربي)" Required="true" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTimePicker @bind-Time="policyModel.StartTime1" Label="بداية الفترة الأولى" Required="true" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTimePicker @bind-Time="policyModel.EndTime1" Label="نهاية الفترة الأولى" Required="true" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTimePicker @bind-Time="policyModel.StartTime2" Label="بداية الفترة الثانية (اختياري)" Variant="Variant.Outlined" Clearable="true" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTimePicker @bind-Time="policyModel.EndTime2" Label="نهاية الفترة الثانية (اختياري)" Variant="Variant.Outlined" Clearable="true" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudNumericField @bind-Value="policyModel.LateGracePeriodMinutes" Label="سماح التأخير (بالدقائق)" Variant="Variant.Outlined" Min="0" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudNumericField @bind-Value="policyModel.EarlyLeaveGracePeriodMinutes" Label="سماح الانصراف المبكر (بالدقائق)" Variant="Variant.Outlined" Min="0" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudSwitch @bind-Value="policyModel.IsActive" Label="اللائحة مفعلة" Color="Color.Primary" />
+                </MudItem>
+            </MudGrid>
+            <div class="d-flex justify-end mt-4">
+                <MudButton OnClick="CloseDialog" Class="me-2">إلغاء</MudButton>
+                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary">حفظ</MudButton>
+            </div>
+        </EditForm>
+    </DialogContent>
+</MudDialog>
+
+@code {
+    private bool isLoading = true;
+    private List<AttendancePolicyDto> policies = new();
+    private bool isDialogOpen = false;
+    private PolicyFormModel policyModel = new();
+
+    private class PolicyFormModel
+    {
+        public string NameAr { get; set; } = string.Empty;
+        public string NameEn { get; set; } = string.Empty;
+        public TimeSpan? StartTime1 { get; set; } = new TimeSpan(8, 0, 0);
+        public TimeSpan? EndTime1 { get; set; } = new TimeSpan(15, 0, 0);
+        public TimeSpan? StartTime2 { get; set; }
+        public TimeSpan? EndTime2 { get; set; }
+        public int LateGracePeriodMinutes { get; set; } = 15;
+        public int EarlyLeaveGracePeriodMinutes { get; set; } = 15;
+        public bool IsActive { get; set; } = true;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        try
+        {
+            var result = await Http.GetFromJsonAsync<List<AttendancePolicyDto>>("api/AttendancePolicy");
+            if (result != null) policies = result;
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("حدث خطأ أثناء تحميل لوائح الدوام", Severity.Error);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void OpenCreateDialog()
+    {
+        policyModel = new PolicyFormModel();
+        isDialogOpen = true;
+    }
+
+    private void CloseDialog()
+    {
+        isDialogOpen = false;
+    }
+
+    private async Task SavePolicy()
+    {
+        if (policyModel.StartTime1 == null || policyModel.EndTime1 == null)
+        {
+            Snackbar.Add("يرجى تحديد وقت بداية ونهاية الفترة الأولى", Severity.Warning);
+            return;
+        }
+
+        try
+        {
+            var command = new CreateAttendancePolicyCommand
+            {
+                NameAr = policyModel.NameAr,
+                NameEn = policyModel.NameEn,
+                StartTime1 = policyModel.StartTime1.Value,
+                EndTime1 = policyModel.EndTime1.Value,
+                StartTime2 = policyModel.StartTime2,
+                EndTime2 = policyModel.EndTime2,
+                LateGracePeriodMinutes = policyModel.LateGracePeriodMinutes,
+                EarlyLeaveGracePeriodMinutes = policyModel.EarlyLeaveGracePeriodMinutes,
+                IsActive = policyModel.IsActive
+            };
+
+            var response = await Http.PostAsJsonAsync("api/AttendancePolicy", command);
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم حفظ اللائحة بنجاح", Severity.Success);
+                await LoadData();
+                CloseDialog();
+            }
+            else
+            {
+                Snackbar.Add("حدث خطأ أثناء الحفظ", Severity.Error);
+            }
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("حدث خطأ أثناء الاتصال بالخادم", Severity.Error);
+        }
+    }
+}

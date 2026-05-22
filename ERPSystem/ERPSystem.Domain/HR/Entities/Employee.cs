@@ -31,6 +31,10 @@ public class Employee : AuditableEntity
     public int? UserId { get; set; }
     public AppUser? User { get; set; }
 
+    // Attendance Policy
+    public int? AttendancePolicyId { get; set; }
+    public AttendancePolicy? AttendancePolicy { get; set; }
+
     // Contract Details
     public string? ContractNumber { get; set; }
     public DateTime? ContractStartDate { get; set; }

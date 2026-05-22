@@ -31,6 +31,7 @@ public class MobileCheckOutCommandHandler : IRequestHandler<MobileCheckOutComman
     {
         // Resolve Employee from UserId
         var employee = await _context.Employees
+            .Include(e => e.AttendancePolicy)
             .FirstOrDefaultAsync(e => e.UserId == request.UserId, cancellationToken);
 
         if (employee == null)
@@ -57,20 +58,49 @@ public class MobileCheckOutCommandHandler : IRequestHandler<MobileCheckOutComman
 
         if (record.CheckInTime.HasValue && !record.CheckOutTime.HasValue)
         {
+            int earlyLeaveMinutes = 0;
+            if (employee.AttendancePolicy != null && employee.AttendancePolicy.IsActive)
+            {
+                var policy = employee.AttendancePolicy;
+                var expectedEndDateTime = dateOnly.Add(policy.EndTime1);
+                var earlyLeaveThreshold = expectedEndDateTime.AddMinutes(-policy.EarlyLeaveGracePeriodMinutes);
+                if (localNow < earlyLeaveThreshold)
+                {
+                    earlyLeaveMinutes = (int)(expectedEndDateTime - localNow).TotalMinutes;
+                }
+            }
+
             record.CheckOutTime = localNow;
             record.CheckOutLatitude = request.Latitude;
             record.CheckOutLongitude = request.Longitude;
             record.CheckOutDevice = request.DeviceIdentifier;
+            record.EarlyLeaveMinutes = earlyLeaveMinutes > 0 ? earlyLeaveMinutes : null;
             record.Notes = (record.Notes ?? "") + " | تسجيل خروج الفترة الأولى من الجوال";
             record.UpdatedAt = DateTime.UtcNow;
             record.UpdatedBy = employee.EmployeeNumber;
         }
         else if (record.CheckInTime2.HasValue && !record.CheckOutTime2.HasValue)
         {
+            int earlyLeaveMinutes = 0;
+            if (employee.AttendancePolicy != null && employee.AttendancePolicy.IsActive && employee.AttendancePolicy.EndTime2.HasValue)
+            {
+                var policy = employee.AttendancePolicy;
+                var expectedEndDateTime = dateOnly.Add(policy.EndTime2.Value);
+                var earlyLeaveThreshold = expectedEndDateTime.AddMinutes(-policy.EarlyLeaveGracePeriodMinutes);
+                if (localNow < earlyLeaveThreshold)
+                {
+                    earlyLeaveMinutes = (int)(expectedEndDateTime - localNow).TotalMinutes;
+                }
+            }
+
             record.CheckOutTime2 = localNow;
             record.CheckOutLatitude2 = request.Latitude;
             record.CheckOutLongitude2 = request.Longitude;
             record.CheckOutDevice2 = request.DeviceIdentifier;
+            if (earlyLeaveMinutes > 0)
+            {
+                record.EarlyLeaveMinutes = (record.EarlyLeaveMinutes ?? 0) + earlyLeaveMinutes;
+            }
             record.Notes = (record.Notes ?? "") + " | تسجيل خروج الفترة الثانية من الجوال";
             record.UpdatedAt = DateTime.UtcNow;
             record.UpdatedBy = employee.EmployeeNumber;

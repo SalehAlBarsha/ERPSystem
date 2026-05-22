@@ -291,6 +291,15 @@
                             </MudSelect>
                         </MudItem>
                         <MudItem xs="12" md="6">
+                            <MudSelect T="int?" @bind-Value="employeeModel.AttendancePolicyId" Label="لائحة الحضور والانصراف" Variant="Variant.Outlined" Clearable="true">
+                                <MudSelectItem T="int?" Value="@((int?)null)">لائحة الدوام الافتراضية</MudSelectItem>
+                                @foreach (var policy in attendancePolicies)
+                                {
+                                    <MudSelectItem T="int?" Value="@((int?)policy.Id)">@policy.NameAr</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudItem>
+                        <MudItem xs="12" md="6">
                             <MudSelect T="int?" @bind-Value="employeeModel.CostCenterId" Label="مركز التكلفة" Variant="Variant.Outlined" Clearable="true">
                                 <MudSelectItem T="int?" Value="@((int?)null)">عام / غير محدد</MudSelectItem>
                                 @foreach (var cc in costCenters)
@@ -384,6 +393,7 @@
     private List<Department> departments = new();
     private List<ERPSystem.Domain.HR.Entities.Position> positions = new();
     private List<CostCenterDto> costCenters = new();
+    private List<ERPSystem.Application.HR.AttendancePolicies.AttendancePolicyDto> attendancePolicies = new();
 
     private bool isDialogOpen = false;
     private bool isEditing = false;
@@ -416,6 +426,7 @@
         public DateTime? HireDate { get; set; } = DateTime.Today;
         public bool IsActive { get; set; } = true;
         public int? UserId { get; set; }
+        public int? AttendancePolicyId { get; set; }
 
         // Contract Details
         public string? ContractNumber { get; set; }
@@ -587,12 +598,14 @@
             var departmentsResult = await Http.GetFromJsonAsync<List<Department>>("api/Departments");
             var positionsResult = await Http.GetFromJsonAsync<List<ERPSystem.Domain.HR.Entities.Position>>("api/Positions");
             var costCentersResult = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters");
+            var policiesResult = await Http.GetFromJsonAsync<List<ERPSystem.Application.HR.AttendancePolicies.AttendancePolicyDto>>("api/AttendancePolicy");
 
             if (employeesResult != null) employees = employeesResult;
             if (usersResult != null) users = usersResult;
             if (departmentsResult != null) departments = departmentsResult;
             if (positionsResult != null) positions = positionsResult;
             if (costCentersResult != null) costCenters = costCentersResult;
+            if (policiesResult != null) attendancePolicies = policiesResult;
 
             try
             {
@@ -650,6 +663,7 @@
             HireDate = emp.HireDate,
             IsActive = emp.IsActive,
             UserId = emp.UserId,
+            AttendancePolicyId = emp.AttendancePolicyId,
             ContractNumber = emp.ContractNumber,
             ContractStartDate = emp.ContractStartDate,
             ContractEndDate = emp.ContractEndDate,
@@ -691,6 +705,7 @@
                     HireDate = employeeModel.HireDate ?? DateTime.Today,
                     IsActive = employeeModel.IsActive,
                     UserId = employeeModel.UserId,
+                    AttendancePolicyId = employeeModel.AttendancePolicyId,
                     ContractNumber = employeeModel.ContractNumber,
                     ContractStartDate = employeeModel.ContractStartDate,
                     ContractEndDate = employeeModel.ContractEndDate,
@@ -731,6 +746,7 @@
                     HireDate = employeeModel.HireDate ?? DateTime.Today,
                     IsActive = employeeModel.IsActive,
                     UserId = employeeModel.UserId,
+                    AttendancePolicyId = employeeModel.AttendancePolicyId,
                     ContractNumber = employeeModel.ContractNumber,
                     ContractStartDate = employeeModel.ContractStartDate,
                     ContractEndDate = employeeModel.ContractEndDate,

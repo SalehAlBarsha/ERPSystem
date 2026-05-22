@@ -21,6 +21,7 @@ public class CreateEmployeeCommand : IRequest<int>
     public DateTime HireDate { get; set; }
     public bool IsActive { get; set; } = true;
     public int? UserId { get; set; }
+    public int? AttendancePolicyId { get; set; }
     public string? ContractNumber { get; set; }
     public DateTime? ContractStartDate { get; set; }
     public DateTime? ContractEndDate { get; set; }
@@ -77,6 +78,7 @@ public class CreateEmployeeCommandHandler : IRequestHandler<CreateEmployeeComman
             HireDate = request.HireDate,
             IsActive = request.IsActive,
             UserId = request.UserId,
+            AttendancePolicyId = request.AttendancePolicyId,
             ContractNumber = request.ContractNumber,
             ContractStartDate = request.ContractStartDate,
             ContractEndDate = request.ContractEndDate,

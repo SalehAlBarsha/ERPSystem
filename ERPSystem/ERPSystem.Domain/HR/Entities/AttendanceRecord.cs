@@ -36,5 +36,8 @@ public class AttendanceRecord : AuditableEntity
     public string? CheckInDevice2 { get; set; }
     public string? CheckOutDevice2 { get; set; }
 
+    public int? LateMinutes { get; set; }
+    public int? EarlyLeaveMinutes { get; set; }
+
     public string? Notes { get; set; }
 }

@@ -21,6 +21,7 @@ public class UpdateEmployeeCommand : IRequest<bool>
     public DateTime HireDate { get; set; }
     public bool IsActive { get; set; }
     public int? UserId { get; set; }
+    public int? AttendancePolicyId { get; set; }
     public string? ContractNumber { get; set; }
     public DateTime? ContractStartDate { get; set; }
     public DateTime? ContractEndDate { get; set; }
@@ -79,6 +80,7 @@ public class UpdateEmployeeCommandHandler : IRequestHandler<UpdateEmployeeComman
         employee.HireDate = request.HireDate;
         employee.IsActive = request.IsActive;
         employee.UserId = request.UserId;
+        employee.AttendancePolicyId = request.AttendancePolicyId;
         employee.ContractNumber = request.ContractNumber;
         employee.ContractStartDate = request.ContractStartDate;
         employee.ContractEndDate = request.ContractEndDate;

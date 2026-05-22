@@ -29,6 +29,8 @@ public class EmployeeAttendanceSummaryDto
     public int AbsentCount { get; set; }
     public int LateCount { get; set; }
     public int OnLeaveCount { get; set; }
+    public int TotalLateMinutes { get; set; }
+    public int TotalEarlyLeaveMinutes { get; set; }
     public double TotalWorkHours { get; set; }
 }
 
@@ -53,6 +55,8 @@ public class AttendanceRecordDetailDto
     public double? CheckInLongitude2 { get; set; }
     public double? CheckOutLatitude2 { get; set; }
     public double? CheckOutLongitude2 { get; set; }
+    public int? LateMinutes { get; set; }
+    public int? EarlyLeaveMinutes { get; set; }
     public string? Notes { get; set; }
 }
 
@@ -115,7 +119,9 @@ public class GetAttendanceReportQueryHandler : IRequestHandler<GetAttendanceRepo
                 PresentCount = empRecords.Count(r => r.Status == AttendanceStatus.Present || r.Status == AttendanceStatus.Late),
                 AbsentCount = empRecords.Count(r => r.Status == AttendanceStatus.Absent),
                 LateCount = empRecords.Count(r => r.Status == AttendanceStatus.Late),
-                OnLeaveCount = empRecords.Count(r => r.Status == AttendanceStatus.OnLeave)
+                OnLeaveCount = empRecords.Count(r => r.Status == AttendanceStatus.OnLeave),
+                TotalLateMinutes = empRecords.Sum(r => r.LateMinutes ?? 0),
+                TotalEarlyLeaveMinutes = empRecords.Sum(r => r.EarlyLeaveMinutes ?? 0)
             };
 
             // Calculate work hours
@@ -159,6 +165,8 @@ public class GetAttendanceReportQueryHandler : IRequestHandler<GetAttendanceRepo
                     CheckInLongitude2 = r.CheckInLongitude2,
                     CheckOutLatitude2 = r.CheckOutLatitude2,
                     CheckOutLongitude2 = r.CheckOutLongitude2,
+                    LateMinutes = r.LateMinutes,
+                    EarlyLeaveMinutes = r.EarlyLeaveMinutes,
                     Notes = r.Notes
                 }).OrderBy(r => r.Date).ToList();
             }
