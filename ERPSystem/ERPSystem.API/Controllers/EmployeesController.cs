@@ -81,4 +81,17 @@ public class EmployeesController : ControllerBase
 
         return NoContent();
     }
+
+    [HttpPut("{id}/contract")]
+    public async Task<ActionResult> UpdateContract(int id, [FromBody] UpdateEmployeeContractCommand command)
+    {
+        if (id != command.EmployeeId)
+            return BadRequest();
+
+        var success = await _mediator.Send(command);
+        if (!success)
+            return NotFound();
+
+        return NoContent();
+    }
 }

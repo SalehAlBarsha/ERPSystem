@@ -1,0 +1,372 @@
+@page "/hr/contracts"
+@using ERPSystem.Domain.HR.Entities
+@using ERPSystem.Application.HR.Employees.Commands
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject IDialogService Dialog
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+
+    <!-- Header -->
+    <div class="d-flex justify-space-between align-center mb-6">
+        <div>
+            <MudText Typo="Typo.h5" Class="font-weight-bold">إدارة العقود</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">متابعة وتجديد عقود الموظفين</MudText>
+        </div>
+        <div class="d-flex gap-2">
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadData">
+                تحديث
+            </MudButton>
+        </div>
+    </div>
+
+    <!-- Summary Cards -->
+    <MudGrid Class="mb-4">
+        <MudItem xs="12" sm="6" md="3">
+            <MudCard Elevation="2" Class="rounded-lg">
+                <MudCardContent Class="d-flex align-center gap-3">
+                    <MudAvatar Color="Color.Info" Variant="Variant.Filled" Size="Size.Large">
+                        <MudIcon Icon="@Icons.Material.Filled.Assignment" />
+                    </MudAvatar>
+                    <div>
+                        <MudText Typo="Typo.h5" Class="font-weight-bold">@employees.Count(e => e.IsActive && e.ContractEndDate.HasValue)</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">إجمالي العقود النشطة</MudText>
+                    </div>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudCard Elevation="2" Class="rounded-lg">
+                <MudCardContent Class="d-flex align-center gap-3">
+                    <MudAvatar Color="Color.Error" Variant="Variant.Filled" Size="Size.Large">
+                        <MudIcon Icon="@Icons.Material.Filled.EventBusy" />
+                    </MudAvatar>
+                    <div>
+                        <MudText Typo="Typo.h5" Class="font-weight-bold">@expiredCount</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">عقود منتهية</MudText>
+                    </div>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudCard Elevation="2" Class="rounded-lg">
+                <MudCardContent Class="d-flex align-center gap-3">
+                    <MudAvatar Color="Color.Warning" Variant="Variant.Filled" Size="Size.Large">
+                        <MudIcon Icon="@Icons.Material.Filled.Warning" />
+                    </MudAvatar>
+                    <div>
+                        <MudText Typo="Typo.h5" Class="font-weight-bold">@expiringSoonCount</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">تنتهي خلال 60 يوم</MudText>
+                    </div>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudCard Elevation="2" Class="rounded-lg">
+                <MudCardContent Class="d-flex align-center gap-3">
+                    <MudAvatar Color="Color.Success" Variant="Variant.Filled" Size="Size.Large">
+                        <MudIcon Icon="@Icons.Material.Filled.CheckCircle" />
+                    </MudAvatar>
+                    <div>
+                        <MudText Typo="Typo.h5" Class="font-weight-bold">@employees.Count(e => e.IsActive && e.ContractEndDate.HasValue && (e.ContractEndDate.Value.Date - DateTime.Today).Days > 60)</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">عقود سارية</MudText>
+                    </div>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+    </MudGrid>
+
+    <!-- Filters -->
+    <MudCard Elevation="1" Class="rounded-lg mb-4">
+        <MudCardContent>
+            <MudGrid>
+                <MudItem xs="12" md="4">
+                    <MudTextField @bind-Value="searchString" Label="بحث بالاسم أو رقم العقد" Variant="Variant.Outlined"
+                                  Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                                  Clearable="true" Immediate="true" />
+                </MudItem>
+                <MudItem xs="12" md="4">
+                    <MudSelect T="string" @bind-Value="filterStatus" Label="حالة العقد" Variant="Variant.Outlined" Clearable="true">
+                        <MudSelectItem Value="@("expired")">منتهي</MudSelectItem>
+                        <MudSelectItem Value="@("expiring")">قريب من الانتهاء (60 يوم)</MudSelectItem>
+                        <MudSelectItem Value="@("active")">ساري</MudSelectItem>
+                        <MudSelectItem Value="@("nocontract")">بدون عقد</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="4">
+                    <MudSelect T="int?" @bind-Value="filterDeptId" Label="الإدارة" Variant="Variant.Outlined" Clearable="true">
+                        @foreach (var dept in departments)
+                        {
+                            <MudSelectItem Value="@((int?)dept.Id)">@dept.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+            </MudGrid>
+        </MudCardContent>
+    </MudCard>
+
+    <!-- Contracts Table -->
+    @if (isLoading)
+    {
+        <div class="d-flex justify-center my-8">
+            <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+        </div>
+    }
+    else
+    {
+        <MudCard Elevation="2" Class="rounded-lg">
+            <MudTable Items="@FilteredEmployees" Dense="true" Hover="true" Bordered="false" Striped="true">
+                <HeaderContent>
+                    <MudTh>رقم الموظف</MudTh>
+                    <MudTh>الاسم</MudTh>
+                    <MudTh>الإدارة</MudTh>
+                    <MudTh>رقم العقد</MudTh>
+                    <MudTh>نوع العقد</MudTh>
+                    <MudTh>بداية العقد</MudTh>
+                    <MudTh>نهاية العقد</MudTh>
+                    <MudTh>الأيام المتبقية</MudTh>
+                    <MudTh>الحالة</MudTh>
+                    <MudTh>إجراءات</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    @{
+                        var daysLeft = context.ContractEndDate.HasValue
+                            ? (context.ContractEndDate.Value.Date - DateTime.Today).Days
+                            : (int?)null;
+                        var status = GetContractStatus(context);
+                    }
+                    <MudTd>@context.EmployeeNumber</MudTd>
+                    <MudTd>@context.FirstNameAr @context.LastNameAr</MudTd>
+                    <MudTd>@(departments.FirstOrDefault(d => d.Id == context.DepartmentId)?.NameAr ?? "-")</MudTd>
+                    <MudTd>@(context.ContractNumber ?? "-")</MudTd>
+                    <MudTd>@(context.ContractType ?? "-")</MudTd>
+                    <MudTd>@(context.ContractStartDate?.ToString("yyyy/MM/dd") ?? "-")</MudTd>
+                    <MudTd>@(context.ContractEndDate?.ToString("yyyy/MM/dd") ?? "-")</MudTd>
+                    <MudTd>
+                        @if (daysLeft.HasValue)
+                        {
+                            <span style="color: @(daysLeft < 0 ? "var(--mud-palette-error)" : daysLeft <= 60 ? "var(--mud-palette-warning)" : "inherit")">
+                                @daysLeft يوم
+                            </span>
+                        }
+                        else { <span>-</span> }
+                    </MudTd>
+                    <MudTd>
+                        @switch (status)
+                        {
+                            case "expired":
+                                <MudChip T="string" Color="Color.Error" Size="Size.Small">منتهي</MudChip>
+                                break;
+                            case "expiring":
+                                <MudChip T="string" Color="Color.Warning" Size="Size.Small">قريب الانتهاء</MudChip>
+                                break;
+                            case "active":
+                                <MudChip T="string" Color="Color.Success" Size="Size.Small">ساري</MudChip>
+                                break;
+                            default:
+                                <MudChip T="string" Color="Color.Default" Size="Size.Small">بدون عقد</MudChip>
+                                break;
+                        }
+                    </MudTd>
+                    <MudTd>
+                        <MudTooltip Text="تجديد / تعديل العقد">
+                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary"
+                                           OnClick="@(() => OpenRenewDialog(context))" />
+                        </MudTooltip>
+                    </MudTd>
+                </RowTemplate>
+                <PagerContent>
+                    <MudTablePager PageSizeOptions="new int[]{10, 25, 50}" />
+                </PagerContent>
+            </MudTable>
+        </MudCard>
+    }
+</MudContainer>
+
+<!-- Renew/Edit Contract Dialog -->
+<MudDialog @bind-IsVisible="isDialogOpen" Options="@dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@Icons.Material.Filled.Assignment" Class="me-2" />
+            تجديد / تعديل عقد: @selectedEmployee?.FirstNameAr @selectedEmployee?.LastNameAr
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (selectedEmployee != null)
+        {
+            <MudGrid>
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="contractEdit.ContractNumber" Label="رقم العقد" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudSelect T="string" @bind-Value="contractEdit.ContractType" Label="نوع العقد" Variant="Variant.Outlined">
+                        <MudSelectItem Value="@("محدد المدة")">محدد المدة</MudSelectItem>
+                        <MudSelectItem Value="@("غير محدد المدة")">غير محدد المدة</MudSelectItem>
+                        <MudSelectItem Value="@("عقد مؤقت")">عقد مؤقت</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudDatePicker @bind-Date="contractEdit.ContractStartDate" Label="تاريخ بداية العقد" Variant="Variant.Outlined"
+                                   DateFormat="yyyy/MM/dd" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudDatePicker @bind-Date="contractEdit.ContractEndDate" Label="تاريخ نهاية العقد" Variant="Variant.Outlined"
+                                   DateFormat="yyyy/MM/dd" />
+                </MudItem>
+            </MudGrid>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => isDialogOpen = false)" Variant="Variant.Outlined">إلغاء</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveContract" Disabled="@isSaving">
+            @if (isSaving) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" /> }
+            حفظ
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private bool isLoading = true;
+    private bool isDialogOpen = false;
+    private bool isSaving = false;
+    private string searchString = string.Empty;
+    private string? filterStatus;
+    private int? filterDeptId;
+
+    private List<Employee> employees = new();
+    private List<Department> departments = new();
+    private Employee? selectedEmployee;
+
+    private DialogOptions dialogOptions = new() { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseButton = true };
+
+    private ContractEditModel contractEdit = new();
+
+    private class ContractEditModel
+    {
+        public string? ContractNumber { get; set; }
+        public string? ContractType { get; set; }
+        public DateTime? ContractStartDate { get; set; }
+        public DateTime? ContractEndDate { get; set; }
+    }
+
+    private int expiredCount => employees.Count(e => e.IsActive && e.ContractEndDate.HasValue && e.ContractEndDate.Value.Date < DateTime.Today);
+    private int expiringSoonCount => employees.Count(e => e.IsActive && e.ContractEndDate.HasValue && (e.ContractEndDate.Value.Date - DateTime.Today).Days is >= 0 and <= 60);
+
+    private IEnumerable<Employee> FilteredEmployees => employees.Where(e =>
+    {
+        // Search
+        if (!string.IsNullOrWhiteSpace(searchString))
+        {
+            var s = searchString.ToLower();
+            bool match = (e.FirstNameAr + " " + e.LastNameAr).ToLower().Contains(s)
+                      || (e.ContractNumber ?? "").ToLower().Contains(s)
+                      || e.EmployeeNumber.ToLower().Contains(s);
+            if (!match) return false;
+        }
+
+        // Department filter
+        if (filterDeptId.HasValue && e.DepartmentId != filterDeptId) return false;
+
+        // Status filter
+        if (!string.IsNullOrEmpty(filterStatus))
+        {
+            var status = GetContractStatus(e);
+            if (status != filterStatus) return false;
+        }
+
+        return true;
+    });
+
+    private string GetContractStatus(Employee e)
+    {
+        if (!e.ContractEndDate.HasValue) return "nocontract";
+        var days = (e.ContractEndDate.Value.Date - DateTime.Today).Days;
+        if (days < 0) return "expired";
+        if (days <= 60) return "expiring";
+        return "active";
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        try
+        {
+            var emps = await Http.GetFromJsonAsync<List<Employee>>("api/Employees");
+            if (emps != null) employees = emps;
+
+            var depts = await Http.GetFromJsonAsync<List<Department>>("api/Departments");
+            if (depts != null) departments = depts;
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("حدث خطأ أثناء تحميل البيانات", Severity.Error);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void OpenRenewDialog(Employee emp)
+    {
+        selectedEmployee = emp;
+        contractEdit = new ContractEditModel
+        {
+            ContractNumber = emp.ContractNumber,
+            ContractType = emp.ContractType,
+            ContractStartDate = emp.ContractStartDate,
+            ContractEndDate = emp.ContractEndDate
+        };
+        isDialogOpen = true;
+    }
+
+    private async Task SaveContract()
+    {
+        if (selectedEmployee == null) return;
+
+        isSaving = true;
+        try
+        {
+            var command = new UpdateEmployeeContractCommand
+            {
+                EmployeeId = selectedEmployee.Id,
+                ContractNumber = contractEdit.ContractNumber,
+                ContractType = contractEdit.ContractType,
+                ContractStartDate = contractEdit.ContractStartDate,
+                ContractEndDate = contractEdit.ContractEndDate
+            };
+
+            var response = await Http.PutAsJsonAsync($"api/Employees/{selectedEmployee.Id}/contract", command);
+
+            if (response.IsSuccessStatusCode)
+            {
+                // Update local state
+                selectedEmployee.ContractNumber = contractEdit.ContractNumber;
+                selectedEmployee.ContractType = contractEdit.ContractType;
+                selectedEmployee.ContractStartDate = contractEdit.ContractStartDate;
+                selectedEmployee.ContractEndDate = contractEdit.ContractEndDate;
+
+                isDialogOpen = false;
+                Snackbar.Add("تم تحديث العقد بنجاح ✓", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add("فشل في تحديث العقد، يرجى المحاولة مجدداً", Severity.Error);
+            }
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("حدث خطأ أثناء الاتصال بالخادم", Severity.Error);
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+}
