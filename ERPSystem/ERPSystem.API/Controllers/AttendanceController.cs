@@ -1,6 +1,7 @@
 using ERPSystem.Application.HR.Attendance.Commands;
 using ERPSystem.Application.HR.Attendance.Queries;
 using ERPSystem.Domain.HR.Entities;
+using ERPSystem.Domain.HR.Enums;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -109,6 +110,58 @@ public class AttendanceController : ControllerBase
             return BadRequest(new { message = ex.Message });
         }
     }
+
+    [HttpGet("corrections")]
+    public async Task<ActionResult<List<AttendanceCorrection>>> GetCorrections([FromQuery] int? employeeId, [FromQuery] LeaveStatus? status, [FromQuery] DateTime? startDate, [FromQuery] DateTime? endDate)
+    {
+        return Ok(await _mediator.Send(new GetAttendanceCorrectionsQuery
+        {
+            EmployeeId = employeeId,
+            Status = status,
+            StartDate = startDate,
+            EndDate = endDate
+        }));
+    }
+
+    [HttpPost("corrections")]
+    public async Task<ActionResult<int>> CreateCorrection([FromBody] CreateAttendanceCorrectionCommand command)
+    {
+        try
+        {
+            var result = await _mediator.Send(command);
+            return Ok(result);
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    [HttpPut("corrections/{id}/status")]
+    public async Task<ActionResult<bool>> UpdateCorrectionStatus(int id, [FromBody] UpdateAttendanceCorrectionStatusRequest request)
+    {
+        try
+        {
+            var result = await _mediator.Send(new UpdateAttendanceCorrectionStatusCommand
+            {
+                Id = id,
+                Status = request.Status,
+                Notes = request.Notes,
+                ApprovedByUsername = User.Identity?.Name ?? "admin"
+            });
+            return Ok(result);
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+}
+
+public class UpdateAttendanceCorrectionStatusRequest
+{
+    public LeaveStatus Status { get; set; }
+    public string? Notes { get; set; }
 }
 
 public class MobileCheckInRequest

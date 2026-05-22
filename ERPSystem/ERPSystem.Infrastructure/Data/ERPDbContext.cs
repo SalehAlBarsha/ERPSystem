@@ -47,6 +47,11 @@ public class ERPDbContext : DbContext, IERPDbContext
     public DbSet<AttendancePolicy> AttendancePolicies => Set<AttendancePolicy>();
     public DbSet<Payroll> Payrolls => Set<Payroll>();
     public DbSet<PayrollLine> PayrollLines => Set<PayrollLine>();
+    public DbSet<EmployeeDocument> EmployeeDocuments => Set<EmployeeDocument>();
+    public DbSet<EmployeeAsset> EmployeeAssets => Set<EmployeeAsset>();
+    public DbSet<LeaveAllocation> LeaveAllocations => Set<LeaveAllocation>();
+    public DbSet<AttendanceCorrection> AttendanceCorrections => Set<AttendanceCorrection>();
+    public DbSet<BiometricDevice> BiometricDevices => Set<BiometricDevice>();
 
     // Identity & System DbSets
     public DbSet<AppUser> AppUsers => Set<AppUser>();

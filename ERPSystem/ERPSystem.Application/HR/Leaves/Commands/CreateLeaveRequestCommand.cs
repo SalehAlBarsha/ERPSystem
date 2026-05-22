@@ -36,6 +36,43 @@ public class CreateLeaveRequestCommandHandler : IRequestHandler<CreateLeaveReque
             throw new InvalidOperationException("تاريخ الانتهاء لا يمكن أن يكون قبل تاريخ البدء.");
         }
 
+        // Validation: Check leave allocation balance for paid leave types
+        if (request.LeaveType != LeaveType.Unpaid)
+        {
+            var year = request.StartDate.Year;
+            var allocation = await _context.LeaveAllocations
+                .FirstOrDefaultAsync(a => a.EmployeeId == request.EmployeeId &&
+                                          a.LeaveType == request.LeaveType &&
+                                          a.Year == year, cancellationToken);
+
+            if (allocation == null)
+            {
+                throw new InvalidOperationException("لا يوجد رصيد إجازات مخصص لهذا الموظف لهذا العام ونوع الإجازة المختار.");
+            }
+
+            var requestedDays = (request.EndDate.Date - request.StartDate.Date).Days + 1;
+            var remainingDays = allocation.AllocatedDays - allocation.UsedDays;
+
+            // Fetch pending requests of the same type in the same year to account for consumed balance
+            var pendingRequests = await _context.LeaveRequests
+                .Where(l => l.EmployeeId == request.EmployeeId &&
+                            l.LeaveType == request.LeaveType &&
+                            l.Status == LeaveStatus.Pending &&
+                            l.StartDate.Year == year)
+                .ToListAsync(cancellationToken);
+
+            var pendingDays = 0;
+            foreach (var pr in pendingRequests)
+            {
+                pendingDays += (pr.EndDate.Date - pr.StartDate.Date).Days + 1;
+            }
+
+            if (remainingDays - pendingDays < requestedDays)
+            {
+                throw new InvalidOperationException($"رصيد الإجازات المتبقي غير كافٍ. المتبقي: {remainingDays - pendingDays} يوم (مع مراعاة الطلبات المعلقة)، المطلوبة: {requestedDays} يوم.");
+            }
+        }
+
         // Validation: Check for overlapping approved/pending leaves
         var overlaps = await _context.LeaveRequests
             .AnyAsync(l => l.EmployeeId == request.EmployeeId &&

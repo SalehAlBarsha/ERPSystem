@@ -1,6 +1,8 @@
 @page "/hr"
 @page "/hr/employees"
 @using ERPSystem.Application.HR.Employees.Commands
+@using ERPSystem.Application.HR.EmployeeDocuments.Commands
+@using ERPSystem.Application.HR.EmployeeAssets.Commands
 @using ERPSystem.Domain.HR.Entities
 @using ERPSystem.Domain.Identity.Entities
 @using ERPSystem.Domain.System.Entities
@@ -100,7 +102,7 @@
                     }
                 </MudTd>
                 <MudTd DataLabel="الإجراءات">
-                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditDialog(context))" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(async () => await OpenEditDialog(context))" />
                     <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteEmployee(context))" />
                 </MudTd>
             </RowTemplate>
@@ -375,10 +377,240 @@
                         </MudGrid>
                     </div>
                 </MudTabPanel>
+
+                <MudTabPanel Text="الوثائق والمستندات" Icon="@Icons.Material.Filled.FolderOpen">
+                    <div class="pa-6">
+                        @if (!isEditing)
+                        {
+                            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+                                يجب حفظ بيانات الموظف الأساسية أولاً قبل إضافة الوثائق والمستندات.
+                            </MudAlert>
+                        }
+                        else
+                        {
+                            <div class="d-flex justify-space-between align-center mb-4">
+                                <MudText Typo="Typo.subtitle1" Class="font-weight-bold">مستندات ووثائق الموظف</MudText>
+                                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Size="Size.Small" OnClick="OpenCreateDocumentDialog">
+                                    إضافة وثيقة جديدة
+                                </MudButton>
+                            </div>
+
+                            @if (isDocumentLoading)
+                            {
+                                <div class="d-flex justify-center my-4">
+                                    <MudProgressCircular Color="Color.Primary" Size="Size.Small" Indeterminate="true" />
+                                </div>
+                            }
+                            else if (!employeeDocuments.Any())
+                            {
+                                <MudAlert Severity="Severity.Normal" Variant="Variant.Outlined" Class="text-center">
+                                    لا توجد أي وثائق مضافة لهذا الموظف حتى الآن.
+                                </MudAlert>
+                            }
+                            else
+                            {
+                                <MudTable Items="@employeeDocuments" Dense="true" Hover="true" Bordered="true" Striped="true">
+                                    <HeaderContent>
+                                        <MudTh>نوع الوثيقة</MudTh>
+                                        <MudTh>رقم الوثيقة</MudTh>
+                                        <MudTh>تاريخ الإصدار</MudTh>
+                                        <MudTh>تاريخ الانتهاء</MudTh>
+                                        <MudTh>الحالة الصلاحية</MudTh>
+                                        <MudTh>جهة الإصدار</MudTh>
+                                        <MudTh Style="width: 100px;">الإجراءات</MudTh>
+                                    </HeaderContent>
+                                    <RowTemplate Context="docContext">
+                                        <MudTd DataLabel="نوع الوثيقة">@docContext.DocumentType</MudTd>
+                                        <MudTd DataLabel="رقم الوثيقة">@docContext.DocumentNumber</MudTd>
+                                        <MudTd DataLabel="تاريخ الإصدار">@docContext.IssueDate.ToString("yyyy/MM/dd")</MudTd>
+                                        <MudTd DataLabel="تاريخ الانتهاء">@docContext.ExpiryDate.ToString("yyyy/MM/dd")</MudTd>
+                                        <MudTd DataLabel="الحالة الصلاحية">
+                                            <div class="d-flex align-center gap-1" style="@GetDocumentStatusColor(docContext)">
+                                                @{
+                                                    var days = (docContext.ExpiryDate.Date - DateTime.Today).Days;
+                                                    var icon = days < 0 ? Icons.Material.Filled.Error : (days <= 60 ? Icons.Material.Filled.Warning : Icons.Material.Filled.CheckCircle);
+                                                    var color = days < 0 ? Color.Error : (days <= 60 ? Color.Warning : Color.Success);
+                                                }
+                                                <MudIcon Icon="@icon" Size="Size.Small" Color="@color" />
+                                                <span>@GetDocumentStatusText(docContext)</span>
+                                            </div>
+                                        </MudTd>
+                                        <MudTd DataLabel="جهة الإصدار">@(docContext.IssuingAuthority ?? "-")</MudTd>
+                                        <MudTd DataLabel="الإجراءات">
+                                            <div class="d-flex gap-1">
+                                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditDocumentDialog(docContext))" />
+                                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteDocument(docContext))" />
+                                            </div>
+                                        </MudTd>
+                                    </RowTemplate>
+                                </MudTable>
+                            }
+                        }
+                    </div>
+                </MudTabPanel>
+
+                <MudTabPanel Text="العهد والأصول" Icon="@Icons.Material.Filled.DevicesOther">
+                    <div class="pa-6">
+                        @if (!isEditing)
+                        {
+                            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+                                يجب حفظ بيانات الموظف الأساسية أولاً قبل إدارة العهد والأصول.
+                            </MudAlert>
+                        }
+                        else
+                        {
+                            <div class="d-flex justify-space-between align-center mb-4">
+                                <MudText Typo="Typo.subtitle1" Class="font-weight-bold">العهد والأصول المسلمة</MudText>
+                                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Size="Size.Small" OnClick="OpenCreateAssetDialog">
+                                    تسليم عهدة جديدة
+                                </MudButton>
+                            </div>
+
+                            @if (isAssetLoading)
+                            {
+                                <div class="d-flex justify-center my-4">
+                                    <MudProgressCircular Color="Color.Primary" Size="Size.Small" Indeterminate="true" />
+                                </div>
+                            }
+                            else if (!employeeAssets.Any())
+                            {
+                                <MudAlert Severity="Severity.Normal" Variant="Variant.Outlined" Class="text-center">
+                                    لا توجد أي عهد مسجلة لهذا الموظف حتى الآن.
+                                </MudAlert>
+                            }
+                            else
+                            {
+                                <MudTable Items="@employeeAssets" Dense="true" Hover="true" Bordered="true" Striped="true">
+                                    <HeaderContent>
+                                        <MudTh>اسم العهدة / الأصل</MudTh>
+                                        <MudTh>الرقم التسلسلي</MudTh>
+                                        <MudTh>تاريخ الاستلام</MudTh>
+                                        <MudTh>تاريخ الإرجاع</MudTh>
+                                        <MudTh>الحالة</MudTh>
+                                        <MudTh>ملاحظات</MudTh>
+                                        <MudTh Style="width: 100px;">الإجراءات</MudTh>
+                                    </HeaderContent>
+                                    <RowTemplate Context="assetContext">
+                                        <MudTd DataLabel="اسم العهدة / الأصل">@assetContext.AssetName</MudTd>
+                                        <MudTd DataLabel="الرقم التسلسلي">@(assetContext.SerialNumber ?? "-")</MudTd>
+                                        <MudTd DataLabel="تاريخ الاستلام">@assetContext.HandoverDate.ToString("yyyy/MM/dd")</MudTd>
+                                        <MudTd DataLabel="تاريخ الإرجاع">@(assetContext.ReturnDate?.ToString("yyyy/MM/dd") ?? "في حوزة الموظف")</MudTd>
+                                        <MudTd DataLabel="الحالة">
+                                            @if (assetContext.Status == "Active")
+                                            {
+                                                <MudChip T="string" Color="Color.Info" Size="Size.Small" Variant="Variant.Filled">مستلمة</MudChip>
+                                            }
+                                            else if (assetContext.Status == "Returned")
+                                            {
+                                                <MudChip T="string" Color="Color.Success" Size="Size.Small" Variant="Variant.Outlined">مسترجعة</MudChip>
+                                            }
+                                            else
+                                            {
+                                                <MudChip T="string" Color="Color.Error" Size="Size.Small" Variant="Variant.Filled">تالفة</MudChip>
+                                            }
+                                        </MudTd>
+                                        <MudTd DataLabel="ملاحظات">@(assetContext.Notes ?? "-")</MudTd>
+                                        <MudTd DataLabel="الإجراءات">
+                                            <div class="d-flex gap-1">
+                                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditAssetDialog(assetContext))" />
+                                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteAsset(assetContext))" />
+                                            </div>
+                                        </MudTd>
+                                    </RowTemplate>
+                                </MudTable>
+                            }
+                        }
+                    </div>
+                </MudTabPanel>
             </MudTabs>
 
             <div class="d-flex justify-end mt-4">
                 <MudButton OnClick="CloseDialog" Class="me-2">إلغاء</MudButton>
+                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary">حفظ</MudButton>
+            </div>
+        </EditForm>
+    </DialogContent>
+</MudDialog>
+
+<!-- Sub-Dialog for Employee Documents -->
+<MudDialog @bind-Visible="isDocumentDialogOpen" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true }">
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            @(isEditingDocument ? "تعديل مستند/وثيقة" : "إضافة مستند/وثيقة جديد")
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <EditForm Model="@documentModel" OnValidSubmit="SaveDocument">
+            <DataAnnotationsValidator />
+            <MudGrid>
+                <MudItem xs="12">
+                    <MudSelect T="string" @bind-Value="documentModel.DocumentType" Label="نوع الوثيقة" Required="true" Variant="Variant.Outlined">
+                        <MudSelectItem Value="@("جواز سفر")">جواز سفر</MudSelectItem>
+                        <MudSelectItem Value="@("بطاقة هوية")">بطاقة هوية</MudSelectItem>
+                        <MudSelectItem Value="@("إقامة")">إقامة</MudSelectItem>
+                        <MudSelectItem Value="@("رخصة قيادة")">رخصة قيادة</MudSelectItem>
+                        <MudSelectItem Value="@("تأمين صحي")">تأمين صحي</MudSelectItem>
+                        <MudSelectItem Value="@("تصريح عمل")">تصريح عمل</MudSelectItem>
+                        <MudSelectItem Value="@("أخرى")">أخرى</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="documentModel.DocumentNumber" Label="رقم الوثيقة" Required="true" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudDatePicker @bind-Date="documentModel.IssueDate" Label="تاريخ الإصدار" Required="true" Variant="Variant.Outlined" Editable="true" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudDatePicker @bind-Date="documentModel.ExpiryDate" Label="تاريخ الانتهاء" Required="true" Variant="Variant.Outlined" Editable="true" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="documentModel.IssuingAuthority" Label="جهة الإصدار" Variant="Variant.Outlined" />
+                </MudItem>
+            </MudGrid>
+            <div class="d-flex justify-end mt-4">
+                <MudButton OnClick="CloseDocumentDialog" Class="me-2">إلغاء</MudButton>
+                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary">حفظ</MudButton>
+            </div>
+        </EditForm>
+    </DialogContent>
+</MudDialog>
+
+<!-- Sub-Dialog for Employee Assets -->
+<MudDialog @bind-Visible="isAssetDialogOpen" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true }">
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            @(isEditingAsset ? "تعديل عهدة/أصل" : "إضافة عهدة/أصل جديد")
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <EditForm Model="@assetModel" OnValidSubmit="SaveAsset">
+            <DataAnnotationsValidator />
+            <MudGrid>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="assetModel.AssetName" Label="اسم العهدة / الأصل" Required="true" Variant="Variant.Outlined" Placeholder="مثال: لابتوب ديل، سيارة تويوتا، هاتف آيفون" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="assetModel.SerialNumber" Label="الرقم التسلسلي" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudDatePicker @bind-Date="assetModel.HandoverDate" Label="تاريخ الاستلام" Required="true" Variant="Variant.Outlined" Editable="true" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudDatePicker @bind-Date="assetModel.ReturnDate" Label="تاريخ الإرجاع (إن وجد)" Variant="Variant.Outlined" Editable="true" Clearable="true" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudSelect T="string" @bind-Value="assetModel.Status" Label="الحالة" Required="true" Variant="Variant.Outlined">
+                        <MudSelectItem Value="@("Active")">نشطة (مستلمة)</MudSelectItem>
+                        <MudSelectItem Value="@("Returned")">مسترجعة</MudSelectItem>
+                        <MudSelectItem Value="@("Damaged")">تالفة</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="assetModel.Notes" Label="ملاحظات" Variant="Variant.Outlined" Lines="2" />
+                </MudItem>
+            </MudGrid>
+            <div class="d-flex justify-end mt-4">
+                <MudButton OnClick="CloseAssetDialog" Class="me-2">إلغاء</MudButton>
                 <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary">حفظ</MudButton>
             </div>
         </EditForm>
@@ -394,6 +626,45 @@
     private List<ERPSystem.Domain.HR.Entities.Position> positions = new();
     private List<CostCenterDto> costCenters = new();
     private List<ERPSystem.Application.HR.AttendancePolicies.AttendancePolicyDto> attendancePolicies = new();
+
+    private List<EmployeeDocument> employeeDocuments = new();
+    private List<EmployeeAsset> employeeAssets = new();
+    private bool isDocumentLoading = false;
+    private bool isAssetLoading = false;
+
+    // Document sub-dialog controls
+    private bool isDocumentDialogOpen = false;
+    private bool isEditingDocument = false;
+    private DocumentFormModel documentModel = new();
+
+    // Asset sub-dialog controls
+    private bool isAssetDialogOpen = false;
+    private bool isEditingAsset = false;
+    private AssetFormModel assetModel = new();
+
+    private class DocumentFormModel
+    {
+        public int Id { get; set; }
+        public int EmployeeId { get; set; }
+        public string DocumentType { get; set; } = "جواز سفر";
+        public string DocumentNumber { get; set; } = string.Empty;
+        public DateTime? IssueDate { get; set; } = DateTime.Today;
+        public DateTime? ExpiryDate { get; set; } = DateTime.Today.AddYears(5);
+        public string? IssuingAuthority { get; set; }
+        public string? AttachmentPath { get; set; }
+    }
+
+    private class AssetFormModel
+    {
+        public int Id { get; set; }
+        public int EmployeeId { get; set; }
+        public string AssetName { get; set; } = string.Empty;
+        public string? SerialNumber { get; set; }
+        public DateTime? HandoverDate { get; set; } = DateTime.Today;
+        public DateTime? ReturnDate { get; set; }
+        public string Status { get; set; } = "Active";
+        public string? Notes { get; set; }
+    }
 
     private bool isDialogOpen = false;
     private bool isEditing = false;
@@ -642,10 +913,12 @@
         selectedDeptId = null;
         selectedUnitId = null;
         employeeModel = new EmployeeFormModel();
+        employeeDocuments.Clear();
+        employeeAssets.Clear();
         isDialogOpen = true;
     }
 
-    private void OpenEditDialog(Employee emp)
+    private async Task OpenEditDialog(Employee emp)
     {
         isEditing = true;
         ResolveDepartmentLevels(emp.DepartmentId);
@@ -676,7 +949,307 @@
             BankAccountNumber = emp.BankAccountNumber,
             IBAN = emp.IBAN
         };
+        employeeDocuments.Clear();
+        employeeAssets.Clear();
         isDialogOpen = true;
+        await LoadEmployeeExtraData(emp.Id);
+    }
+
+    private async Task LoadEmployeeExtraData(int employeeId)
+    {
+        isDocumentLoading = true;
+        isAssetLoading = true;
+        try
+        {
+            var docs = await Http.GetFromJsonAsync<List<EmployeeDocument>>($"api/EmployeeDocuments?employeeId={employeeId}");
+            if (docs != null) employeeDocuments = docs;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading documents: {ex.Message}");
+            Snackbar.Add("حدث خطأ أثناء تحميل وثائق الموظف", Severity.Error);
+        }
+        finally
+        {
+            isDocumentLoading = false;
+        }
+
+        try
+        {
+            var assets = await Http.GetFromJsonAsync<List<EmployeeAsset>>($"api/EmployeeAssets?employeeId={employeeId}");
+            if (assets != null) employeeAssets = assets;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading assets: {ex.Message}");
+            Snackbar.Add("حدث خطأ أثناء تحميل عهد الموظف", Severity.Error);
+        }
+        finally
+        {
+            isAssetLoading = false;
+        }
+    }
+
+    private string GetDocumentStatusColor(EmployeeDocument doc)
+    {
+        var days = (doc.ExpiryDate.Date - DateTime.Today).Days;
+        if (days < 0) return "color: var(--mud-palette-error); font-weight: bold;";
+        if (days <= 60) return "color: var(--mud-palette-warning); font-weight: bold;";
+        return "color: var(--mud-palette-success);";
+    }
+
+    private string GetDocumentStatusText(EmployeeDocument doc)
+    {
+        var days = (doc.ExpiryDate.Date - DateTime.Today).Days;
+        if (days < 0) return $"منتهية منذ {Math.Abs(days)} يوم";
+        if (days == 0) return "تنتهي اليوم";
+        if (days <= 60) return $"تنتهي خلال {days} يوم";
+        return $"صالحة ({days} يوم متبقي)";
+    }
+
+    private void OpenCreateDocumentDialog()
+    {
+        isEditingDocument = false;
+        documentModel = new DocumentFormModel
+        {
+            EmployeeId = employeeModel.Id,
+            DocumentType = "جواز سفر",
+            IssueDate = DateTime.Today,
+            ExpiryDate = DateTime.Today.AddYears(5)
+        };
+        isDocumentDialogOpen = true;
+    }
+
+    private void OpenEditDocumentDialog(EmployeeDocument doc)
+    {
+        isEditingDocument = true;
+        documentModel = new DocumentFormModel
+        {
+            Id = doc.Id,
+            EmployeeId = doc.EmployeeId,
+            DocumentType = doc.DocumentType,
+            DocumentNumber = doc.DocumentNumber,
+            IssueDate = doc.IssueDate,
+            ExpiryDate = doc.ExpiryDate,
+            IssuingAuthority = doc.IssuingAuthority,
+            AttachmentPath = doc.AttachmentPath
+        };
+        isDocumentDialogOpen = true;
+    }
+
+    private void CloseDocumentDialog()
+    {
+        isDocumentDialogOpen = false;
+    }
+
+    private async Task SaveDocument()
+    {
+        try
+        {
+            if (isEditingDocument)
+            {
+                var command = new UpdateEmployeeDocumentCommand
+                {
+                    Id = documentModel.Id,
+                    DocumentType = documentModel.DocumentType,
+                    DocumentNumber = documentModel.DocumentNumber,
+                    IssueDate = documentModel.IssueDate ?? DateTime.Today,
+                    ExpiryDate = documentModel.ExpiryDate ?? DateTime.Today,
+                    IssuingAuthority = documentModel.IssuingAuthority,
+                    AttachmentPath = documentModel.AttachmentPath
+                };
+                var response = await Http.PutAsJsonAsync($"api/EmployeeDocuments/{documentModel.Id}", command);
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم تعديل الوثيقة بنجاح", Severity.Success);
+                    await LoadEmployeeExtraData(employeeModel.Id);
+                    CloseDocumentDialog();
+                }
+                else
+                {
+                    var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                    Snackbar.Add(error?.Message ?? "حدث خطأ غير متوقع", Severity.Error);
+                }
+            }
+            else
+            {
+                var command = new CreateEmployeeDocumentCommand
+                {
+                    EmployeeId = documentModel.EmployeeId,
+                    DocumentType = documentModel.DocumentType,
+                    DocumentNumber = documentModel.DocumentNumber,
+                    IssueDate = documentModel.IssueDate ?? DateTime.Today,
+                    ExpiryDate = documentModel.ExpiryDate ?? DateTime.Today,
+                    IssuingAuthority = documentModel.IssuingAuthority,
+                    AttachmentPath = documentModel.AttachmentPath
+                };
+                var response = await Http.PostAsJsonAsync("api/EmployeeDocuments", command);
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم إضافة الوثيقة بنجاح", Severity.Success);
+                    await LoadEmployeeExtraData(employeeModel.Id);
+                    CloseDocumentDialog();
+                }
+                else
+                {
+                    var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                    Snackbar.Add(error?.Message ?? "حدث خطأ غير متوقع", Severity.Error);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+            Snackbar.Add("حدث خطأ أثناء حفظ الوثيقة", Severity.Error);
+        }
+    }
+
+    private async Task DeleteDocument(EmployeeDocument doc)
+    {
+        bool confirmed = await JS.InvokeAsync<bool>("confirm", $"هل أنت متأكد من حذف الوثيقة {doc.DocumentType} ({doc.DocumentNumber})؟");
+        if (confirmed)
+        {
+            try
+            {
+                var response = await Http.DeleteAsync($"api/EmployeeDocuments/{doc.Id}");
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم حذف الوثيقة بنجاح", Severity.Success);
+                    await LoadEmployeeExtraData(employeeModel.Id);
+                }
+                else
+                {
+                    Snackbar.Add("حدث خطأ أثناء حذف الوثيقة", Severity.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine(ex.Message);
+                Snackbar.Add("حدث خطأ أثناء حذف الوثيقة", Severity.Error);
+            }
+        }
+    }
+
+    private void OpenCreateAssetDialog()
+    {
+        isEditingAsset = false;
+        assetModel = new AssetFormModel
+        {
+            EmployeeId = employeeModel.Id,
+            HandoverDate = DateTime.Today,
+            Status = "Active"
+        };
+        isAssetDialogOpen = true;
+    }
+
+    private void OpenEditAssetDialog(EmployeeAsset asset)
+    {
+        isEditingAsset = true;
+        assetModel = new AssetFormModel
+        {
+            Id = asset.Id,
+            EmployeeId = asset.EmployeeId,
+            AssetName = asset.AssetName,
+            SerialNumber = asset.SerialNumber,
+            HandoverDate = asset.HandoverDate,
+            ReturnDate = asset.ReturnDate,
+            Status = asset.Status,
+            Notes = asset.Notes
+        };
+        isAssetDialogOpen = true;
+    }
+
+    private void CloseAssetDialog()
+    {
+        isAssetDialogOpen = false;
+    }
+
+    private async Task SaveAsset()
+    {
+        try
+        {
+            if (isEditingAsset)
+            {
+                var command = new UpdateEmployeeAssetCommand
+                {
+                    Id = assetModel.Id,
+                    AssetName = assetModel.AssetName,
+                    SerialNumber = assetModel.SerialNumber,
+                    HandoverDate = assetModel.HandoverDate ?? DateTime.Today,
+                    ReturnDate = assetModel.ReturnDate,
+                    Status = assetModel.Status,
+                    Notes = assetModel.Notes
+                };
+                var response = await Http.PutAsJsonAsync($"api/EmployeeAssets/{assetModel.Id}", command);
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم تعديل بيانات العهدة بنجاح", Severity.Success);
+                    await LoadEmployeeExtraData(employeeModel.Id);
+                    CloseAssetDialog();
+                }
+                else
+                {
+                    var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                    Snackbar.Add(error?.Message ?? "حدث خطأ غير متوقع", Severity.Error);
+                }
+            }
+            else
+            {
+                var command = new CreateEmployeeAssetCommand
+                {
+                    EmployeeId = assetModel.EmployeeId,
+                    AssetName = assetModel.AssetName,
+                    SerialNumber = assetModel.SerialNumber,
+                    HandoverDate = assetModel.HandoverDate ?? DateTime.Today,
+                    ReturnDate = assetModel.ReturnDate,
+                    Status = assetModel.Status,
+                    Notes = assetModel.Notes
+                };
+                var response = await Http.PostAsJsonAsync("api/EmployeeAssets", command);
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم تسليم العهدة بنجاح", Severity.Success);
+                    await LoadEmployeeExtraData(employeeModel.Id);
+                    CloseAssetDialog();
+                }
+                else
+                {
+                    var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                    Snackbar.Add(error?.Message ?? "حدث خطأ غير متوقع", Severity.Error);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+            Snackbar.Add("حدث خطأ أثناء حفظ العهدة", Severity.Error);
+        }
+    }
+
+    private async Task DeleteAsset(EmployeeAsset asset)
+    {
+        bool confirmed = await JS.InvokeAsync<bool>("confirm", $"هل أنت متأكد من حذف العهدة {asset.AssetName}؟");
+        if (confirmed)
+        {
+            try
+            {
+                var response = await Http.DeleteAsync($"api/EmployeeAssets/{asset.Id}");
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم حذف العهدة بنجاح", Severity.Success);
+                    await LoadEmployeeExtraData(employeeModel.Id);
+                }
+                else
+                {
+                    Snackbar.Add("حدث خطأ أثناء حذف العهدة", Severity.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine(ex.Message);
+                Snackbar.Add("حدث خطأ أثناء حذف العهدة", Severity.Error);
+            }
+        }
     }
 
     private void CloseDialog()

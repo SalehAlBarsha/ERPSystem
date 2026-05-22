@@ -39,5 +39,12 @@ public interface IERPDbContext
     DbSet<Payroll> Payrolls { get; }
     DbSet<PayrollLine> PayrollLines { get; }
     
+    // HR Advanced Development DbSets
+    DbSet<EmployeeDocument> EmployeeDocuments { get; }
+    DbSet<EmployeeAsset> EmployeeAssets { get; }
+    DbSet<LeaveAllocation> LeaveAllocations { get; }
+    DbSet<AttendanceCorrection> AttendanceCorrections { get; }
+    DbSet<BiometricDevice> BiometricDevices { get; }
+    
     Task<int> SaveChangesAsync(CancellationToken cancellationToken);
 }

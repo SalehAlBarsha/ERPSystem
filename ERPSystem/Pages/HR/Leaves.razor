@@ -2,108 +2,185 @@
 @using ERPSystem.Domain.HR.Entities
 @using ERPSystem.Domain.HR.Enums
 @using ERPSystem.Application.HR.Leaves.Commands
+@using ERPSystem.Application.HR.LeaveAllocations.Commands
 @using System.Net.Http.Json
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
 
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
-    <div class="d-flex justify-space-between align-center mb-4">
-        <MudText Typo="Typo.h5">إدارة الإجازات</MudText>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
-            تقديم طلب إجازة جديد
-        </MudButton>
-    </div>
+    <MudTabs Elevation="2" Rounded="true">
+        <MudTabPanel Text="طلبات الإجازات" Icon="@Icons.Material.Filled.EventNote">
+            <div class="d-flex justify-space-between align-center mb-4">
+                <MudText Typo="Typo.h6" Class="font-weight-bold">سجلات وطلبات إجازات الموظفين</MudText>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
+                    تقديم طلب إجازة جديد
+                </MudButton>
+            </div>
 
-    @if (isLoading)
-    {
-        <div class="d-flex justify-center my-8">
-            <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
-        </div>
-    }
-    else
-    {
-        <MudCard Outlined="true" Class="mb-4">
-            <MudCardContent>
-                <MudGrid>
-                    <MudItem xs="12" md="4">
-                        <MudSelect T="int?" Value="selectedFilterEmployeeId" ValueChanged="OnFilterEmployeeChanged" Label="تصفية بحسب الموظف" Variant="Variant.Outlined" Clearable="true">
-                            <MudSelectItem T="int?" Value="@((int?)null)">كل الموظفين</MudSelectItem>
-                            @foreach (var emp in employees)
+            @if (isLoading)
+            {
+                <div class="d-flex justify-center my-8">
+                    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+                </div>
+            }
+            else
+            {
+                <MudCard Outlined="true" Class="mb-4">
+                    <MudCardContent>
+                        <MudGrid>
+                            <MudItem xs="12" md="4">
+                                <MudSelect T="int?" Value="selectedFilterEmployeeId" ValueChanged="OnFilterEmployeeChanged" Label="تصفية بحسب الموظف" Variant="Variant.Outlined" Clearable="true">
+                                    <MudSelectItem T="int?" Value="@((int?)null)">كل الموظفين</MudSelectItem>
+                                    @foreach (var emp in employees)
+                                    {
+                                        <MudSelectItem T="int?" Value="@((int?)emp.Id)">@($"{emp.EmployeeNumber} - {emp.FirstNameAr} {emp.LastNameAr}")</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            </MudItem>
+                        </MudGrid>
+                    </MudCardContent>
+                </MudCard>
+
+                <MudTable Items="@leaveRequests" Dense="true" Hover="true" Bordered="true" Striped="true">
+                    <HeaderContent>
+                        <MudTh>رقم الموظف</MudTh>
+                        <MudTh>اسم الموظف</MudTh>
+                        <MudTh>نوع الإجازة</MudTh>
+                        <MudTh>تاريخ البدء</MudTh>
+                        <MudTh>تاريخ الانتهاء</MudTh>
+                        <MudTh>الأيام</MudTh>
+                        <MudTh>السبب</MudTh>
+                        <MudTh>الحالة</MudTh>
+                        <MudTh>الاعتماد بواسطة</MudTh>
+                        <MudTh>الإجراءات</MudTh>
+                    </HeaderContent>
+                    <RowTemplate Context="leaveContext">
+                        <MudTd DataLabel="رقم الموظف">@leaveContext.Employee?.EmployeeNumber</MudTd>
+                        <MudTd DataLabel="اسم الموظف">@($"{leaveContext.Employee?.FirstNameAr} {leaveContext.Employee?.LastNameAr}")</MudTd>
+                        <MudTd DataLabel="نوع الإجازة">@GetLeaveTypeName(leaveContext.LeaveType)</MudTd>
+                        <MudTd DataLabel="تاريخ البدء">@leaveContext.StartDate.ToString("yyyy/MM/dd")</MudTd>
+                        <MudTd DataLabel="تاريخ الانتهاء">@leaveContext.EndDate.ToString("yyyy/MM/dd")</MudTd>
+                        <MudTd DataLabel="الأيام">@((leaveContext.EndDate - leaveContext.StartDate).Days + 1)</MudTd>
+                        <MudTd DataLabel="السبب">@leaveContext.Reason</MudTd>
+                        <MudTd DataLabel="الحالة">
+                            @switch (leaveContext.Status)
                             {
-                                <MudSelectItem T="int?" Value="@((int?)emp.Id)">@($"{emp.EmployeeNumber} - {emp.FirstNameAr} {emp.LastNameAr}")</MudSelectItem>
+                                case LeaveStatus.Pending:
+                                    <MudChip T="string" Color="Color.Warning" Size="Size.Small">معلق</MudChip>
+                                    break;
+                                case LeaveStatus.Approved:
+                                    <MudChip T="string" Color="Color.Success" Size="Size.Small">مقبول</MudChip>
+                                    break;
+                                case LeaveStatus.Rejected:
+                                    <MudChip T="string" Color="Color.Error" Size="Size.Small">مرفوض</MudChip>
+                                    break;
                             }
-                        </MudSelect>
-                    </MudItem>
-                </MudGrid>
-            </MudCardContent>
-        </MudCard>
+                        </MudTd>
+                        <MudTd DataLabel="الاعتماد بواسطة">
+                            @if (leaveContext.ApprovedBy != null)
+                            {
+                                <span>@leaveContext.ApprovedBy.FullNameAr</span>
+                            }
+                            else if (leaveContext.Status != LeaveStatus.Pending)
+                            {
+                                <span style="color: var(--mud-palette-text-disabled);">النظام</span>
+                            }
+                            else
+                            {
+                                <span style="color: var(--mud-palette-text-disabled);">-</span>
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="الإجراءات">
+                            @if (leaveContext.Status == LeaveStatus.Pending)
+                            {
+                                <div class="d-flex gap-1">
+                                    <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Small" OnClick="@(() => UpdateStatus(leaveContext.Id, LeaveStatus.Approved))">موافقة</MudButton>
+                                    <MudButton Variant="Variant.Filled" Color="Color.Error" Size="Size.Small" OnClick="@(() => UpdateStatus(leaveContext.Id, LeaveStatus.Rejected))">رفض</MudButton>
+                                </div>
+                            }
+                            else
+                            {
+                                <span style="color: var(--mud-palette-text-disabled);">مكتمل</span>
+                            }
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
+            }
+        </MudTabPanel>
 
-        <MudTable Items="@leaveRequests" Dense="true" Hover="true" Bordered="true" Striped="true">
-            <HeaderContent>
-                <MudTh>رقم الموظف</MudTh>
-                <MudTh>اسم الموظف</MudTh>
-                <MudTh>نوع الإجازة</MudTh>
-                <MudTh>تاريخ البدء</MudTh>
-                <MudTh>تاريخ الانتهاء</MudTh>
-                <MudTh>الأيام</MudTh>
-                <MudTh>السبب</MudTh>
-                <MudTh>الحالة</MudTh>
-                <MudTh>الاعتماد بواسطة</MudTh>
-                <MudTh>الإجراءات</MudTh>
-            </HeaderContent>
-            <RowTemplate>
-                <MudTd DataLabel="رقم الموظف">@context.Employee?.EmployeeNumber</MudTd>
-                <MudTd DataLabel="اسم الموظف">@($"{context.Employee?.FirstNameAr} {context.Employee?.LastNameAr}")</MudTd>
-                <MudTd DataLabel="نوع الإجازة">@GetLeaveTypeName(context.LeaveType)</MudTd>
-                <MudTd DataLabel="تاريخ البدء">@context.StartDate.ToString("yyyy/MM/dd")</MudTd>
-                <MudTd DataLabel="تاريخ الانتهاء">@context.EndDate.ToString("yyyy/MM/dd")</MudTd>
-                <MudTd DataLabel="الأيام">@((context.EndDate - context.StartDate).Days + 1)</MudTd>
-                <MudTd DataLabel="السبب">@context.Reason</MudTd>
-                <MudTd DataLabel="الحالة">
-                    @switch (context.Status)
-                    {
-                        case LeaveStatus.Pending:
-                            <MudChip T="string" Color="Color.Warning" Size="Size.Small">معلق</MudChip>
-                            break;
-                        case LeaveStatus.Approved:
-                            <MudChip T="string" Color="Color.Success" Size="Size.Small">مقبول</MudChip>
-                            break;
-                        case LeaveStatus.Rejected:
-                            <MudChip T="string" Color="Color.Error" Size="Size.Small">مرفوض</MudChip>
-                            break;
-                    }
-                </MudTd>
-                <MudTd DataLabel="الاعتماد بواسطة">
-                    @if (context.ApprovedBy != null)
-                    {
-                        <span>@context.ApprovedBy.FullNameAr</span>
-                    }
-                    else if (context.Status != LeaveStatus.Pending)
-                    {
-                        <span style="color: var(--mud-palette-text-disabled);">النظام</span>
-                    }
-                    else
-                    {
-                        <span style="color: var(--mud-palette-text-disabled);">-</span>
-                    }
-                </MudTd>
-                <MudTd DataLabel="الإجراءات">
-                    @if (context.Status == LeaveStatus.Pending)
-                    {
-                        <div class="d-flex gap-1">
-                            <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Small" OnClick="@(() => UpdateStatus(context.Id, LeaveStatus.Approved))">موافقة</MudButton>
-                            <MudButton Variant="Variant.Filled" Color="Color.Error" Size="Size.Small" OnClick="@(() => UpdateStatus(context.Id, LeaveStatus.Rejected))">رفض</MudButton>
-                        </div>
-                    }
-                    else
-                    {
-                        <span style="color: var(--mud-palette-text-disabled);">مكتمل</span>
-                    }
-                </MudTd>
-            </RowTemplate>
-        </MudTable>
-    }
+        <MudTabPanel Text="أرصدة الإجازات (Allocations)" Icon="@Icons.Material.Filled.Assessment">
+            <div class="d-flex justify-space-between align-center mb-4">
+                <MudText Typo="Typo.h6" Class="font-weight-bold">أرصدة إجازات الموظفين السنوية والمستحقة</MudText>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateAllocationDialog">
+                    تخصيص رصيد جديد
+                </MudButton>
+            </div>
+
+            <MudCard Outlined="true" Class="mb-4">
+                <MudCardContent>
+                    <MudGrid>
+                        <MudItem xs="12" md="4">
+                            <MudSelect T="int?" Value="selectedAllocFilterEmployeeId" ValueChanged="OnAllocFilterEmployeeChanged" Label="تصفية بحسب الموظف" Variant="Variant.Outlined" Clearable="true">
+                                <MudSelectItem T="int?" Value="@((int?)null)">كل الموظفين</MudSelectItem>
+                                @foreach (var emp in employees)
+                                {
+                                    <MudSelectItem T="int?" Value="@((int?)emp.Id)">@($"{emp.EmployeeNumber} - {emp.FirstNameAr} {emp.LastNameAr}")</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudItem>
+                        <MudItem xs="12" md="4">
+                            <MudNumericField T="int?" Value="selectedAllocFilterYear" ValueChanged="OnAllocFilterYearChanged" Label="تصفية بحسب السنة" Variant="Variant.Outlined" Clearable="true" />
+                        </MudItem>
+                    </MudGrid>
+                </MudCardContent>
+            </MudCard>
+
+            @if (isAllocationLoading)
+            {
+                <div class="d-flex justify-center my-8">
+                    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+                </div>
+            }
+            else
+            {
+                <MudTable Items="@leaveAllocations" Dense="true" Hover="true" Bordered="true" Striped="true">
+                    <HeaderContent>
+                        <MudTh>رقم الموظف</MudTh>
+                        <MudTh>اسم الموظف</MudTh>
+                        <MudTh>نوع الإجازة</MudTh>
+                        <MudTh>السنة</MudTh>
+                        <MudTh>الرصيد المخصص (أيام)</MudTh>
+                        <MudTh>المستهلك</MudTh>
+                        <MudTh>المتبقي</MudTh>
+                        <MudTh Style="width: 100px;">الإجراءات</MudTh>
+                    </HeaderContent>
+                    <RowTemplate Context="allocContext">
+                        <MudTd DataLabel="رقم الموظف">@allocContext.Employee?.EmployeeNumber</MudTd>
+                        <MudTd DataLabel="اسم الموظف">@($"{allocContext.Employee?.FirstNameAr} {allocContext.Employee?.LastNameAr}")</MudTd>
+                        <MudTd DataLabel="نوع الإجازة">@GetLeaveTypeName(allocContext.LeaveType)</MudTd>
+                        <MudTd DataLabel="السنة">@allocContext.Year</MudTd>
+                        <MudTd DataLabel="الرصيد المخصص (أيام)">@allocContext.AllocatedDays</MudTd>
+                        <MudTd DataLabel="المستهلك">@allocContext.UsedDays</MudTd>
+                        <MudTd DataLabel="المتبقي">
+                            @{
+                                var remaining = allocContext.AllocatedDays - allocContext.UsedDays;
+                            }
+                            <span style="font-weight: bold; color: @(remaining <= 0 ? "var(--mud-palette-error)" : remaining <= 5 ? "var(--mud-palette-warning)" : "var(--mud-palette-success)")">
+                                @remaining
+                            </span>
+                        </MudTd>
+                        <MudTd DataLabel="الإجراءات">
+                            <div class="d-flex gap-1">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditAllocationDialog(allocContext))" />
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteAllocation(allocContext))" />
+                            </div>
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
+            }
+        </MudTabPanel>
+    </MudTabs>
 </MudContainer>
 
 <MudDialog @bind-Visible="isDialogOpen" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true }">
@@ -118,7 +195,7 @@
             <DataAnnotationsValidator />
             <MudGrid>
                 <MudItem xs="12">
-                    <MudSelect T="int" @bind-Value="leaveModel.EmployeeId" Label="الموظف" Required="true" Variant="Variant.Outlined">
+                    <MudSelect T="int" Value="leaveModel.EmployeeId" ValueChanged="async (val) => { leaveModel.EmployeeId = val; await OnLeaveDialogFieldsChanged(); }" Label="الموظف" Required="true" Variant="Variant.Outlined">
                         @foreach (var emp in employees)
                         {
                             <MudSelectItem T="int" Value="@emp.Id">@($"{emp.EmployeeNumber} - {emp.FirstNameAr} {emp.LastNameAr}")</MudSelectItem>
@@ -126,7 +203,7 @@
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="12">
-                    <MudSelect T="LeaveType" @bind-Value="leaveModel.LeaveType" Label="نوع الإجازة" Required="true" Variant="Variant.Outlined">
+                    <MudSelect T="LeaveType" Value="leaveModel.LeaveType" ValueChanged="async (val) => { leaveModel.LeaveType = val; await OnLeaveDialogFieldsChanged(); }" Label="نوع الإجازة" Required="true" Variant="Variant.Outlined">
                         <MudSelectItem Value="@LeaveType.Annual">إجازة سنوية</MudSelectItem>
                         <MudSelectItem Value="@LeaveType.Sick">إجازة مرضية</MudSelectItem>
                         <MudSelectItem Value="@LeaveType.Emergency">إجازة طارئة</MudSelectItem>
@@ -136,18 +213,110 @@
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudDatePicker @bind-Date="leaveModel.StartDate" Label="تاريخ البدء" Required="true" Variant="Variant.Outlined" Editable="true" />
+                    <MudDatePicker Date="leaveModel.StartDate" DateChanged="async (val) => { leaveModel.StartDate = val; await OnLeaveDialogFieldsChanged(); }" Label="تاريخ البدء" Required="true" Variant="Variant.Outlined" Editable="true" />
                 </MudItem>
                 <MudItem xs="12" md="6">
                     <MudDatePicker @bind-Date="leaveModel.EndDate" Label="تاريخ الانتهاء" Required="true" Variant="Variant.Outlined" Editable="true" />
                 </MudItem>
+
+                @if (leaveModel.LeaveType != LeaveType.Unpaid)
+                {
+                    <MudItem xs="12">
+                        @if (isFetchingBalance)
+                        {
+                            <div class="d-flex align-center gap-2 pa-2">
+                                <MudProgressCircular Size="Size.Small" Color="Color.Primary" Indeterminate="true" />
+                                <MudText Typo="Typo.caption">جاري التحقق من رصيد الإجازة المتاح...</MudText>
+                            </div>
+                        }
+                        else if (activeLeaveAllocation == null)
+                        {
+                            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Dense="true" Class="rounded-lg">
+                                تنبيه: لا يوجد رصيد إجازة مخصص للموظف لنوع الإجازة المختار في عام @(leaveModel.StartDate?.Year ?? DateTime.Today.Year).
+                            </MudAlert>
+                        }
+                        else
+                        {
+                            var remaining = activeLeaveAllocation.AllocatedDays - activeLeaveAllocation.UsedDays;
+                            var pct = activeLeaveAllocation.AllocatedDays > 0 ? (double)activeLeaveAllocation.UsedDays / activeLeaveAllocation.AllocatedDays * 100 : 0;
+                            var severity = remaining <= 0 ? Severity.Error : (remaining <= 5 ? Severity.Warning : Severity.Success);
+
+                            <div class="pa-4 rounded-lg" style="background-color: var(--mud-palette-background-grey); border: 2px dashed var(--mud-palette-primary);">
+                                <div class="d-flex justify-space-between align-center mb-2">
+                                    <MudText Typo="Typo.subtitle2" Class="font-weight-bold">رصيد الإجازات المتاح:</MudText>
+                                    <MudChip T="string" Color="@(remaining <= 0 ? Color.Error : (remaining <= 5 ? Color.Warning : Color.Success))" Size="Size.Small" Variant="Variant.Filled">
+                                        @remaining يوم متبقي من أصل @activeLeaveAllocation.AllocatedDays
+                                    </MudChip>
+                                </div>
+                                <MudProgressLinear Color="@(remaining <= 0 ? Color.Error : (remaining <= 5 ? Color.Warning : Color.Primary))" Value="@pct" Max="100" Class="my-2" />
+                                <div class="d-flex justify-space-between">
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary">المستهلك: @activeLeaveAllocation.UsedDays يوم</MudText>
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary">المتبقي: @remaining يوم</MudText>
+                                </div>
+                            </div>
+                        }
+                    </MudItem>
+                }
+
                 <MudItem xs="12">
                     <MudTextField @bind-Value="leaveModel.Reason" Label="السبب / الملاحظات" Required="true" Variant="Variant.Outlined" Lines="3" />
                 </MudItem>
             </MudGrid>
             <div class="d-flex justify-end mt-4">
                 <MudButton OnClick="CloseDialog" Class="me-2">إلغاء</MudButton>
-                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary">إرسال الطلب</MudButton>
+                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Disabled="@(leaveModel.LeaveType != LeaveType.Unpaid && activeLeaveAllocation == null)">إرسال الطلب</MudButton>
+            </div>
+        </EditForm>
+    </DialogContent>
+</MudDialog>
+
+<MudDialog @bind-Visible="isAllocationDialogOpen" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true }">
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@(isEditingAllocation ? Icons.Material.Filled.Edit : Icons.Material.Filled.AddCard)" Class="me-2 align-middle" />
+            @(isEditingAllocation ? "تعديل رصيد إجازة" : "تخصيص رصيد إجازة جديد")
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <EditForm Model="@allocationModel" OnValidSubmit="SaveLeaveAllocation">
+            <DataAnnotationsValidator />
+            <MudGrid>
+                @if (!isEditingAllocation)
+                {
+                    <MudItem xs="12">
+                        <MudSelect T="int" @bind-Value="allocationModel.EmployeeId" Label="الموظف" Required="true" Variant="Variant.Outlined">
+                            @foreach (var emp in employees)
+                            {
+                                <MudSelectItem T="int" Value="@emp.Id">@($"{emp.EmployeeNumber} - {emp.FirstNameAr} {emp.LastNameAr}")</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudSelect T="LeaveType" @bind-Value="allocationModel.LeaveType" Label="نوع الإجازة" Required="true" Variant="Variant.Outlined">
+                            <MudSelectItem Value="@LeaveType.Annual">إجازة سنوية</MudSelectItem>
+                            <MudSelectItem Value="@LeaveType.Sick">إجازة مرضية</MudSelectItem>
+                            <MudSelectItem Value="@LeaveType.Emergency">إجازة طارئة</MudSelectItem>
+                            <MudSelectItem Value="@LeaveType.Maternity">إجازة أمومة</MudSelectItem>
+                            <MudSelectItem Value="@LeaveType.Paternity">إجازة أبوة</MudSelectItem>
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudNumericField @bind-Value="allocationModel.Year" Label="السنة" Required="true" Variant="Variant.Outlined" Min="2020" Max="2100" />
+                    </MudItem>
+                }
+                <MudItem xs="12" md="6">
+                    <MudNumericField @bind-Value="allocationModel.AllocatedDays" Label="الرصيد المخصص (أيام)" Required="true" Variant="Variant.Outlined" Min="1" />
+                </MudItem>
+                @if (isEditingAllocation)
+                {
+                    <MudItem xs="12" md="6">
+                        <MudNumericField @bind-Value="allocationModel.UsedDays" Label="الأيام المستهلكة" Required="true" Variant="Variant.Outlined" Min="0" />
+                    </MudItem>
+                }
+            </MudGrid>
+            <div class="d-flex justify-end mt-4">
+                <MudButton OnClick="CloseAllocationDialog" Class="me-2">إلغاء</MudButton>
+                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary">حفظ الرصيد</MudButton>
             </div>
         </EditForm>
     </DialogContent>
@@ -161,6 +330,19 @@
     private bool isDialogOpen = false;
     private LeaveRequestFormModel leaveModel = new();
 
+    // Allocation properties
+    private List<LeaveAllocation> leaveAllocations = new();
+    private bool isAllocationLoading = false;
+    private bool isAllocationDialogOpen = false;
+    private bool isEditingAllocation = false;
+    private AllocationFormModel allocationModel = new();
+    private int? selectedAllocFilterEmployeeId;
+    private int? selectedAllocFilterYear = DateTime.Today.Year;
+
+    // For real-time balance check in Leave Dialog
+    private LeaveAllocation? activeLeaveAllocation = null;
+    private bool isFetchingBalance = false;
+
     private class LeaveRequestFormModel
     {
         public int EmployeeId { get; set; }
@@ -171,10 +353,21 @@
         public string Notes { get; set; } = string.Empty;
     }
 
+    private class AllocationFormModel
+    {
+        public int Id { get; set; }
+        public int EmployeeId { get; set; }
+        public LeaveType LeaveType { get; set; } = LeaveType.Annual;
+        public int Year { get; set; } = DateTime.Today.Year;
+        public int AllocatedDays { get; set; } = 30;
+        public int UsedDays { get; set; } = 0;
+    }
+
     protected override async Task OnInitializedAsync()
     {
         await LoadEmployees();
         await LoadLeaveRequests();
+        await LoadLeaveAllocations();
     }
 
     private async Task LoadEmployees()
@@ -214,10 +407,56 @@
         }
     }
 
+    private async Task LoadLeaveAllocations()
+    {
+        isAllocationLoading = true;
+        try
+        {
+            var url = "api/LeaveAllocations";
+            var queryParams = new List<string>();
+            if (selectedAllocFilterEmployeeId.HasValue)
+            {
+                queryParams.Add($"employeeId={selectedAllocFilterEmployeeId.Value}");
+            }
+            if (selectedAllocFilterYear.HasValue)
+            {
+                queryParams.Add($"year={selectedAllocFilterYear.Value}");
+            }
+            if (queryParams.Any())
+            {
+                url += "?" + string.Join("&", queryParams);
+            }
+
+            var result = await Http.GetFromJsonAsync<List<LeaveAllocation>>(url);
+            if (result != null) leaveAllocations = result;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("حدث خطأ أثناء تحميل أرصدة الإجازات", Severity.Error);
+            Console.WriteLine(ex.Message);
+        }
+        finally
+        {
+            isAllocationLoading = false;
+        }
+    }
+
     private async Task OnFilterEmployeeChanged(int? empId)
     {
         selectedFilterEmployeeId = empId;
         await LoadLeaveRequests();
+    }
+
+    private async Task OnAllocFilterEmployeeChanged(int? empId)
+    {
+        selectedAllocFilterEmployeeId = empId;
+        await LoadLeaveAllocations();
+    }
+
+    private async Task OnAllocFilterYearChanged(int? year)
+    {
+        selectedAllocFilterYear = year;
+        await LoadLeaveAllocations();
     }
 
     private void OpenCreateDialog()
@@ -228,11 +467,48 @@
             leaveModel.EmployeeId = employees.First().Id;
         }
         isDialogOpen = true;
+        activeLeaveAllocation = null;
+        _ = OnLeaveDialogFieldsChanged();
     }
 
     private void CloseDialog()
     {
         isDialogOpen = false;
+    }
+
+    private async Task OnLeaveDialogFieldsChanged()
+    {
+        if (leaveModel.EmployeeId == 0 || leaveModel.LeaveType == LeaveType.Unpaid || !leaveModel.StartDate.HasValue)
+        {
+            activeLeaveAllocation = null;
+            return;
+        }
+
+        isFetchingBalance = true;
+        StateHasChanged();
+        try
+        {
+            var year = leaveModel.StartDate.Value.Year;
+            var response = await Http.GetFromJsonAsync<List<LeaveAllocation>>($"api/LeaveAllocations?employeeId={leaveModel.EmployeeId}&year={year}");
+            if (response != null && response.Any())
+            {
+                activeLeaveAllocation = response.FirstOrDefault(a => a.LeaveType == leaveModel.LeaveType);
+            }
+            else
+            {
+                activeLeaveAllocation = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error fetching balance: {ex.Message}");
+            activeLeaveAllocation = null;
+        }
+        finally
+        {
+            isFetchingBalance = false;
+            StateHasChanged();
+        }
     }
 
     private async Task SaveLeaveRequest()
@@ -260,6 +536,7 @@
             {
                 Snackbar.Add("تم تقديم طلب الإجازة بنجاح", Severity.Success);
                 await LoadLeaveRequests();
+                await LoadLeaveAllocations(); // Reload balance as it might have pending days logic
                 CloseDialog();
             }
             else
@@ -283,6 +560,7 @@
             {
                 Snackbar.Add("تم تحديث حالة طلب الإجازة بنجاح", Severity.Success);
                 await LoadLeaveRequests();
+                await LoadLeaveAllocations(); // Reload allocations to see updated used/remaining days
             }
             else
             {
@@ -293,6 +571,117 @@
         catch (Exception)
         {
             Snackbar.Add("حدث خطأ أثناء التحديث", Severity.Error);
+        }
+    }
+
+    private void OpenCreateAllocationDialog()
+    {
+        isEditingAllocation = false;
+        allocationModel = new AllocationFormModel();
+        if (employees.Count > 0)
+        {
+            allocationModel.EmployeeId = employees.First().Id;
+        }
+        isAllocationDialogOpen = true;
+    }
+
+    private void OpenEditAllocationDialog(LeaveAllocation alloc)
+    {
+        isEditingAllocation = true;
+        allocationModel = new AllocationFormModel
+        {
+            Id = alloc.Id,
+            EmployeeId = alloc.EmployeeId,
+            LeaveType = alloc.LeaveType,
+            Year = alloc.Year,
+            AllocatedDays = alloc.AllocatedDays,
+            UsedDays = alloc.UsedDays
+        };
+        isAllocationDialogOpen = true;
+    }
+
+    private void CloseAllocationDialog()
+    {
+        isAllocationDialogOpen = false;
+    }
+
+    private async Task SaveLeaveAllocation()
+    {
+        try
+        {
+            if (isEditingAllocation)
+            {
+                var command = new UpdateLeaveAllocationCommand
+                {
+                    Id = allocationModel.Id,
+                    AllocatedDays = allocationModel.AllocatedDays,
+                    UsedDays = allocationModel.UsedDays
+                };
+                var response = await Http.PutAsJsonAsync($"api/LeaveAllocations/{allocationModel.Id}", command);
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم تعديل رصيد الإجازة بنجاح", Severity.Success);
+                    await LoadLeaveAllocations();
+                    CloseAllocationDialog();
+                }
+                else
+                {
+                    var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                    Snackbar.Add(error?.Message ?? "فشل تعديل رصيد الإجازة", Severity.Error);
+                }
+            }
+            else
+            {
+                var command = new CreateLeaveAllocationCommand
+                {
+                    EmployeeId = allocationModel.EmployeeId,
+                    LeaveType = allocationModel.LeaveType,
+                    Year = allocationModel.Year,
+                    AllocatedDays = allocationModel.AllocatedDays
+                };
+                var response = await Http.PostAsJsonAsync("api/LeaveAllocations", command);
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم تخصيص رصيد الإجازة بنجاح", Severity.Success);
+                    await LoadLeaveAllocations();
+                    CloseAllocationDialog();
+                }
+                else
+                {
+                    var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                    Snackbar.Add(error?.Message ?? "فشل تخصيص رصيد الإجازة", Severity.Error);
+                }
+            }
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("حدث خطأ أثناء حفظ رصيد الإجازة", Severity.Error);
+        }
+    }
+
+    private async Task DeleteAllocation(LeaveAllocation alloc)
+    {
+        bool confirmed = await JS.InvokeAsync<bool>("confirm", $"هل أنت متأكد من حذف رصيد إجازة {GetLeaveTypeName(alloc.LeaveType)} لعام {alloc.Year} للموظف {alloc.Employee?.FirstNameAr}؟");
+        if (confirmed)
+        {
+            try
+            {
+                var response = await Http.DeleteAsync($"api/LeaveAllocations/{alloc.Id}");
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم حذف رصيد الإجازة بنجاح", Severity.Success);
+                    await LoadLeaveAllocations();
+                }
+                else
+                {
+                    var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                    Snackbar.Add(error?.Message ?? "فشل حذف رصيد الإجازة", Severity.Error);
+                }
+            }
+            catch (Exception)
+            {
+                Snackbar.Add("حدث خطأ أثناء حذف رصيد الإجازة", Severity.Error);
+            }
         }
     }
 

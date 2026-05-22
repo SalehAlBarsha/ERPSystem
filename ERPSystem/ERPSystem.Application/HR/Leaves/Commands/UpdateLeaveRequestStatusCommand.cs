@@ -47,9 +47,35 @@ public class UpdateLeaveRequestStatusCommandHandler : IRequestHandler<UpdateLeav
         leave.UpdatedBy = request.Username;
         leave.UpdatedAt = DateTime.UtcNow;
 
-        // If approved, create or update daily AttendanceRecords as OnLeave
+        // If approved, deduct allocation and create or update daily AttendanceRecords as OnLeave
         if (request.Status == LeaveStatus.Approved)
         {
+            if (leave.LeaveType != LeaveType.Unpaid)
+            {
+                var year = leave.StartDate.Year;
+                var allocation = await _context.LeaveAllocations
+                    .FirstOrDefaultAsync(a => a.EmployeeId == leave.EmployeeId &&
+                                              a.LeaveType == leave.LeaveType &&
+                                              a.Year == year, cancellationToken);
+
+                if (allocation == null)
+                {
+                    throw new InvalidOperationException("لا يوجد رصيد إجازات مخصص لهذا الموظف لهذا العام ونوع الإجازة المختار.");
+                }
+
+                var duration = (leave.EndDate.Date - leave.StartDate.Date).Days + 1;
+                var remainingDays = allocation.AllocatedDays - allocation.UsedDays;
+
+                if (remainingDays < duration)
+                {
+                    throw new InvalidOperationException($"رصيد الإجازات المتبقي غير كافٍ للاعتماد. المتبقي: {remainingDays} يوم، المطلوب: {duration} يوم.");
+                }
+
+                allocation.UsedDays += duration;
+                allocation.UpdatedAt = DateTime.UtcNow;
+                allocation.UpdatedBy = request.Username;
+            }
+
             var startDate = leave.StartDate.Date;
             var endDate = leave.EndDate.Date;
 

@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 
 namespace ERPSystem.API.Controllers.HR;
 
-[Route("api/hr/[controller]")]
+[Route("api/[controller]")]
 [ApiController]
 [Authorize]
 public class AttendancePolicyController : ControllerBase
