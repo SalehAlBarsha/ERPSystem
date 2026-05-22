@@ -1,6 +1,7 @@
 @inherits LayoutComponentBase
 @inject NavigationManager NavigationManager
 @inject IJSRuntime JS
+@inject ERPSystem.Services.AuthService AuthService
 
 <MudThemeProvider @ref="@_themeProvider" @bind-IsDarkMode="@_isDarkMode" Theme="_theme" />
 
@@ -24,9 +25,10 @@
 
         <div class="erp-topbar-actions">
             <MudIconButton Icon="@Icons.Material.Filled.Brightness4" Size="Size.Small"
-                           OnClick="ToggleDarkMode" />
-            <MudIconButton Icon="@Icons.Material.Outlined.Notifications" Size="Size.Small" />
-            <MudIconButton Icon="@Icons.Material.Filled.Settings" Size="Size.Small" />
+                           OnClick="ToggleDarkMode" Title="تغيير المظهر" />
+            <MudIconButton Icon="@Icons.Material.Outlined.Notifications" Size="Size.Small" Title="الإشعارات" />
+            <MudIconButton Icon="@Icons.Material.Filled.Settings" Size="Size.Small" Title="الإعدادات" OnClick="@(() => NavigateTo("settings"))" />
+            <MudIconButton Icon="@Icons.Material.Filled.Logout" Size="Size.Small" Color="Color.Error" Title="تسجيل خروج" OnClick="Logout" />
         </div>
     </div>
 
@@ -127,6 +129,12 @@
             await JS.InvokeVoidAsync("eval", $"document.documentElement.setAttribute('data-theme', '{(_isDarkMode ? "dark" : "light")}')");
         }
         catch { }
+    }
+
+    private async Task Logout()
+    {
+        await AuthService.LogoutAsync();
+        NavigationManager.NavigateTo("/login", true);
     }
 
     void UpdateModule(string uri)

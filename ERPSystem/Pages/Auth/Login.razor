@@ -8,54 +8,73 @@
 @inject ISnackbar Snackbar
 @inject AuthenticationStateProvider AuthStateProvider
 
-<MudContainer MaxWidth="MaxWidth.Small" Class="d-flex align-center justify-center mud-width-full" Style="height: 100vh;">
-    <MudPaper Elevation="3" Class="pa-8" Width="100%" MaxWidth="500px">
-        <div class="d-flex flex-column align-center justify-center mb-6">
-            <MudIcon Icon="@Icons.Material.Filled.Lock" Color="Color.Primary" Size="Size.Large" Class="mb-4" />
-            <MudText Typo="Typo.h4" Class="fw-bold mb-2">تسجيل الدخول</MudText>
-            <MudText Typo="Typo.body2" Color="Color.Secondary">الرجاء إدخال بيانات الدخول للنظام</MudText>
+<MudContainer MaxWidth="MaxWidth.False" Class="pa-0" Style="height: 100vh; overflow: hidden; display: flex;">
+    <div style="flex: 1; background: linear-gradient(135deg, #4361ee 0%, #3a0ca3 100%); color: white; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 2rem;">
+        <div style="width: 80px; height: 80px; background: rgba(255,255,255,0.2); border-radius: 20px; display: flex; justify-content: center; align-items: center; margin-bottom: 24px; backdrop-filter: blur(10px);">
+            <MudText Typo="Typo.h3" Style="font-weight: 800; letter-spacing: 2px;">E</MudText>
         </div>
+        <MudText Typo="Typo.h3" Class="fw-bold mb-4" Style="text-shadow: 0 2px 10px rgba(0,0,0,0.2);">نظام ERP المتكامل</MudText>
+        <MudText Typo="Typo.h6" Style="opacity: 0.9; max-width: 400px; text-align: center; font-weight: 300;">
+            إدارة أعمالك ومواردك بكل سهولة وأمان من خلال منصة واحدة شاملة ومترابطة.
+        </MudText>
+    </div>
 
-        <EditForm Model="@loginModel" OnValidSubmit="HandleLogin">
-            <DataAnnotationsValidator />
-            
-            <MudTextField @bind-Value="loginModel.Username" 
-                          Label="اسم المستخدم" 
-                          Variant="Variant.Outlined" 
-                          Required="true" 
-                          RequiredError="اسم المستخدم مطلوب"
-                          Class="mb-4"
-                          Adornment="Adornment.Start" 
-                          AdornmentIcon="@Icons.Material.Filled.Person" />
-                          
-            <MudTextField @bind-Value="loginModel.Password" 
-                          Label="كلمة المرور" 
-                          InputType="InputType.Password" 
-                          Variant="Variant.Outlined" 
-                          Required="true" 
-                          RequiredError="كلمة المرور مطلوبة"
-                          Class="mb-6"
-                          Adornment="Adornment.Start" 
-                          AdornmentIcon="@Icons.Material.Filled.Key" />
+    <div style="flex: 1; display: flex; justify-content: center; align-items: center; background-color: #f8f9fc;">
+        <MudPaper Elevation="4" Class="pa-8" Style="width: 100%; max-width: 450px; border-radius: 16px;">
+            <div class="d-flex flex-column align-center justify-center mb-8">
+                <div style="width: 60px; height: 60px; background: #eef2ff; border-radius: 50%; display: flex; justify-content: center; align-items: center; margin-bottom: 16px;">
+                    <MudIcon Icon="@Icons.Material.Filled.Lock" Color="Color.Primary" Size="Size.Large" />
+                </div>
+                <MudText Typo="Typo.h5" Class="fw-bold mb-1" Style="color: #1e293b;">مرحباً بك مجدداً</MudText>
+                <MudText Typo="Typo.body2" Style="color: #64748b;">الرجاء إدخال بياناتك لتسجيل الدخول</MudText>
+            </div>
 
-            <MudButton ButtonType="ButtonType.Submit" 
-                       Variant="Variant.Filled" 
-                       Color="Color.Primary" 
-                       Size="Size.Large" 
-                       FullWidth="true" 
-                       Disabled="@isLoading">
-                @if (isLoading)
-                {
-                    <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true"/>
-                    <MudText Class="ms-2">جاري الدخول...</MudText>
-                }
-                else
-                {
-                    <MudText>دخول</MudText>
-                }
-            </MudButton>
-        </EditForm>
-    </MudPaper>
+            <EditForm Model="@loginModel" OnValidSubmit="HandleLogin">
+                <DataAnnotationsValidator />
+                
+                <MudTextField @bind-Value="loginModel.Username" 
+                              Label="اسم المستخدم" 
+                              Variant="Variant.Outlined" 
+                              Required="true" 
+                              RequiredError="اسم المستخدم مطلوب"
+                              Class="mb-5"
+                              Margin="Margin.Dense"
+                              Adornment="Adornment.Start" 
+                              AdornmentIcon="@Icons.Material.Outlined.Person" 
+                              Style="background-color: #ffffff;" />
+                              
+                <MudTextField @bind-Value="loginModel.Password" 
+                              Label="كلمة المرور" 
+                              InputType="InputType.Password" 
+                              Variant="Variant.Outlined" 
+                              Required="true" 
+                              RequiredError="كلمة المرور مطلوبة"
+                              Class="mb-6"
+                              Margin="Margin.Dense"
+                              Adornment="Adornment.Start" 
+                              AdornmentIcon="@Icons.Material.Outlined.Lock" 
+                              Style="background-color: #ffffff;" />
+
+                <MudButton ButtonType="ButtonType.Submit" 
+                           Variant="Variant.Filled" 
+                           Color="Color.Primary" 
+                           Size="Size.Large" 
+                           FullWidth="true" 
+                           Disabled="@isLoading"
+                           Style="border-radius: 8px; height: 48px; font-weight: bold; font-size: 16px; box-shadow: 0 4px 12px rgba(67, 97, 238, 0.3);">
+                    @if (isLoading)
+                    {
+                        <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true"/>
+                        <MudText Class="ms-2">جاري الدخول...</MudText>
+                    }
+                    else
+                    {
+                        <MudText>تسجيل الدخول</MudText>
+                    }
+                </MudButton>
+            </EditForm>
+        </MudPaper>
+    </div>
 </MudContainer>
 
 @code {
