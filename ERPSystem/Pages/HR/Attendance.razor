@@ -620,9 +620,19 @@
         {
             if (string.IsNullOrWhiteSpace(value)) return null;
             var cleanText = value.Trim();
+            
+            // If the text contains only mask characters (underscores, colons) and spaces, treat as null (cleared time field)
+            var digitsOnly = cleanText.Replace("_", "").Replace(":", "").Trim();
+            if (string.IsNullOrEmpty(digitsOnly)) return null;
+
             var parts = cleanText.Split(':');
             if (parts.Length != 2)
                 throw new Exception("الوقت غير صالح");
+                
+            // Check if hours or minutes are partially typed
+            if (parts[0].Contains('_') || parts[1].Contains('_'))
+                throw new Exception("الوقت غير مكتمل");
+
             if (!int.TryParse(parts[0], out int hours) || hours < 0 || hours > 23)
                 throw new Exception("الساعة غير صالحة (00-23)");
             if (!int.TryParse(parts[1], out int minutes) || minutes < 0 || minutes > 59)
@@ -900,7 +910,7 @@
         if (form != null)
         {
             await form.ValidateAsync();
-            if (!success)
+            if (!form.IsValid)
             {
                 Snackbar.Add("يرجى تصحيح الأخطاء في حقول الوقت قبل الحفظ", Severity.Error);
                 return;

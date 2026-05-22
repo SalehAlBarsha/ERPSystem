@@ -11,15 +11,12 @@ var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 
-// Register AuthTokenHandler
-builder.Services.AddScoped<AuthTokenHandler>();
+// Register HttpClient with AuthTokenHandler using AddHttpClient
+builder.Services.AddTransient<AuthTokenHandler>();
+builder.Services.AddHttpClient("ERPSystem.API", client => client.BaseAddress = new Uri("https://localhost:7107"))
+    .AddHttpMessageHandler<AuthTokenHandler>();
 
-// Connect to the API server running on port 5018 with auth token handler
-builder.Services.AddScoped(sp =>
-{
-    var handler = sp.GetRequiredService<AuthTokenHandler>();
-    return new HttpClient(handler) { BaseAddress = new Uri("https://localhost:7107") };
-});
+builder.Services.AddScoped(sp => sp.GetRequiredService<IHttpClientFactory>().CreateClient("ERPSystem.API"));
 
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<AuthenticationStateProvider, CustomAuthStateProvider>();

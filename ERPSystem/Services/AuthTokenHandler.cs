@@ -13,7 +13,6 @@ public class AuthTokenHandler : DelegatingHandler
     public AuthTokenHandler(IJSRuntime jsRuntime)
     {
         _jsRuntime = jsRuntime;
-        InnerHandler = new HttpClientHandler();
     }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
