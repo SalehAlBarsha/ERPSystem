@@ -94,52 +94,85 @@ public static class DbInitializer
         }
 
         // Seed Permissions
-        if (!context.Permissions.Any())
+        var permissions = new Permission[]
         {
-            var permissions = new Permission[]
+            new Permission { Code = "JournalEntries.View", NameAr = "عرض القيود", Module = "Accounting", Group = "JournalEntries" },
+            new Permission { Code = "JournalEntries.Create", NameAr = "إنشاء قيد", Module = "Accounting", Group = "JournalEntries" },
+            new Permission { Code = "JournalEntries.Edit", NameAr = "تعديل قيد", Module = "Accounting", Group = "JournalEntries" },
+            new Permission { Code = "JournalEntries.Delete", NameAr = "حذف قيد", Module = "Accounting", Group = "JournalEntries" },
+            new Permission { Code = "JournalEntries.Post", NameAr = "ترحيل قيد", Module = "Accounting", Group = "JournalEntries" },
+            new Permission { Code = "JournalEntries.Unpost", NameAr = "استرجاع قيد", Module = "Accounting", Group = "JournalEntries" },
+            
+            new Permission { Code = "Vouchers.View", NameAr = "عرض السندات", Module = "Accounting", Group = "Vouchers" },
+            new Permission { Code = "Vouchers.Create", NameAr = "إنشاء سند", Module = "Accounting", Group = "Vouchers" },
+            new Permission { Code = "Vouchers.Edit", NameAr = "تعديل سند", Module = "Accounting", Group = "Vouchers" },
+            new Permission { Code = "Vouchers.Delete", NameAr = "حذف سند", Module = "Accounting", Group = "Vouchers" },
+
+            new Permission { Code = "Reports.AccountStatement", NameAr = "كشف حساب", Module = "Accounting", Group = "Reports" },
+            new Permission { Code = "Reports.TrialBalance", NameAr = "ميزان المراجعة", Module = "Accounting", Group = "Reports" },
+            new Permission { Code = "Reports.FinancialStatements", NameAr = "القوائم المالية", Module = "Accounting", Group = "Reports" },
+
+            new Permission { Code = "Settings.View", NameAr = "عرض الإعدادات", Module = "System", Group = "Settings" },
+            new Permission { Code = "Settings.Edit", NameAr = "تعديل الإعدادات", Module = "System", Group = "Settings" },
+            new Permission { Code = "Settings.Users", NameAr = "إدارة المستخدمين", Module = "System", Group = "Settings" },
+            new Permission { Code = "Settings.Roles", NameAr = "إدارة الأدوار", Module = "System", Group = "Settings" },
+
+            new Permission { Code = "MasterData.Accounts", NameAr = "دليل الحسابات", Module = "Accounting", Group = "MasterData" },
+            new Permission { Code = "MasterData.Customers", NameAr = "العملاء", Module = "Accounting", Group = "MasterData" },
+            new Permission { Code = "MasterData.Vendors", NameAr = "الموردين", Module = "Accounting", Group = "MasterData" },
+            new Permission { Code = "MasterData.Banks", NameAr = "البنوك", Module = "Accounting", Group = "MasterData" },
+            new Permission { Code = "MasterData.Safes", NameAr = "الخزائن", Module = "Accounting", Group = "MasterData" },
+            new Permission { Code = "MasterData.Currencies", NameAr = "العملات", Module = "Accounting", Group = "MasterData" },
+            
+            // HR Modules (Employees, Contracts, Leaves, Attendance, Payroll)
+            new Permission { Code = "Employees.View", NameAr = "عرض الموظفين", Module = "HR", Group = "Employees" },
+            new Permission { Code = "Employees.Create", NameAr = "إضافة موظف", Module = "HR", Group = "Employees" },
+            new Permission { Code = "Employees.Edit", NameAr = "تعديل موظف", Module = "HR", Group = "Employees" },
+            new Permission { Code = "Employees.Delete", NameAr = "حذف موظف", Module = "HR", Group = "Employees" },
+            
+            new Permission { Code = "Contracts.View", NameAr = "عرض العقود", Module = "HR", Group = "Contracts" },
+            new Permission { Code = "Contracts.Create", NameAr = "إنشاء عقد", Module = "HR", Group = "Contracts" },
+            new Permission { Code = "Contracts.Edit", NameAr = "تعديل عقد", Module = "HR", Group = "Contracts" },
+            
+            new Permission { Code = "Leaves.View", NameAr = "عرض الإجازات", Module = "HR", Group = "Leaves" },
+            new Permission { Code = "Leaves.Create", NameAr = "طلب إجازة", Module = "HR", Group = "Leaves" },
+            new Permission { Code = "Leaves.Approve", NameAr = "اعتماد الإجازات", Module = "HR", Group = "Leaves" },
+            
+            new Permission { Code = "Attendance.View", NameAr = "عرض الحضور", Module = "HR", Group = "Attendance" },
+            new Permission { Code = "Attendance.Edit", NameAr = "تسجيل الحضور والغياب", Module = "HR", Group = "Attendance" },
+            
+            new Permission { Code = "Payroll.View", NameAr = "عرض مسيرات الرواتب", Module = "HR", Group = "Payroll" },
+            new Permission { Code = "Payroll.Create", NameAr = "إنشاء مسير رواتب", Module = "HR", Group = "Payroll" },
+            new Permission { Code = "Payroll.Post", NameAr = "اعتماد وترحيل الرواتب", Module = "HR", Group = "Payroll" }
+        };
+
+        var existingPermissions = context.Permissions.Select(p => p.Code).ToHashSet();
+        var addedPermissions = new List<Permission>();
+        foreach (var perm in permissions)
+        {
+            if (!existingPermissions.Contains(perm.Code))
             {
-                new Permission { Code = "JournalEntries.View", NameAr = "عرض القيود", Module = "Accounting", Group = "JournalEntries" },
-                new Permission { Code = "JournalEntries.Create", NameAr = "إنشاء قيد", Module = "Accounting", Group = "JournalEntries" },
-                new Permission { Code = "JournalEntries.Edit", NameAr = "تعديل قيد", Module = "Accounting", Group = "JournalEntries" },
-                new Permission { Code = "JournalEntries.Delete", NameAr = "حذف قيد", Module = "Accounting", Group = "JournalEntries" },
-                new Permission { Code = "JournalEntries.Post", NameAr = "ترحيل قيد", Module = "Accounting", Group = "JournalEntries" },
-                new Permission { Code = "JournalEntries.Unpost", NameAr = "استرجاع قيد", Module = "Accounting", Group = "JournalEntries" },
-                
-                new Permission { Code = "Vouchers.View", NameAr = "عرض السندات", Module = "Accounting", Group = "Vouchers" },
-                new Permission { Code = "Vouchers.Create", NameAr = "إنشاء سند", Module = "Accounting", Group = "Vouchers" },
-                new Permission { Code = "Vouchers.Edit", NameAr = "تعديل سند", Module = "Accounting", Group = "Vouchers" },
-                new Permission { Code = "Vouchers.Delete", NameAr = "حذف سند", Module = "Accounting", Group = "Vouchers" },
-
-                new Permission { Code = "Reports.AccountStatement", NameAr = "كشف حساب", Module = "Accounting", Group = "Reports" },
-                new Permission { Code = "Reports.TrialBalance", NameAr = "ميزان المراجعة", Module = "Accounting", Group = "Reports" },
-                new Permission { Code = "Reports.FinancialStatements", NameAr = "القوائم المالية", Module = "Accounting", Group = "Reports" },
-
-                new Permission { Code = "Settings.View", NameAr = "عرض الإعدادات", Module = "System", Group = "Settings" },
-                new Permission { Code = "Settings.Edit", NameAr = "تعديل الإعدادات", Module = "System", Group = "Settings" },
-                new Permission { Code = "Settings.Users", NameAr = "إدارة المستخدمين", Module = "System", Group = "Settings" },
-                new Permission { Code = "Settings.Roles", NameAr = "إدارة الأدوار", Module = "System", Group = "Settings" },
-
-                new Permission { Code = "MasterData.Accounts", NameAr = "دليل الحسابات", Module = "Accounting", Group = "MasterData" },
-                new Permission { Code = "MasterData.Customers", NameAr = "العملاء", Module = "Accounting", Group = "MasterData" },
-                new Permission { Code = "MasterData.Vendors", NameAr = "الموردين", Module = "Accounting", Group = "MasterData" },
-                new Permission { Code = "MasterData.Banks", NameAr = "البنوك", Module = "Accounting", Group = "MasterData" },
-                new Permission { Code = "MasterData.Safes", NameAr = "الخزائن", Module = "Accounting", Group = "MasterData" },
-                new Permission { Code = "MasterData.Currencies", NameAr = "العملات", Module = "Accounting", Group = "MasterData" },
-                
-                // HR Modules (Leaves, Attendance, Payroll)
-                new Permission { Code = "Leaves.View", NameAr = "عرض الإجازات", Module = "HR", Group = "Leaves" },
-                new Permission { Code = "Leaves.Create", NameAr = "طلب إجازة", Module = "HR", Group = "Leaves" },
-                new Permission { Code = "Leaves.Approve", NameAr = "اعتماد الإجازات", Module = "HR", Group = "Leaves" },
-                
-                new Permission { Code = "Attendance.View", NameAr = "عرض الحضور", Module = "HR", Group = "Attendance" },
-                new Permission { Code = "Attendance.Edit", NameAr = "تسجيل الحضور والغياب", Module = "HR", Group = "Attendance" },
-                
-                new Permission { Code = "Payroll.View", NameAr = "عرض مسيرات الرواتب", Module = "HR", Group = "Payroll" },
-                new Permission { Code = "Payroll.Create", NameAr = "إنشاء مسير رواتب", Module = "HR", Group = "Payroll" },
-                new Permission { Code = "Payroll.Post", NameAr = "اعتماد وترحيل الرواتب", Module = "HR", Group = "Payroll" }
-            };
-            context.Permissions.AddRange(permissions);
+                context.Permissions.Add(perm);
+                addedPermissions.Add(perm);
+            }
+        }
+        if (addedPermissions.Any())
+        {
             context.SaveChanges();
+            
+            // Auto-assign new permissions to System Admin role
+            var adminRole = context.AppRoles.FirstOrDefault(r => r.IsSystem);
+            if (adminRole != null)
+            {
+                foreach (var perm in addedPermissions)
+                {
+                    if (!context.RolePermissions.Any(rp => rp.RoleId == adminRole.Id && rp.PermissionId == perm.Id))
+                    {
+                        context.RolePermissions.Add(new RolePermission { RoleId = adminRole.Id, PermissionId = perm.Id });
+                    }
+                }
+                context.SaveChanges();
+            }
         }
 
         // Seed Roles and Admin User
