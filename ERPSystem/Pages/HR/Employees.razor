@@ -28,7 +28,42 @@
     }
     else
     {
-        <MudTable Items="@employees" Dense="true" Hover="true" Bordered="true" Striped="true">
+        <MudCard Elevation="1" Class="mb-4">
+            <MudCardContent>
+                <MudGrid>
+                    <MudItem xs="12" md="4">
+                        <MudTextField @bind-Value="searchString" Placeholder="بحث بالاسم أو الرقم الوظيفي..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0" Clearable="true"></MudTextField>
+                    </MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudSelect T="int?" @bind-Value="filterDeptId" Label="تصفية بالإدارة/القسم" Clearable="true">
+                            <MudSelectItem T="int?" Value="@((int?)null)">الكل</MudSelectItem>
+                            @foreach (var dept in departments)
+                            {
+                                <MudSelectItem T="int?" Value="@((int?)dept.Id)">@dept.NameAr</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudSelect T="bool?" @bind-Value="filterIsActive" Label="تصفية بالحالة" Clearable="true">
+                            <MudSelectItem T="bool?" Value="@((bool?)null)">الكل</MudSelectItem>
+                            <MudSelectItem T="bool?" Value="true">نشط</MudSelectItem>
+                            <MudSelectItem T="bool?" Value="false">موقف</MudSelectItem>
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="2">
+                        <MudSelect T="int?" @bind-Value="filterPositionId" Label="المسمى الوظيفي" Clearable="true">
+                            <MudSelectItem T="int?" Value="@((int?)null)">الكل</MudSelectItem>
+                            @foreach (var pos in positions)
+                            {
+                                <MudSelectItem T="int?" Value="@((int?)pos.Id)">@pos.TitleAr</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                </MudGrid>
+            </MudCardContent>
+        </MudCard>
+
+        <MudTable Items="@FilteredEmployees" Dense="true" Hover="true" Bordered="true" Striped="true">
             <ColGroup>
                 <col style="width: 50px;" />
                 <col />
@@ -200,6 +235,9 @@
                     </MudTr>
                 }
             </ChildRowContent>
+            <PagerContent>
+                <MudTablePager PageSizeOptions="new int[]{10, 25, 50, 100}" />
+            </PagerContent>
         </MudTable>
     }
 </MudContainer>
@@ -619,6 +657,20 @@
 
 @code {
     private bool isLoading = true;
+    private string searchString = "";
+    private int? filterDeptId = null;
+    private bool? filterIsActive = null;
+    private int? filterPositionId = null;
+
+    private IEnumerable<Employee> FilteredEmployees => employees.Where(e =>
+        (string.IsNullOrWhiteSpace(searchString) || 
+         e.EmployeeNumber.Contains(searchString, StringComparison.OrdinalIgnoreCase) || 
+         (e.FirstNameAr + " " + e.LastNameAr).Contains(searchString, StringComparison.OrdinalIgnoreCase) ||
+         (!string.IsNullOrWhiteSpace(e.FirstNameEn) && (e.FirstNameEn + " " + e.LastNameEn).Contains(searchString, StringComparison.OrdinalIgnoreCase))) &&
+        (!filterDeptId.HasValue || e.DepartmentId == filterDeptId || departments.Any(d => d.Id == e.DepartmentId && (d.ParentDepartmentId == filterDeptId || d.ParentDepartmentId != null && departments.Any(p => p.Id == d.ParentDepartmentId && p.ParentDepartmentId == filterDeptId)))) &&
+        (!filterIsActive.HasValue || e.IsActive == filterIsActive) &&
+        (!filterPositionId.HasValue || e.PositionId == filterPositionId)
+    );
     private string currencySymbol = "د.ل";
     private List<Employee> employees = new();
     private List<AppUser> users = new();

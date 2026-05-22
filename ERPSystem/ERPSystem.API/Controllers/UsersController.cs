@@ -56,4 +56,20 @@ public class UsersController : ControllerBase
 
         return NoContent();
     }
+
+    [HttpPut("change-password")]
+    public async Task<ActionResult> ChangePassword([FromBody] ChangePasswordCommand command)
+    {
+        var userIdString = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        if (string.IsNullOrEmpty(userIdString) || !int.TryParse(userIdString, out int userId))
+            return Unauthorized();
+
+        command.UserId = userId;
+        
+        var success = await _mediator.Send(command);
+        if (!success)
+            return BadRequest(new { message = "كلمة المرور الحالية غير صحيحة أو المستخدم غير موجود." });
+
+        return Ok();
+    }
 }

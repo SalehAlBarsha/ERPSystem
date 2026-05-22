@@ -96,14 +96,42 @@ else if (CurrentModule == "settings")
 }
 else if (CurrentModule == "employees")
 {
-    <div class="erp-nav-label">إدارة الموظفين</div>
+    <div class="erp-nav-label">إحصائيات وبحث</div>
+    <a href="/hr/dashboard" class="erp-nav-item @IsActive("/hr/dashboard")">
+        <MudIcon Icon="@Icons.Material.Filled.Dashboard" class="nav-icon" Size="Size.Small" />
+        <span>إحصائيات الموظفين</span>
+    </a>
     <a href="/hr/employees" class="erp-nav-item @IsActive("/hr/employees")">
         <MudIcon Icon="@Icons.Material.Filled.Badge" class="nav-icon" Size="Size.Small" />
         <span>إدارة الموظفين</span>
     </a>
+    <a href="/hr/employees/import" class="erp-nav-item @IsActive("/hr/employees/import")">
+        <MudIcon Icon="@Icons.Material.Filled.UploadFile" class="nav-icon" Size="Size.Small" />
+        <span>رفع بيانات مجمعة</span>
+    </a>
+
+    <div class="erp-nav-label">العمليات والهيكلة</div>
     <a href="/hr/org-structure" class="erp-nav-item @IsActive("/hr/org-structure")">
         <MudIcon Icon="@Icons.Material.Filled.AccountTree" class="nav-icon" Size="Size.Small" />
         <span>الهيكل التنظيمي</span>
+    </a>
+    <a href="/hr/contracts" class="erp-nav-item @IsActive("/hr/contracts")">
+        <MudIcon Icon="@Icons.Material.Filled.Assignment" class="nav-icon" Size="Size.Small" />
+        <span>العقود</span>
+    </a>
+    <a href="/hr/reports" class="erp-nav-item @IsActive("/hr/reports")">
+        <MudIcon Icon="@Icons.Material.Filled.Assessment" class="nav-icon" Size="Size.Small" />
+        <span>تقارير الموظفين</span>
+    </a>
+    
+    <div class="erp-nav-label">إعدادات المستخدم</div>
+    <a href="/settings/users" class="erp-nav-item @IsActive("/settings/users")">
+        <MudIcon Icon="@Icons.Material.Filled.People" class="nav-icon" Size="Size.Small" />
+        <span>مستخدمي النظام</span>
+    </a>
+    <a href="/hr/change-password" class="erp-nav-item @IsActive("/hr/change-password")">
+        <MudIcon Icon="@Icons.Material.Filled.VpnKey" class="nav-icon" Size="Size.Small" />
+        <span>تغيير كلمة السر</span>
     </a>
 }
 else if (CurrentModule == "attendance")

@@ -1,0 +1,283 @@
+@page "/hr/dashboard"
+@using ERPSystem.Domain.HR.Entities
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject NavigationManager NavigationManager
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <div class="d-flex justify-space-between align-center mb-6">
+        <MudText Typo="Typo.h5" Class="font-weight-bold">إحصائيات الموظفين</MudText>
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadData">
+            تحديث البيانات
+        </MudButton>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="d-flex justify-center my-8">
+            <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+        </div>
+    }
+    else
+    {
+        <MudGrid>
+            <!-- ملخص عام -->
+            <MudItem xs="12" sm="6" md="3">
+                <MudPaper Class="pa-4 rounded-lg d-flex flex-column gap-2" Style="border-right: 4px solid var(--mud-palette-primary); background: linear-gradient(to left, var(--mud-palette-primary-hover), transparent);">
+                    <div class="d-flex justify-space-between align-center">
+                        <MudText Typo="Typo.subtitle1" Color="Color.Secondary" Class="font-weight-bold">إجمالي الموظفين</MudText>
+                        <MudIcon Icon="@Icons.Material.Filled.People" Color="Color.Primary" Size="Size.Medium" />
+                    </div>
+                    <MudText Typo="Typo.h4" Class="font-weight-bold">@totalEmployees</MudText>
+                    <div class="d-flex gap-2 mt-2">
+                        <MudChip T="string" Color="Color.Success" Size="Size.Small" Variant="Variant.Outlined">نشط: @activeEmployees</MudChip>
+                        <MudChip T="string" Color="Color.Error" Size="Size.Small" Variant="Variant.Outlined">موقوف: @(totalEmployees - activeEmployees)</MudChip>
+                    </div>
+                </MudPaper>
+            </MudItem>
+
+            <MudItem xs="12" sm="6" md="3">
+                <MudPaper Class="pa-4 rounded-lg d-flex flex-column gap-2" Style="border-right: 4px solid var(--mud-palette-info); background: linear-gradient(to left, var(--mud-palette-info-hover), transparent);">
+                    <div class="d-flex justify-space-between align-center">
+                        <MudText Typo="Typo.subtitle1" Color="Color.Secondary" Class="font-weight-bold">إجمالي الإدارات والأقسام</MudText>
+                        <MudIcon Icon="@Icons.Material.Filled.CorporateFare" Color="Color.Info" Size="Size.Medium" />
+                    </div>
+                    <MudText Typo="Typo.h4" Class="font-weight-bold">@totalDepartments</MudText>
+                    <div class="mt-2">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">هيكل تنظيمي معتمد</MudText>
+                    </div>
+                </MudPaper>
+            </MudItem>
+
+            <MudItem xs="12" sm="6" md="3">
+                <MudPaper Class="pa-4 rounded-lg d-flex flex-column gap-2" Style="border-right: 4px solid var(--mud-palette-warning); background: linear-gradient(to left, var(--mud-palette-warning-hover), transparent);">
+                    <div class="d-flex justify-space-between align-center">
+                        <MudText Typo="Typo.subtitle1" Color="Color.Secondary" Class="font-weight-bold">عقود منتهية / قريبة</MudText>
+                        <MudIcon Icon="@Icons.Material.Filled.AssignmentLate" Color="Color.Warning" Size="Size.Medium" />
+                    </div>
+                    <MudText Typo="Typo.h4" Class="font-weight-bold">@expiringContracts</MudText>
+                    <div class="mt-2">
+                        <MudText Typo="Typo.caption" Color="Color.Error" Class="font-weight-bold">@expiredContracts عقود منتهية</MudText>
+                    </div>
+                </MudPaper>
+            </MudItem>
+
+            <MudItem xs="12" sm="6" md="3">
+                <MudPaper Class="pa-4 rounded-lg d-flex flex-column gap-2" Style="border-right: 4px solid var(--mud-palette-error); background: linear-gradient(to left, var(--mud-palette-error-hover), transparent);">
+                    <div class="d-flex justify-space-between align-center">
+                        <MudText Typo="Typo.subtitle1" Color="Color.Secondary" Class="font-weight-bold">وثائق قيد الانتهاء</MudText>
+                        <MudIcon Icon="@Icons.Material.Filled.FolderOpen" Color="Color.Error" Size="Size.Medium" />
+                    </div>
+                    <MudText Typo="Typo.h4" Class="font-weight-bold">@expiringDocuments</MudText>
+                    <div class="mt-2">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">خلال 60 يوم</MudText>
+                    </div>
+                </MudPaper>
+            </MudItem>
+
+            <!-- تفاصيل وتوزيعات -->
+            <MudItem xs="12" md="6">
+                <MudCard Elevation="2" Class="rounded-lg h-100">
+                    <MudCardHeader>
+                        <CardHeaderContent>
+                            <MudText Typo="Typo.h6" Class="font-weight-bold">توزيع الموظفين حسب الإدارة</MudText>
+                        </CardHeaderContent>
+                    </MudCardHeader>
+                    <MudCardContent>
+                        @if (employeesByDept.Any())
+                        {
+                            <MudChart T="double" ChartType="ChartType.Donut" InputData="@employeesByDept.Select(x => (double)x.Count).ToArray()" 
+                                      InputLabels="@employeesByDept.Select(x => x.DeptName).ToArray()" 
+                                      Width="100%" Height="300px" />
+                        }
+                        else
+                        {
+                            <MudText Align="Align.Center" Color="Color.Secondary">لا توجد بيانات للعرض</MudText>
+                        }
+                    </MudCardContent>
+                </MudCard>
+            </MudItem>
+
+            <MudItem xs="12" md="6">
+                <MudCard Elevation="2" Class="rounded-lg h-100">
+                    <MudCardHeader>
+                        <CardHeaderContent>
+                            <MudText Typo="Typo.h6" Class="font-weight-bold">تنبيهات العقود والوثائق</MudText>
+                        </CardHeaderContent>
+                    </MudCardHeader>
+                    <MudCardContent Style="max-height: 300px; overflow-y: auto;">
+                        @if (!alerts.Any())
+                        {
+                            <MudAlert Severity="Severity.Success" Variant="Variant.Outlined">لا توجد تنبيهات حالياً. جميع العقود والوثائق سارية.</MudAlert>
+                        }
+                        else
+                        {
+                            <MudList T="string" Dense="true">
+                                @foreach (var alert in alerts)
+                                {
+                                    <MudListItem>
+                                        <div class="d-flex align-center gap-3">
+                                            <MudIcon Icon="@(alert.Type == "Error" ? Icons.Material.Filled.Error : Icons.Material.Filled.Warning)" 
+                                                     Color="@(alert.Type == "Error" ? Color.Error : Color.Warning)" />
+                                            <div>
+                                                <MudText Typo="Typo.body2" Class="font-weight-bold">@alert.Title</MudText>
+                                                <MudText Typo="Typo.caption" Color="Color.Secondary">@alert.Description</MudText>
+                                            </div>
+                                        </div>
+                                    </MudListItem>
+                                    <MudDivider />
+                                }
+                            </MudList>
+                        }
+                    </MudCardContent>
+                </MudCard>
+            </MudItem>
+        </MudGrid>
+    }
+</MudContainer>
+
+@code {
+    private bool isLoading = true;
+    
+    private int totalEmployees = 0;
+    private int activeEmployees = 0;
+    private int totalDepartments = 0;
+    private int expiringContracts = 0;
+    private int expiredContracts = 0;
+    private int expiringDocuments = 0;
+
+    private List<DeptCount> employeesByDept = new();
+    private List<AlertInfo> alerts = new();
+
+    private class DeptCount
+    {
+        public string DeptName { get; set; } = string.Empty;
+        public int Count { get; set; }
+    }
+
+    private class AlertInfo
+    {
+        public string Title { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public string Type { get; set; } = "Warning"; // "Warning" or "Error"
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        alerts.Clear();
+        employeesByDept.Clear();
+        expiringContracts = 0;
+        expiredContracts = 0;
+        expiringDocuments = 0;
+
+        try
+        {
+            var employees = await Http.GetFromJsonAsync<List<Employee>>("api/Employees");
+            var depts = await Http.GetFromJsonAsync<List<Department>>("api/Departments");
+            var docs = await Http.GetFromJsonAsync<List<EmployeeDocument>>("api/EmployeeDocuments");
+
+            if (employees != null)
+            {
+                totalEmployees = employees.Count;
+                activeEmployees = employees.Count(e => e.IsActive);
+                
+                if (depts != null)
+                {
+                    totalDepartments = depts.Count;
+                    
+                    // Distribution
+                    var grouped = employees.Where(e => e.DepartmentId.HasValue)
+                                           .GroupBy(e => e.DepartmentId)
+                                           .ToList();
+                                           
+                    foreach (var g in grouped)
+                    {
+                        var dept = depts.FirstOrDefault(d => d.Id == g.Key);
+                        if (dept != null)
+                        {
+                            employeesByDept.Add(new DeptCount { DeptName = dept.NameAr, Count = g.Count() });
+                        }
+                    }
+                }
+
+                // Check Contracts
+                var today = DateTime.Today;
+                var thresholdDate = today.AddDays(60);
+
+                foreach (var emp in employees.Where(e => e.IsActive && e.ContractEndDate.HasValue))
+                {
+                    if (emp.ContractEndDate!.Value.Date < today)
+                    {
+                        expiredContracts++;
+                        alerts.Add(new AlertInfo 
+                        { 
+                            Title = $"عقد منتهي: {emp.FirstNameAr} {emp.LastNameAr}", 
+                            Description = $"انتهى العقد في {emp.ContractEndDate.Value.ToString("yyyy/MM/dd")}", 
+                            Type = "Error" 
+                        });
+                    }
+                    else if (emp.ContractEndDate!.Value.Date <= thresholdDate)
+                    {
+                        expiringContracts++;
+                        alerts.Add(new AlertInfo 
+                        { 
+                            Title = $"عقد قارب على الانتهاء: {emp.FirstNameAr} {emp.LastNameAr}", 
+                            Description = $"ينتهي العقد في {emp.ContractEndDate.Value.ToString("yyyy/MM/dd")}", 
+                            Type = "Warning" 
+                        });
+                    }
+                }
+            }
+
+            if (docs != null && employees != null)
+            {
+                var today = DateTime.Today;
+                var thresholdDate = today.AddDays(60);
+
+                foreach (var doc in docs)
+                {
+                    var emp = employees.FirstOrDefault(e => e.Id == doc.EmployeeId);
+                    if (emp != null && emp.IsActive)
+                    {
+                        if (doc.ExpiryDate.Date < today)
+                        {
+                            expiringDocuments++;
+                            alerts.Add(new AlertInfo 
+                            { 
+                                Title = $"وثيقة منتهية ({doc.DocumentType}): {emp.FirstNameAr} {emp.LastNameAr}", 
+                                Description = $"انتهت في {doc.ExpiryDate.ToString("yyyy/MM/dd")}", 
+                                Type = "Error" 
+                            });
+                        }
+                        else if (doc.ExpiryDate.Date <= thresholdDate)
+                        {
+                            expiringDocuments++;
+                            alerts.Add(new AlertInfo 
+                            { 
+                                Title = $"وثيقة قاربت على الانتهاء ({doc.DocumentType}): {emp.FirstNameAr} {emp.LastNameAr}", 
+                                Description = $"تنتهي في {doc.ExpiryDate.ToString("yyyy/MM/dd")}", 
+                                Type = "Warning" 
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+            Snackbar.Add("حدث خطأ أثناء تحميل الإحصائيات", Severity.Error);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}
