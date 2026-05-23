@@ -78,9 +78,14 @@ public class GetDashboardStatsQueryHandler : IRequestHandler<GetDashboardStatsQu
         }
 
         // 3. Recent Transactions
+        var voucherEntryIds = await _context.Vouchers
+            .Where(v => v.JournalEntryId != null)
+            .Select(v => v.JournalEntryId)
+            .ToListAsync(cancellationToken);
+
         var recentEntries = await _context.JournalEntries
             .Include(e => e.Lines)
-            .Where(e => !_context.Vouchers.Any(v => v.JournalEntryId == e.Id))
+            .Where(e => !voucherEntryIds.Contains(e.Id))
             .OrderByDescending(e => e.EntryDate).ThenByDescending(e => e.Id)
             .Take(5)
             .ToListAsync(cancellationToken);
