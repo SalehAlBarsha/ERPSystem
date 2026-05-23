@@ -21,7 +21,8 @@ public class AccountsController : ControllerBase
     public async Task<IActionResult> GetAccounts()
     {
         var query = new GetAccountsQuery();
-        if (!User.IsInRole("Admin"))
+        bool isAdmin = User.IsInRole("Admin") || User.IsInRole("System Admin") || User.IsInRole("مدير النظام") || User.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value == "admin";
+        if (!isAdmin)
         {
             query.UserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
         }

@@ -1,8 +1,10 @@
 @page "/accounting/customers"
 @using ERPSystem.Application.Accounting.Customers
 @using ERPSystem.Application.Accounting.Accounts.DTOs
+@using ERPSystem.Pages.Settings.Components
 @inject HttpClient Http
 @inject ISnackbar Snackbar
+@inject IDialogService DialogService
 
 <MudText Typo="Typo.h5" Class="mb-4">إدارة العملاء</MudText>
 
@@ -41,6 +43,7 @@
         <MudTh>الجوال</MudTh>
         <MudTh>الرقم الضريبي</MudTh>
         <MudTh>الحساب المربوط</MudTh>
+        <MudTh>الإجراءات</MudTh>
     </HeaderContent>
     <RowTemplate>
         <MudTd DataLabel="الرمز">@context.Code</MudTd>
@@ -49,6 +52,11 @@
         <MudTd DataLabel="الرقم الضريبي">@context.TaxNumber</MudTd>
         <MudTd DataLabel="الحساب">
             @(context.AccountId.HasValue ? accounts.FirstOrDefault(a => a.Id == context.AccountId)?.AccountNameAr : "غير مربوط")
+        </MudTd>
+        <MudTd DataLabel="الإجراءات">
+            <AuthorizeView Policy="Settings.Users" Context="authContext">
+                <MudIconButton Icon="@Icons.Material.Filled.Group" Size="Size.Small" Color="Color.Info" OnClick="@(() => OpenUsersDialog(context))" Title="تحديد الموظفين المسموح لهم" />
+            </AuthorizeView>
         </MudTd>
     </RowTemplate>
 </MudTable>
@@ -68,6 +76,17 @@
         if (!string.IsNullOrEmpty(element.Phone) && element.Phone.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
         if (!string.IsNullOrEmpty(element.TaxNumber) && element.TaxNumber.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
         return false;
+    }
+
+    private async Task OpenUsersDialog(CustomerDto customer)
+    {
+        var parameters = new DialogParameters
+        {
+            { "RecordType", "Customer" },
+            { "RecordId", customer.Id }
+        };
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        await DialogService.ShowAsync<RecordUsersDialog>($"صلاحيات المستخدمين: {customer.NameAr}", parameters, options);
     }
 
     protected override async Task OnInitializedAsync()

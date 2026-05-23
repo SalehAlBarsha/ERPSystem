@@ -1,5 +1,9 @@
 @page "/accounting/chart-of-accounts"
 @using ERPSystem.Application.Accounting.Accounts.DTOs
+@using ERPSystem.Application.Accounting.Accounts.Queries
+@using ERPSystem.Application.Accounting.Accounts.Commands
+@using ERPSystem.Pages.Accounting.Components
+@using ERPSystem.Pages.Settings.Components
 @using ERPSystem.Domain.Accounting.Enums
 @inject HttpClient Http
 @inject ISnackbar Snackbar
@@ -105,11 +109,15 @@ else
                         <td>
                             <AuthorizeView Policy="Accounts.Edit" Context="authContext">
                                 <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary"
-                                               OnClick="@(() => OpenEditDialog(account))" />
+                                               OnClick="@(() => OpenEditDialog(account))" Title="تعديل الحساب" />
+                            </AuthorizeView>
+                            <AuthorizeView Policy="Settings.Users" Context="authContext">
+                                <MudIconButton Icon="@Icons.Material.Filled.Group" Size="Size.Small" Color="Color.Info"
+                                               OnClick="@(() => OpenUsersDialog(account))" Title="تحديد الموظفين المسموح لهم" />
                             </AuthorizeView>
                             <AuthorizeView Policy="Accounts.Delete" Context="authContext">
                                 <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
-                                               OnClick="@(() => DeleteAccount(account))" />
+                                               OnClick="@(() => DeleteAccount(account))" Title="حذف الحساب" />
                             </AuthorizeView>
                         </td>
                     </tr>
@@ -307,5 +315,16 @@ else
                 Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
             }
         }
+    }
+
+    private async Task OpenUsersDialog(AccountDto account)
+    {
+        var parameters = new DialogParameters
+        {
+            { "RecordType", "Account" },
+            { "RecordId", account.Id }
+        };
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        await DialogService.ShowAsync<RecordUsersDialog>($"صلاحيات المستخدمين: {account.AccountNameAr}", parameters, options);
     }
 }

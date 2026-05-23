@@ -1,6 +1,7 @@
 @page "/accounting/banks"
 @using ERPSystem.Application.Accounting.Banks
 @using ERPSystem.Pages.Accounting.Components
+@using ERPSystem.Pages.Settings.Components
 @inject HttpClient Http
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
@@ -49,7 +50,10 @@ else
             </MudTd>
             <MudTd DataLabel="الإجراءات">
                 <AuthorizeView Policy="Banks.Edit" Context="authContext">
-                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEditDialog(context))" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEditDialog(context))" Title="تعديل البنك" />
+                </AuthorizeView>
+                <AuthorizeView Policy="Settings.Users" Context="authContext">
+                    <MudIconButton Icon="@Icons.Material.Filled.Group" Size="Size.Small" Color="Color.Info" OnClick="@(() => OpenUsersDialog(context))" Title="تحديد الموظفين المسموح لهم" />
                 </AuthorizeView>
             </MudTd>
         </RowTemplate>
@@ -155,5 +159,16 @@ else
                 Snackbar.Add("فشل في تعديل البنك", Severity.Error);
             }
         }
+    }
+
+    private async Task OpenUsersDialog(BankDto bank)
+    {
+        var parameters = new DialogParameters
+        {
+            { "RecordType", "Bank" },
+            { "RecordId", bank.Id }
+        };
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        await DialogService.ShowAsync<RecordUsersDialog>($"صلاحيات المستخدمين: {bank.NameAr}", parameters, options);
     }
 }

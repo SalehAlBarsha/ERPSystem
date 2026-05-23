@@ -1,0 +1,105 @@
+@using ERPSystem.Domain.Identity.Entities
+@using MudBlazor
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        @if (isLoading)
+        {
+            <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+        }
+        else
+        {
+            <div style="max-height: 400px; overflow-y: auto; overflow-x: hidden;">
+                <MudSelect T="string" @bind-SelectedValues="selectedUserIds" MultiSelection="true" Label="المستخدمين المسموح لهم" Variant="Variant.Outlined" Class="mb-3">
+                    @foreach (var user in allUsers)
+                    {
+                        <MudSelectItem Value="@user.Id.ToString()">@user.Username - @user.FullNameAr</MudSelectItem>
+                    }
+                </MudSelect>
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Class="me-2">إلغاء</MudButton>
+        <MudButton OnClick="Save" Variant="Variant.Filled" Color="Color.Primary" Disabled="@isSaving">حفظ</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public string RecordType { get; set; } = string.Empty; // Account, Bank, Safe, Customer, Vendor
+    [Parameter] public int RecordId { get; set; }
+
+    private bool isLoading = true;
+    private bool isSaving = false;
+    private List<AppUser> allUsers = new();
+    private IReadOnlyCollection<string> selectedUserIds = new HashSet<string>();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        try
+        {
+            isLoading = true;
+            
+            // 1. Load all users
+            var usersResult = await Http.GetFromJsonAsync<List<AppUser>>("api/Users");
+            if (usersResult != null)
+                allUsers = usersResult.Where(u => u.IsActive && u.Username != "admin").ToList();
+
+            // 2. Load assigned users for this record
+            var assignedUserIds = await Http.GetFromJsonAsync<List<string>>($"api/RecordPermissions/{RecordType}/{RecordId}");
+            if (assignedUserIds != null)
+            {
+                selectedUserIds = assignedUserIds.ToHashSet();
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"حدث خطأ أثناء جلب بيانات المستخدمين: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task Save()
+    {
+        try
+        {
+            isSaving = true;
+            var response = await Http.PutAsJsonAsync($"api/RecordPermissions/{RecordType}/{RecordId}", selectedUserIds.ToList());
+            
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم حفظ الصلاحيات بنجاح", Severity.Success);
+                MudDialog.Close(DialogResult.Ok(true));
+            }
+            else
+            {
+                Snackbar.Add("حدث خطأ أثناء الحفظ", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private void Cancel()
+    {
+        MudDialog.Cancel();
+    }
+}

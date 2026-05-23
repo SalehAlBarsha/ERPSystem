@@ -16,8 +16,11 @@ public class CustomersController : ControllerBase
     public async Task<IActionResult> Get()
     {
         var query = new GetCustomersQuery();
-        if (!User.IsInRole("Admin")) query.UserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-        return Ok(await _mediator.Send(query));
+        bool isAdmin = User.IsInRole("Admin") || User.IsInRole("System Admin") || User.IsInRole("مدير النظام") || User.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value == "admin";
+        if (!isAdmin)
+        {
+            query.UserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        }return Ok(await _mediator.Send(query));
     }
 
     [HttpPost]
