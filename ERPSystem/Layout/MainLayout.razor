@@ -104,7 +104,7 @@
                     <MudIcon Icon="@Icons.Material.Filled.People" />
                 </button>
             </AuthorizeView>
-            <AuthorizeView Policy="Attendance.View">
+            <AuthorizeView>
                 <button class="erp-dock-item @(_selectedModule == "attendance" ? "active" : "")"
                         @onclick="@(() => NavigateTo("hr/attendance"))">
                     <span class="erp-dock-tooltip">الحضور والانصراف</span>

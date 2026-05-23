@@ -8,64 +8,86 @@
         <MudIcon Icon="@Icons.Material.Filled.Dashboard" class="nav-icon" Size="Size.Small" />
         <span>لوحة التحكم</span>
     </a>
-    <a href="/accounting/journal-entries" class="erp-nav-item @IsActive("/accounting/journal-entries")">
-        <MudIcon Icon="@Icons.Material.Filled.EditNote" class="nav-icon" Size="Size.Small" />
-        <span>القيود اليومية</span>
-    </a>
-    <a href="/accounting/receipt-vouchers" class="erp-nav-item @IsActive("/accounting/receipt-vouchers")">
-        <MudIcon Icon="@Icons.Material.Filled.CallReceived" class="nav-icon" Size="Size.Small" />
-        <span>سندات القبض</span>
-    </a>
-    <a href="/accounting/payment-vouchers" class="erp-nav-item @IsActive("/accounting/payment-vouchers")">
-        <MudIcon Icon="@Icons.Material.Filled.CallMade" class="nav-icon" Size="Size.Small" />
-        <span>سندات الصرف</span>
-    </a>
+    <AuthorizeView Policy="JournalEntries.View">
+        <a href="/accounting/journal-entries" class="erp-nav-item @IsActive("/accounting/journal-entries")">
+            <MudIcon Icon="@Icons.Material.Filled.EditNote" class="nav-icon" Size="Size.Small" />
+            <span>القيود اليومية</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="Vouchers.View">
+        <a href="/accounting/receipt-vouchers" class="erp-nav-item @IsActive("/accounting/receipt-vouchers")">
+            <MudIcon Icon="@Icons.Material.Filled.CallReceived" class="nav-icon" Size="Size.Small" />
+            <span>سندات القبض</span>
+        </a>
+        <a href="/accounting/payment-vouchers" class="erp-nav-item @IsActive("/accounting/payment-vouchers")">
+            <MudIcon Icon="@Icons.Material.Filled.CallMade" class="nav-icon" Size="Size.Small" />
+            <span>سندات الصرف</span>
+        </a>
+    </AuthorizeView>
 
     <div class="erp-nav-divider"></div>
     <div class="erp-nav-label">التقارير</div>
-    <a href="/accounting/reports/account-statement" class="erp-nav-item @IsActive("/accounting/reports/account-statement")">
-        <MudIcon Icon="@Icons.Material.Filled.ListAlt" class="nav-icon" Size="Size.Small" />
-        <span>كشف حساب</span>
-    </a>
-    <a href="/accounting/reports/financials" class="erp-nav-item @IsActive("/accounting/reports/financials")">
-        <MudIcon Icon="@Icons.Material.Filled.PieChart" class="nav-icon" Size="Size.Small" />
-        <span>التقارير المالية</span>
-    </a>
+    <AuthorizeView Policy="JournalEntries.View">
+        <a href="/accounting/reports/account-statement" class="erp-nav-item @IsActive("/accounting/reports/account-statement")">
+            <MudIcon Icon="@Icons.Material.Filled.ListAlt" class="nav-icon" Size="Size.Small" />
+            <span>كشف حساب</span>
+        </a>
+        <a href="/accounting/reports/financials" class="erp-nav-item @IsActive("/accounting/reports/financials")">
+            <MudIcon Icon="@Icons.Material.Filled.PieChart" class="nav-icon" Size="Size.Small" />
+            <span>التقارير المالية</span>
+        </a>
+    </AuthorizeView>
 
     <div class="erp-nav-divider"></div>
     <div class="erp-nav-label">الإعدادات</div>
-    <a href="/accounting/chart-of-accounts" class="erp-nav-item @IsActive("/accounting/chart-of-accounts")">
-        <MudIcon Icon="@Icons.Material.Filled.AccountTree" class="nav-icon" Size="Size.Small" />
-        <span>دليل الحسابات</span>
-    </a>
-    <a href="/accounting/fiscal-years" class="erp-nav-item @IsActive("/accounting/fiscal-years")">
-        <MudIcon Icon="@Icons.Material.Filled.DateRange" class="nav-icon" Size="Size.Small" />
-        <span>السنوات المالية</span>
-    </a>
-    <a href="/accounting/currencies" class="erp-nav-item @IsActive("/accounting/currencies")">
-        <MudIcon Icon="@Icons.Material.Filled.AttachMoney" class="nav-icon" Size="Size.Small" />
-        <span>العملات</span>
-    </a>
-    <a href="/accounting/cost-centers" class="erp-nav-item @IsActive("/accounting/cost-centers")">
-        <MudIcon Icon="@Icons.Material.Filled.AccountTree" class="nav-icon" Size="Size.Small" />
-        <span>مراكز التكلفة</span>
-    </a>
-    <a href="/accounting/customers" class="erp-nav-item @IsActive("/accounting/customers")">
-        <MudIcon Icon="@Icons.Material.Filled.People" class="nav-icon" Size="Size.Small" />
-        <span>العملاء</span>
-    </a>
-    <a href="/accounting/safes" class="erp-nav-item @IsActive("/accounting/safes")">
-        <MudIcon Icon="@Icons.Material.Filled.AccountBalanceWallet" class="nav-icon" Size="Size.Small" />
-        <span>الخزائن</span>
-    </a>
-    <a href="/accounting/banks" class="erp-nav-item @IsActive("/accounting/banks")">
-        <MudIcon Icon="@Icons.Material.Filled.AccountBalance" class="nav-icon" Size="Size.Small" />
-        <span>البنوك</span>
-    </a>
-    <a href="/accounting/vendors" class="erp-nav-item @IsActive("/accounting/vendors")">
-        <MudIcon Icon="@Icons.Material.Filled.Store" class="nav-icon" Size="Size.Small" />
-        <span>الموردين</span>
-    </a>
+    <AuthorizeView Policy="MasterData.Accounts">
+        <a href="/accounting/chart-of-accounts" class="erp-nav-item @IsActive("/accounting/chart-of-accounts")">
+            <MudIcon Icon="@Icons.Material.Filled.AccountTree" class="nav-icon" Size="Size.Small" />
+            <span>دليل الحسابات</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="Settings.View">
+        <a href="/accounting/fiscal-years" class="erp-nav-item @IsActive("/accounting/fiscal-years")">
+            <MudIcon Icon="@Icons.Material.Filled.DateRange" class="nav-icon" Size="Size.Small" />
+            <span>السنوات المالية</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="MasterData.Currencies">
+        <a href="/accounting/currencies" class="erp-nav-item @IsActive("/accounting/currencies")">
+            <MudIcon Icon="@Icons.Material.Filled.AttachMoney" class="nav-icon" Size="Size.Small" />
+            <span>العملات</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="MasterData.Accounts">
+        <a href="/accounting/cost-centers" class="erp-nav-item @IsActive("/accounting/cost-centers")">
+            <MudIcon Icon="@Icons.Material.Filled.AccountTree" class="nav-icon" Size="Size.Small" />
+            <span>مراكز التكلفة</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="MasterData.Customers">
+        <a href="/accounting/customers" class="erp-nav-item @IsActive("/accounting/customers")">
+            <MudIcon Icon="@Icons.Material.Filled.People" class="nav-icon" Size="Size.Small" />
+            <span>العملاء</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="MasterData.Safes">
+        <a href="/accounting/safes" class="erp-nav-item @IsActive("/accounting/safes")">
+            <MudIcon Icon="@Icons.Material.Filled.AccountBalanceWallet" class="nav-icon" Size="Size.Small" />
+            <span>الخزائن</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="MasterData.Banks">
+        <a href="/accounting/banks" class="erp-nav-item @IsActive("/accounting/banks")">
+            <MudIcon Icon="@Icons.Material.Filled.AccountBalance" class="nav-icon" Size="Size.Small" />
+            <span>البنوك</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="MasterData.Vendors">
+        <a href="/accounting/vendors" class="erp-nav-item @IsActive("/accounting/vendors")">
+            <MudIcon Icon="@Icons.Material.Filled.Store" class="nav-icon" Size="Size.Small" />
+            <span>الموردين</span>
+        </a>
+    </AuthorizeView>
 }
 else if (CurrentModule == "dashboard")
 {
@@ -77,86 +99,112 @@ else if (CurrentModule == "dashboard")
 else if (CurrentModule == "settings")
 {
     <div class="erp-nav-label">إعدادات النظام</div>
-    <a href="/settings" class="erp-nav-item @IsActive("/settings", true)">
-        <MudIcon Icon="@Icons.Material.Filled.Settings" class="nav-icon" Size="Size.Small" />
-        <span>الإعدادات العامة</span>
-    </a>
-    <a href="/settings/users" class="erp-nav-item @IsActive("/settings/users")">
-        <MudIcon Icon="@Icons.Material.Filled.People" class="nav-icon" Size="Size.Small" />
-        <span>المستخدمين</span>
-    </a>
-    <a href="/settings/roles" class="erp-nav-item @IsActive("/settings/roles")">
-        <MudIcon Icon="@Icons.Material.Filled.Security" class="nav-icon" Size="Size.Small" />
-        <span>الأدوار والصلاحيات</span>
-    </a>
-    <a href="/settings/audit-log" class="erp-nav-item @IsActive("/settings/audit-log")">
-        <MudIcon Icon="@Icons.Material.Filled.History" class="nav-icon" Size="Size.Small" />
-        <span>سجل التدقيق</span>
-    </a>
+    <AuthorizeView Policy="Settings.View">
+        <a href="/settings" class="erp-nav-item @IsActive("/settings", true)">
+            <MudIcon Icon="@Icons.Material.Filled.Settings" class="nav-icon" Size="Size.Small" />
+            <span>الإعدادات العامة</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="Settings.Users">
+        <a href="/settings/users" class="erp-nav-item @IsActive("/settings/users")">
+            <MudIcon Icon="@Icons.Material.Filled.People" class="nav-icon" Size="Size.Small" />
+            <span>المستخدمين</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="Settings.Roles">
+        <a href="/settings/roles" class="erp-nav-item @IsActive("/settings/roles")">
+            <MudIcon Icon="@Icons.Material.Filled.Security" class="nav-icon" Size="Size.Small" />
+            <span>الأدوار والصلاحيات</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="Settings.View">
+        <a href="/settings/audit-log" class="erp-nav-item @IsActive("/settings/audit-log")">
+            <MudIcon Icon="@Icons.Material.Filled.History" class="nav-icon" Size="Size.Small" />
+            <span>سجل التدقيق</span>
+        </a>
+    </AuthorizeView>
 }
 else if (CurrentModule == "employees")
 {
     <div class="erp-nav-label">إحصائيات وبحث</div>
-    <a href="/hr/dashboard" class="erp-nav-item @IsActive("/hr/dashboard")">
-        <MudIcon Icon="@Icons.Material.Filled.Dashboard" class="nav-icon" Size="Size.Small" />
-        <span>إحصائيات الموظفين</span>
-    </a>
-    <a href="/hr/employees" class="erp-nav-item @IsActive("/hr/employees")">
-        <MudIcon Icon="@Icons.Material.Filled.Badge" class="nav-icon" Size="Size.Small" />
-        <span>إدارة الموظفين</span>
-    </a>
-    <a href="/hr/employees/import" class="erp-nav-item @IsActive("/hr/employees/import")">
-        <MudIcon Icon="@Icons.Material.Filled.UploadFile" class="nav-icon" Size="Size.Small" />
-        <span>رفع بيانات مجمعة</span>
-    </a>
+    <AuthorizeView Policy="Employees.View">
+        <a href="/hr/dashboard" class="erp-nav-item @IsActive("/hr/dashboard")">
+            <MudIcon Icon="@Icons.Material.Filled.Dashboard" class="nav-icon" Size="Size.Small" />
+            <span>إحصائيات الموظفين</span>
+        </a>
+        <a href="/hr/employees" class="erp-nav-item @IsActive("/hr/employees")">
+            <MudIcon Icon="@Icons.Material.Filled.Badge" class="nav-icon" Size="Size.Small" />
+            <span>إدارة الموظفين</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="Employees.Create">
+        <a href="/hr/employees/import" class="erp-nav-item @IsActive("/hr/employees/import")">
+            <MudIcon Icon="@Icons.Material.Filled.UploadFile" class="nav-icon" Size="Size.Small" />
+            <span>رفع بيانات مجمعة</span>
+        </a>
+    </AuthorizeView>
 
     <div class="erp-nav-label">العمليات والهيكلة</div>
-    <a href="/hr/org-structure" class="erp-nav-item @IsActive("/hr/org-structure")">
-        <MudIcon Icon="@Icons.Material.Filled.AccountTree" class="nav-icon" Size="Size.Small" />
-        <span>الهيكل التنظيمي</span>
-    </a>
-    <a href="/hr/contracts" class="erp-nav-item @IsActive("/hr/contracts")">
-        <MudIcon Icon="@Icons.Material.Filled.Assignment" class="nav-icon" Size="Size.Small" />
-        <span>العقود</span>
-    </a>
-    <a href="/hr/reports" class="erp-nav-item @IsActive("/hr/reports")">
-        <MudIcon Icon="@Icons.Material.Filled.Assessment" class="nav-icon" Size="Size.Small" />
-        <span>تقارير الموظفين</span>
-    </a>
+    <AuthorizeView Policy="Settings.View">
+        <a href="/hr/org-structure" class="erp-nav-item @IsActive("/hr/org-structure")">
+            <MudIcon Icon="@Icons.Material.Filled.AccountTree" class="nav-icon" Size="Size.Small" />
+            <span>الهيكل التنظيمي</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="Employees.View">
+        <a href="/hr/contracts" class="erp-nav-item @IsActive("/hr/contracts")">
+            <MudIcon Icon="@Icons.Material.Filled.Assignment" class="nav-icon" Size="Size.Small" />
+            <span>العقود</span>
+        </a>
+        <a href="/hr/reports" class="erp-nav-item @IsActive("/hr/reports")">
+            <MudIcon Icon="@Icons.Material.Filled.Assessment" class="nav-icon" Size="Size.Small" />
+            <span>تقارير الموظفين</span>
+        </a>
+    </AuthorizeView>
     
     <div class="erp-nav-label">إعدادات المستخدم</div>
-    <a href="/settings/users" class="erp-nav-item @IsActive("/settings/users")">
-        <MudIcon Icon="@Icons.Material.Filled.People" class="nav-icon" Size="Size.Small" />
-        <span>مستخدمي النظام</span>
-    </a>
-    <a href="/hr/change-password" class="erp-nav-item @IsActive("/hr/change-password")">
-        <MudIcon Icon="@Icons.Material.Filled.VpnKey" class="nav-icon" Size="Size.Small" />
-        <span>تغيير كلمة السر</span>
-    </a>
+    <AuthorizeView Policy="Settings.Users">
+        <a href="/settings/users" class="erp-nav-item @IsActive("/settings/users")">
+            <MudIcon Icon="@Icons.Material.Filled.People" class="nav-icon" Size="Size.Small" />
+            <span>مستخدمي النظام</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView>
+        <a href="/hr/change-password" class="erp-nav-item @IsActive("/hr/change-password")">
+            <MudIcon Icon="@Icons.Material.Filled.VpnKey" class="nav-icon" Size="Size.Small" />
+            <span>تغيير كلمة السر</span>
+        </a>
+    </AuthorizeView>
 }
 else if (CurrentModule == "attendance")
 {
     <div class="erp-nav-label">الحضور والانصراف</div>
-    <a href="/hr/attendance" class="erp-nav-item @IsActive("/hr/attendance")">
-        <MudIcon Icon="@Icons.Material.Filled.Fingerprint" class="nav-icon" Size="Size.Small" />
-        <span>الحضور والانصراف</span>
-    </a>
-    <a href="/hr/leaves" class="erp-nav-item @IsActive("/hr/leaves")">
-        <MudIcon Icon="@Icons.Material.Filled.DateRange" class="nav-icon" Size="Size.Small" />
-        <span>الإجازات</span>
-    </a>
-    <a href="/hr/policies" class="erp-nav-item @IsActive("/hr/policies")">
-        <MudIcon Icon="@Icons.Material.Filled.Rule" class="nav-icon" Size="Size.Small" />
-        <span>لوائح الحضور</span>
-    </a>
+    <AuthorizeView>
+        <a href="/hr/attendance" class="erp-nav-item @IsActive("/hr/attendance")">
+            <MudIcon Icon="@Icons.Material.Filled.Fingerprint" class="nav-icon" Size="Size.Small" />
+            <span>الحضور والانصراف</span>
+        </a>
+        <a href="/hr/leaves" class="erp-nav-item @IsActive("/hr/leaves")">
+            <MudIcon Icon="@Icons.Material.Filled.DateRange" class="nav-icon" Size="Size.Small" />
+            <span>الإجازات</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="Settings.View">
+        <a href="/hr/policies" class="erp-nav-item @IsActive("/hr/policies")">
+            <MudIcon Icon="@Icons.Material.Filled.Rule" class="nav-icon" Size="Size.Small" />
+            <span>لوائح الحضور</span>
+        </a>
+    </AuthorizeView>
 }
 else if (CurrentModule == "payroll")
 {
     <div class="erp-nav-label">الرواتب والمسيرات</div>
-    <a href="/hr/payroll" class="erp-nav-item @IsActive("/hr/payroll")">
-        <MudIcon Icon="@Icons.Material.Filled.Payments" class="nav-icon" Size="Size.Small" />
-        <span>مسير الرواتب</span>
-    </a>
+    <AuthorizeView Policy="Payroll.View">
+        <a href="/hr/payroll" class="erp-nav-item @IsActive("/hr/payroll")">
+            <MudIcon Icon="@Icons.Material.Filled.Payments" class="nav-icon" Size="Size.Small" />
+            <span>مسير الرواتب</span>
+        </a>
+    </AuthorizeView>
 }
 else
 {
