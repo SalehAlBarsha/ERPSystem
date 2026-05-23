@@ -21,8 +21,8 @@ public class AuditableDbContext : DbContext
 
         foreach (var entry in changeTracker.Entries())
         {
-            // Skip audit log entries themselves and system settings queries
-            if (entry.Entity is AuditLog || entry.Entity is SystemSetting)
+            // Skip audit log entries themselves, system settings, and join tables like RolePermission
+            if (entry.Entity is AuditLog || entry.Entity is SystemSetting || entry.Entity is RolePermission || entry.Metadata.Name == "AppRoleAppUser")
                 continue;
 
             if (entry.State == EntityState.Detached || entry.State == EntityState.Unchanged)
