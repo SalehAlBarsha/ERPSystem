@@ -457,7 +457,7 @@
                         {
                             <div class="d-flex justify-space-between align-center mb-4">
                                 <MudText Typo="Typo.subtitle1" Class="font-weight-bold">مستندات ووثائق الموظف</MudText>
-                                <AuthorizeView Policy="Employees.Edit">
+                                <AuthorizeView Policy="Employees.Edit" Context="authContext">
                                     <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Size="Size.Small" OnClick="OpenCreateDocumentDialog">
                                         إضافة وثيقة جديدة
                                     </MudButton>
@@ -532,7 +532,7 @@
                         {
                             <div class="d-flex justify-space-between align-center mb-4">
                                 <MudText Typo="Typo.subtitle1" Class="font-weight-bold">العهد والأصول المسلمة</MudText>
-                                <AuthorizeView Policy="Employees.Edit">
+                                <AuthorizeView Policy="Employees.Edit" Context="authContext">
                                     <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Size="Size.Small" OnClick="OpenCreateAssetDialog">
                                         تسليم عهدة جديدة
                                     </MudButton>
