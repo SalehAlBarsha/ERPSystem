@@ -1,10 +1,10 @@
-@page "/"
+﻿@page "/"
 @attribute [Authorize]
 @using ERPSystem.Application.Accounting.Dashboard.DTOs
 @inject HttpClient Http
 @inject NavigationManager Nav
 
-<PageTitle>لوحة التحكم | ERP System</PageTitle>
+<PageTitle>ظ„ظˆط­ط© ط§ظ„طھط­ظƒظ… | ERP System</PageTitle>
 
 @if (loading)
 {
@@ -15,7 +15,7 @@
 else if (stats != null)
 {
     <div class="d-flex align-center mb-4">
-        <MudText Typo="Typo.h4" Color="Color.Primary" Style="font-weight: 700;">لوحة التحكم</MudText>
+        <MudText Typo="Typo.h4" Color="Color.Primary" Style="font-weight: 700;">ظ„ظˆط­ط© ط§ظ„طھط­ظƒظ…</MudText>
         <MudSpacer />
         <MudText Typo="Typo.subtitle2" Color="Color.Secondary">@DateTime.Today.ToString("dd MMMM yyyy")</MudText>
     </div>
@@ -37,31 +37,31 @@ else if (stats != null)
         <MudItem xs="12" sm="6" md="3">
             <MudPaper Elevation="2" Class="pa-4 rounded-lg border-l-4 border-solid" Style="border-left-color: #10b981;">
                 <div class="d-flex justify-space-between mb-2">
-                    <MudText Typo="Typo.subtitle2" Color="Color.Secondary">إجمالي الإيرادات</MudText>
+                    <MudText Typo="Typo.subtitle2" Color="Color.Secondary">ط¥ط¬ظ…ط§ظ„ظٹ ط§ظ„ط¥ظٹط±ط§ط¯ط§طھ</MudText>
                     <MudIcon Icon="@Icons.Material.Filled.TrendingUp" Color="Color.Success" />
                 </div>
-                <MudText Typo="Typo.h5" Style="font-weight: bold;">@stats.TotalRevenues.ToString("N2")</MudText>
+                <MudText Typo="Typo.h5" Style="font-weight: bold;">@stats.TotalRevenues.ToString("N")</MudText>
             </MudPaper>
         </MudItem>
         <!-- Expenses Card -->
         <MudItem xs="12" sm="6" md="3">
             <MudPaper Elevation="2" Class="pa-4 rounded-lg border-l-4 border-solid" Style="border-left-color: #ef4444;">
                 <div class="d-flex justify-space-between mb-2">
-                    <MudText Typo="Typo.subtitle2" Color="Color.Secondary">إجمالي المصروفات</MudText>
+                    <MudText Typo="Typo.subtitle2" Color="Color.Secondary">ط¥ط¬ظ…ط§ظ„ظٹ ط§ظ„ظ…طµط±ظˆظپط§طھ</MudText>
                     <MudIcon Icon="@Icons.Material.Filled.TrendingDown" Color="Color.Error" />
                 </div>
-                <MudText Typo="Typo.h5" Style="font-weight: bold;">@stats.TotalExpenses.ToString("N2")</MudText>
+                <MudText Typo="Typo.h5" Style="font-weight: bold;">@stats.TotalExpenses.ToString("N")</MudText>
             </MudPaper>
         </MudItem>
         <!-- Net Profit Card -->
         <MudItem xs="12" sm="6" md="3">
             <MudPaper Elevation="2" Class="pa-4 rounded-lg border-l-4 border-solid" Style="border-left-color: #3b82f6;">
                 <div class="d-flex justify-space-between mb-2">
-                    <MudText Typo="Typo.subtitle2" Color="Color.Secondary">صافي الربح</MudText>
+                    <MudText Typo="Typo.subtitle2" Color="Color.Secondary">طµط§ظپظٹ ط§ظ„ط±ط¨ط­</MudText>
                     <MudIcon Icon="@Icons.Material.Filled.AccountBalance" Color="Color.Primary" />
                 </div>
                 <MudText Typo="Typo.h5" Style="@($"font-weight: bold; color: {(stats.NetProfit < 0 ? "var(--erp-danger)" : "var(--erp-success)")}")">
-                    @stats.NetProfit.ToString("N2")
+                    @stats.NetProfit.ToString("N")
                 </MudText>
             </MudPaper>
         </MudItem>
@@ -69,13 +69,13 @@ else if (stats != null)
         <MudItem xs="12" sm="6" md="3">
             <MudPaper Elevation="2" Class="pa-4 rounded-lg border-l-4 border-solid" Style="border-left-color: #f59e0b;">
                 <div class="d-flex justify-space-between mb-2">
-                    <MudText Typo="Typo.subtitle2" Color="Color.Secondary">القيود اليومية</MudText>
+                    <MudText Typo="Typo.subtitle2" Color="Color.Secondary">ط§ظ„ظ‚ظٹظˆط¯ ط§ظ„ظٹظˆظ…ظٹط©</MudText>
                     <MudIcon Icon="@Icons.Material.Filled.EditNote" Color="Color.Warning" />
                 </div>
                 <MudText Typo="Typo.h5" Style="font-weight: bold;">@stats.TotalJournalEntries</MudText>
                 @if (stats.DraftEntriesCount > 0)
                 {
-                    <MudText Typo="Typo.caption" Color="Color.Error">(@stats.DraftEntriesCount قيد مسودة)</MudText>
+                    <MudText Typo="Typo.caption" Color="Color.Error">(@stats.DraftEntriesCount ظ‚ظٹط¯ ظ…ط³ظˆط¯ط©)</MudText>
                 }
             </MudPaper>
         </MudItem>
@@ -85,7 +85,7 @@ else if (stats != null)
         <!-- Chart Section -->
         <MudItem xs="12" md="7">
             <MudPaper Elevation="2" Class="pa-4 rounded-lg h-100">
-                <MudText Typo="Typo.h6" Class="mb-4">إيرادات ومصروفات آخر 6 أشهر</MudText>
+                <MudText Typo="Typo.h6" Class="mb-4">ط¥ظٹط±ط§ط¯ط§طھ ظˆظ…طµط±ظˆظپط§طھ ط¢ط®ط± 6 ط£ط´ظ‡ط±</MudText>
                 @if (stats.MonthlyActivities.Any())
                 {
                     <MudChart ChartType="ChartType.Bar" 
@@ -98,7 +98,7 @@ else if (stats != null)
                 else
                 {
                     <div class="d-flex justify-center align-center" style="height: 300px;">
-                        <MudText Typo="Typo.body1" Color="Color.Secondary">لا توجد بيانات متاحة لعرضها في الرسم البياني.</MudText>
+                        <MudText Typo="Typo.body1" Color="Color.Secondary">ظ„ط§ طھظˆط¬ط¯ ط¨ظٹط§ظ†ط§طھ ظ…طھط§ط­ط© ظ„ط¹ط±ط¶ظ‡ط§ ظپظٹ ط§ظ„ط±ط³ظ… ط§ظ„ط¨ظٹط§ظ†ظٹ.</MudText>
                     </div>
                 }
             </MudPaper>
@@ -108,7 +108,7 @@ else if (stats != null)
         <MudItem xs="12" md="5">
             <MudPaper Elevation="2" Class="pa-0 rounded-lg h-100 overflow-hidden">
                 <div class="pa-4" style="border-bottom: 1px solid var(--erp-border); background-color: var(--erp-bg);">
-                    <MudText Typo="Typo.h6">أحدث الحركات</MudText>
+                    <MudText Typo="Typo.h6">ط£ط­ط¯ط« ط§ظ„ط­ط±ظƒط§طھ</MudText>
                 </div>
                 <MudList T="string" Class="pa-0">
                     @if (stats.RecentTransactions.Any())
@@ -127,7 +127,7 @@ else if (stats != null)
                                         </MudText>
                                     </div>
                                     <div class="text-right">
-                                        <MudText Typo="Typo.body2" Style="@($"font-weight: bold; color: {GetAmountColor(txn.Type)}")">@txn.Amount.ToString("N2")</MudText>
+                                        <MudText Typo="Typo.body2" Style="@($"font-weight: bold; color: {GetAmountColor(txn.Type)}")">@txn.Amount.ToString("N")</MudText>
                                         <MudText Typo="Typo.caption" Color="Color.Secondary">@txn.Date.ToString("yyyy/MM/dd")</MudText>
                                     </div>
                                 </div>
@@ -137,7 +137,7 @@ else if (stats != null)
                     else
                     {
                         <div class="pa-6 text-center">
-                            <MudText Color="Color.Secondary">لا توجد حركات أخيرة لعرضها.</MudText>
+                            <MudText Color="Color.Secondary">ظ„ط§ طھظˆط¬ط¯ ط­ط±ظƒط§طھ ط£ط®ظٹط±ط© ظ„ط¹ط±ط¶ظ‡ط§.</MudText>
                         </div>
                     }
                 </MudList>
@@ -148,7 +148,7 @@ else if (stats != null)
 else if (!string.IsNullOrEmpty(errorMessage))
 {
     <MudAlert Severity="Severity.Error">@errorMessage</MudAlert>
-    <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="OnInitializedAsync" Class="mt-2">إعادة المحاولة</MudButton>
+    <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="OnInitializedAsync" Class="mt-2">ط¥ط¹ط§ط¯ط© ط§ظ„ظ…ط­ط§ظˆظ„ط©</MudButton>
 }
 
 @code {
@@ -175,8 +175,8 @@ else if (!string.IsNullOrEmpty(errorMessage))
             
             if (stats != null && stats.MonthlyActivities.Any())
             {
-                var revSeries = new ChartSeries<double> { Name = "الإيرادات", Data = stats.MonthlyActivities.Select(m => (double)m.Revenue).ToArray() };
-                var expSeries = new ChartSeries<double> { Name = "المصروفات", Data = stats.MonthlyActivities.Select(m => (double)m.Expense).ToArray() };
+                var revSeries = new ChartSeries<double> { Name = "ط§ظ„ط¥ظٹط±ط§ط¯ط§طھ", Data = stats.MonthlyActivities.Select(m => (double)m.Revenue).ToArray() };
+                var expSeries = new ChartSeries<double> { Name = "ط§ظ„ظ…طµط±ظˆظپط§طھ", Data = stats.MonthlyActivities.Select(m => (double)m.Expense).ToArray() };
                 
                 series.Add(revSeries);
                 series.Add(expSeries);
@@ -186,7 +186,7 @@ else if (!string.IsNullOrEmpty(errorMessage))
         }
         catch (Exception ex)
         {
-            errorMessage = "حدث خطأ أثناء تحميل بيانات لوحة التحكم: " + ex.Message;
+            errorMessage = "ط­ط¯ط« ط®ط·ط£ ط£ط«ظ†ط§ط، طھط­ظ…ظٹظ„ ط¨ظٹط§ظ†ط§طھ ظ„ظˆط­ط© ط§ظ„طھط­ظƒظ…: " + ex.Message;
         }
         finally
         {
@@ -198,8 +198,8 @@ else if (!string.IsNullOrEmpty(errorMessage))
     {
         return type switch
         {
-            "سند قبض" => Color.Success,
-            "سند صرف" => Color.Error,
+            "ط³ظ†ط¯ ظ‚ط¨ط¶" => Color.Success,
+            "ط³ظ†ط¯ طµط±ظپ" => Color.Error,
             _ => Color.Primary
         };
     }
@@ -208,8 +208,8 @@ else if (!string.IsNullOrEmpty(errorMessage))
     {
         return type switch
         {
-            "سند قبض" => "var(--erp-success)",
-            "سند صرف" => "var(--erp-danger)",
+            "ط³ظ†ط¯ ظ‚ط¨ط¶" => "var(--erp-success)",
+            "ط³ظ†ط¯ طµط±ظپ" => "var(--erp-danger)",
             _ => "var(--erp-primary)"
         };
     }

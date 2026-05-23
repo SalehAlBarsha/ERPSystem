@@ -3,6 +3,8 @@
 @inject IJSRuntime JS
 @inject ERPSystem.Services.AuthService AuthService
 @inject AuthenticationStateProvider AuthStateProvider
+@using System.Net.Http.Json
+@inject HttpClient Http
 
 <MudThemeProvider @ref="@_themeProvider" @bind-IsDarkMode="@_isDarkMode" Theme="_theme" />
 
@@ -154,7 +156,7 @@
     private string _selectedModule = "accounting";
     private string _searchText = "";
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         UpdateModule(NavigationManager.Uri);
         NavigationManager.LocationChanged += (s, e) =>
@@ -162,6 +164,26 @@
             UpdateModule(e.Location);
             StateHasChanged();
         };
+
+        try
+        {
+            var settings = await Http.GetFromJsonAsync<List<ERPSystem.Domain.System.Entities.SystemSetting>>("api/SystemSettings");
+            if (settings != null)
+            {
+                var fractionSetting = settings.FirstOrDefault(s => s.Key == "CurrencyFractionDigits");
+                if (fractionSetting != null && int.TryParse(fractionSetting.Value, out int digits))
+                {
+                    var culture = (System.Globalization.CultureInfo)System.Globalization.CultureInfo.CurrentCulture.Clone();
+                    culture.NumberFormat.CurrencyDecimalDigits = digits;
+                    culture.NumberFormat.NumberDecimalDigits = digits;
+                    System.Globalization.CultureInfo.DefaultThreadCurrentCulture = culture;
+                    System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = culture;
+                    System.Threading.Thread.CurrentThread.CurrentCulture = culture;
+                    System.Threading.Thread.CurrentThread.CurrentUICulture = culture;
+                }
+            }
+        }
+        catch { }
     }
 
     private async Task ToggleDarkMode()

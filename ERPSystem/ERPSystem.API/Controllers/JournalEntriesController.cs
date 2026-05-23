@@ -10,13 +10,13 @@ namespace ERPSystem.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Microsoft.AspNetCore.Authorization.Authorize(Policy = "JournalEntries.View")]
 public class JournalEntriesController : ControllerBase
 {
     private readonly IMediator _mediator;
     public JournalEntriesController(IMediator mediator) => _mediator = mediator;
 
     [HttpGet]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "JournalEntries.View")]
     public async Task<IActionResult> GetJournalEntries(
         [FromQuery] DateTime? fromDate, [FromQuery] DateTime? toDate,
         [FromQuery] int? status, [FromQuery] bool? isDistributed)
@@ -31,6 +31,7 @@ public class JournalEntriesController : ControllerBase
     }
 
     [HttpGet("{id}")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "JournalEntries.View")]
     public async Task<IActionResult> GetById(int id)
     {
         var entries = await _mediator.Send(new GetJournalEntriesQuery());

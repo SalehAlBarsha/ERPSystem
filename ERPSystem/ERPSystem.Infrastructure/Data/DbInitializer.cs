@@ -82,6 +82,7 @@ public static class DbInitializer
                 new SystemSetting { Key = "EnableAuditLog", Value = "true", Group = "Security" },
                 new SystemSetting { Key = "ReportHeader", Value = "رأس التقرير الافتراضي", Group = "Printing" },
                 new SystemSetting { Key = "ReportFooter", Value = "تذييل التقرير الافتراضي", Group = "Printing" },
+                new SystemSetting { Key = "CurrencyFractionDigits", Value = "3", Group = "Accounting" },
                 
                 // HR Regulations & Account Bindings
                 new SystemSetting { Key = "PayrollExpenseAccountId", Value = "", Group = "HR" },
@@ -103,10 +104,15 @@ public static class DbInitializer
             new Permission { Code = "JournalEntries.Post", NameAr = "ترحيل قيد", Module = "Accounting", Group = "JournalEntries" },
             new Permission { Code = "JournalEntries.Unpost", NameAr = "استرجاع قيد", Module = "Accounting", Group = "JournalEntries" },
             
-            new Permission { Code = "Vouchers.View", NameAr = "عرض السندات", Module = "Accounting", Group = "Vouchers" },
-            new Permission { Code = "Vouchers.Create", NameAr = "إنشاء سند", Module = "Accounting", Group = "Vouchers" },
-            new Permission { Code = "Vouchers.Edit", NameAr = "تعديل سند", Module = "Accounting", Group = "Vouchers" },
-            new Permission { Code = "Vouchers.Delete", NameAr = "حذف سند", Module = "Accounting", Group = "Vouchers" },
+            new Permission { Code = "ReceiptVouchers.View", NameAr = "عرض إيصالات القبض", Module = "Accounting", Group = "ReceiptVouchers" },
+            new Permission { Code = "ReceiptVouchers.Create", NameAr = "إنشاء إيصال قبض", Module = "Accounting", Group = "ReceiptVouchers" },
+            new Permission { Code = "ReceiptVouchers.Edit", NameAr = "تعديل إيصال قبض", Module = "Accounting", Group = "ReceiptVouchers" },
+            new Permission { Code = "ReceiptVouchers.Delete", NameAr = "حذف إيصال قبض", Module = "Accounting", Group = "ReceiptVouchers" },
+
+            new Permission { Code = "PaymentVouchers.View", NameAr = "عرض إيصالات الصرف", Module = "Accounting", Group = "PaymentVouchers" },
+            new Permission { Code = "PaymentVouchers.Create", NameAr = "إنشاء إيصال صرف", Module = "Accounting", Group = "PaymentVouchers" },
+            new Permission { Code = "PaymentVouchers.Edit", NameAr = "تعديل إيصال صرف", Module = "Accounting", Group = "PaymentVouchers" },
+            new Permission { Code = "PaymentVouchers.Delete", NameAr = "حذف إيصال صرف", Module = "Accounting", Group = "PaymentVouchers" },
 
             new Permission { Code = "Reports.AccountStatement", NameAr = "كشف حساب", Module = "Accounting", Group = "Reports" },
             new Permission { Code = "Reports.TrialBalance", NameAr = "ميزان المراجعة", Module = "Accounting", Group = "Reports" },

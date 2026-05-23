@@ -1,4 +1,4 @@
-@page "/accounting/journal-entries/{Id:int}/print"
+﻿@page "/accounting/journal-entries/{Id:int}/print"
 @layout ERPSystem.Layout.PrintLayout
 @using ERPSystem.Application.Accounting.JournalEntries.DTOs
 @using ERPSystem.Domain.Accounting.Enums
@@ -122,29 +122,29 @@ else
 {
     <div class="print-actions no-print">
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print"
-                   OnClick="Print">طباعة</MudButton>
-        <MudButton Variant="Variant.Outlined" OnClick="GoBack">رجوع</MudButton>
+                   OnClick="Print">ط·ط¨ط§ط¹ط©</MudButton>
+        <MudButton Variant="Variant.Outlined" OnClick="GoBack">ط±ط¬ظˆط¹</MudButton>
     </div>
 
     <div class="print-page">
         <div class="doc-title">
-            <h1>قيد يومية</h1>
+            <h1>ظ‚ظٹط¯ ظٹظˆظ…ظٹط©</h1>
             <div class="sub">Journal Entry Voucher</div>
         </div>
 
         <table class="info-tbl">
             <tr>
-                <td><strong>رقم القيد:</strong> @entry.EntryNumber</td>
-                <td><strong>التاريخ:</strong> @entry.EntryDate.ToString("yyyy/MM/dd")</td>
-                <td><strong>الحالة:</strong> @(entry.Status == JournalEntryStatus.Posted ? "مرحّل" : "مسودة")</td>
+                <td><strong>ط±ظ‚ظ… ط§ظ„ظ‚ظٹط¯:</strong> @entry.EntryNumber</td>
+                <td><strong>ط§ظ„طھط§ط±ظٹط®:</strong> @entry.EntryDate.ToString("yyyy/MM/dd")</td>
+                <td><strong>ط§ظ„ط­ط§ظ„ط©:</strong> @(entry.Status == JournalEntryStatus.Posted ? "ظ…ط±ط­ظ‘ظ„" : "ظ…ط³ظˆط¯ط©")</td>
             </tr>
         </table>
 
         <div class="desc-row">
-            <strong>البيان:</strong> @entry.Description
+            <strong>ط§ظ„ط¨ظٹط§ظ†:</strong> @entry.Description
             @if (!string.IsNullOrWhiteSpace(entry.Reference))
             {
-                <span style="margin-right:30px;"><strong>المرجع:</strong> @entry.Reference</span>
+                <span style="margin-right:30px;"><strong>ط§ظ„ظ…ط±ط¬ط¹:</strong> @entry.Reference</span>
             }
         </div>
 
@@ -161,12 +161,12 @@ else
             <thead>
                 <tr>
                     <th>#</th>
-                    <th>رمز الحساب</th>
-                    <th>اسم الحساب</th>
-                    <th>البيان</th>
-                    <th>مركز التكلفة</th>
-                    <th class="num">مدين</th>
-                    <th class="num">دائن</th>
+                    <th>ط±ظ…ط² ط§ظ„ط­ط³ط§ط¨</th>
+                    <th>ط§ط³ظ… ط§ظ„ط­ط³ط§ط¨</th>
+                    <th>ط§ظ„ط¨ظٹط§ظ†</th>
+                    <th>ظ…ط±ظƒط² ط§ظ„طھظƒظ„ظپط©</th>
+                    <th class="num">ظ…ط¯ظٹظ†</th>
+                    <th class="num">ط¯ط§ط¦ظ†</th>
                 </tr>
             </thead>
             <tbody>
@@ -178,22 +178,22 @@ else
                         <td>@line.AccountNameAr</td>
                         <td>@(line.Description ?? string.Empty)</td>
                         <td>@(line.CostCenterName ?? string.Empty)</td>
-                        <td class="num debit">@(line.DebitAmount > 0 ? line.DebitAmount.ToString("N2") : "")</td>
-                        <td class="num credit">@(line.CreditAmount > 0 ? line.CreditAmount.ToString("N2") : "")</td>
+                        <td class="num debit">@(line.DebitAmount > 0 ? line.DebitAmount.ToString("N") : "")</td>
+                        <td class="num credit">@(line.CreditAmount > 0 ? line.CreditAmount.ToString("N") : "")</td>
                     </tr>
                 }
                 <tr class="total-row">
-                    <td colspan="5" style="text-align:left;">الإجمالي</td>
-                    <td class="num debit" style="font-size:13px;">@entry.TotalDebit.ToString("N2")</td>
-                    <td class="num credit" style="font-size:13px;">@entry.TotalCredit.ToString("N2")</td>
+                    <td colspan="5" style="text-align:left;">ط§ظ„ط¥ط¬ظ…ط§ظ„ظٹ</td>
+                    <td class="num debit" style="font-size:13px;">@entry.TotalDebit.ToString("N")</td>
+                    <td class="num credit" style="font-size:13px;">@entry.TotalCredit.ToString("N")</td>
                 </tr>
             </tbody>
         </table>
 
         <div class="sigs">
-            <div><div class="sig-line">المحاسب</div></div>
-            <div><div class="sig-line">المراجع</div></div>
-            <div><div class="sig-line">المدير المالي</div></div>
+            <div><div class="sig-line">ط§ظ„ظ…ط­ط§ط³ط¨</div></div>
+            <div><div class="sig-line">ط§ظ„ظ…ط±ط§ط¬ط¹</div></div>
+            <div><div class="sig-line">ط§ظ„ظ…ط¯ظٹط± ط§ظ„ظ…ط§ظ„ظٹ</div></div>
         </div>
     </div>
 }

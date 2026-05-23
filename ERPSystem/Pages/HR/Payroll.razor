@@ -1,4 +1,4 @@
-@page "/hr/payroll"
+﻿@page "/hr/payroll"
 @using ERPSystem.Domain.HR.Entities
 @using ERPSystem.Domain.HR.Enums
 @using ERPSystem.Application.HR.Payroll.Commands
@@ -11,10 +11,10 @@
 
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
     <div class="d-flex justify-space-between align-center mb-4">
-        <MudText Typo="Typo.h5">مسيرات الرواتب والمستحقات</MudText>
+        <MudText Typo="Typo.h5">ظ…ط³ظٹط±ط§طھ ط§ظ„ط±ظˆط§طھط¨ ظˆط§ظ„ظ…ط³طھط­ظ‚ط§طھ</MudText>
         <AuthorizeView Policy="Payroll.Create">
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.AddCard" OnClick="OpenGenerateDialog">
-                توليد مسير جديد
+                طھظˆظ„ظٹط¯ ظ…ط³ظٹط± ط¬ط¯ظٹط¯
             </MudButton>
         </AuthorizeView>
     </div>
@@ -33,7 +33,7 @@
                 <MudCard Outlined="true" Class="h-100">
                     <MudCardHeader>
                         <CardHeaderContent>
-                            <MudText Typo="Typo.h6">المسيرات المُنشأة</MudText>
+                            <MudText Typo="Typo.h6">ط§ظ„ظ…ط³ظٹط±ط§طھ ط§ظ„ظ…ظڈظ†ط´ط£ط©</MudText>
                         </CardHeaderContent>
                     </MudCardHeader>
                     <MudCardContent>
@@ -41,7 +41,7 @@
                         {
                             <div class="text-center pa-8">
                                 <MudIcon Icon="@Icons.Material.Filled.SearchOff" Size="Size.Large" Color="Color.Secondary" Style="opacity: 0.5;" />
-                                <MudText Color="Color.Secondary" Class="mt-2">لا توجد مسيرات رواتب مصدرة بعد</MudText>
+                                <MudText Color="Color.Secondary" Class="mt-2">ظ„ط§ طھظˆط¬ط¯ ظ…ط³ظٹط±ط§طھ ط±ظˆط§طھط¨ ظ…طµط¯ط±ط© ط¨ط¹ط¯</MudText>
                             </div>
                         }
                         else
@@ -53,18 +53,18 @@
                                         <div class="d-flex justify-space-between align-center">
                                             <div>
                                                 <MudText Typo="Typo.subtitle2" Class="font-weight-bold">@p.PeriodName</MudText>
-                                                <MudText Typo="Typo.caption" Color="Color.Secondary">تاريخ الإصدار: @p.IssueDate.ToString("yyyy/MM/dd")</MudText>
+                                                <MudText Typo="Typo.caption" Color="Color.Secondary">طھط§ط±ظٹط® ط§ظ„ط¥طµط¯ط§ط±: @p.IssueDate.ToString("yyyy/MM/dd")</MudText>
                                             </div>
                                             <div class="d-flex flex-column align-end gap-1">
                                                 @if (p.Status == PayrollStatus.Approved)
                                                 {
-                                                    <MudChip T="string" Color="Color.Success" Size="Size.Small" Variant="Variant.Filled">معتمد ومرحل</MudChip>
+                                                    <MudChip T="string" Color="Color.Success" Size="Size.Small" Variant="Variant.Filled">ظ…ط¹طھظ…ط¯ ظˆظ…ط±ط­ظ„</MudChip>
                                                 }
                                                 else
                                                 {
-                                                    <MudChip T="string" Color="Color.Warning" Size="Size.Small" Variant="Variant.Filled">مسودة</MudChip>
+                                                    <MudChip T="string" Color="Color.Warning" Size="Size.Small" Variant="Variant.Filled">ظ…ط³ظˆط¯ط©</MudChip>
                                                 }
-                                                <MudText Typo="Typo.caption" Class="font-weight-medium font-monospace">@p.TotalNetSalary.ToString("N2") د.ل</MudText>
+                                                <MudText Typo="Typo.caption" Class="font-weight-medium font-monospace">@p.TotalNetSalary.ToString("N") ط¯.ظ„</MudText>
                                             </div>
                                         </div>
                                     </MudListItem>
@@ -81,7 +81,7 @@
                 {
                     <MudPaper Outlined="true" Class="d-flex flex-column align-center justify-center pa-8 h-100" Style="min-height: 300px;">
                         <MudIcon Icon="@Icons.Material.Filled.Payments" Size="Size.Large" Color="Color.Secondary" Style="font-size: 5rem; opacity: 0.3;" />
-                        <MudText Color="Color.Secondary" Class="mt-4">يرجى تحديد مسير رواتب من القائمة لاستعراض تفاصيله وتعديله أو اعتماده ترحيلياً.</MudText>
+                        <MudText Color="Color.Secondary" Class="mt-4">ظٹط±ط¬ظ‰ طھط­ط¯ظٹط¯ ظ…ط³ظٹط± ط±ظˆط§طھط¨ ظ…ظ† ط§ظ„ظ‚ط§ط¦ظ…ط© ظ„ط§ط³طھط¹ط±ط§ط¶ طھظپط§طµظٹظ„ظ‡ ظˆطھط¹ط¯ظٹظ„ظ‡ ط£ظˆ ط§ط¹طھظ…ط§ط¯ظ‡ طھط±ط­ظٹظ„ظٹط§ظ‹.</MudText>
                     </MudPaper>
                 }
                 else
@@ -91,8 +91,8 @@
                             <CardHeaderContent>
                                 <div class="d-flex justify-space-between align-center">
                                     <div>
-                                        <MudText Typo="Typo.h6">تفاصيل مسير الرواتب - @selectedPayroll.PeriodName</MudText>
-                                        <MudText Typo="Typo.caption" Color="Color.Secondary">الحالة الحالية: @(selectedPayroll.Status == PayrollStatus.Approved ? "معتمد ومرحل" : "مسودة")</MudText>
+                                        <MudText Typo="Typo.h6">طھظپط§طµظٹظ„ ظ…ط³ظٹط± ط§ظ„ط±ظˆط§طھط¨ - @selectedPayroll.PeriodName</MudText>
+                                        <MudText Typo="Typo.caption" Color="Color.Secondary">ط§ظ„ط­ط§ظ„ط© ط§ظ„ط­ط§ظ„ظٹط©: @(selectedPayroll.Status == PayrollStatus.Approved ? "ظ…ط¹طھظ…ط¯ ظˆظ…ط±ط­ظ„" : "ظ…ط³ظˆط¯ط©")</MudText>
                                     </div>
                                     @if (selectedPayroll.Status == PayrollStatus.Draft)
                                     {
@@ -101,11 +101,11 @@
                                                 @if (isApproving)
                                                 {
                                                     <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" />
-                                                    <span class="ms-2">جاري الاعتماد...</span>
+                                                    <span class="ms-2">ط¬ط§ط±ظٹ ط§ظ„ط§ط¹طھظ…ط§ط¯...</span>
                                                 }
                                                 else
                                                 {
-                                                    <span>اعتماد وترحيل للمحاسبة</span>
+                                                    <span>ط§ط¹طھظ…ط§ط¯ ظˆطھط±ط­ظٹظ„ ظ„ظ„ظ…ط­ط§ط³ط¨ط©</span>
                                                 }
                                             </MudButton>
                                         </AuthorizeView>
@@ -114,7 +114,7 @@
                                     {
                                         <div class="d-flex align-center gap-2">
                                             <MudIcon Icon="@Icons.Material.Filled.CloudDone" Color="Color.Success" />
-                                            <MudText Color="Color.Success" Class="font-weight-medium">تم ترحيله بقيد محاسبي رقم: </MudText>
+                                            <MudText Color="Color.Success" Class="font-weight-medium">طھظ… طھط±ط­ظٹظ„ظ‡ ط¨ظ‚ظٹط¯ ظ…ط­ط§ط³ط¨ظٹ ط±ظ‚ظ…: </MudText>
                                             @if (selectedPayroll.JournalEntry != null)
                                             {
                                                 <MudLink Href="/accounting/journal-entries" Typo="Typo.body2" Underline="Underline.Always" Class="font-weight-bold font-monospace">
@@ -135,26 +135,26 @@
                             <MudGrid Class="mb-6">
                                 <MudItem xs="6" md="3">
                                     <MudPaper Class="pa-4 text-center rounded-lg" Style="background: var(--mud-palette-background-grey);">
-                                        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">إجمالي الرواتب الأساسية</MudText>
-                                        <MudText Typo="Typo.subtitle1" Class="font-weight-bold font-monospace">@selectedPayroll.TotalBasicSalary.ToString("N2") د.ل</MudText>
+                                        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">ط¥ط¬ظ…ط§ظ„ظٹ ط§ظ„ط±ظˆط§طھط¨ ط§ظ„ط£ط³ط§ط³ظٹط©</MudText>
+                                        <MudText Typo="Typo.subtitle1" Class="font-weight-bold font-monospace">@selectedPayroll.TotalBasicSalary.ToString("N") ط¯.ظ„</MudText>
                                     </MudPaper>
                                 </MudItem>
                                 <MudItem xs="6" md="3">
                                     <MudPaper Class="pa-4 text-center rounded-lg" Style="background: var(--mud-palette-background-grey);">
-                                        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">إجمالي البدلات</MudText>
-                                        <MudText Typo="Typo.subtitle1" Class="font-weight-bold font-monospace">@selectedPayroll.TotalAllowances.ToString("N2") د.ل</MudText>
+                                        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">ط¥ط¬ظ…ط§ظ„ظٹ ط§ظ„ط¨ط¯ظ„ط§طھ</MudText>
+                                        <MudText Typo="Typo.subtitle1" Class="font-weight-bold font-monospace">@selectedPayroll.TotalAllowances.ToString("N") ط¯.ظ„</MudText>
                                     </MudPaper>
                                 </MudItem>
                                 <MudItem xs="6" md="3">
                                     <MudPaper Class="pa-4 text-center rounded-lg" Style="background: var(--mud-palette-background-grey);">
-                                        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">إجمالي الخصومات والغيابات</MudText>
-                                        <MudText Typo="Typo.subtitle1" Class="font-weight-bold font-monospace text-danger">@selectedPayroll.TotalDeductions.ToString("N2") د.ل</MudText>
+                                        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">ط¥ط¬ظ…ط§ظ„ظٹ ط§ظ„ط®طµظˆظ…ط§طھ ظˆط§ظ„ط؛ظٹط§ط¨ط§طھ</MudText>
+                                        <MudText Typo="Typo.subtitle1" Class="font-weight-bold font-monospace text-danger">@selectedPayroll.TotalDeductions.ToString("N") ط¯.ظ„</MudText>
                                     </MudPaper>
                                 </MudItem>
                                 <MudItem xs="6" md="3">
                                     <MudPaper Class="pa-4 text-center rounded-lg" Style="background: var(--mud-palette-primary-lighten);">
-                                        <MudText Typo="Typo.subtitle2" Class="mud-text-primary">صافي الرواتب المستحقة</MudText>
-                                        <MudText Typo="Typo.h6" Class="font-weight-bold font-monospace mud-text-primary">@selectedPayroll.TotalNetSalary.ToString("N2") د.ل</MudText>
+                                        <MudText Typo="Typo.subtitle2" Class="mud-text-primary">طµط§ظپظٹ ط§ظ„ط±ظˆط§طھط¨ ط§ظ„ظ…ط³طھط­ظ‚ط©</MudText>
+                                        <MudText Typo="Typo.h6" Class="font-weight-bold font-monospace mud-text-primary">@selectedPayroll.TotalNetSalary.ToString("N") ط¯.ظ„</MudText>
                                     </MudPaper>
                                 </MudItem>
                             </MudGrid>
@@ -162,14 +162,14 @@
                             <!-- Lines Detail Table -->
                             <MudTable Items="@selectedPayroll.Lines" Dense="true" Hover="true" Bordered="true" Striped="true">
                                 <HeaderContent>
-                                    <MudTh>رقم الموظف</MudTh>
-                                    <MudTh>اسم الموظف</MudTh>
-                                    <MudTh>مركز التكلفة</MudTh>
-                                    <MudTh>الأساسي</MudTh>
-                                    <MudTh>البدلات</MudTh>
-                                    <MudTh>خصم الغياب</MudTh>
-                                    <MudTh>الصافي</MudTh>
-                                    <MudTh>ملاحظات</MudTh>
+                                    <MudTh>ط±ظ‚ظ… ط§ظ„ظ…ظˆط¸ظپ</MudTh>
+                                    <MudTh>ط§ط³ظ… ط§ظ„ظ…ظˆط¸ظپ</MudTh>
+                                    <MudTh>ظ…ط±ظƒط² ط§ظ„طھظƒظ„ظپط©</MudTh>
+                                    <MudTh>ط§ظ„ط£ط³ط§ط³ظٹ</MudTh>
+                                    <MudTh>ط§ظ„ط¨ط¯ظ„ط§طھ</MudTh>
+                                    <MudTh>ط®طµظ… ط§ظ„ط؛ظٹط§ط¨</MudTh>
+                                    <MudTh>ط§ظ„طµط§ظپظٹ</MudTh>
+                                    <MudTh>ظ…ظ„ط§ط­ط¸ط§طھ</MudTh>
                                 </HeaderContent>
                                 <RowTemplate>
                                     <MudTd>@context.Employee?.EmployeeNumber</MudTd>
@@ -181,13 +181,13 @@
                                         }
                                         else
                                         {
-                                            <span style="color: var(--mud-palette-text-disabled);">عام / غير محدد</span>
+                                            <span style="color: var(--mud-palette-text-disabled);">ط¹ط§ظ… / ط؛ظٹط± ظ…ط­ط¯ط¯</span>
                                         }
                                     </MudTd>
-                                    <MudTd Class="font-monospace">@context.BasicSalary.ToString("N2")</MudTd>
-                                    <MudTd Class="font-monospace">@((context.HousingAllowance + context.TransportationAllowance + context.OtherAllowances).ToString("N2"))</MudTd>
-                                    <MudTd Class="font-monospace text-danger">@context.AbsenceDeductions.ToString("N2")</MudTd>
-                                    <MudTd Class="font-monospace font-weight-bold">@context.NetSalary.ToString("N2")</MudTd>
+                                    <MudTd Class="font-monospace">@context.BasicSalary.ToString("N")</MudTd>
+                                    <MudTd Class="font-monospace">@((context.HousingAllowance + context.TransportationAllowance + context.OtherAllowances).ToString("N"))</MudTd>
+                                    <MudTd Class="font-monospace text-danger">@context.AbsenceDeductions.ToString("N")</MudTd>
+                                    <MudTd Class="font-monospace font-weight-bold">@context.NetSalary.ToString("N")</MudTd>
                                     <MudTd>@context.Notes</MudTd>
                                 </RowTemplate>
                             </MudTable>
@@ -204,29 +204,29 @@
     <TitleContent>
         <MudText Typo="Typo.h6">
             <MudIcon Icon="@Icons.Material.Filled.PostAdd" Class="me-2 align-middle" />
-            توليد مسير رواتب جديد
+            طھظˆظ„ظٹط¯ ظ…ط³ظٹط± ط±ظˆط§طھط¨ ط¬ط¯ظٹط¯
         </MudText>
     </TitleContent>
     <DialogContent>
         <MudGrid>
             <MudItem xs="12">
-                <MudAutocomplete T="FiscalPeriodDto" Value="openPeriods.FirstOrDefault(p => p.Id == targetFiscalPeriodId)" ValueChanged="(FiscalPeriodDto? p) => targetFiscalPeriodId = p?.Id ?? 0" SearchFunc="SearchPeriods" ToStringFunc='@(p => p == null ? string.Empty : p.PeriodName)' Label="الفترة المالية المفتوحة" Variant="Variant.Outlined" ResetValueOnEmptyText="true" CoerceValue="false" />
+                <MudAutocomplete T="FiscalPeriodDto" Value="openPeriods.FirstOrDefault(p => p.Id == targetFiscalPeriodId)" ValueChanged="(FiscalPeriodDto? p) => targetFiscalPeriodId = p?.Id ?? 0" SearchFunc="SearchPeriods" ToStringFunc='@(p => p == null ? string.Empty : p.PeriodName)' Label="ط§ظ„ظپطھط±ط© ط§ظ„ظ…ط§ظ„ظٹط© ط§ظ„ظ…ظپطھظˆط­ط©" Variant="Variant.Outlined" ResetValueOnEmptyText="true" CoerceValue="false" />
                 <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-2 d-block">
-                    سيقوم النظام باحتساب أيام غياب الموظفين بناءً على سجلات الحضور والانصراف خلال فترة الشهر المحددة وتطبيق لوائح الخصم.
+                    ط³ظٹظ‚ظˆظ… ط§ظ„ظ†ط¸ط§ظ… ط¨ط§ط­طھط³ط§ط¨ ط£ظٹط§ظ… ط؛ظٹط§ط¨ ط§ظ„ظ…ظˆط¸ظپظٹظ† ط¨ظ†ط§ط،ظ‹ ط¹ظ„ظ‰ ط³ط¬ظ„ط§طھ ط§ظ„ط­ط¶ظˆط± ظˆط§ظ„ط§ظ†طµط±ط§ظپ ط®ظ„ط§ظ„ ظپطھط±ط© ط§ظ„ط´ظ‡ط± ط§ظ„ظ…ط­ط¯ط¯ط© ظˆطھط·ط¨ظٹظ‚ ظ„ظˆط§ط¦ط­ ط§ظ„ط®طµظ….
                 </MudText>
             </MudItem>
         </MudGrid>
         <div class="d-flex justify-end mt-4">
-            <MudButton OnClick="CloseGenerateDialog" Class="me-2">إلغاء</MudButton>
+            <MudButton OnClick="CloseGenerateDialog" Class="me-2">ط¥ظ„ط؛ط§ط،</MudButton>
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="GeneratePayroll" Disabled="isGenerating">
                 @if (isGenerating)
                 {
                     <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" />
-                    <span>جاري الاحتساب...</span>
+                    <span>ط¬ط§ط±ظٹ ط§ظ„ط§ط­طھط³ط§ط¨...</span>
                 }
                 else
                 {
-                    <span>توليد مسودة المسير</span>
+                    <span>طھظˆظ„ظٹط¯ ظ…ط³ظˆط¯ط© ط§ظ„ظ…ط³ظٹط±</span>
                 }
             </MudButton>
         </div>
@@ -270,7 +270,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add("حدث خطأ أثناء تحميل مسيرات الرواتب", Severity.Error);
+            Snackbar.Add("ط­ط¯ط« ط®ط·ط£ ط£ط«ظ†ط§ط، طھط­ظ…ظٹظ„ ظ…ط³ظٹط±ط§طھ ط§ظ„ط±ظˆط§طھط¨", Severity.Error);
             Console.WriteLine(ex.Message);
         }
         finally
@@ -313,7 +313,7 @@
     {
         if (openPeriods.Count == 0)
         {
-            Snackbar.Add("لا توجد فترات مالية مفتوحة لتوليد الرواتب لها", Severity.Warning);
+            Snackbar.Add("ظ„ط§ طھظˆط¬ط¯ ظپطھط±ط§طھ ظ…ط§ظ„ظٹط© ظ…ظپطھظˆط­ط© ظ„طھظˆظ„ظٹط¯ ط§ظ„ط±ظˆط§طھط¨ ظ„ظ‡ط§", Severity.Warning);
             return;
         }
         isGenerateDialogOpen = true;
@@ -338,7 +338,7 @@
             if (response.IsSuccessStatusCode)
             {
                 var newId = await response.Content.ReadFromJsonAsync<int>();
-                Snackbar.Add("تم توليد مسودة مسير الرواتب بنجاح واحتساب الخصومات", Severity.Success);
+                Snackbar.Add("طھظ… طھظˆظ„ظٹط¯ ظ…ط³ظˆط¯ط© ظ…ط³ظٹط± ط§ظ„ط±ظˆط§طھط¨ ط¨ظ†ط¬ط§ط­ ظˆط§ط­طھط³ط§ط¨ ط§ظ„ط®طµظˆظ…ط§طھ", Severity.Success);
                 await LoadPayrolls();
                 
                 // Select newly generated payroll
@@ -348,12 +348,12 @@
             else
             {
                 var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
-                Snackbar.Add(error?.Message ?? "فشل توليد مسير الرواتب", Severity.Error);
+                Snackbar.Add(error?.Message ?? "ظپط´ظ„ طھظˆظ„ظٹط¯ ظ…ط³ظٹط± ط§ظ„ط±ظˆط§طھط¨", Severity.Error);
             }
         }
         catch (Exception)
         {
-            Snackbar.Add("حدث خطأ أثناء إرسال الطلب", Severity.Error);
+            Snackbar.Add("ط­ط¯ط« ط®ط·ط£ ط£ط«ظ†ط§ط، ط¥ط±ط³ط§ظ„ ط§ظ„ط·ظ„ط¨", Severity.Error);
         }
         finally
         {
@@ -365,7 +365,7 @@
     {
         if (selectedPayroll == null) return;
 
-        bool confirmed = await JS.InvokeAsync<bool>("confirm", $"هل أنت متأكد من اعتماد مسير الرواتب لشهر {selectedPayroll.PeriodName} وترحيله للقيود اليومية؟ لا يمكن التراجع عن هذا الإجراء.");
+        bool confirmed = await JS.InvokeAsync<bool>("confirm", $"ظ‡ظ„ ط£ظ†طھ ظ…طھط£ظƒط¯ ظ…ظ† ط§ط¹طھظ…ط§ط¯ ظ…ط³ظٹط± ط§ظ„ط±ظˆط§طھط¨ ظ„ط´ظ‡ط± {selectedPayroll.PeriodName} ظˆطھط±ط­ظٹظ„ظ‡ ظ„ظ„ظ‚ظٹظˆط¯ ط§ظ„ظٹظˆظ…ظٹط©طں ظ„ط§ ظٹظ…ظƒظ† ط§ظ„طھط±ط§ط¬ط¹ ط¹ظ† ظ‡ط°ط§ ط§ظ„ط¥ط¬ط±ط§ط،.");
         if (!confirmed) return;
 
         isApproving = true;
@@ -379,18 +379,18 @@
             var response = await Http.PostAsJsonAsync("api/Payroll/approve", command);
             if (response.IsSuccessStatusCode)
             {
-                Snackbar.Add("تم اعتماد مسير الرواتب وترحيل القيد المحاسبي التلقائي بنجاح بالدينار الليبي (LYD)", Severity.Success);
+                Snackbar.Add("طھظ… ط§ط¹طھظ…ط§ط¯ ظ…ط³ظٹط± ط§ظ„ط±ظˆط§طھط¨ ظˆطھط±ط­ظٹظ„ ط§ظ„ظ‚ظٹط¯ ط§ظ„ظ…ط­ط§ط³ط¨ظٹ ط§ظ„طھظ„ظ‚ط§ط¦ظٹ ط¨ظ†ط¬ط§ط­ ط¨ط§ظ„ط¯ظٹظ†ط§ط± ط§ظ„ظ„ظٹط¨ظٹ (LYD)", Severity.Success);
                 await LoadPayrolls();
             }
             else
             {
                 var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
-                Snackbar.Add(error?.Message ?? "فشل اعتماد مسير الرواتب", Severity.Error);
+                Snackbar.Add(error?.Message ?? "ظپط´ظ„ ط§ط¹طھظ…ط§ط¯ ظ…ط³ظٹط± ط§ظ„ط±ظˆط§طھط¨", Severity.Error);
             }
         }
         catch (Exception)
         {
-            Snackbar.Add("حدث خطأ أثناء الترحيل", Severity.Error);
+            Snackbar.Add("ط­ط¯ط« ط®ط·ط£ ط£ط«ظ†ط§ط، ط§ظ„طھط±ط­ظٹظ„", Severity.Error);
         }
         finally
         {

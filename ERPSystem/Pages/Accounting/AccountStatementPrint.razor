@@ -1,4 +1,4 @@
-@page "/accounting/reports/account-statement/print"
+﻿@page "/accounting/reports/account-statement/print"
 @layout ERPSystem.Layout.PrintLayout
 @using ERPSystem.Application.Accounting.Accounts.DTOs
 @using ERPSystem.Application.Accounting.AccountStatements
@@ -136,20 +136,20 @@ else
 {
     <div class="print-actions no-print">
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print"
-                   OnClick="Print">طباعة</MudButton>
-        <MudButton Variant="Variant.Outlined" OnClick="GoBack">رجوع</MudButton>
+                   OnClick="Print">ط·ط¨ط§ط¹ط©</MudButton>
+        <MudButton Variant="Variant.Outlined" OnClick="GoBack">ط±ط¬ظˆط¹</MudButton>
     </div>
 
     <div class="print-page">
         <div class="doc-title">
-            <h1>كشف حساب</h1>
+            <h1>ظƒط´ظپ ط­ط³ط§ط¨</h1>
             <div class="sub">Account Statement</div>
         </div>
 
         <table class="info-tbl">
             <tr>
-                <td colspan="2"><strong>الحساب:</strong> @result.AccountCode - @result.AccountNameAr</td>
-                <td><strong>الفترة:</strong> من @fromDateValue.ToString("yyyy/MM/dd") إلى @toDateValue.ToString("yyyy/MM/dd")</td>
+                <td colspan="2"><strong>ط§ظ„ط­ط³ط§ط¨:</strong> @result.AccountCode - @result.AccountNameAr</td>
+                <td><strong>ط§ظ„ظپطھط±ط©:</strong> ظ…ظ† @fromDateValue.ToString("yyyy/MM/dd") ط¥ظ„ظ‰ @toDateValue.ToString("yyyy/MM/dd")</td>
             </tr>
             @if (selectedCostCenter != null || !string.IsNullOrEmpty(selectedPartyName))
             {
@@ -157,7 +157,7 @@ else
                     <td colspan="2">
                         @if (selectedCostCenter != null)
                         {
-                            <strong>مركز التكلفة:</strong> @selectedCostCenter.Code @selectedCostCenter.NameAr
+                            <strong>ظ…ط±ظƒط² ط§ظ„طھظƒظ„ظپط©:</strong> @selectedCostCenter.Code @selectedCostCenter.NameAr
                         }
                         else
                         {
@@ -167,7 +167,7 @@ else
                     <td>
                         @if (!string.IsNullOrEmpty(selectedPartyName))
                         {
-                            <strong>@(isCustomer == true ? "العميل" : "المورد"):</strong> @selectedPartyName
+                            <strong>@(isCustomer == true ? "ط§ظ„ط¹ظ…ظٹظ„" : "ط§ظ„ظ…ظˆط±ط¯"):</strong> @selectedPartyName
                         }
                         else
                         {
@@ -181,27 +181,27 @@ else
         <table class="summary-tbl">
             <tr>
                 <td>
-                    <div>رصيد افتتاحي</div>
+                    <div>ط±طµظٹط¯ ط§ظپطھطھط§ط­ظٹ</div>
                     <div class="value" style="@(result.OpeningBalance >= 0 ? "color: #0a7c42;" : "color: #c62828;")">
-                        @Math.Abs(result.OpeningBalance).ToString("N2") @(result.OpeningBalance >= 0 ? "مدين" : "دائن")
+                        @Math.Abs(result.OpeningBalance).ToString("N") @(result.OpeningBalance >= 0 ? "ظ…ط¯ظٹظ†" : "ط¯ط§ط¦ظ†")
                     </div>
                 </td>
                 <td>
-                    <div>إجمالي الحركات (مدين)</div>
+                    <div>ط¥ط¬ظ…ط§ظ„ظٹ ط§ظ„ط­ط±ظƒط§طھ (ظ…ط¯ظٹظ†)</div>
                     <div class="value" style="color: #0a7c42;">
-                        @GetFilteredLines().Sum(l => l.Debit).ToString("N2")
+                        @GetFilteredLines().Sum(l => l.Debit).ToString("N")
                     </div>
                 </td>
                 <td>
-                    <div>إجمالي الحركات (دائن)</div>
+                    <div>ط¥ط¬ظ…ط§ظ„ظٹ ط§ظ„ط­ط±ظƒط§طھ (ط¯ط§ط¦ظ†)</div>
                     <div class="value" style="color: #c62828;">
-                        @GetFilteredLines().Sum(l => l.Credit).ToString("N2")
+                        @GetFilteredLines().Sum(l => l.Credit).ToString("N")
                     </div>
                 </td>
                 <td>
-                    <div>رصيد ختامي</div>
+                    <div>ط±طµظٹط¯ ط®طھط§ظ…ظٹ</div>
                     <div class="value" style="@(GetClosingBalance() >= 0 ? "color: #0a7c42;" : "color: #c62828;")">
-                        @Math.Abs(GetClosingBalance()).ToString("N2") @(GetClosingBalance() >= 0 ? "مدين" : "دائن")
+                        @Math.Abs(GetClosingBalance()).ToString("N") @(GetClosingBalance() >= 0 ? "ظ…ط¯ظٹظ†" : "ط¯ط§ط¦ظ†")
                     </div>
                 </td>
             </tr>
@@ -221,13 +221,13 @@ else
             <thead>
                 <tr>
                     <th>#</th>
-                    <th>التاريخ</th>
-                    <th>القيد</th>
-                    <th>البيان</th>
-                    <th>العملة</th>
-                    <th class="num">مدين</th>
-                    <th class="num">دائن</th>
-                    <th class="num">الرصيد</th>
+                    <th>ط§ظ„طھط§ط±ظٹط®</th>
+                    <th>ط§ظ„ظ‚ظٹط¯</th>
+                    <th>ط§ظ„ط¨ظٹط§ظ†</th>
+                    <th>ط§ظ„ط¹ظ…ظ„ط©</th>
+                    <th class="num">ظ…ط¯ظٹظ†</th>
+                    <th class="num">ط¯ط§ط¦ظ†</th>
+                    <th class="num">ط§ظ„ط±طµظٹط¯</th>
                 </tr>
             </thead>
             <tbody>
@@ -246,10 +246,10 @@ else
                             @(line.CurrencyName ?? "-")
                             @if(line.ExchangeRate != 1) { <span style="font-size:9px;color:gray;">(@line.ExchangeRate)</span> }
                         </td>
-                        <td class="num debit">@(line.Debit > 0 ? line.Debit.ToString("N2") : "-")</td>
-                        <td class="num credit">@(line.Credit > 0 ? line.Credit.ToString("N2") : "-")</td>
+                        <td class="num debit">@(line.Debit > 0 ? line.Debit.ToString("N") : "-")</td>
+                        <td class="num credit">@(line.Credit > 0 ? line.Credit.ToString("N") : "-")</td>
                         <td class="num" style="font-weight: bold;">
-                            @Math.Abs(line.RunningBalance).ToString("N2") @(line.RunningBalance >= 0 ? "م" : "د")
+                            @Math.Abs(line.RunningBalance).ToString("N") @(line.RunningBalance >= 0 ? "ظ…" : "ط¯")
                         </td>
                     </tr>
                     idx++;
@@ -257,16 +257,16 @@ else
                 @if (!lines.Any())
                 {
                     <tr>
-                        <td colspan="8" style="text-align: center; color: #666; padding: 20px;">لا يوجد حركات في هذه الفترة</td>
+                        <td colspan="8" style="text-align: center; color: #666; padding: 20px;">ظ„ط§ ظٹظˆط¬ط¯ ط­ط±ظƒط§طھ ظپظٹ ظ‡ط°ظ‡ ط§ظ„ظپطھط±ط©</td>
                     </tr>
                 }
             </tbody>
         </table>
 
         <div class="sigs">
-            <div><div class="sig-line">المحاسب</div></div>
-            <div><div class="sig-line">المراجع</div></div>
-            <div><div class="sig-line">المدير المالي</div></div>
+            <div><div class="sig-line">ط§ظ„ظ…ط­ط§ط³ط¨</div></div>
+            <div><div class="sig-line">ط§ظ„ظ…ط±ط§ط¬ط¹</div></div>
+            <div><div class="sig-line">ط§ظ„ظ…ط¯ظٹط± ط§ظ„ظ…ط§ظ„ظٹ</div></div>
         </div>
     </div>
 }

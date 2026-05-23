@@ -1,4 +1,4 @@
-@page "/accounting/vouchers/{Id:int}/print"
+﻿@page "/accounting/vouchers/{Id:int}/print"
 @layout ERPSystem.Layout.PrintLayout
 @using ERPSystem.Application.Accounting.Vouchers.DTOs
 @using ERPSystem.Domain.Accounting.Enums
@@ -120,61 +120,61 @@ else
 {
     <div class="print-actions no-print">
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print"
-                   OnClick="Print">طباعة</MudButton>
-        <MudButton Variant="Variant.Outlined" OnClick="GoBack">رجوع</MudButton>
+                   OnClick="Print">ط·ط¨ط§ط¹ط©</MudButton>
+        <MudButton Variant="Variant.Outlined" OnClick="GoBack">ط±ط¬ظˆط¹</MudButton>
     </div>
 
     <div class="print-page">
         <div class="doc-title">
             @if (voucher.VoucherType == VoucherType.Receipt)
             {
-                <h1>سند قبض</h1>
+                <h1>ط³ظ†ط¯ ظ‚ط¨ط¶</h1>
                 <div class="sub">Receipt Voucher</div>
             }
             else
             {
-                <h1>سند صرف</h1>
+                <h1>ط³ظ†ط¯ طµط±ظپ</h1>
                 <div class="sub">Payment Voucher</div>
             }
         </div>
 
         <table class="info-tbl">
             <tr>
-                <td><strong>رقم السند:</strong> @voucher.VoucherNumber</td>
-                <td><strong>التاريخ:</strong> @voucher.VoucherDate.ToString("yyyy/MM/dd")</td>
-                <td><strong>طريقة الدفع:</strong> @TranslatePaymentMethod(voucher.PaymentMethod)</td>
+                <td><strong>ط±ظ‚ظ… ط§ظ„ط³ظ†ط¯:</strong> @voucher.VoucherNumber</td>
+                <td><strong>ط§ظ„طھط§ط±ظٹط®:</strong> @voucher.VoucherDate.ToString("yyyy/MM/dd")</td>
+                <td><strong>ط·ط±ظٹظ‚ط© ط§ظ„ط¯ظپط¹:</strong> @TranslatePaymentMethod(voucher.PaymentMethod)</td>
             </tr>
             <tr>
-                <td><strong>الحساب الرئيسي:</strong> @voucher.AccountCode - @voucher.AccountNameAr</td>
+                <td><strong>ط§ظ„ط­ط³ط§ط¨ ط§ظ„ط±ط¦ظٹط³ظٹ:</strong> @voucher.AccountCode - @voucher.AccountNameAr</td>
                 <td>
                     @if (voucher.PaymentMethod == PaymentMethod.Safe && !string.IsNullOrEmpty(voucher.SafeName))
                     {
-                        <strong>الصندوق:</strong> @voucher.SafeName
+                        <strong>ط§ظ„طµظ†ط¯ظˆظ‚:</strong> @voucher.SafeName
                     }
                     else if ((voucher.PaymentMethod == PaymentMethod.Bank || voucher.PaymentMethod == PaymentMethod.Check) && !string.IsNullOrEmpty(voucher.BankName))
                     {
-                        <strong>البنك:</strong> @voucher.BankName
+                        <strong>ط§ظ„ط¨ظ†ظƒ:</strong> @voucher.BankName
                     }
                 </td>
                 <td>
                     @if (!string.IsNullOrWhiteSpace(voucher.Reference))
                     {
-                        <strong>المرجع:</strong> @voucher.Reference
+                        <strong>ط§ظ„ظ…ط±ط¬ط¹:</strong> @voucher.Reference
                     }
                 </td>
             </tr>
             @if (voucher.PaymentMethod == PaymentMethod.Check)
             {
                 <tr>
-                    <td><strong>رقم الشيك:</strong> @(voucher.CheckNumber ?? "-")</td>
-                    <td><strong>تاريخ الشيك:</strong> @(voucher.CheckDate?.ToString("yyyy/MM/dd") ?? "-")</td>
-                    <td><strong>مسحوب على بنك:</strong> @(voucher.CheckBankName ?? "-")</td>
+                    <td><strong>ط±ظ‚ظ… ط§ظ„ط´ظٹظƒ:</strong> @(voucher.CheckNumber ?? "-")</td>
+                    <td><strong>طھط§ط±ظٹط® ط§ظ„ط´ظٹظƒ:</strong> @(voucher.CheckDate?.ToString("yyyy/MM/dd") ?? "-")</td>
+                    <td><strong>ظ…ط³ط­ظˆط¨ ط¹ظ„ظ‰ ط¨ظ†ظƒ:</strong> @(voucher.CheckBankName ?? "-")</td>
                 </tr>
             }
         </table>
 
         <div class="desc-row">
-            <strong>البيان العام:</strong> @voucher.Description
+            <strong>ط§ظ„ط¨ظٹط§ظ† ط§ظ„ط¹ط§ظ…:</strong> @voucher.Description
         </div>
 
         <table class="data-tbl">
@@ -189,11 +189,11 @@ else
             <thead>
                 <tr>
                     <th>#</th>
-                    <th>الحساب المقابل</th>
-                    <th>العميل / المورد</th>
-                    <th>البيان التفصيلي</th>
-                    <th>مركز التكلفة</th>
-                    <th class="num">المبلغ</th>
+                    <th>ط§ظ„ط­ط³ط§ط¨ ط§ظ„ظ…ظ‚ط§ط¨ظ„</th>
+                    <th>ط§ظ„ط¹ظ…ظٹظ„ / ط§ظ„ظ…ظˆط±ط¯</th>
+                    <th>ط§ظ„ط¨ظٹط§ظ† ط§ظ„طھظپطµظٹظ„ظٹ</th>
+                    <th>ظ…ط±ظƒط² ط§ظ„طھظƒظ„ظپط©</th>
+                    <th class="num">ط§ظ„ظ…ط¨ظ„ط؛</th>
                 </tr>
             </thead>
             <tbody>
@@ -205,29 +205,29 @@ else
                         <td>@line.AccountCode - @line.AccountNameAr</td>
                         <td>
                             @if (!string.IsNullOrEmpty(line.CustomerName))
-                            { <span>@line.CustomerName (عميل)</span> }
+                            { <span>@line.CustomerName (ط¹ظ…ظٹظ„)</span> }
                             else if (!string.IsNullOrEmpty(line.VendorName))
-                            { <span>@line.VendorName (مورد)</span> }
+                            { <span>@line.VendorName (ظ…ظˆط±ط¯)</span> }
                             else
                             { <span>-</span> }
                         </td>
                         <td>@line.Description</td>
                         <td>@(line.CostCenterName ?? "-")</td>
-                        <td class="num">@line.Amount.ToString("N2")</td>
+                        <td class="num">@line.Amount.ToString("N")</td>
                     </tr>
                     idx++;
                 }
                 <tr class="total-row">
-                    <td colspan="5" style="text-align:left;">الإجمالي</td>
-                    <td class="num" style="font-size:14px;">@voucher.TotalAmount.ToString("N2")</td>
+                    <td colspan="5" style="text-align:left;">ط§ظ„ط¥ط¬ظ…ط§ظ„ظٹ</td>
+                    <td class="num" style="font-size:14px;">@voucher.TotalAmount.ToString("N")</td>
                 </tr>
             </tbody>
         </table>
 
         <div class="sigs">
-            <div><div class="sig-line">المستلم / المسلم</div></div>
-            <div><div class="sig-line">أمين الصندوق / المحاسب</div></div>
-            <div><div class="sig-line">المدير</div></div>
+            <div><div class="sig-line">ط§ظ„ظ…ط³طھظ„ظ… / ط§ظ„ظ…ط³ظ„ظ…</div></div>
+            <div><div class="sig-line">ط£ظ…ظٹظ† ط§ظ„طµظ†ط¯ظˆظ‚ / ط§ظ„ظ…ط­ط§ط³ط¨</div></div>
+            <div><div class="sig-line">ط§ظ„ظ…ط¯ظٹط±</div></div>
         </div>
     </div>
 }
@@ -259,9 +259,9 @@ else
     {
         return method switch
         {
-            PaymentMethod.Safe => "نقداً",
-            PaymentMethod.Bank => "حوالة بنكية",
-            PaymentMethod.Check => "شيك",
+            PaymentMethod.Safe => "ظ†ظ‚ط¯ط§ظ‹",
+            PaymentMethod.Bank => "ط­ظˆط§ظ„ط© ط¨ظ†ظƒظٹط©",
+            PaymentMethod.Check => "ط´ظٹظƒ",
             _ => method.ToString()
         };
     }

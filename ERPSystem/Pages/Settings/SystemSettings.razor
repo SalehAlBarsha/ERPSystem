@@ -41,6 +41,9 @@
                             <MudSelectItem Value="@("SAR")">ريال سعودي (SAR)</MudSelectItem>
                         </MudSelect>
                     </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudNumericField @bind-Value="settingsModel.CurrencyFractionDigits" Label="عدد الخانات العشرية للعملة" Variant="Variant.Outlined" Min="0" Max="4" HelperText="مثال: 3 للدينار الليبي (1,000.000)" />
+                    </MudItem>
                 </MudGrid>
             </MudTabPanel>
             <MudTabPanel Text="الطباعة" PanelClass="pa-6">
@@ -122,6 +125,7 @@
         public string TaxNumber { get; set; } = string.Empty;
         public string CRNumber { get; set; } = string.Empty;
         public string DefaultCurrency { get; set; } = "LYD";
+        public int CurrencyFractionDigits { get; set; } = 3;
         public string ReportHeader { get; set; } = string.Empty;
         public string ReportFooter { get; set; } = string.Empty;
         public bool EnableAuditLog { get; set; } = false;
@@ -161,6 +165,7 @@
                 settingsModel.TaxNumber = dict.GetValueOrDefault("TaxNumber", "");
                 settingsModel.CRNumber = dict.GetValueOrDefault("CRNumber", "");
                 settingsModel.DefaultCurrency = dict.GetValueOrDefault("DefaultCurrency", "LYD");
+                settingsModel.CurrencyFractionDigits = int.Parse(dict.GetValueOrDefault("CurrencyFractionDigits", "3"));
                 settingsModel.ReportHeader = dict.GetValueOrDefault("ReportHeader", "");
                 settingsModel.ReportFooter = dict.GetValueOrDefault("ReportFooter", "");
                 settingsModel.EnableAuditLog = dict.GetValueOrDefault("EnableAuditLog", "false") == "true";
@@ -200,6 +205,7 @@
                 { "TaxNumber", settingsModel.TaxNumber },
                 { "CRNumber", settingsModel.CRNumber },
                 { "DefaultCurrency", settingsModel.DefaultCurrency },
+                { "CurrencyFractionDigits", settingsModel.CurrencyFractionDigits.ToString() },
                 { "ReportHeader", settingsModel.ReportHeader },
                 { "ReportFooter", settingsModel.ReportFooter },
                 { "EnableAuditLog", settingsModel.EnableAuditLog ? "true" : "false" },

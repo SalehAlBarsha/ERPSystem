@@ -1,4 +1,4 @@
-@page "/accounting/journal-entries/new"
+﻿@page "/accounting/journal-entries/new"
 @using ERPSystem.Application.Accounting.Accounts.DTOs
 @using ERPSystem.Application.Accounting.CostCenters
 @using ERPSystem.Application.Accounting.Currencies
@@ -10,21 +10,21 @@
 @inject NavigationManager NavigationManager
 @inject IDialogService Dialog
 
-<MudText Typo="Typo.h4" Class="mb-2">إنشاء قيد يومية جديد</MudText>
-<MudText Typo="Typo.body2" Class="mb-4 mud-text-secondary">أدخل بيانات القيد وسطور المدين والدائن ثم اضغط حفظ</MudText>
+<MudText Typo="Typo.h4" Class="mb-2">ط¥ظ†ط´ط§ط، ظ‚ظٹط¯ ظٹظˆظ…ظٹط© ط¬ط¯ظٹط¯</MudText>
+<MudText Typo="Typo.body2" Class="mb-4 mud-text-secondary">ط£ط¯ط®ظ„ ط¨ظٹط§ظ†ط§طھ ط§ظ„ظ‚ظٹط¯ ظˆط³ط·ظˆط± ط§ظ„ظ…ط¯ظٹظ† ظˆط§ظ„ط¯ط§ط¦ظ† ط«ظ… ط§ط¶ط؛ط· ط­ظپط¸</MudText>
 
 <MudPaper Elevation="2" Class="pa-4 mb-4">
     <MudGrid>
         <MudItem xs="12" md="2">
-            <MudDatePicker @bind-Date="entryDate" Label="تاريخ القيد" DateFormat="yyyy/MM/dd"
+            <MudDatePicker @bind-Date="entryDate" Label="طھط§ط±ظٹط® ط§ظ„ظ‚ظٹط¯" DateFormat="yyyy/MM/dd"
                            Variant="Variant.Outlined" Margin="Margin.Dense" />
         </MudItem>
         <MudItem xs="12" md="4">
-            <MudTextField @bind-Value="description" Label="بيان القيد" Required="true"
+            <MudTextField @bind-Value="description" Label="ط¨ظٹط§ظ† ط§ظ„ظ‚ظٹط¯" Required="true"
                           Variant="Variant.Outlined" Margin="Margin.Dense" />
         </MudItem>
         <MudItem xs="12" md="2">
-            <MudSelect T="int" Value="currencyId" ValueChanged="CurrencyChanged" Label="العملة" Variant="Variant.Outlined" Margin="Margin.Dense">
+            <MudSelect T="int" Value="currencyId" ValueChanged="CurrencyChanged" Label="ط§ظ„ط¹ظ…ظ„ط©" Variant="Variant.Outlined" Margin="Margin.Dense">
                 @foreach (var cur in currenciesList ?? new())
                 {
                     <MudSelectItem Value="@cur.Id">@cur.Code</MudSelectItem>
@@ -32,10 +32,10 @@
             </MudSelect>
         </MudItem>
         <MudItem xs="12" md="2">
-            <MudTextField @bind-Value="exchangeRate" Label="سعر الصرف" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MudTextField @bind-Value="exchangeRate" Label="ط³ط¹ط± ط§ظ„طµط±ظپ" Variant="Variant.Outlined" Margin="Margin.Dense" />
         </MudItem>
         <MudItem xs="12" md="2">
-            <MudTextField @bind-Value="reference" Label="المرجع (اختياري)"
+            <MudTextField @bind-Value="reference" Label="ط§ظ„ظ…ط±ط¬ط¹ (ط§ط®طھظٹط§ط±ظٹ)"
                           Variant="Variant.Outlined" Margin="Margin.Dense" />
         </MudItem>
     </MudGrid>
@@ -43,10 +43,10 @@
 
 <MudPaper Elevation="2" Class="pa-4 mb-4">
     <div class="d-flex align-center mb-3">
-        <MudText Typo="Typo.h6">سطور القيد</MudText>
+        <MudText Typo="Typo.h6">ط³ط·ظˆط± ط§ظ„ظ‚ظٹط¯</MudText>
         <MudSpacer />
         <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
-                   OnClick="AddLine" Size="Size.Small">إضافة سطر</MudButton>
+                   OnClick="AddLine" Size="Size.Small">ط¥ط¶ط§ظپط© ط³ط·ط±</MudButton>
     </div>
 
     @for (int i = 0; i < lines.Count; i++)
@@ -55,47 +55,47 @@
         <MudPaper Elevation="0" Class="pa-3 mb-2" Style="border: 1px solid var(--erp-border, #e2e8f0); border-radius: 8px;">
             <div class="d-flex align-center gap-2 flex-wrap flex-md-nowrap">
                 <div style="flex: 2; min-width: 180px;">
-                    <MudAutocomplete T="AccountDto" Label="الحساب" @bind-Value="lines[index].SelectedAccount"
+                    <MudAutocomplete T="AccountDto" Label="ط§ظ„ط­ط³ط§ط¨" @bind-Value="lines[index].SelectedAccount"
                                      SearchFunc="@SearchAccounts" ToStringFunc='@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")'
-                                     Placeholder="اكتب رمز أو اسم الحساب..."
+                                     Placeholder="ط§ظƒطھط¨ ط±ظ…ط² ط£ظˆ ط§ط³ظ… ط§ظ„ط­ط³ط§ط¨..."
                                      Variant="Variant.Outlined" Margin="Margin.Dense"
                                      MinCharacters="0" ResetValueOnEmptyText="true" MaxItems="15" />
                 </div>
                 <div style="flex: 1; min-width: 100px;">
-                    <MudTextField @bind-Value="lines[index].DebitText" Label="مدين"
+                    <MudTextField @bind-Value="lines[index].DebitText" Label="ظ…ط¯ظٹظ†"
                                   Variant="Variant.Outlined" Margin="Margin.Dense"
                                   Placeholder="0.00" InputType="InputType.Text"
                                   TextChanged="@((string val) => OnDebitTextChanged(index, val))" />
                 </div>
                 <div style="flex: 1; min-width: 100px;">
-                    <MudTextField @bind-Value="lines[index].CreditText" Label="دائن"
+                    <MudTextField @bind-Value="lines[index].CreditText" Label="ط¯ط§ط¦ظ†"
                                   Variant="Variant.Outlined" Margin="Margin.Dense"
                                   Placeholder="0.00" InputType="InputType.Text"
                                   TextChanged="@((string val) => OnCreditTextChanged(index, val))" />
                 </div>
                 <div style="flex: 2; min-width: 150px;">
-                    <MudTextField @bind-Value="lines[index].Description" Label="البيان"
+                    <MudTextField @bind-Value="lines[index].Description" Label="ط§ظ„ط¨ظٹط§ظ†"
                                   Variant="Variant.Outlined" Margin="Margin.Dense" />
                 </div>
                 <div style="flex: 1.5; min-width: 150px;" class="d-flex align-center gap-1">
-                    <MudAutocomplete T="CostCenterDto" Label="مركز التكلفة" @bind-Value="lines[index].SelectedCostCenter"
+                    <MudAutocomplete T="CostCenterDto" Label="ظ…ط±ظƒط² ط§ظ„طھظƒظ„ظپط©" @bind-Value="lines[index].SelectedCostCenter"
                                      SearchFunc="@SearchCostCenters" ToStringFunc='@(c => c == null ? string.Empty : $"{c.Code} - {c.NameAr}")'
-                                     Placeholder="اختياري..." Clearable="true"
+                                     Placeholder="ط§ط®طھظٹط§ط±ظٹ..." Clearable="true"
                                      Variant="Variant.Outlined" Margin="Margin.Dense"
                                      MinCharacters="0" ResetValueOnEmptyText="true" MaxItems="10" />
-                    <MudTooltip Text="إضافة مركز تكلفة جديد">
+                    <MudTooltip Text="ط¥ط¶ط§ظپط© ظ…ط±ظƒط² طھظƒظ„ظپط© ط¬ط¯ظٹط¯">
                         <MudIconButton Icon="@Icons.Material.Filled.Add" Size="Size.Small" Color="Color.Primary"
                                        OnClick="@(() => OpenAddCostCenterDialog(index))" />
                     </MudTooltip>
-                    <MudTooltip Text="توزيع المبلغ على مراكز تكلفة">
+                    <MudTooltip Text="طھظˆط²ظٹط¹ ط§ظ„ظ…ط¨ظ„ط؛ ط¹ظ„ظ‰ ظ…ط±ط§ظƒط² طھظƒظ„ظپط©">
                         <MudIconButton Icon="@Icons.Material.Filled.AccountTree" Size="Size.Small" Color="Color.Secondary"
                                        OnClick="@(() => OpenDistributeCostCenterDialog(index))" />
                     </MudTooltip>
                 </div>
                 <div style="flex: 2; min-width: 160px;">
-                    <MudAutocomplete T="PartyItem" Label="العميل / المورد" @bind-Value="lines[index].SelectedParty"
+                    <MudAutocomplete T="PartyItem" Label="ط§ظ„ط¹ظ…ظٹظ„ / ط§ظ„ظ…ظˆط±ط¯" @bind-Value="lines[index].SelectedParty"
                                      SearchFunc="@SearchParties" ToStringFunc='@(p => p == null ? string.Empty : p.DisplayText)'
-                                     Placeholder="اختياري..." Clearable="true"
+                                     Placeholder="ط§ط®طھظٹط§ط±ظٹ..." Clearable="true"
                                      Variant="Variant.Outlined" Margin="Margin.Dense"
                                      MinCharacters="0" ResetValueOnEmptyText="true" MaxItems="10" />
                 </div>
@@ -114,22 +114,22 @@
     <MudPaper Elevation="0" Class="pa-3 mt-3" Style="@GetTotalBorderStyle()">
         <MudGrid>
             <MudItem xs="12" md="4">
-                <MudText Typo="Typo.subtitle2" Style="font-weight: 700;">الإجمالي</MudText>
+                <MudText Typo="Typo.subtitle2" Style="font-weight: 700;">ط§ظ„ط¥ط¬ظ…ط§ظ„ظٹ</MudText>
             </MudItem>
             <MudItem xs="12" md="2">
-                <MudText Typo="Typo.subtitle2" Style="font-weight: 700; color: #10b981;">@TotalDebit.ToString("N2")</MudText>
+                <MudText Typo="Typo.subtitle2" Style="font-weight: 700; color: #10b981;">@TotalDebit.ToString("N")</MudText>
             </MudItem>
             <MudItem xs="12" md="2">
-                <MudText Typo="Typo.subtitle2" Style="font-weight: 700; color: #ef4444;">@TotalCredit.ToString("N2")</MudText>
+                <MudText Typo="Typo.subtitle2" Style="font-weight: 700; color: #ef4444;">@TotalCredit.ToString("N")</MudText>
             </MudItem>
             <MudItem xs="12" md="4">
                 @if (IsBalanced && TotalDebit > 0)
                 {
-                    <MudText Color="Color.Success" Typo="Typo.subtitle2">✅ القيد متوازن</MudText>
+                    <MudText Color="Color.Success" Typo="Typo.subtitle2">âœ… ط§ظ„ظ‚ظٹط¯ ظ…طھظˆط§ط²ظ†</MudText>
                 }
                 else if (TotalDebit > 0 || TotalCredit > 0)
                 {
-                    <MudText Color="Color.Error" Typo="Typo.subtitle2">❌ فرق: @Difference.ToString("N2")</MudText>
+                    <MudText Color="Color.Error" Typo="Typo.subtitle2">â‌Œ ظپط±ظ‚: @Difference.ToString("N")</MudText>
                 }
             </MudItem>
         </MudGrid>
@@ -140,15 +140,15 @@
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save"
                OnClick="@(() => SaveEntry(false))" Disabled="@(!IsBalanced || TotalDebit == 0 || _saving)">
         @if (_saving) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" /> }
-        حفظ كمسودة
+        ط­ظپط¸ ظƒظ…ط³ظˆط¯ط©
     </MudButton>
     <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.CheckCircle"
                OnClick="@(() => SaveEntry(true))" Disabled="@(!IsBalanced || TotalDebit == 0 || _saving)">
-        حفظ وترحيل
+        ط­ظپط¸ ظˆطھط±ط­ظٹظ„
     </MudButton>
     <MudButton Variant="Variant.Outlined" Color="Color.Default"
                OnClick="@(() => NavigationManager.NavigateTo("/accounting/journal-entries"))">
-        إلغاء
+        ط¥ظ„ط؛ط§ط،
     </MudButton>
 </div>
 
@@ -208,7 +208,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"فشل في جلب البيانات: {ex.Message}", Severity.Error);
+            Snackbar.Add($"ظپط´ظ„ ظپظٹ ط¬ظ„ط¨ ط§ظ„ط¨ظٹط§ظ†ط§طھ: {ex.Message}", Severity.Error);
         }
     }
 
@@ -269,8 +269,8 @@
 
     private async Task SaveEntry(bool post)
     {
-        if (string.IsNullOrWhiteSpace(description)) { Snackbar.Add("يرجى إدخال بيان القيد", Severity.Warning); return; }
-        if (lines.Any(l => l.SelectedAccount == null)) { Snackbar.Add("يرجى اختيار الحساب لجميع السطور", Severity.Warning); return; }
+        if (string.IsNullOrWhiteSpace(description)) { Snackbar.Add("ظٹط±ط¬ظ‰ ط¥ط¯ط®ط§ظ„ ط¨ظٹط§ظ† ط§ظ„ظ‚ظٹط¯", Severity.Warning); return; }
+        if (lines.Any(l => l.SelectedAccount == null)) { Snackbar.Add("ظٹط±ط¬ظ‰ ط§ط®طھظٹط§ط± ط§ظ„ط­ط³ط§ط¨ ظ„ط¬ظ…ظٹط¹ ط§ظ„ط³ط·ظˆط±", Severity.Warning); return; }
         _saving = true; StateHasChanged();
         try
         {
@@ -300,23 +300,23 @@
                 {
                     var postRes = await Http.PostAsync($"api/JournalEntries/{result.Id}/post", null);
                     if (postRes.IsSuccessStatusCode)
-                        Snackbar.Add("تم حفظ وترحيل القيد بنجاح ✅", Severity.Success);
+                        Snackbar.Add("طھظ… ط­ظپط¸ ظˆطھط±ط­ظٹظ„ ط§ظ„ظ‚ظٹط¯ ط¨ظ†ط¬ط§ط­ âœ…", Severity.Success);
                     else
-                        Snackbar.Add("تم حفظ القيد كمسودة ولكن فشل الترحيل ⚠️", Severity.Warning);
+                        Snackbar.Add("طھظ… ط­ظپط¸ ط§ظ„ظ‚ظٹط¯ ظƒظ…ط³ظˆط¯ط© ظˆظ„ظƒظ† ظپط´ظ„ ط§ظ„طھط±ط­ظٹظ„ âڑ ï¸ڈ", Severity.Warning);
                 }
                 else
                 {
-                    Snackbar.Add("تم حفظ القيد كمسودة بنجاح ✅", Severity.Success);
+                    Snackbar.Add("طھظ… ط­ظپط¸ ط§ظ„ظ‚ظٹط¯ ظƒظ…ط³ظˆط¯ط© ط¨ظ†ط¬ط§ط­ âœ…", Severity.Success);
                 }
                 NavigationManager.NavigateTo("/accounting/journal-entries");
             }
             else
             {
                 var error = await response.Content.ReadAsStringAsync();
-                Snackbar.Add($"فشل الحفظ: {error}", Severity.Error);
+                Snackbar.Add($"ظپط´ظ„ ط§ظ„ط­ظپط¸: {error}", Severity.Error);
             }
         }
-        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"ط®ط·ط£: {ex.Message}", Severity.Error); }
         _saving = false;
     }
 
@@ -325,7 +325,7 @@
     private async Task OpenAddCostCenterDialog(int index)
     {
         var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
-        var dialog = await Dialog.ShowAsync<ERPSystem.Pages.Accounting.Components.CostCenterDialog>("إضافة مركز تكلفة جديد", options);
+        var dialog = await Dialog.ShowAsync<ERPSystem.Pages.Accounting.Components.CostCenterDialog>("ط¥ط¶ط§ظپط© ظ…ط±ظƒط² طھظƒظ„ظپط© ط¬ط¯ظٹط¯", options);
         var result = await dialog.Result;
         if (result != null && !result.Canceled)
         {
@@ -341,7 +341,7 @@
         var amt = lines[index].DebitAmount > 0 ? lines[index].DebitAmount : lines[index].CreditAmount;
         if (amt == 0)
         {
-            Snackbar.Add("يرجى إدخال مبلغ المدين أو الدائن أولاً قبل التوزيع", Severity.Warning);
+            Snackbar.Add("ظٹط±ط¬ظ‰ ط¥ط¯ط®ط§ظ„ ظ…ط¨ظ„ط؛ ط§ظ„ظ…ط¯ظٹظ† ط£ظˆ ط§ظ„ط¯ط§ط¦ظ† ط£ظˆظ„ط§ظ‹ ظ‚ط¨ظ„ ط§ظ„طھظˆط²ظٹط¹", Severity.Warning);
             return;
         }
         var parameters = new DialogParameters
@@ -350,7 +350,7 @@
             ["AllCostCenters"] = costCentersList ?? new()
         };
         var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
-        var dialog = await Dialog.ShowAsync<ERPSystem.Pages.Accounting.Components.CostCenterDistributionDialog>("توزيع مركز التكلفة", parameters, options);
+        var dialog = await Dialog.ShowAsync<ERPSystem.Pages.Accounting.Components.CostCenterDistributionDialog>("طھظˆط²ظٹط¹ ظ…ط±ظƒط² ط§ظ„طھظƒظ„ظپط©", parameters, options);
         var result = await dialog.Result;
         if (result != null && !result.Canceled && result.Data != null)
         {
@@ -400,7 +400,7 @@
         public string Code { get; set; } = "";
         public string NameAr { get; set; } = "";
         public bool IsCustomer { get; set; }
-        public string DisplayText => $"{Code} - {NameAr} ({(IsCustomer ? "عميل" : "مورد")})";
+        public string DisplayText => $"{Code} - {NameAr} ({(IsCustomer ? "ط¹ظ…ظٹظ„" : "ظ…ظˆط±ط¯")})";
     }
 }
 

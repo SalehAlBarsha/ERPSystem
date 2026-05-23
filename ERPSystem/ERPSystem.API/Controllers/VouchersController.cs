@@ -1,20 +1,30 @@
 using ERPSystem.Domain.Accounting.Enums;
 using ERPSystem.Application.Accounting.Vouchers.Commands;
+using ERPSystem.Application.Accounting.Vouchers.Queries;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ERPSystem.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Microsoft.AspNetCore.Authorization.Authorize(Policy = "Vouchers.View")]
+[Authorize]
 public class VouchersController : ControllerBase
 {
     private readonly IMediator _mediator;
+    private readonly IAuthorizationService _authService;
 
-    public VouchersController(IMediator mediator)
+    public VouchersController(IMediator mediator, IAuthorizationService authService)
     {
         _mediator = mediator;
+        _authService = authService;
+    }
+
+    private async Task<bool> CheckPermission(string permission)
+    {
+        var result = await _authService.AuthorizeAsync(User, permission);
+        return result.Succeeded;
     }
 
     [HttpGet]
@@ -23,7 +33,12 @@ public class VouchersController : ControllerBase
         [FromQuery] DateTime? fromDate,
         [FromQuery] DateTime? toDate)
     {
-        var query = new ERPSystem.Application.Accounting.Vouchers.Queries.GetVouchersQuery
+        if (type == null) return BadRequest(new { Error = "VoucherType is required" });
+
+        var policy = type == VoucherType.Receipt ? "ReceiptVouchers.View" : "PaymentVouchers.View";
+        if (!await CheckPermission(policy)) return Forbid();
+
+        var query = new GetVouchersQuery
         {
             VoucherType = type,
             FromDate = fromDate,
@@ -38,7 +53,12 @@ public class VouchersController : ControllerBase
     {
         try
         {
-            var voucher = await _mediator.Send(new ERPSystem.Application.Accounting.Vouchers.Queries.GetVoucherByIdQuery { Id = id });
+            var voucher = await _mediator.Send(new GetVoucherByIdQuery { Id = id });
+            if (voucher == null) return NotFound();
+
+            var policy = voucher.VoucherType == VoucherType.Receipt ? "ReceiptVouchers.View" : "PaymentVouchers.View";
+            if (!await CheckPermission(policy)) return Forbid();
+
             return Ok(voucher);
         }
         catch (Exception ex)
@@ -48,11 +68,13 @@ public class VouchersController : ControllerBase
     }
 
     [HttpPost]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Vouchers.Create")]
     public async Task<IActionResult> CreateVoucher([FromBody] CreateVoucherCommand command)
     {
         try
         {
+            var policy = command.VoucherType == VoucherType.Receipt ? "ReceiptVouchers.Create" : "PaymentVouchers.Create";
+            if (!await CheckPermission(policy)) return Forbid();
+
             var voucherId = await _mediator.Send(command);
             return Ok(new { Id = voucherId });
         }
@@ -63,11 +85,13 @@ public class VouchersController : ControllerBase
     }
 
     [HttpPut("{id}")]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Vouchers.Edit")]
     public async Task<IActionResult> UpdateVoucher(int id, [FromBody] UpdateVoucherCommand command)
     {
         try
         {
+            var policy = command.VoucherType == VoucherType.Receipt ? "ReceiptVouchers.Edit" : "PaymentVouchers.Edit";
+            if (!await CheckPermission(policy)) return Forbid();
+
             command.Id = id;
             await _mediator.Send(command);
             return Ok(new { Success = true });
@@ -79,11 +103,16 @@ public class VouchersController : ControllerBase
     }
 
     [HttpDelete("{id}")]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Vouchers.Delete")]
     public async Task<IActionResult> DeleteVoucher(int id)
     {
         try
         {
+            var voucher = await _mediator.Send(new GetVoucherByIdQuery { Id = id });
+            if (voucher == null) return NotFound();
+
+            var policy = voucher.VoucherType == VoucherType.Receipt ? "ReceiptVouchers.Delete" : "PaymentVouchers.Delete";
+            if (!await CheckPermission(policy)) return Forbid();
+
             await _mediator.Send(new DeleteVoucherCommand { Id = id });
             return Ok(new { Success = true });
         }

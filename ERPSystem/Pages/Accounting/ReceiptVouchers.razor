@@ -1,27 +1,27 @@
-@page "/accounting/receipt-vouchers"
+﻿@page "/accounting/receipt-vouchers"
 @using ERPSystem.Application.Accounting.Vouchers.DTOs
 @using ERPSystem.Domain.Accounting.Enums
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject NavigationManager Nav
 
-<MudText Typo="Typo.h4" Class="mb-4">سندات القبض</MudText>
+<MudText Typo="Typo.h4" Class="mb-4">ط³ظ†ط¯ط§طھ ط§ظ„ظ‚ط¨ط¶</MudText>
 
 <MudPaper Elevation="2" Class="pa-4 mb-4">
     <MudGrid>
         <MudItem xs="12" md="4">
-            <MudDatePicker @bind-Date="fromDate" Label="من تاريخ" Variant="Variant.Outlined" />
+            <MudDatePicker @bind-Date="fromDate" Label="ظ…ظ† طھط§ط±ظٹط®" Variant="Variant.Outlined" />
         </MudItem>
         <MudItem xs="12" md="4">
-            <MudDatePicker @bind-Date="toDate" Label="إلى تاريخ" Variant="Variant.Outlined" />
+            <MudDatePicker @bind-Date="toDate" Label="ط¥ظ„ظ‰ طھط§ط±ظٹط®" Variant="Variant.Outlined" />
         </MudItem>
         <MudItem xs="12" md="4" Class="d-flex align-center gap-2">
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadData" StartIcon="@Icons.Material.Filled.Search">
-                بحث
+                ط¨ط­ط«
             </MudButton>
-            <AuthorizeView Policy="Vouchers.Create">
+            <AuthorizeView Policy="ReceiptVouchers.Create">
                 <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => Nav.NavigateTo("/accounting/receipt-vouchers/new"))" StartIcon="@Icons.Material.Filled.Add">
-                    إضافة سند قبض
+                    ط¥ط¶ط§ظپط© ط³ظ†ط¯ ظ‚ط¨ط¶
                 </MudButton>
             </AuthorizeView>
         </MudItem>
@@ -34,45 +34,45 @@
 }
 else if (vouchers == null || !vouchers.Any())
 {
-    <MudAlert Severity="Severity.Info">لا توجد سندات قبض في هذه الفترة.</MudAlert>
+    <MudAlert Severity="Severity.Info">ظ„ط§ طھظˆط¬ط¯ ط³ظ†ط¯ط§طھ ظ‚ط¨ط¶ ظپظٹ ظ‡ط°ظ‡ ط§ظ„ظپطھط±ط©.</MudAlert>
 }
 else
 {
     <MudTable Items="@vouchers" Hover="true" Striped="true" Elevation="2" Filter="new Func<VoucherDto, bool>(FilterFunc1)">
         <ToolBarContent>
-            <MudText Typo="Typo.h6">سندات القبض المضافة</MudText>
+            <MudText Typo="Typo.h6">ط³ظ†ط¯ط§طھ ط§ظ„ظ‚ط¨ط¶ ط§ظ„ظ…ط¶ط§ظپط©</MudText>
             <MudSpacer />
-            <MudTextField @bind-Value="searchString" Placeholder="بحث برقم السند، البيان، الصندوق/البنك، الحسابات..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0" Clearable="true" Immediate="true"></MudTextField>
+            <MudTextField @bind-Value="searchString" Placeholder="ط¨ط­ط« ط¨ط±ظ‚ظ… ط§ظ„ط³ظ†ط¯طŒ ط§ظ„ط¨ظٹط§ظ†طŒ ط§ظ„طµظ†ط¯ظˆظ‚/ط§ظ„ط¨ظ†ظƒطŒ ط§ظ„ط­ط³ط§ط¨ط§طھ..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0" Clearable="true" Immediate="true"></MudTextField>
         </ToolBarContent>
         <HeaderContent>
-            <MudTh>رقم السند</MudTh>
-            <MudTh>التاريخ</MudTh>
-            <MudTh>البيان</MudTh>
-            <MudTh>حساب الصندوق/البنك</MudTh>
-            <MudTh>الإجمالي</MudTh>
-            <MudTh>حالة القيد</MudTh>
-            <MudTh>الإجراءات</MudTh>
+            <MudTh>ط±ظ‚ظ… ط§ظ„ط³ظ†ط¯</MudTh>
+            <MudTh>ط§ظ„طھط§ط±ظٹط®</MudTh>
+            <MudTh>ط§ظ„ط¨ظٹط§ظ†</MudTh>
+            <MudTh>ط­ط³ط§ط¨ ط§ظ„طµظ†ط¯ظˆظ‚/ط§ظ„ط¨ظ†ظƒ</MudTh>
+            <MudTh>ط§ظ„ط¥ط¬ظ…ط§ظ„ظٹ</MudTh>
+            <MudTh>ط­ط§ظ„ط© ط§ظ„ظ‚ظٹط¯</MudTh>
+            <MudTh>ط§ظ„ط¥ط¬ط±ط§ط،ط§طھ</MudTh>
         </HeaderContent>
         <RowTemplate>
-            <MudTd DataLabel="رقم السند">@context.VoucherNumber</MudTd>
-            <MudTd DataLabel="التاريخ">@context.VoucherDate.ToString("yyyy/MM/dd")</MudTd>
-            <MudTd DataLabel="البيان">@context.Description</MudTd>
-            <MudTd DataLabel="حساب الصندوق/البنك">@context.AccountNameAr</MudTd>
-            <MudTd DataLabel="الإجمالي" Style="color: #10b981; font-weight: bold;">@context.TotalAmount.ToString("N2")</MudTd>
-            <MudTd DataLabel="حالة القيد">
+            <MudTd DataLabel="ط±ظ‚ظ… ط§ظ„ط³ظ†ط¯">@context.VoucherNumber</MudTd>
+            <MudTd DataLabel="ط§ظ„طھط§ط±ظٹط®">@context.VoucherDate.ToString("yyyy/MM/dd")</MudTd>
+            <MudTd DataLabel="ط§ظ„ط¨ظٹط§ظ†">@context.Description</MudTd>
+            <MudTd DataLabel="ط­ط³ط§ط¨ ط§ظ„طµظ†ط¯ظˆظ‚/ط§ظ„ط¨ظ†ظƒ">@context.AccountNameAr</MudTd>
+            <MudTd DataLabel="ط§ظ„ط¥ط¬ظ…ط§ظ„ظٹ" Style="color: #10b981; font-weight: bold;">@context.TotalAmount.ToString("N")</MudTd>
+            <MudTd DataLabel="ط­ط§ظ„ط© ط§ظ„ظ‚ظٹط¯">
                 @if (context.JournalEntryStatus == JournalEntryStatus.Posted)
                 {
-                    <MudChip T="string" Color="Color.Success" Size="Size.Small">مرحّل</MudChip>
+                    <MudChip T="string" Color="Color.Success" Size="Size.Small">ظ…ط±ط­ظ‘ظ„</MudChip>
                 }
                 else
                 {
-                    <MudChip T="string" Color="Color.Warning" Size="Size.Small">مسودة</MudChip>
+                    <MudChip T="string" Color="Color.Warning" Size="Size.Small">ظ…ط³ظˆط¯ط©</MudChip>
                 }
             </MudTd>
-            <MudTd DataLabel="الإجراءات">
+            <MudTd DataLabel="ط§ظ„ط¥ط¬ط±ط§ط،ط§طھ">
                 <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" 
                            OnClick="@(() => Nav.NavigateTo($"/accounting/vouchers/{context.Id}"))">
-                    عرض / تعديل
+                    ط¹ط±ط¶ / طھط¹ط¯ظٹظ„
                 </MudButton>
             </MudTd>
         </RowTemplate>
@@ -135,7 +135,7 @@ else
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"خطأ في جلب البيانات: {ex.Message}", Severity.Error);
+            Snackbar.Add($"ط®ط·ط£ ظپظٹ ط¬ظ„ط¨ ط§ظ„ط¨ظٹط§ظ†ط§طھ: {ex.Message}", Severity.Error);
         }
         finally
         {

@@ -16,11 +16,13 @@
             <span>القيود اليومية</span>
         </a>
     </AuthorizeView>
-    <AuthorizeView Policy="Vouchers.View">
+    <AuthorizeView Policy="ReceiptVouchers.View">
         <a href="/accounting/receipt-vouchers" class="erp-nav-item @IsActive("/accounting/receipt-vouchers")">
             <MudIcon Icon="@Icons.Material.Filled.CallReceived" class="nav-icon" Size="Size.Small" />
             <span>سندات القبض</span>
         </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="PaymentVouchers.View">
         <a href="/accounting/payment-vouchers" class="erp-nav-item @IsActive("/accounting/payment-vouchers")">
             <MudIcon Icon="@Icons.Material.Filled.CallMade" class="nav-icon" Size="Size.Small" />
             <span>سندات الصرف</span>

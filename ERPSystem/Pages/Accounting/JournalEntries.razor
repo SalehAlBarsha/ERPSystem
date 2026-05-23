@@ -1,4 +1,4 @@
-@page "/accounting/journal-entries"
+﻿@page "/accounting/journal-entries"
 @using ERPSystem.Application.Accounting.JournalEntries.DTOs
 @using ERPSystem.Application.Accounting.JournalEntries.Commands
 @using ERPSystem.Application.Accounting.CostCenters
@@ -8,29 +8,29 @@
 @inject NavigationManager NavigationManager
 @inject IDialogService Dialog
 
-<MudText Typo="Typo.h4" Class="mb-4">القيود اليومية</MudText>
+<MudText Typo="Typo.h4" Class="mb-4">ط§ظ„ظ‚ظٹظˆط¯ ط§ظ„ظٹظˆظ…ظٹط©</MudText>
 
 <MudPaper Elevation="2" Class="pa-4">
     @* Filters Row *@
     <MudGrid Class="mb-4">
         <MudItem xs="12" md="3">
-            <MudDatePicker @bind-Date="fromDate" Label="من تاريخ" DateFormat="yyyy/MM/dd"
+            <MudDatePicker @bind-Date="fromDate" Label="ظ…ظ† طھط§ط±ظٹط®" DateFormat="yyyy/MM/dd"
                            Variant="Variant.Outlined" Margin="Margin.Dense" />
         </MudItem>
         <MudItem xs="12" md="3">
-            <MudDatePicker @bind-Date="toDate" Label="إلى تاريخ" DateFormat="yyyy/MM/dd"
+            <MudDatePicker @bind-Date="toDate" Label="ط¥ظ„ظ‰ طھط§ط±ظٹط®" DateFormat="yyyy/MM/dd"
                            Variant="Variant.Outlined" Margin="Margin.Dense" />
         </MudItem>
         <MudItem xs="12" md="2">
             <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true"
                        OnClick="LoadEntries" StartIcon="@Icons.Material.Filled.Search"
-                       Style="height: 40px;">عرض</MudButton>
+                       Style="height: 40px;">ط¹ط±ط¶</MudButton>
         </MudItem>
         <MudItem xs="12" md="4" Class="d-flex justify-end gap-2">
             <AuthorizeView Policy="JournalEntries.Create">
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
                            OnClick="@(() => NavigationManager.NavigateTo("/accounting/journal-entries/new"))">
-                    قيد جديد
+                    ظ‚ظٹط¯ ط¬ط¯ظٹط¯
                 </MudButton>
             </AuthorizeView>
         </MudItem>
@@ -39,11 +39,11 @@
     @* Tab Filters *@
     <MudTabs @bind-ActivePanelIndex="activeTab" Elevation="0" Rounded="true" ApplyEffectsToContainer="true"
              Class="mb-4">
-        <MudTabPanel Text="@($"الكل ({allEntries?.Count ?? 0})")" Icon="@Icons.Material.Filled.List" />
-        <MudTabPanel Text="@($"مسودة ({draftEntries?.Count ?? 0})")" Icon="@Icons.Material.Filled.Edit" />
-        <MudTabPanel Text="@($"مرحّل ({postedEntries?.Count ?? 0})")" Icon="@Icons.Material.Filled.CheckCircle" />
-        <MudTabPanel Text="@($"موزع ({distributedEntries?.Count ?? 0})")" Icon="@Icons.Material.Filled.AccountTree" />
-        <MudTabPanel Text="@($"غير موزع ({undistributedEntries?.Count ?? 0})")" Icon="@Icons.Material.Filled.Warning" />
+        <MudTabPanel Text="@($"ط§ظ„ظƒظ„ ({allEntries?.Count ?? 0})")" Icon="@Icons.Material.Filled.List" />
+        <MudTabPanel Text="@($"ظ…ط³ظˆط¯ط© ({draftEntries?.Count ?? 0})")" Icon="@Icons.Material.Filled.Edit" />
+        <MudTabPanel Text="@($"ظ…ط±ط­ظ‘ظ„ ({postedEntries?.Count ?? 0})")" Icon="@Icons.Material.Filled.CheckCircle" />
+        <MudTabPanel Text="@($"ظ…ظˆط²ط¹ ({distributedEntries?.Count ?? 0})")" Icon="@Icons.Material.Filled.AccountTree" />
+        <MudTabPanel Text="@($"ط؛ظٹط± ظ…ظˆط²ط¹ ({undistributedEntries?.Count ?? 0})")" Icon="@Icons.Material.Filled.Warning" />
     </MudTabs>
 
     @if (_loading)
@@ -54,91 +54,91 @@
     }
     else if (filteredEntries == null || !filteredEntries.Any())
     {
-        <MudAlert Severity="Severity.Info">لا توجد قيود في الفترة المحددة. اضغط "عرض" لتحديث النتائج.</MudAlert>
+        <MudAlert Severity="Severity.Info">ظ„ط§ طھظˆط¬ط¯ ظ‚ظٹظˆط¯ ظپظٹ ط§ظ„ظپطھط±ط© ط§ظ„ظ…ط­ط¯ط¯ط©. ط§ط¶ط؛ط· "ط¹ط±ط¶" ظ„طھط­ط¯ظٹط« ط§ظ„ظ†طھط§ط¦ط¬.</MudAlert>
     }
     else
     {
         <MudTable Items="@filteredEntries" Hover="true" Striped="true" Dense="true" Breakpoint="Breakpoint.Sm" Filter="new Func<JournalEntryDto, bool>(FilterFunc1)" RowStyleFunc="@((item, index) => item.HasDependentTransactions ? "background-color: var(--erp-hover); border-right: 4px solid var(--erp-primary);" : "")">
             <ToolBarContent>
-                <MudText Typo="Typo.h6">قائمة القيود</MudText>
+                <MudText Typo="Typo.h6">ظ‚ط§ط¦ظ…ط© ط§ظ„ظ‚ظٹظˆط¯</MudText>
                 <MudSpacer />
-                <MudTextField @bind-Value="searchString" Placeholder="بحث برقم القيد، البيان، المرجع، الحساب..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0" Clearable="true" Immediate="true"></MudTextField>
+                <MudTextField @bind-Value="searchString" Placeholder="ط¨ط­ط« ط¨ط±ظ‚ظ… ط§ظ„ظ‚ظٹط¯طŒ ط§ظ„ط¨ظٹط§ظ†طŒ ط§ظ„ظ…ط±ط¬ط¹طŒ ط§ظ„ط­ط³ط§ط¨..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0" Clearable="true" Immediate="true"></MudTextField>
             </ToolBarContent>
             <HeaderContent>
-                <MudTh>رقم القيد</MudTh>
-                <MudTh>التاريخ</MudTh>
-                <MudTh>البيان</MudTh>
-                <MudTh>المرجع</MudTh>
-                <MudTh Style="text-align: left;">المدين</MudTh>
-                <MudTh Style="text-align: left;">الدائن</MudTh>
-                <MudTh>الحالة</MudTh>
-                <MudTh>الارتباط</MudTh>
-                <MudTh>التوزيع</MudTh>
-                <MudTh>إجراءات</MudTh>
+                <MudTh>ط±ظ‚ظ… ط§ظ„ظ‚ظٹط¯</MudTh>
+                <MudTh>ط§ظ„طھط§ط±ظٹط®</MudTh>
+                <MudTh>ط§ظ„ط¨ظٹط§ظ†</MudTh>
+                <MudTh>ط§ظ„ظ…ط±ط¬ط¹</MudTh>
+                <MudTh Style="text-align: left;">ط§ظ„ظ…ط¯ظٹظ†</MudTh>
+                <MudTh Style="text-align: left;">ط§ظ„ط¯ط§ط¦ظ†</MudTh>
+                <MudTh>ط§ظ„ط­ط§ظ„ط©</MudTh>
+                <MudTh>ط§ظ„ط§ط±طھط¨ط§ط·</MudTh>
+                <MudTh>ط§ظ„طھظˆط²ظٹط¹</MudTh>
+                <MudTh>ط¥ط¬ط±ط§ط،ط§طھ</MudTh>
             </HeaderContent>
             <RowTemplate>
-                <MudTd DataLabel="رقم القيد">
+                <MudTd DataLabel="ط±ظ‚ظ… ط§ظ„ظ‚ظٹط¯">
                     <MudLink Href="@($"/accounting/journal-entries/{context.Id}")" Style="font-weight: 600;">@context.EntryNumber</MudLink>
                 </MudTd>
-                <MudTd DataLabel="التاريخ">@context.EntryDate.ToString("yyyy/MM/dd")</MudTd>
-                <MudTd DataLabel="البيان">@context.Description</MudTd>
-                <MudTd DataLabel="المرجع">@context.Reference</MudTd>
-                <MudTd DataLabel="المدين" Style="text-align: left;">@context.TotalDebit.ToString("N2")</MudTd>
-                <MudTd DataLabel="الدائن" Style="text-align: left;">@context.TotalCredit.ToString("N2")</MudTd>
-                <MudTd DataLabel="الحالة">
+                <MudTd DataLabel="ط§ظ„طھط§ط±ظٹط®">@context.EntryDate.ToString("yyyy/MM/dd")</MudTd>
+                <MudTd DataLabel="ط§ظ„ط¨ظٹط§ظ†">@context.Description</MudTd>
+                <MudTd DataLabel="ط§ظ„ظ…ط±ط¬ط¹">@context.Reference</MudTd>
+                <MudTd DataLabel="ط§ظ„ظ…ط¯ظٹظ†" Style="text-align: left;">@context.TotalDebit.ToString("N")</MudTd>
+                <MudTd DataLabel="ط§ظ„ط¯ط§ط¦ظ†" Style="text-align: left;">@context.TotalCredit.ToString("N")</MudTd>
+                <MudTd DataLabel="ط§ظ„ط­ط§ظ„ط©">
                     @switch (context.Status)
                     {
                         case JournalEntryStatus.Draft:
-                            <MudChip T="string" Size="Size.Small" Color="Color.Default">مسودة</MudChip>
+                            <MudChip T="string" Size="Size.Small" Color="Color.Default">ظ…ط³ظˆط¯ط©</MudChip>
                             break;
                         case JournalEntryStatus.Posted:
-                            <MudChip T="string" Size="Size.Small" Color="Color.Success">مرحّل</MudChip>
+                            <MudChip T="string" Size="Size.Small" Color="Color.Success">ظ…ط±ط­ظ‘ظ„</MudChip>
                             break;
                         case JournalEntryStatus.Voided:
-                            <MudChip T="string" Size="Size.Small" Color="Color.Error">ملغي</MudChip>
+                            <MudChip T="string" Size="Size.Small" Color="Color.Error">ظ…ظ„ط؛ظٹ</MudChip>
                             break;
                     }
                 </MudTd>
-                <MudTd DataLabel="الارتباط">
+                <MudTd DataLabel="ط§ظ„ط§ط±طھط¨ط§ط·">
                     @if (context.HasDependentTransactions)
                     {
                         <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Variant="Variant.Filled" title="@context.DependentTransactionDescription">
-                            مرتبط بحركة
+                            ظ…ط±طھط¨ط· ط¨ط­ط±ظƒط©
                         </MudChip>
                     }
                     else
                     {
                         <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Text">
-                            قيد حر
+                            ظ‚ظٹط¯ ط­ط±
                         </MudChip>
                     }
                 </MudTd>
-                <MudTd DataLabel="التوزيع">
+                <MudTd DataLabel="ط§ظ„طھظˆط²ظٹط¹">
                     @if (context.IsDistributed)
                     {
-                        <MudChip T="string" Size="Size.Small" Color="Color.Success" OnClick="@(() => OpenDistributionDialog(context))" Style="cursor: pointer; font-weight: bold;" title="اضغط لعرض التفاصيل وتعديل التوزيع">
-                            موزع
+                        <MudChip T="string" Size="Size.Small" Color="Color.Success" OnClick="@(() => OpenDistributionDialog(context))" Style="cursor: pointer; font-weight: bold;" title="ط§ط¶ط؛ط· ظ„ط¹ط±ط¶ ط§ظ„طھظپط§طµظٹظ„ ظˆطھط¹ط¯ظٹظ„ ط§ظ„طھظˆط²ظٹط¹">
+                            ظ…ظˆط²ط¹
                         </MudChip>
                     }
                     else
                     {
-                        <MudChip T="string" Size="Size.Small" Color="Color.Warning" OnClick="@(() => OpenDistributionDialog(context))" Style="cursor: pointer; font-weight: bold;" title="اضغط لتوزيع مراكز التكلفة">
-                            غير موزع
+                        <MudChip T="string" Size="Size.Small" Color="Color.Warning" OnClick="@(() => OpenDistributionDialog(context))" Style="cursor: pointer; font-weight: bold;" title="ط§ط¶ط؛ط· ظ„طھظˆط²ظٹط¹ ظ…ط±ط§ظƒط² ط§ظ„طھظƒظ„ظپط©">
+                            ط؛ظٹط± ظ…ظˆط²ط¹
                         </MudChip>
                     }
                 </MudTd>
-                <MudTd DataLabel="إجراءات">
+                <MudTd DataLabel="ط¥ط¬ط±ط§ط،ط§طھ">
                     <div class="d-flex flex-wrap gap-1 align-center">
                         <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Info" StartIcon="@Icons.Material.Filled.Visibility"
                                    OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{context.Id}"))">
-                            استعراض
+                            ط§ط³طھط¹ط±ط§ط¶
                         </MudButton>
                         @if (context.Status != JournalEntryStatus.Voided && !context.HasDependentTransactions)
                         {
                             <AuthorizeView Policy="JournalEntries.Edit" Context="authContext">
                                 <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Edit"
                                            OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{context.Id}?edit=true"))">
-                                    تعديل
+                                    طھط¹ط¯ظٹظ„
                                 </MudButton>
                             </AuthorizeView>
                         }
@@ -147,13 +147,13 @@
                             <AuthorizeView Policy="JournalEntries.Post" Context="authContext">
                                 <MudButton Variant="Variant.Filled" Size="Size.Small" Color="Color.Success" StartIcon="@Icons.Material.Filled.CheckCircle"
                                            OnClick="@(() => OpenPostConfirmation(context))">
-                                    ترحيل
+                                    طھط±ط­ظٹظ„
                                 </MudButton>
                             </AuthorizeView>
                         }
                         <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Default" StartIcon="@Icons.Material.Filled.Print"
                                    OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{context.Id}/print"))">
-                            طباعة
+                            ط·ط¨ط§ط¹ط©
                         </MudButton>
                         @if (context.Status != JournalEntryStatus.Voided)
                         {
@@ -162,18 +162,18 @@
                                 {
                                     <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.EditAttributes"
                                                OnClick="@(() => OpenDistributionDialog(context))">
-                                        تعديل التوزيع
+                                        طھط¹ط¯ظٹظ„ ط§ظ„طھظˆط²ظٹط¹
                                     </MudButton>
                                     <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Warning" StartIcon="@Icons.Material.Filled.ClearAll"
                                                OnClick="@(() => CancelDistribution(context))">
-                                        إلغاء التوزيع
+                                        ط¥ظ„ط؛ط§ط، ط§ظ„طھظˆط²ظٹط¹
                                     </MudButton>
                                 }
                                 else
                                 {
                                     <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.AccountTree"
                                                OnClick="@(() => OpenDistributionDialog(context))">
-                                        توزيع
+                                        طھظˆط²ظٹط¹
                                     </MudButton>
                                 }
                             </AuthorizeView>
@@ -183,7 +183,7 @@
                             <AuthorizeView Policy="JournalEntries.Delete" Context="authContext">
                                 <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Error" StartIcon="@Icons.Material.Filled.DeleteOutline"
                                            OnClick="@(() => DeleteEntry(context))">
-                                    حذف
+                                    ط­ط°ظپ
                                 </MudButton>
                             </AuthorizeView>
                         }
@@ -191,14 +191,14 @@
                 </MudTd>
             </RowTemplate>
             <PagerContent>
-                <MudTablePager RowsPerPageString="أسطر لكل صفحة:" InfoFormat="{first_item}-{last_item} من {all_items}" />
+                <MudTablePager RowsPerPageString="ط£ط³ط·ط± ظ„ظƒظ„ طµظپط­ط©:" InfoFormat="{first_item}-{last_item} ظ…ظ† {all_items}" />
             </PagerContent>
         </MudTable>
         <MudPaper Class="pa-3 mt-2" Elevation="0" Style="background-color: var(--erp-bg); border: 1px solid var(--erp-border); border-radius: 8px;">
             <div class="d-flex justify-space-between">
-                <MudText Typo="Typo.body2">العدد: <strong>@filteredEntries?.Count</strong></MudText>
-                <MudText Typo="Typo.body2">إجمالي المدين: <strong style="color:var(--erp-success)">@(filteredEntries?.Sum(e => e.TotalDebit).ToString("N2") ?? "0.00")</strong></MudText>
-                <MudText Typo="Typo.body2">إجمالي الدائن: <strong style="color:var(--erp-danger)">@(filteredEntries?.Sum(e => e.TotalCredit).ToString("N2") ?? "0.00")</strong></MudText>
+                <MudText Typo="Typo.body2">ط§ظ„ط¹ط¯ط¯: <strong>@filteredEntries?.Count</strong></MudText>
+                <MudText Typo="Typo.body2">ط¥ط¬ظ…ط§ظ„ظٹ ط§ظ„ظ…ط¯ظٹظ†: <strong style="color:var(--erp-success)">@(filteredEntries?.Sum(e => e.TotalDebit).ToString("N") ?? "0.00")</strong></MudText>
+                <MudText Typo="Typo.body2">ط¥ط¬ظ…ط§ظ„ظٹ ط§ظ„ط¯ط§ط¦ظ†: <strong style="color:var(--erp-danger)">@(filteredEntries?.Sum(e => e.TotalCredit).ToString("N") ?? "0.00")</strong></MudText>
             </div>
         </MudPaper>
     }
@@ -268,7 +268,7 @@
         catch (Exception ex)
         {
             allEntries = new();
-            Snackbar.Add($"فشل في جلب القيود: {ex.Message}", Severity.Error);
+            Snackbar.Add($"ظپط´ظ„ ظپظٹ ط¬ظ„ط¨ ط§ظ„ظ‚ظٹظˆط¯: {ex.Message}", Severity.Error);
         }
 
         _loading = false;
@@ -279,7 +279,7 @@
     {
         var parameters = new DialogParameters { ["Entry"] = entry };
         var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
-        var dialog = await Dialog.ShowAsync<ERPSystem.Pages.Accounting.Components.PostConfirmationDialog>("تأكيد الترحيل", parameters, options);
+        var dialog = await Dialog.ShowAsync<ERPSystem.Pages.Accounting.Components.PostConfirmationDialog>("طھط£ظƒظٹط¯ ط§ظ„طھط±ط­ظٹظ„", parameters, options);
         var result = await dialog.Result;
         if (result != null && !result.Canceled && result.Data != null)
         {
@@ -297,18 +297,18 @@
             var response = await Http.PostAsync($"api/JournalEntries/{entry.Id}/post", null);
             if (response.IsSuccessStatusCode)
             {
-                Snackbar.Add($"تم ترحيل القيد ({entry.EntryNumber}) بنجاح ✅", Severity.Success);
+                Snackbar.Add($"طھظ… طھط±ط­ظٹظ„ ط§ظ„ظ‚ظٹط¯ ({entry.EntryNumber}) ط¨ظ†ط¬ط§ط­ âœ…", Severity.Success);
                 await LoadEntries();
             }
             else
             {
                 var error = await response.Content.ReadAsStringAsync();
-                Snackbar.Add($"فشل الترحيل: {error}", Severity.Error);
+                Snackbar.Add($"ظپط´ظ„ ط§ظ„طھط±ط­ظٹظ„: {error}", Severity.Error);
             }
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+            Snackbar.Add($"ط®ط·ط£: {ex.Message}", Severity.Error);
         }
     }
 
@@ -323,7 +323,7 @@
             ["AllCostCenters"] = allCCs
         };
         var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Large, FullWidth = true };
-        var dialog = await Dialog.ShowAsync<ERPSystem.Pages.Accounting.Components.CostCenterDistributionDialog>(entry.IsDistributed ? "تعديل توزيع مراكز التكلفة" : "توزيع مراكز التكلفة", parameters, options);
+        var dialog = await Dialog.ShowAsync<ERPSystem.Pages.Accounting.Components.CostCenterDistributionDialog>(entry.IsDistributed ? "طھط¹ط¯ظٹظ„ طھظˆط²ظٹط¹ ظ…ط±ط§ظƒط² ط§ظ„طھظƒظ„ظپط©" : "طھظˆط²ظٹط¹ ظ…ط±ط§ظƒط² ط§ظ„طھظƒظ„ظپط©", parameters, options);
         var result = await dialog.Result;
         if (result != null && !result.Canceled && result.Data != null)
         {
@@ -356,13 +356,13 @@
                 var res = await Http.PutAsJsonAsync($"api/JournalEntries/{entry.Id}", cmd);
                 if (res.IsSuccessStatusCode)
                 {
-                    Snackbar.Add("تم تطبيق التوزيع وحفظ القيد بنجاح ✅", Severity.Success);
+                    Snackbar.Add("طھظ… طھط·ط¨ظٹظ‚ ط§ظ„طھظˆط²ظٹط¹ ظˆط­ظپط¸ ط§ظ„ظ‚ظٹط¯ ط¨ظ†ط¬ط§ط­ âœ…", Severity.Success);
                     await LoadEntries();
                 }
                 else
                 {
                     var err = await res.Content.ReadAsStringAsync();
-                    Snackbar.Add($"خطأ في الحفظ: {err}", Severity.Error);
+                    Snackbar.Add($"ط®ط·ط£ ظپظٹ ط§ظ„ط­ظپط¸: {err}", Severity.Error);
                 }
             }
         }
@@ -370,7 +370,7 @@
 
     private async Task CancelDistribution(JournalEntryDto entry)
     {
-        bool? confirm = await Dialog.ShowMessageBoxAsync("تأكيد إلغاء التوزيع", "هل أنت متأكد من إلغاء توزيع مراكز التكلفة لهذا القيد وإعادة تجميع الأسطر؟", yesText: "نعم", cancelText: "لا");
+        bool? confirm = await Dialog.ShowMessageBoxAsync("طھط£ظƒظٹط¯ ط¥ظ„ط؛ط§ط، ط§ظ„طھظˆط²ظٹط¹", "ظ‡ظ„ ط£ظ†طھ ظ…طھط£ظƒط¯ ظ…ظ† ط¥ظ„ط؛ط§ط، طھظˆط²ظٹط¹ ظ…ط±ط§ظƒط² ط§ظ„طھظƒظ„ظپط© ظ„ظ‡ط°ط§ ط§ظ„ظ‚ظٹط¯ ظˆط¥ط¹ط§ط¯ط© طھط¬ظ…ظٹط¹ ط§ظ„ط£ط³ط·ط±طں", yesText: "ظ†ط¹ظ…", cancelText: "ظ„ط§");
         if (confirm != true) return;
 
         var mergedLines = entry.Lines
@@ -401,31 +401,31 @@
         var res = await Http.PutAsJsonAsync($"api/JournalEntries/{entry.Id}", cmd);
         if (res.IsSuccessStatusCode)
         {
-            Snackbar.Add("تم إلغاء التوزيع بنجاح ✅", Severity.Success);
+            Snackbar.Add("طھظ… ط¥ظ„ط؛ط§ط، ط§ظ„طھظˆط²ظٹط¹ ط¨ظ†ط¬ط§ط­ âœ…", Severity.Success);
             await LoadEntries();
         }
         else
         {
             var err = await res.Content.ReadAsStringAsync();
-            Snackbar.Add($"خطأ في إلغاء التوزيع: {err}", Severity.Error);
+            Snackbar.Add($"ط®ط·ط£ ظپظٹ ط¥ظ„ط؛ط§ط، ط§ظ„طھظˆط²ظٹط¹: {err}", Severity.Error);
         }
     }
 
     private async Task DeleteEntry(JournalEntryDto entry)
     {
-        bool? result = await Dialog.ShowMessageBoxAsync("تأكيد", "هل أنت متأكد من حذف هذا القيد؟", yesText: "نعم", cancelText: "لا");
+        bool? result = await Dialog.ShowMessageBoxAsync("طھط£ظƒظٹط¯", "ظ‡ظ„ ط£ظ†طھ ظ…طھط£ظƒط¯ ظ…ظ† ط­ط°ظپ ظ‡ط°ط§ ط§ظ„ظ‚ظٹط¯طں", yesText: "ظ†ط¹ظ…", cancelText: "ظ„ط§");
         if (result == true)
         {
             var res = await Http.DeleteAsync($"api/JournalEntries/{entry.Id}");
             if (res.IsSuccessStatusCode)
             {
-                Snackbar.Add("تم حذف القيد بنجاح", Severity.Success);
+                Snackbar.Add("طھظ… ط­ط°ظپ ط§ظ„ظ‚ظٹط¯ ط¨ظ†ط¬ط§ط­", Severity.Success);
                 await LoadEntries();
             }
             else
             {
                 var err = await res.Content.ReadAsStringAsync();
-                Snackbar.Add($"لا يمكن حذف القيد: {err}", Severity.Error);
+                Snackbar.Add($"ظ„ط§ ظٹظ…ظƒظ† ط­ط°ظپ ط§ظ„ظ‚ظٹط¯: {err}", Severity.Error);
             }
         }
     }
