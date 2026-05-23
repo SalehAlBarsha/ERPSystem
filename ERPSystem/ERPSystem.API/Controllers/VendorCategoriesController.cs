@@ -1,4 +1,5 @@
 using ERPSystem.Application.Accounting.VendorCategories.Queries;
+using ERPSystem.Application.Accounting.VendorCategories.Commands;
 using ERPSystem.Application.Accounting.VendorCategories.DTOs;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -28,6 +29,14 @@ public class VendorCategoriesController : ControllerBase
 
         var query = new GetVendorCategoriesQuery { UserId = userId };
         var result = await _mediator.Send(query);
+        return Ok(result);
+    }
+
+    [HttpPost]
+    [Authorize(Policy = "Vendors.Create")]
+    public async Task<ActionResult<int>> CreateCategory([FromBody] CreateVendorCategoryCommand command)
+    {
+        var result = await _mediator.Send(command);
         return Ok(result);
     }
 }

@@ -1,6 +1,7 @@
 @page "/accounting/vendors"
 @using ERPSystem.Application.Accounting.Vendors
 @using ERPSystem.Application.Accounting.Accounts.DTOs
+@using ERPSystem.Application.Accounting.VendorCategories.DTOs
 @using ERPSystem.Pages.Settings.Components
 @inject HttpClient Http
 @inject ISnackbar Snackbar
@@ -24,6 +25,15 @@
                     }
                 </MudSelect>
             </MudItem>
+            <MudItem xs="12" md="3">
+                <MudSelect T="int?" @bind-Value="newCmd.CategoryId" Label="التصنيف" Variant="Variant.Outlined" Margin="Margin.Dense">
+                    <MudSelectItem T="int?" Value="null">بدون تصنيف</MudSelectItem>
+                    @foreach(var cat in categories)
+                    {
+                        <MudSelectItem T="int?" Value="@cat.Id">@cat.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
             <MudItem xs="12" md="2" Class="d-flex align-end">
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="@_busy" FullWidth="true">إضافة مورد</MudButton>
             </MudItem>
@@ -42,21 +52,19 @@
         <MudTh>اسم المورد</MudTh>
         <MudTh>الجوال</MudTh>
         <MudTh>الرقم الضريبي</MudTh>
+        <MudTh>التصنيف</MudTh>
         <MudTh>الحساب المربوط</MudTh>
-        <MudTh>الإجراءات</MudTh>
     </HeaderContent>
     <RowTemplate>
         <MudTd DataLabel="الرمز">@context.Code</MudTd>
         <MudTd DataLabel="الاسم">@context.NameAr</MudTd>
         <MudTd DataLabel="الجوال">@context.Phone</MudTd>
         <MudTd DataLabel="الرقم الضريبي">@context.TaxNumber</MudTd>
+        <MudTd DataLabel="التصنيف">
+            @(context.CategoryId.HasValue ? categories.FirstOrDefault(c => c.Id == context.CategoryId)?.NameAr : "بدون")
+        </MudTd>
         <MudTd DataLabel="الحساب">
             @(context.AccountId.HasValue ? accounts.FirstOrDefault(a => a.Id == context.AccountId)?.AccountNameAr : "غير مربوط")
-        </MudTd>
-        <MudTd DataLabel="الإجراءات">
-            <AuthorizeView Policy="Settings.Users" Context="authContext">
-                <MudIconButton Icon="@Icons.Material.Filled.Group" Size="Size.Small" Color="Color.Info" OnClick="@(() => OpenUsersDialog(context))" Title="تحديد الموظفين المسموح لهم" />
-            </AuthorizeView>
         </MudTd>
     </RowTemplate>
 </MudTable>
@@ -64,6 +72,7 @@
 @code {
     private List<VendorDto> vendors = new();
     private List<AccountDto> accounts = new();
+    private List<VendorCategoryDto> categories = new();
     private CreateVendorCommand newCmd = new();
     private bool _busy;
     private string searchString = "";
@@ -78,16 +87,7 @@
         return false;
     }
 
-    private async Task OpenUsersDialog(VendorDto vendor)
-    {
-        var parameters = new DialogParameters
-        {
-            { "RecordType", "Vendor" },
-            { "RecordId", vendor.Id }
-        };
-        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
-        await DialogService.ShowAsync<RecordUsersDialog>($"صلاحيات المستخدمين: {vendor.NameAr}", parameters, options);
-    }
+    // Permissions now handled at category level
 
     protected override async Task OnInitializedAsync()
     {
@@ -100,6 +100,7 @@
         try
         {
             accounts = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts") ?? new();
+            categories = await Http.GetFromJsonAsync<List<VendorCategoryDto>>("api/VendorCategories") ?? new();
             vendors = await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors") ?? new();
         }
         catch (Exception ex)

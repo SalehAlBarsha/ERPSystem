@@ -261,6 +261,9 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Property<string>("Address")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int?>("CategoryId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -301,7 +304,52 @@ namespace ERPSystem.Infrastructure.Migrations
 
                     b.HasIndex("AccountId");
 
+                    b.HasIndex("CategoryId");
+
                     b.ToTable("Customers");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.CustomerCategory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("NameAr")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("NameEn")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("CustomerCategories");
                 });
 
             modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.FiscalPeriod", b =>
@@ -608,6 +656,33 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.ToTable("UserCustomers");
                 });
 
+            modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.UserCustomerCategory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CustomerCategoryId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("UserId1")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerCategoryId");
+
+                    b.HasIndex("UserId1");
+
+                    b.ToTable("UserCustomerCategories");
+                });
+
             modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.UserSafe", b =>
                 {
                     b.Property<string>("UserId")
@@ -638,6 +713,33 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.ToTable("UserVendors");
                 });
 
+            modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.UserVendorCategory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("UserId1")
+                        .HasColumnType("int");
+
+                    b.Property<int>("VendorCategoryId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId1");
+
+                    b.HasIndex("VendorCategoryId");
+
+                    b.ToTable("UserVendorCategories");
+                });
+
             modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.Vendor", b =>
                 {
                     b.Property<int>("Id")
@@ -651,6 +753,9 @@ namespace ERPSystem.Infrastructure.Migrations
 
                     b.Property<string>("Address")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("CategoryId")
+                        .HasColumnType("int");
 
                     b.Property<string>("Code")
                         .IsRequired()
@@ -692,7 +797,52 @@ namespace ERPSystem.Infrastructure.Migrations
 
                     b.HasIndex("AccountId");
 
+                    b.HasIndex("CategoryId");
+
                     b.ToTable("Vendors");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.VendorCategory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("NameAr")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("NameEn")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("VendorCategories");
                 });
 
             modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.Voucher", b =>
@@ -1950,7 +2100,13 @@ namespace ERPSystem.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("AccountId");
 
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.CustomerCategory", "Category")
+                        .WithMany("Customers")
+                        .HasForeignKey("CategoryId");
+
                     b.Navigation("Account");
+
+                    b.Navigation("Category");
                 });
 
             modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.FiscalPeriod", b =>
@@ -2064,6 +2220,23 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Navigation("Customer");
                 });
 
+            modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.UserCustomerCategory", b =>
+                {
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.CustomerCategory", "CustomerCategory")
+                        .WithMany()
+                        .HasForeignKey("CustomerCategoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ERPSystem.Domain.Identity.Entities.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId1");
+
+                    b.Navigation("CustomerCategory");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.UserSafe", b =>
                 {
                     b.HasOne("ERPSystem.Domain.Accounting.Entities.Safe", "Safe")
@@ -2086,13 +2259,36 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Navigation("Vendor");
                 });
 
+            modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.UserVendorCategory", b =>
+                {
+                    b.HasOne("ERPSystem.Domain.Identity.Entities.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId1");
+
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.VendorCategory", "VendorCategory")
+                        .WithMany()
+                        .HasForeignKey("VendorCategoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+
+                    b.Navigation("VendorCategory");
+                });
+
             modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.Vendor", b =>
                 {
                     b.HasOne("ERPSystem.Domain.Accounting.Entities.Account", "Account")
                         .WithMany()
                         .HasForeignKey("AccountId");
 
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.VendorCategory", "Category")
+                        .WithMany("Vendors")
+                        .HasForeignKey("CategoryId");
+
                     b.Navigation("Account");
+
+                    b.Navigation("Category");
                 });
 
             modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.Voucher", b =>
@@ -2398,6 +2594,11 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Navigation("SubAccounts");
                 });
 
+            modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.CustomerCategory", b =>
+                {
+                    b.Navigation("Customers");
+                });
+
             modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.FiscalPeriod", b =>
                 {
                     b.Navigation("JournalEntries");
@@ -2411,6 +2612,11 @@ namespace ERPSystem.Infrastructure.Migrations
             modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.JournalEntry", b =>
                 {
                     b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.VendorCategory", b =>
+                {
+                    b.Navigation("Vendors");
                 });
 
             modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.Voucher", b =>

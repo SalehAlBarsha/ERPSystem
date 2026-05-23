@@ -1,4 +1,5 @@
 using ERPSystem.Application.Accounting.CustomerCategories.Queries;
+using ERPSystem.Application.Accounting.CustomerCategories.Commands;
 using ERPSystem.Application.Accounting.CustomerCategories.DTOs;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -28,6 +29,14 @@ public class CustomerCategoriesController : ControllerBase
 
         var query = new GetCustomerCategoriesQuery { UserId = userId };
         var result = await _mediator.Send(query);
+        return Ok(result);
+    }
+
+    [HttpPost]
+    [Authorize(Policy = "Customers.Create")]
+    public async Task<ActionResult<int>> CreateCategory([FromBody] CreateCustomerCategoryCommand command)
+    {
+        var result = await _mediator.Send(command);
         return Ok(result);
     }
 }
