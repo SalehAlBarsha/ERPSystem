@@ -45,4 +45,21 @@ public class AuthController : ControllerBase
 
         return Ok("تم تغيير كلمة المرور بنجاح");
     }
+
+    [HttpPost("refresh-token")]
+    [Authorize]
+    public async Task<ActionResult<LoginResponseDto>> RefreshToken()
+    {
+        var userIdClaim = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier);
+        if (userIdClaim == null || !int.TryParse(userIdClaim.Value, out int userId))
+            return Unauthorized();
+
+        var command = new RefreshTokenCommand { UserId = userId };
+        var response = await _mediator.Send(command);
+
+        if (response == null)
+            return Unauthorized();
+
+        return Ok(response);
+    }
 }

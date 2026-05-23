@@ -43,4 +43,26 @@ public class AuthService
     {
         return await _jsRuntime.InvokeAsync<string>("localStorage.getItem", "authToken");
     }
+
+    public async Task<bool> RefreshTokenAsync()
+    {
+        var token = await GetTokenAsync();
+        if (string.IsNullOrEmpty(token)) return false;
+
+        // Ensure we send the current token in header for [Authorize]
+        _httpClient.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("bearer", token);
+        var response = await _httpClient.PostAsync("api/Auth/refresh-token", null);
+
+        if (response.IsSuccessStatusCode)
+        {
+            var result = await response.Content.ReadFromJsonAsync<LoginResponseDto>();
+            if (result != null)
+            {
+                await _jsRuntime.InvokeVoidAsync("localStorage.setItem", "authToken", result.Token);
+                return true;
+            }
+        }
+        
+        return false;
+    }
 }

@@ -10,6 +10,7 @@ public class CustomAuthStateProvider : AuthenticationStateProvider
 {
     private readonly HttpClient _httpClient;
     private readonly AuthService _authService;
+    private bool _hasRefreshedOnLoad = false;
 
     public CustomAuthStateProvider(HttpClient httpClient, AuthService authService)
     {
@@ -26,9 +27,26 @@ public class CustomAuthStateProvider : AuthenticationStateProvider
             return new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity()));
         }
 
+        if (!_hasRefreshedOnLoad)
+        {
+            _hasRefreshedOnLoad = true;
+            try
+            {
+                var refreshed = await _authService.RefreshTokenAsync();
+                if (refreshed)
+                {
+                    token = await _authService.GetTokenAsync();
+                }
+            }
+            catch
+            {
+                // Ignore network errors, fall back to current token
+            }
+        }
+
         _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("bearer", token);
 
-        return new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity(ParseClaimsFromJwt(token), "jwt")));
+        return new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity(ParseClaimsFromJwt(token!), "jwt")));
     }
 
     public void NotifyUserAuthentication(string token)
