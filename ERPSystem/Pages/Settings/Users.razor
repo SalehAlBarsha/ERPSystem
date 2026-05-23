@@ -128,8 +128,8 @@
     private List<AccountDto> allAccounts = new();
     private List<BankDto> allBanks = new();
     private List<SafeDto> allSafes = new();
-    private List<CustomerDto> allCustomers = new();
-    private List<VendorDto> allVendors = new();
+    private List<CustomerCategoryDto> allCustomerCategories = new();
+    private List<VendorCategoryDto> allVendorCategories = new();
     
     private bool isDialogOpen = false;
     private bool isEditing = false;
@@ -162,10 +162,10 @@
             if (bnk != null) allBanks = bnk;
             var sfs = await Http.GetFromJsonAsync<List<SafeDto>>("api/Safes");
             if (sfs != null) allSafes = sfs;
-            var cst = await Http.GetFromJsonAsync<List<CustomerDto>>("api/Customers");
-            if (cst != null) allCustomers = cst;
-            var vnd = await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors");
-            if (vnd != null) allVendors = vnd;
+            var cst = await Http.GetFromJsonAsync<List<CustomerCategoryDto>>("api/CustomerCategories");
+            if (cst != null) allCustomerCategories = cst;
+            var vnd = await Http.GetFromJsonAsync<List<VendorCategoryDto>>("api/VendorCategories");
+            if (vnd != null) allVendorCategories = vnd;
         }
         catch { }
     }
@@ -350,8 +350,8 @@
     private IReadOnlyCollection<int> selectedAccountIds = new HashSet<int>();
     private IReadOnlyCollection<int> selectedBankIds = new HashSet<int>();
     private IReadOnlyCollection<int> selectedSafeIds = new HashSet<int>();
-    private IReadOnlyCollection<int> selectedCustomerIds = new HashSet<int>();
-    private IReadOnlyCollection<int> selectedVendorIds = new HashSet<int>();
+    private IReadOnlyCollection<int> selectedCustomerCategoryIds = new HashSet<int>();
+    private IReadOnlyCollection<int> selectedVendorCategoryIds = new HashSet<int>();
 
     private async Task OpenPermissionsDialog(AppUser user)
     {
@@ -364,8 +364,8 @@
                 selectedAccountIds = perms.AccountIds.ToHashSet();
                 selectedBankIds = perms.BankIds.ToHashSet();
                 selectedSafeIds = perms.SafeIds.ToHashSet();
-                selectedCustomerIds = perms.CustomerIds.ToHashSet();
-                selectedVendorIds = perms.VendorIds.ToHashSet();
+                selectedCustomerCategoryIds = perms.CustomerCategoryIds.ToHashSet();
+                selectedVendorCategoryIds = perms.VendorCategoryIds.ToHashSet();
             }
             isPermissionsDialogOpen = true;
         }
@@ -392,8 +392,8 @@
                 AccountIds = selectedAccountIds.ToList(),
                 BankIds = selectedBankIds.ToList(),
                 SafeIds = selectedSafeIds.ToList(),
-                CustomerIds = selectedCustomerIds.ToList(),
-                VendorIds = selectedVendorIds.ToList()
+                CustomerCategoryIds = selectedCustomerCategoryIds.ToList(),
+                VendorCategoryIds = selectedVendorCategoryIds.ToList()
             };
             var response = await Http.PutAsJsonAsync($"api/UserPermissions/{selectedUserForPermissions.Id}", command);
             if (response.IsSuccessStatusCode)
@@ -433,20 +433,20 @@
     </TitleContent>
     <DialogContent>
         <div style="max-height: 400px; overflow-y: auto;">
-            <MudSelect T="int" @bind-SelectedValues="selectedBankIds" MultiSelection="true" Label="البنوك" Variant="Variant.Outlined" Class="mb-3">
+            <MudSelect T="int" @bind-SelectedValues="selectedBankIds" MultiSelection="true" SearchBox="true" SearchBoxAutoFocus="true" SearchBoxPlaceholder="بحث..." Label="البنوك" Variant="Variant.Outlined" Class="mb-3">
                 @foreach (var item in allBanks) { <MudSelectItem Value="@item.Id">@item.NameAr</MudSelectItem> }
             </MudSelect>
-            <MudSelect T="int" @bind-SelectedValues="selectedSafeIds" MultiSelection="true" Label="الخزائن" Variant="Variant.Outlined" Class="mb-3">
+            <MudSelect T="int" @bind-SelectedValues="selectedSafeIds" MultiSelection="true" SearchBox="true" SearchBoxAutoFocus="true" SearchBoxPlaceholder="بحث..." Label="الخزائن" Variant="Variant.Outlined" Class="mb-3">
                 @foreach (var item in allSafes) { <MudSelectItem Value="@item.Id">@item.NameAr</MudSelectItem> }
             </MudSelect>
-            <MudSelect T="int" @bind-SelectedValues="selectedAccountIds" MultiSelection="true" Label="الحسابات (القيود)" Variant="Variant.Outlined" Class="mb-3">
+            <MudSelect T="int" @bind-SelectedValues="selectedAccountIds" MultiSelection="true" SearchBox="true" SearchBoxAutoFocus="true" SearchBoxPlaceholder="بحث..." Label="الحسابات (القيود)" Variant="Variant.Outlined" Class="mb-3">
                 @foreach (var item in allAccounts) { <MudSelectItem Value="@item.Id">@item.AccountCode - @item.AccountNameAr</MudSelectItem> }
             </MudSelect>
-            <MudSelect T="int" @bind-SelectedValues="selectedCustomerIds" MultiSelection="true" Label="العملاء" Variant="Variant.Outlined" Class="mb-3">
-                @foreach (var item in allCustomers) { <MudSelectItem Value="@item.Id">@item.Code - @item.NameAr</MudSelectItem> }
+            <MudSelect T="int" @bind-SelectedValues="selectedCustomerCategoryIds" MultiSelection="true" SearchBox="true" SearchBoxAutoFocus="true" SearchBoxPlaceholder="بحث..." Label="تصنيفات العملاء" Variant="Variant.Outlined" Class="mb-3">
+                @foreach (var item in allCustomerCategories) { <MudSelectItem Value="@item.Id">@item.NameAr</MudSelectItem> }
             </MudSelect>
-            <MudSelect T="int" @bind-SelectedValues="selectedVendorIds" MultiSelection="true" Label="الموردين" Variant="Variant.Outlined" Class="mb-3">
-                @foreach (var item in allVendors) { <MudSelectItem Value="@item.Id">@item.Code - @item.NameAr</MudSelectItem> }
+            <MudSelect T="int" @bind-SelectedValues="selectedVendorCategoryIds" MultiSelection="true" SearchBox="true" SearchBoxAutoFocus="true" SearchBoxPlaceholder="بحث..." Label="تصنيفات الموردين" Variant="Variant.Outlined" Class="mb-3">
+                @foreach (var item in allVendorCategories) { <MudSelectItem Value="@item.Id">@item.NameAr</MudSelectItem> }
             </MudSelect>
         </div>
     </DialogContent>

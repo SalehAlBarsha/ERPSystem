@@ -31,6 +31,10 @@ public interface IERPDbContext
     DbSet<UserAccount> UserAccounts { get; }
     DbSet<UserCustomer> UserCustomers { get; }
     DbSet<UserVendor> UserVendors { get; }
+    DbSet<CustomerCategory> CustomerCategories { get; }
+    DbSet<VendorCategory> VendorCategories { get; }
+    DbSet<UserCustomerCategory> UserCustomerCategories { get; }
+    DbSet<UserVendorCategory> UserVendorCategories { get; }
     
     DbSet<AppUser> AppUsers { get; }
     DbSet<AppRole> AppRoles { get; }

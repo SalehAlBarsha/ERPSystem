@@ -10,8 +10,8 @@ public class UserPermissionsDto
     public List<int> AccountIds { get; set; } = new();
     public List<int> BankIds { get; set; } = new();
     public List<int> SafeIds { get; set; } = new();
-    public List<int> CustomerIds { get; set; } = new();
-    public List<int> VendorIds { get; set; } = new();
+    public List<int> CustomerCategoryIds { get; set; } = new();
+    public List<int> VendorCategoryIds { get; set; } = new();
 }
 
 public class GetUserPermissionsQuery : IRequest<UserPermissionsDto>
@@ -35,8 +35,8 @@ public class GetUserPermissionsQueryHandler : IRequestHandler<GetUserPermissions
         dto.AccountIds = await _context.UserAccounts.Where(x => x.UserId == request.UserId).Select(x => x.AccountId).ToListAsync(cancellationToken);
         dto.BankIds = await _context.UserBanks.Where(x => x.UserId == request.UserId).Select(x => x.BankId).ToListAsync(cancellationToken);
         dto.SafeIds = await _context.UserSafes.Where(x => x.UserId == request.UserId).Select(x => x.SafeId).ToListAsync(cancellationToken);
-        dto.CustomerIds = await _context.UserCustomers.Where(x => x.UserId == request.UserId).Select(x => x.CustomerId).ToListAsync(cancellationToken);
-        dto.VendorIds = await _context.UserVendors.Where(x => x.UserId == request.UserId).Select(x => x.VendorId).ToListAsync(cancellationToken);
+        dto.CustomerCategoryIds = await _context.UserCustomerCategories.Where(x => x.UserId == request.UserId).Select(x => x.CustomerCategoryId).ToListAsync(cancellationToken);
+        dto.VendorCategoryIds = await _context.UserVendorCategories.Where(x => x.UserId == request.UserId).Select(x => x.VendorCategoryId).ToListAsync(cancellationToken);
 
         return dto;
     }

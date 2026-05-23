@@ -7,7 +7,7 @@ namespace ERPSystem.Application.Identity.Users.Commands;
 
 public class UpdateRecordUsersCommand : IRequest<bool>
 {
-    public string RecordType { get; set; } = string.Empty; // "Account", "Bank", "Safe", "Customer", "Vendor"
+    public string RecordType { get; set; } = string.Empty; // "Account", "Bank", "Safe", "CustomerCategory", "VendorCategory"
     public int RecordId { get; set; }
     public List<string> UserIds { get; set; } = new();
 }
@@ -40,15 +40,15 @@ public class UpdateRecordUsersCommandHandler : IRequestHandler<UpdateRecordUsers
                 _context.UserSafes.RemoveRange(existingSafe);
                 foreach(var id in request.UserIds) _context.UserSafes.Add(new UserSafe { SafeId = request.RecordId, UserId = id });
                 break;
-            case "Customer":
-                var existingCust = await _context.UserCustomers.Where(x => x.CustomerId == request.RecordId).ToListAsync(cancellationToken);
-                _context.UserCustomers.RemoveRange(existingCust);
-                foreach(var id in request.UserIds) _context.UserCustomers.Add(new UserCustomer { CustomerId = request.RecordId, UserId = id });
+            case "CustomerCategory":
+                var existingCust = await _context.UserCustomerCategories.Where(x => x.CustomerCategoryId == request.RecordId).ToListAsync(cancellationToken);
+                _context.UserCustomerCategories.RemoveRange(existingCust);
+                foreach(var id in request.UserIds) _context.UserCustomerCategories.Add(new UserCustomerCategory { CustomerCategoryId = request.RecordId, UserId = id });
                 break;
-            case "Vendor":
-                var existingVend = await _context.UserVendors.Where(x => x.VendorId == request.RecordId).ToListAsync(cancellationToken);
-                _context.UserVendors.RemoveRange(existingVend);
-                foreach(var id in request.UserIds) _context.UserVendors.Add(new UserVendor { VendorId = request.RecordId, UserId = id });
+            case "VendorCategory":
+                var existingVend = await _context.UserVendorCategories.Where(x => x.VendorCategoryId == request.RecordId).ToListAsync(cancellationToken);
+                _context.UserVendorCategories.RemoveRange(existingVend);
+                foreach(var id in request.UserIds) _context.UserVendorCategories.Add(new UserVendorCategory { VendorCategoryId = request.RecordId, UserId = id });
                 break;
             default:
                 return false;

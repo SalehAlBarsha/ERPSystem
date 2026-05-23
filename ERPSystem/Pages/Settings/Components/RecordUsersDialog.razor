@@ -12,7 +12,7 @@
         else
         {
             <div style="max-height: 400px; overflow-y: auto; overflow-x: hidden;">
-                <MudSelect T="string" @bind-SelectedValues="selectedUserIds" MultiSelection="true" Label="المستخدمين المسموح لهم" Variant="Variant.Outlined" Class="mb-3">
+                <MudSelect T="string" @bind-SelectedValues="selectedUserIds" MultiSelection="true" SearchBox="true" SearchBoxAutoFocus="true" SearchBoxPlaceholder="بحث عن مستخدم..." Label="المستخدمين المسموح لهم" Variant="Variant.Outlined" Class="mb-3">
                     @foreach (var user in allUsers)
                     {
                         <MudSelectItem Value="@user.Id.ToString()">@user.Username - @user.FullNameAr</MudSelectItem>

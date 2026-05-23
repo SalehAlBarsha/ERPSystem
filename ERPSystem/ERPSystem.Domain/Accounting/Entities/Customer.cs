@@ -13,5 +13,9 @@ public class Customer : AuditableEntity
     public string? TaxNumber { get; set; }
     public int? AccountId { get; set; } // Link to Chart of Accounts
     public Account? Account { get; set; }
+    
+    public int? CategoryId { get; set; }
+    public CustomerCategory? Category { get; set; }
+    
     public bool IsActive { get; set; } = true;
 }

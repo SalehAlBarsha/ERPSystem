@@ -60,6 +60,12 @@ public class ERPDbContext : DbContext, IERPDbContext
     public DbSet<UserAccount> UserAccounts => Set<UserAccount>();
     public DbSet<UserCustomer> UserCustomers => Set<UserCustomer>();
     public DbSet<UserVendor> UserVendors => Set<UserVendor>();
+    
+    // Category DbSets
+    public DbSet<CustomerCategory> CustomerCategories => Set<CustomerCategory>();
+    public DbSet<VendorCategory> VendorCategories => Set<VendorCategory>();
+    public DbSet<UserCustomerCategory> UserCustomerCategories => Set<UserCustomerCategory>();
+    public DbSet<UserVendorCategory> UserVendorCategories => Set<UserVendorCategory>();
 
     // Identity & System DbSets
     public DbSet<AppUser> AppUsers => Set<AppUser>();

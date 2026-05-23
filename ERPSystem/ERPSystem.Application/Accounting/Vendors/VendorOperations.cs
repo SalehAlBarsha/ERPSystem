@@ -16,6 +16,7 @@ public class VendorDto
     public string? Address { get; set; }
     public string? TaxNumber { get; set; }
     public int? AccountId { get; set; }
+    public int? CategoryId { get; set; }
     public bool IsActive { get; set; }
 }
 
@@ -35,7 +36,7 @@ public class GetVendorsQueryHandler : IRequestHandler<GetVendorsQuery, List<Vend
 
         if (!string.IsNullOrEmpty(request.UserId))
         {
-            query = query.Where(v => _context.UserVendors.Any(uv => uv.VendorId == v.Id && uv.UserId == request.UserId));
+            query = query.Where(v => v.CategoryId != null && _context.UserVendorCategories.Any(uv => uv.VendorCategoryId == v.CategoryId && uv.UserId == request.UserId));
         }
 
         return await query
@@ -44,7 +45,7 @@ public class GetVendorsQueryHandler : IRequestHandler<GetVendorsQuery, List<Vend
             {
                 Id = v.Id, Code = v.Code, NameAr = v.NameAr, NameEn = v.NameEn,
                 Phone = v.Phone, Email = v.Email, Address = v.Address, TaxNumber = v.TaxNumber,
-                AccountId = v.AccountId, IsActive = v.IsActive
+                AccountId = v.AccountId, CategoryId = v.CategoryId, IsActive = v.IsActive
             })
             .ToListAsync(cancellationToken);
     }
@@ -60,6 +61,7 @@ public class CreateVendorCommand : IRequest<int>
     public string? Address { get; set; }
     public string? TaxNumber { get; set; }
     public int? AccountId { get; set; }
+    public int? CategoryId { get; set; }
 }
 
 public class CreateVendorCommandHandler : IRequestHandler<CreateVendorCommand, int>
@@ -82,6 +84,7 @@ public class CreateVendorCommandHandler : IRequestHandler<CreateVendorCommand, i
             Address = request.Address,
             TaxNumber = request.TaxNumber,
             AccountId = request.AccountId,
+            CategoryId = request.CategoryId,
             IsActive = true,
             CreatedAt = DateTime.UtcNow
         };

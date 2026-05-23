@@ -16,6 +16,7 @@ public class CustomerDto
     public string? Address { get; set; }
     public string? TaxNumber { get; set; }
     public int? AccountId { get; set; }
+    public int? CategoryId { get; set; }
     public bool IsActive { get; set; }
 }
 
@@ -35,7 +36,7 @@ public class GetCustomersQueryHandler : IRequestHandler<GetCustomersQuery, List<
 
         if (!string.IsNullOrEmpty(request.UserId))
         {
-            query = query.Where(c => _context.UserCustomers.Any(uc => uc.CustomerId == c.Id && uc.UserId == request.UserId));
+            query = query.Where(c => c.CategoryId != null && _context.UserCustomerCategories.Any(uc => uc.CustomerCategoryId == c.CategoryId && uc.UserId == request.UserId));
         }
 
         return await query
@@ -44,7 +45,7 @@ public class GetCustomersQueryHandler : IRequestHandler<GetCustomersQuery, List<
             {
                 Id = c.Id, Code = c.Code, NameAr = c.NameAr, NameEn = c.NameEn,
                 Phone = c.Phone, Email = c.Email, Address = c.Address, TaxNumber = c.TaxNumber,
-                AccountId = c.AccountId, IsActive = c.IsActive
+                AccountId = c.AccountId, CategoryId = c.CategoryId, IsActive = c.IsActive
             })
             .ToListAsync(cancellationToken);
     }
@@ -60,6 +61,7 @@ public class CreateCustomerCommand : IRequest<int>
     public string? Address { get; set; }
     public string? TaxNumber { get; set; }
     public int? AccountId { get; set; }
+    public int? CategoryId { get; set; }
 }
 
 public class CreateCustomerCommandHandler : IRequestHandler<CreateCustomerCommand, int>
@@ -82,6 +84,7 @@ public class CreateCustomerCommandHandler : IRequestHandler<CreateCustomerComman
             Address = request.Address,
             TaxNumber = request.TaxNumber,
             AccountId = request.AccountId,
+            CategoryId = request.CategoryId,
             IsActive = true,
             CreatedAt = DateTime.UtcNow
         };
