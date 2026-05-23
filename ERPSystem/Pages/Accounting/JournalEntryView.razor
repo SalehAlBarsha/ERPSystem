@@ -52,8 +52,8 @@ else if (!_edit)
                             else if (!string.IsNullOrEmpty(l.VendorName)) { <span>@l.VendorName (مورد)</span> }
                             else { <span>-</span> }
                         </td>
-                        <td style="color:#10b981">@(l.DebitAmount > 0 ? l.DebitAmount.ToString("N2") : "-")</td>
-                        <td style="color:#ef4444">@(l.CreditAmount > 0 ? l.CreditAmount.ToString("N2") : "-")</td>
+                        <td style="color:var(--erp-success)">@(l.DebitAmount > 0 ? l.DebitAmount.ToString("N2") : "-")</td>
+                        <td style="color:var(--erp-danger)">@(l.CreditAmount > 0 ? l.CreditAmount.ToString("N2") : "-")</td>
                         <td>
                             @if (entry.Status == JournalEntryStatus.Draft && (l.DebitAmount > 0 || l.CreditAmount > 0))
                             {
@@ -64,10 +64,10 @@ else if (!_edit)
                         </td>
                     </tr>
                 }
-                <tr style="font-weight:bold;border-top:2px solid #e2e8f0">
+                <tr style="font-weight:bold;border-top:2px solid var(--erp-border)">
                     <td colspan="5">الإجمالي</td>
-                    <td style="color:#10b981">@entry.TotalDebit.ToString("N2")</td>
-                    <td style="color:#ef4444">@entry.TotalCredit.ToString("N2")</td>
+                    <td style="color:var(--erp-success)">@entry.TotalDebit.ToString("N2")</td>
+                    <td style="color:var(--erp-danger)">@entry.TotalCredit.ToString("N2")</td>
                     <td></td>
                 </tr>
             </tbody>
@@ -136,7 +136,7 @@ else
         @for (int i = 0; i < eLines.Count; i++)
         {
             var idx = i;
-            <MudPaper Elevation="0" Class="pa-3 mb-2" Style="border:1px solid #e2e8f0;border-radius:8px">
+            <MudPaper Elevation="0" Class="pa-3 mb-2" Style="border:1px solid var(--erp-border);border-radius:8px">
                 <div class="d-flex align-center gap-2 flex-wrap flex-md-nowrap">
                     <div style="flex: 2; min-width: 180px;">
                         <MudAutocomplete T="AccountDto" Label="الحساب" @bind-Value="eLines[idx].Acc"
@@ -179,8 +179,8 @@ else
         <MudPaper Elevation="0" Class="pa-3 mt-3" Style="@TotalStyle">
             <MudGrid>
                 <MudItem xs="4"><MudText Style="font-weight:700">الإجمالي</MudText></MudItem>
-                <MudItem xs="2"><MudText Style="font-weight:700;color:#10b981">@TD.ToString("N2")</MudText></MudItem>
-                <MudItem xs="2"><MudText Style="font-weight:700;color:#ef4444">@TC.ToString("N2")</MudText></MudItem>
+                <MudItem xs="2"><MudText Style="font-weight:700;color:var(--erp-success)">@TD.ToString("N2")</MudText></MudItem>
+                <MudItem xs="2"><MudText Style="font-weight:700;color:var(--erp-danger)">@TC.ToString("N2")</MudText></MudItem>
                 <MudItem xs="4">
                     @if (Bal && TD > 0) { <MudText Color="Color.Success">✅ متوازن</MudText> }
                     else if (TD > 0 || TC > 0) { <MudText Color="Color.Error">❌ فرق: @Math.Abs(TD-TC).ToString("N2")</MudText> }
@@ -799,7 +799,7 @@ else
     decimal TD => eLines.Sum(l => decimal.TryParse(l.DbTxt, out var d) ? d : 0);
     decimal TC => eLines.Sum(l => decimal.TryParse(l.CrTxt, out var c) ? c : 0);
     bool Bal => TD == TC && TD > 0;
-    string TotalStyle => Bal ? "background-color: #f0fdf4;" : "background-color: #fef2f2;";
+    string TotalStyle => Bal ? "background-color: rgba(16, 185, 129, 0.1);" : "background-color: rgba(239, 68, 68, 0.1);";
 
     public class EditLine
     {

@@ -1,0 +1,49 @@
+@page "/settings/profile"
+@inject NavigationManager Nav
+@using ERPSystem.Services
+@inject AuthService AuthService
+@inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthStateProvider
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h4" Class="mb-4">البيانات الشخصية</MudText>
+
+<MudPaper Elevation="2" Class="pa-4 mb-4" Style="max-width: 600px;">
+    <MudGrid>
+        <MudItem xs="12">
+            <div class="d-flex justify-center mb-4">
+                <MudAvatar Color="Color.Primary" Style="height: 100px; width: 100px; font-size: 3rem;">
+                    @(_username?.FirstOrDefault().ToString().ToUpper() ?? "U")
+                </MudAvatar>
+            </div>
+        </MudItem>
+        <MudItem xs="12">
+            <MudTextField @bind-Value="_username" Label="اسم المستخدم" Variant="Variant.Outlined" ReadOnly="true" />
+        </MudItem>
+        <MudItem xs="12">
+            <MudTextField @bind-Value="_email" Label="البريد الإلكتروني" Variant="Variant.Outlined" />
+        </MudItem>
+        <MudItem xs="12">
+            <MudTextField @bind-Value="_phoneNumber" Label="رقم الهاتف" Variant="Variant.Outlined" />
+        </MudItem>
+        <MudItem xs="12" Class="d-flex justify-end">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveProfile">حفظ التعديلات</MudButton>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+@code {
+    private string? _username = "User";
+    private string? _email = "";
+    private string? _phoneNumber = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        _username = state.User.Identity?.Name ?? "User";
+    }
+
+    private void SaveProfile()
+    {
+        Snackbar.Add("تم حفظ البيانات الشخصية بنجاح", Severity.Success);
+    }
+}

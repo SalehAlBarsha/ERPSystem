@@ -60,7 +60,7 @@ else if (stats != null)
                     <MudText Typo="Typo.subtitle2" Color="Color.Secondary">صافي الربح</MudText>
                     <MudIcon Icon="@Icons.Material.Filled.AccountBalance" Color="Color.Primary" />
                 </div>
-                <MudText Typo="Typo.h5" Style="@($"font-weight: bold; color: {(stats.NetProfit < 0 ? "#ef4444" : "#10b981")}")">
+                <MudText Typo="Typo.h5" Style="@($"font-weight: bold; color: {(stats.NetProfit < 0 ? "var(--erp-danger)" : "var(--erp-success)")}")">
                     @stats.NetProfit.ToString("N2")
                 </MudText>
             </MudPaper>
@@ -107,7 +107,7 @@ else if (stats != null)
         <!-- Recent Transactions Section -->
         <MudItem xs="12" md="5">
             <MudPaper Elevation="2" Class="pa-0 rounded-lg h-100 overflow-hidden">
-                <div class="pa-4" style="border-bottom: 1px solid #e2e8f0; background-color: #f8fafc;">
+                <div class="pa-4" style="border-bottom: 1px solid var(--erp-border); background-color: var(--erp-bg);">
                     <MudText Typo="Typo.h6">أحدث الحركات</MudText>
                 </div>
                 <MudList T="string" Class="pa-0">
@@ -115,7 +115,7 @@ else if (stats != null)
                     {
                         foreach (var txn in stats.RecentTransactions)
                         {
-                            <MudListItem OnClick="@(() => Nav.NavigateTo(txn.Route))" Class="px-4 py-3" Style="border-bottom: 1px solid #f1f5f9;">
+                            <MudListItem OnClick="@(() => Nav.NavigateTo(txn.Route))" Class="px-4 py-3" Style="border-bottom: 1px solid var(--erp-border);">
                                 <div class="d-flex justify-space-between align-center">
                                     <div>
                                         <div class="d-flex align-center gap-2 mb-1">
@@ -208,9 +208,9 @@ else if (!string.IsNullOrEmpty(errorMessage))
     {
         return type switch
         {
-            "سند قبض" => "#10b981",
-            "سند صرف" => "#ef4444",
-            _ => "#3b82f6"
+            "سند قبض" => "var(--erp-success)",
+            "سند صرف" => "var(--erp-danger)",
+            _ => "var(--erp-primary)"
         };
     }
 }

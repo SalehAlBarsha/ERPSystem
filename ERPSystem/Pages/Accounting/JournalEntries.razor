@@ -58,7 +58,7 @@
     }
     else
     {
-        <MudTable Items="@filteredEntries" Hover="true" Striped="true" Dense="true" Breakpoint="Breakpoint.Sm" Filter="new Func<JournalEntryDto, bool>(FilterFunc1)" RowStyleFunc="@((item, index) => item.HasDependentTransactions ? "background-color: #f8fafc; border-right: 4px solid #8b5cf6;" : "")">
+        <MudTable Items="@filteredEntries" Hover="true" Striped="true" Dense="true" Breakpoint="Breakpoint.Sm" Filter="new Func<JournalEntryDto, bool>(FilterFunc1)" RowStyleFunc="@((item, index) => item.HasDependentTransactions ? "background-color: var(--erp-hover); border-right: 4px solid var(--erp-primary);" : "")">
             <ToolBarContent>
                 <MudText Typo="Typo.h6">قائمة القيود</MudText>
                 <MudSpacer />
@@ -194,11 +194,11 @@
                 <MudTablePager RowsPerPageString="أسطر لكل صفحة:" InfoFormat="{first_item}-{last_item} من {all_items}" />
             </PagerContent>
         </MudTable>
-        <MudPaper Class="pa-3 mt-2" Elevation="0" Style="background-color: #f1f5f9; border-radius: 8px;">
-            <div class="d-flex justify-space-between align-center">
-                <MudText Typo="Typo.body2"><strong>عدد القيود:</strong> @(filteredEntries?.Count ?? 0)</MudText>
-                <MudText Typo="Typo.body2">إجمالي المدين: <strong style="color:#10b981">@(filteredEntries?.Sum(e => e.TotalDebit).ToString("N2") ?? "0.00")</strong></MudText>
-                <MudText Typo="Typo.body2">إجمالي الدائن: <strong style="color:#ef4444">@(filteredEntries?.Sum(e => e.TotalCredit).ToString("N2") ?? "0.00")</strong></MudText>
+        <MudPaper Class="pa-3 mt-2" Elevation="0" Style="background-color: var(--erp-bg); border: 1px solid var(--erp-border); border-radius: 8px;">
+            <div class="d-flex justify-space-between">
+                <MudText Typo="Typo.body2">العدد: <strong>@filteredEntries?.Count</strong></MudText>
+                <MudText Typo="Typo.body2">إجمالي المدين: <strong style="color:var(--erp-success)">@(filteredEntries?.Sum(e => e.TotalDebit).ToString("N2") ?? "0.00")</strong></MudText>
+                <MudText Typo="Typo.body2">إجمالي الدائن: <strong style="color:var(--erp-danger)">@(filteredEntries?.Sum(e => e.TotalCredit).ToString("N2") ?? "0.00")</strong></MudText>
             </div>
         </MudPaper>
     }

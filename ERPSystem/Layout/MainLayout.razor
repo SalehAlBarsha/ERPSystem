@@ -33,11 +33,27 @@
             <AuthorizeView>
                 <Authorized Context="authState">
                     <div class="d-flex align-center ms-2 ps-2" style="border-right: 1px solid var(--erp-border);">
-                        <MudAvatar Color="Color.Primary" Size="Size.Small" Class="me-2">
-                            @(authState.User.Identity?.Name?.FirstOrDefault().ToString().ToUpper() ?? "U")
-                        </MudAvatar>
-                        <MudText Typo="Typo.body2" Class="fw-bold me-3">@authState.User.Identity?.Name</MudText>
-                        <MudIconButton Icon="@Icons.Material.Filled.Logout" Size="Size.Small" Color="Color.Error" Title="تسجيل خروج" OnClick="Logout" />
+                        <MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" ActivationEvent="MouseEvent.LeftClick" Dense="true" Class="ms-2">
+                            <ActivatorContent>
+                                <div class="d-flex align-center" style="cursor: pointer;">
+                                    <MudAvatar Color="Color.Primary" Size="Size.Small" Class="me-2">
+                                        @(authState.User.Identity?.Name?.FirstOrDefault().ToString().ToUpper() ?? "U")
+                                    </MudAvatar>
+                                    <MudIcon Icon="@Icons.Material.Filled.KeyboardArrowDown" Size="Size.Small" Color="Color.Default" />
+                                </div>
+                            </ActivatorContent>
+                            <ChildContent>
+                                <div class="pa-4 pb-2" style="min-width: 220px;">
+                                    <MudText Typo="Typo.body2" Class="fw-bold mb-1">@authState.User.Identity?.Name</MudText>
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary">مرحباً بك في النظام</MudText>
+                                </div>
+                                <MudDivider Class="my-1" />
+                                <MudMenuItem Icon="@Icons.Material.Filled.Person" OnClick="@(() => NavigateTo("settings/profile"))">البيانات الشخصية</MudMenuItem>
+                                <MudMenuItem Icon="@Icons.Material.Filled.VpnKey" OnClick="@(() => NavigateTo("settings/change-password"))">تعديل كلمة المرور</MudMenuItem>
+                                <MudDivider Class="my-1" />
+                                <MudMenuItem Icon="@Icons.Material.Filled.Logout" IconColor="Color.Error" OnClick="Logout">تسجيل الخروج</MudMenuItem>
+                            </ChildContent>
+                        </MudMenu>
                     </div>
                 </Authorized>
             </AuthorizeView>
