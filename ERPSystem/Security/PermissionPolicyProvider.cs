@@ -49,11 +49,12 @@ public class PermissionAuthorizationHandler : AuthorizationHandler<PermissionReq
             return Task.CompletedTask;
         }
 
-        var permissions = context.User.Claims
-            .Where(x => x.Type == "Permission" || x.Type == "permissions")
-            .Select(x => x.Value);
+        var permissionClaims = context.User.Claims
+            .Where(c => string.Equals(c.Type, "Permission", StringComparison.OrdinalIgnoreCase))
+            .Select(c => c.Value)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        if (permissions.Any(p => p == requirement.Permission))
+        if (permissionClaims.Contains(requirement.Permission))
         {
             context.Succeed(requirement);
             return Task.CompletedTask;

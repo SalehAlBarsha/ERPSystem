@@ -6,6 +6,7 @@ namespace ERPSystem.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[Microsoft.AspNetCore.Authorization.Authorize(Policy = "MasterData.Safes")]
 public class SafesController : ControllerBase
 {
     private readonly IMediator _mediator;

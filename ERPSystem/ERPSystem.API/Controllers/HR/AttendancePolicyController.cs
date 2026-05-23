@@ -8,7 +8,7 @@ namespace ERPSystem.API.Controllers.HR;
 
 [Route("api/[controller]")]
 [ApiController]
-[Authorize]
+[Authorize(Policy = "Settings.View")]
 public class AttendancePolicyController : ControllerBase
 {
     private readonly IMediator _mediator;

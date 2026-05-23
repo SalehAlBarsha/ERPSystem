@@ -6,6 +6,7 @@ namespace ERPSystem.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[Microsoft.AspNetCore.Authorization.Authorize(Policy = "MasterData.Vendors")]
 public class VendorsController : ControllerBase
 {
     private readonly IMediator _mediator;

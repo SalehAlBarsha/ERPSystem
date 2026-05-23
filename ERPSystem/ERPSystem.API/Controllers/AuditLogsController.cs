@@ -9,7 +9,7 @@ namespace ERPSystem.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize]
+[Authorize(Policy = "Settings.View")]
 public class AuditLogsController : ControllerBase
 {
     private readonly IMediator _mediator;

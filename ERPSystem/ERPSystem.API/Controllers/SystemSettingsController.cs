@@ -11,7 +11,7 @@ namespace ERPSystem.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize] // Require authentication by default
+[Authorize(Policy = "Settings.View")] // Require authentication by default
 public class SystemSettingsController : ControllerBase
 {
     private readonly IMediator _mediator;

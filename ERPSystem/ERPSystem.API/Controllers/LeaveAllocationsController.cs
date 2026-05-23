@@ -12,7 +12,7 @@ namespace ERPSystem.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize]
+[Authorize(Policy = "Leaves.View")]
 public class LeaveAllocationsController : ControllerBase
 {
     private readonly IMediator _mediator;

@@ -9,6 +9,7 @@ namespace ERPSystem.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[Microsoft.AspNetCore.Authorization.Authorize(Policy = "MasterData.Accounts")]
 public class CostCentersController : ControllerBase
 {
     private readonly IMediator _mediator;

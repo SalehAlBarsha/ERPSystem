@@ -7,6 +7,7 @@ namespace ERPSystem.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[Microsoft.AspNetCore.Authorization.Authorize(Policy = "Vouchers.View")]
 public class VouchersController : ControllerBase
 {
     private readonly IMediator _mediator;

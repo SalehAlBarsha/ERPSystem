@@ -7,6 +7,7 @@ namespace ERPSystem.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[Microsoft.AspNetCore.Authorization.Authorize(Policy = "Settings.View")]
 public class FiscalYearsController : ControllerBase
 {
     private readonly IMediator _mediator;

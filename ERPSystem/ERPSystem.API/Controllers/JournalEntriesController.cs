@@ -10,6 +10,7 @@ namespace ERPSystem.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[Microsoft.AspNetCore.Authorization.Authorize(Policy = "JournalEntries.View")]
 public class JournalEntriesController : ControllerBase
 {
     private readonly IMediator _mediator;

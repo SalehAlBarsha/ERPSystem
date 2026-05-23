@@ -12,7 +12,7 @@ namespace ERPSystem.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize]
+[Authorize(Policy = "Settings.View")]
 public class BiometricDevicesController : ControllerBase
 {
     private readonly IMediator _mediator;

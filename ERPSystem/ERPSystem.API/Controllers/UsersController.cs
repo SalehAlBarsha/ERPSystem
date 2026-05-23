@@ -11,7 +11,7 @@ namespace ERPSystem.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize]
+[Authorize(Policy = "Settings.Users")]
 public class UsersController : ControllerBase
 {
     private readonly IMediator _mediator;
