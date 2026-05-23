@@ -33,14 +33,14 @@
             <AuthorizeView>
                 <Authorized Context="authState">
                     <div class="d-flex align-center ms-2 ps-2" style="border-right: 1px solid var(--erp-border);">
-                        <MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" ActivationEvent="MouseEvent.LeftClick" Dense="true" Class="ms-2">
+                        <MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Class="ms-2">
                             <ActivatorContent>
-                                <div class="d-flex align-center" style="cursor: pointer;">
+                                <MudButton Variant="Variant.Text" Color="Color.Inherit" Class="pa-1 text-none">
                                     <MudAvatar Color="Color.Primary" Size="Size.Small" Class="me-2">
                                         @(authState.User.Identity?.Name?.FirstOrDefault().ToString().ToUpper() ?? "U")
                                     </MudAvatar>
                                     <MudIcon Icon="@Icons.Material.Filled.KeyboardArrowDown" Size="Size.Small" Color="Color.Default" />
-                                </div>
+                                </MudButton>
                             </ActivatorContent>
                             <ChildContent>
                                 <div class="pa-4 pb-2" style="min-width: 220px;">
