@@ -32,13 +32,7 @@
                     <MudCardContent>
                         <MudGrid>
                             <MudItem xs="12" md="4">
-                                <MudSelect T="int?" Value="selectedFilterEmployeeId" ValueChanged="OnFilterEmployeeChanged" Label="تصفية بحسب الموظف" Variant="Variant.Outlined" Clearable="true">
-                                    <MudSelectItem T="int?" Value="@((int?)null)">كل الموظفين</MudSelectItem>
-                                    @foreach (var emp in employees)
-                                    {
-                                        <MudSelectItem T="int?" Value="@((int?)emp.Id)">@($"{emp.EmployeeNumber} - {emp.FirstNameAr} {emp.LastNameAr}")</MudSelectItem>
-                                    }
-                                </MudSelect>
+                                <MudAutocomplete T="Employee" Value="employees.FirstOrDefault(e => e.Id == selectedFilterEmployeeId)" ValueChanged="async (Employee? e) => await OnFilterEmployeeChanged(e?.Id)" SearchFunc="SearchEmployees" ToStringFunc='@(e => e == null ? string.Empty : $"{e.EmployeeNumber} - {e.FirstNameAr} {e.LastNameAr}")' Label="تصفية بحسب الموظف" Variant="Variant.Outlined" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" />
                             </MudItem>
                         </MudGrid>
                     </MudCardContent>
@@ -127,13 +121,7 @@
                 <MudCardContent>
                     <MudGrid>
                         <MudItem xs="12" md="4">
-                            <MudSelect T="int?" Value="selectedAllocFilterEmployeeId" ValueChanged="OnAllocFilterEmployeeChanged" Label="تصفية بحسب الموظف" Variant="Variant.Outlined" Clearable="true">
-                                <MudSelectItem T="int?" Value="@((int?)null)">كل الموظفين</MudSelectItem>
-                                @foreach (var emp in employees)
-                                {
-                                    <MudSelectItem T="int?" Value="@((int?)emp.Id)">@($"{emp.EmployeeNumber} - {emp.FirstNameAr} {emp.LastNameAr}")</MudSelectItem>
-                                }
-                            </MudSelect>
+                            <MudAutocomplete T="Employee" Value="employees.FirstOrDefault(e => e.Id == selectedAllocFilterEmployeeId)" ValueChanged="async (Employee? e) => await OnAllocFilterEmployeeChanged(e?.Id)" SearchFunc="SearchEmployees" ToStringFunc='@(e => e == null ? string.Empty : $"{e.EmployeeNumber} - {e.FirstNameAr} {e.LastNameAr}")' Label="تصفية بحسب الموظف" Variant="Variant.Outlined" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" />
                         </MudItem>
                         <MudItem xs="12" md="4">
                             <MudNumericField T="int?" Value="selectedAllocFilterYear" ValueChanged="OnAllocFilterYearChanged" Label="تصفية بحسب السنة" Variant="Variant.Outlined" Clearable="true" />
@@ -203,12 +191,7 @@
             <DataAnnotationsValidator />
             <MudGrid>
                 <MudItem xs="12">
-                    <MudSelect T="int" Value="leaveModel.EmployeeId" ValueChanged="async (val) => { leaveModel.EmployeeId = val; await OnLeaveDialogFieldsChanged(); }" Label="الموظف" Required="true" Variant="Variant.Outlined">
-                        @foreach (var emp in employees)
-                        {
-                            <MudSelectItem T="int" Value="@emp.Id">@($"{emp.EmployeeNumber} - {emp.FirstNameAr} {emp.LastNameAr}")</MudSelectItem>
-                        }
-                    </MudSelect>
+                    <MudAutocomplete T="Employee" Value="employees.FirstOrDefault(e => e.Id == leaveModel.EmployeeId)" ValueChanged="async (Employee? e) => { leaveModel.EmployeeId = e?.Id ?? 0; await OnLeaveDialogFieldsChanged(); }" SearchFunc="SearchEmployees" ToStringFunc='@(e => e == null ? string.Empty : $"{e.EmployeeNumber} - {e.FirstNameAr} {e.LastNameAr}")' Label="الموظف" Required="true" Variant="Variant.Outlined" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" />
                 </MudItem>
                 <MudItem xs="12">
                     <MudSelect T="LeaveType" Value="leaveModel.LeaveType" ValueChanged="async (val) => { leaveModel.LeaveType = val; await OnLeaveDialogFieldsChanged(); }" Label="نوع الإجازة" Required="true" Variant="Variant.Outlined">
@@ -292,12 +275,7 @@
                 @if (!isEditingAllocation)
                 {
                     <MudItem xs="12">
-                        <MudSelect T="int" @bind-Value="allocationModel.EmployeeId" Label="الموظف" Required="true" Variant="Variant.Outlined">
-                            @foreach (var emp in employees)
-                            {
-                                <MudSelectItem T="int" Value="@emp.Id">@($"{emp.EmployeeNumber} - {emp.FirstNameAr} {emp.LastNameAr}")</MudSelectItem>
-                            }
-                        </MudSelect>
+                        <MudAutocomplete T="Employee" Value="employees.FirstOrDefault(e => e.Id == allocationModel.EmployeeId)" ValueChanged="(Employee? e) => allocationModel.EmployeeId = e?.Id ?? 0" SearchFunc="SearchEmployees" ToStringFunc='@(e => e == null ? string.Empty : $"{e.EmployeeNumber} - {e.FirstNameAr} {e.LastNameAr}")' Label="الموظف" Required="true" Variant="Variant.Outlined" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" />
                     </MudItem>
                     <MudItem xs="12" md="6">
                         <MudSelect T="LeaveType" @bind-Value="allocationModel.LeaveType" Label="نوع الإجازة" Required="true" Variant="Variant.Outlined">
@@ -707,8 +685,16 @@
         };
     }
 
+    private Task<IEnumerable<Employee>> SearchEmployees(string value, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(employees.AsEnumerable());
+        return Task.FromResult(employees.Where(x => x.FirstNameAr.Contains(value, StringComparison.OrdinalIgnoreCase) || x.LastNameAr.Contains(value, StringComparison.OrdinalIgnoreCase) || x.EmployeeNumber.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+
     private class ErrorResponse
     {
         public string Message { get; set; } = string.Empty;
     }
 }
+
+

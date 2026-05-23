@@ -262,7 +262,7 @@
         {
             var s = searchString.ToLower();
             bool match = (e.FirstNameAr + " " + e.LastNameAr).ToLower().Contains(s)
-                      || (e.ContractNumber ?? "").ToLower().Contains(s)
+                      || (e.ContractNumber ?? string.Empty).ToLower().Contains(s)
                       || e.EmployeeNumber.ToLower().Contains(s);
             if (!match) return false;
         }
@@ -372,3 +372,4 @@
         }
     }
 }
+

@@ -176,8 +176,8 @@ else
                         <td>@line.LineOrder</td>
                         <td>@line.AccountCode</td>
                         <td>@line.AccountNameAr</td>
-                        <td>@(line.Description ?? "")</td>
-                        <td>@(line.CostCenterName ?? "")</td>
+                        <td>@(line.Description ?? string.Empty)</td>
+                        <td>@(line.CostCenterName ?? string.Empty)</td>
                         <td class="num debit">@(line.DebitAmount > 0 ? line.DebitAmount.ToString("N2") : "")</td>
                         <td class="num credit">@(line.CreditAmount > 0 ? line.CreditAmount.ToString("N2") : "")</td>
                     </tr>
@@ -247,3 +247,4 @@ else
         }
     }
 }
+

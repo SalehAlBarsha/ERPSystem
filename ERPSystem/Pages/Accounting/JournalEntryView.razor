@@ -140,7 +140,7 @@ else
                 <div class="d-flex align-center gap-2 flex-wrap flex-md-nowrap">
                     <div style="flex: 2; min-width: 180px;">
                         <MudAutocomplete T="AccountDto" Label="الحساب" @bind-Value="eLines[idx].Acc"
-                            SearchFunc="SearchAcc" ToStringFunc="@(a => a==null?"":$"{a.AccountCode} - {a.AccountNameAr}")"
+                            SearchFunc="SearchAcc" ToStringFunc='@(a => a==null? string.Empty:$"{a.AccountCode} - {a.AccountNameAr}")'
                             Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="15" />
                     </div>
                     <div style="flex: 1; min-width: 100px;">
@@ -154,7 +154,7 @@ else
                     </div>
                     <div style="flex: 1.5; min-width: 150px;" class="d-flex align-center gap-1">
                         <MudAutocomplete T="CostCenterDto" Label="م.تكلفة" @bind-Value="eLines[idx].CC"
-                            SearchFunc="SearchCC" ToStringFunc="@(c => c==null?"":$"{c.Code} - {c.NameAr}")"
+                            SearchFunc="SearchCC" ToStringFunc='@(c => c==null? string.Empty:$"{c.Code} - {c.NameAr}")'
                             Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="10" Clearable="true" />
                         <MudTooltip Text="إضافة مركز تكلفة جديد">
                             <MudIconButton Icon="@Icons.Material.Filled.Add" Size="Size.Small" Color="Color.Primary"
@@ -167,7 +167,7 @@ else
                     </div>
                     <div style="flex: 2; min-width: 160px;">
                         <MudAutocomplete T="PartyItem" Label="العميل / المورد" @bind-Value="eLines[idx].Party"
-                            SearchFunc="SearchParty" ToStringFunc="@(p => p==null?"":p.DisplayText)"
+                            SearchFunc="SearchParty" ToStringFunc='@(p => p==null? string.Empty:p.DisplayText)'
                             Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="10" Clearable="true" />
                     </div>
                     <div class="d-flex align-center justify-center" style="min-width: 40px;">
@@ -523,7 +523,7 @@ else
                         CostCenterId = l.CostCenter?.Id,
                         CustomerId = l.CustomerId,
                         VendorId = l.VendorId,
-                        Description = l.Description ?? "",
+                        Description = l.Description ?? string.Empty,
                         DebitAmount = l.DebitAmount,
                         CreditAmount = l.CreditAmount
                     }).ToList();
@@ -571,7 +571,7 @@ else
                 .Select(g => new JournalEntryLineInput
                 {
                     AccountId = g.Key.AccountId,
-                    Description = g.Key.Description ?? "",
+                    Description = g.Key.Description ?? string.Empty,
                     CustomerId = g.Key.CustomerId,
                     VendorId = g.Key.VendorId,
                     CostCenterId = null,
@@ -652,7 +652,7 @@ else
                 Party = party,
                 DbTxt = l.DebitAmount > 0 ? l.DebitAmount.ToString("G") : "",
                 CrTxt = l.CreditAmount > 0 ? l.CreditAmount.ToString("G") : "",
-                Desc = l.Description ?? ""
+                Desc = l.Description ?? string.Empty
             });
         }
         _edit = true;
@@ -820,3 +820,4 @@ else
         public string DisplayText => $"{Code} - {NameAr} ({(IsCustomer ? "عميل" : "مورد")})";
     }
 }
+

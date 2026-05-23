@@ -9,16 +9,9 @@
         <MudForm @ref="form" @bind-IsValid="@success">
             <MudGrid>
                 <MudItem xs="12" md="6">
-                    <MudSelect T="int?" Value="selectedParentId" ValueChanged="OnParentChanged" Label="الحساب الأب (اختياري)" Disabled="@IsEditMode">
-                        <MudSelectItem T="int?" Value="@null">لا يوجد (حساب رئيسي مستوى أول)</MudSelectItem>
-                        @foreach (var acc in ExistingAccounts.OrderBy(a => a.AccountCode))
-                        {
-                            @if (!IsEditMode || acc.Id != EditAccount?.Id)
-                            {
-                                <MudSelectItem T="int?" Value="acc.Id">@acc.AccountCode - @acc.AccountNameAr</MudSelectItem>
-                            }
-                        }
-                    </MudSelect>
+                    <MudAutocomplete T="AccountDto" Value="selectedParentAccount" ValueChanged="OnParentAccountChanged" Label="الحساب الأب (اختياري)" Disabled="@IsEditMode"
+                                     SearchFunc="SearchParentAccounts" ToStringFunc='@(a => a == null ? "لا يوجد (حساب رئيسي مستوى أول)" : $"{a.AccountCode} - {a.AccountNameAr}")'
+                                     Clearable="true" Variant="Variant.Outlined" MinCharacters="0" MaxItems="20" />
                 </MudItem>
                 <MudItem xs="12" md="6">
                     <MudTextField @bind-Value="accountCode" Label="رمز الحساب" Required="true"
@@ -76,6 +69,7 @@
     private bool success;
     private bool _saving;
     private int? selectedParentId;
+    private AccountDto? selectedParentAccount;
 
     // Form fields
     private string accountCode = string.Empty;
@@ -98,6 +92,10 @@
             openingBalance = EditAccount.OpeningBalance;
             isSummary = EditAccount.IsSummary;
             selectedParentId = EditAccount.ParentAccountId;
+            if (selectedParentId.HasValue)
+            {
+                selectedParentAccount = ExistingAccounts.FirstOrDefault(a => a.Id == selectedParentId.Value);
+            }
         }
     }
 
@@ -108,23 +106,23 @@
         return "أدخل الرمز يدوياً";
     }
 
-    private async Task OnParentChanged(int? parentId)
+    private async Task OnParentAccountChanged(AccountDto? parentAccount)
     {
-        selectedParentId = parentId;
+        selectedParentAccount = parentAccount;
+        selectedParentId = parentAccount?.Id;
 
-        if (parentId.HasValue)
+        if (selectedParentId.HasValue)
         {
             try
             {
-                var result = await Http.GetFromJsonAsync<NextCodeResponse>($"api/Accounts/next-code/{parentId.Value}");
+                var result = await Http.GetFromJsonAsync<NextCodeResponse>($"api/Accounts/next-code/{selectedParentId.Value}");
                 if (result != null)
                     accountCode = result.NextCode;
 
-                var parent = ExistingAccounts.FirstOrDefault(a => a.Id == parentId.Value);
-                if (parent != null)
+                if (parentAccount != null)
                 {
-                    accountType = parent.AccountType;
-                    accountNature = parent.AccountNature;
+                    accountType = parentAccount.AccountType;
+                    accountNature = parentAccount.AccountNature;
                 }
             }
             catch
@@ -138,6 +136,20 @@
         }
 
         StateHasChanged();
+    }
+
+    private Task<IEnumerable<AccountDto>> SearchParentAccounts(string value, CancellationToken token)
+    {
+        var query = ExistingAccounts.AsEnumerable();
+        if (IsEditMode)
+        {
+            query = query.Where(a => a.Id != EditAccount?.Id);
+        }
+
+        if (string.IsNullOrEmpty(value))
+            return Task.FromResult(query);
+
+        return Task.FromResult(query.Where(a => a.AccountCode.Contains(value, StringComparison.OrdinalIgnoreCase) || a.AccountNameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
     }
 
     private async Task Submit()
@@ -219,3 +231,4 @@
         public string NextCode { get; set; } = string.Empty;
     }
 }
+

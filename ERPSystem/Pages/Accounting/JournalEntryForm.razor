@@ -56,7 +56,7 @@
             <div class="d-flex align-center gap-2 flex-wrap flex-md-nowrap">
                 <div style="flex: 2; min-width: 180px;">
                     <MudAutocomplete T="AccountDto" Label="الحساب" @bind-Value="lines[index].SelectedAccount"
-                                     SearchFunc="@SearchAccounts" ToStringFunc="@(a => a == null ? "" : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                     SearchFunc="@SearchAccounts" ToStringFunc='@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")'
                                      Placeholder="اكتب رمز أو اسم الحساب..."
                                      Variant="Variant.Outlined" Margin="Margin.Dense"
                                      MinCharacters="0" ResetValueOnEmptyText="true" MaxItems="15" />
@@ -79,7 +79,7 @@
                 </div>
                 <div style="flex: 1.5; min-width: 150px;" class="d-flex align-center gap-1">
                     <MudAutocomplete T="CostCenterDto" Label="مركز التكلفة" @bind-Value="lines[index].SelectedCostCenter"
-                                     SearchFunc="@SearchCostCenters" ToStringFunc="@(c => c == null ? "" : $"{c.Code} - {c.NameAr}")"
+                                     SearchFunc="@SearchCostCenters" ToStringFunc='@(c => c == null ? string.Empty : $"{c.Code} - {c.NameAr}")'
                                      Placeholder="اختياري..." Clearable="true"
                                      Variant="Variant.Outlined" Margin="Margin.Dense"
                                      MinCharacters="0" ResetValueOnEmptyText="true" MaxItems="10" />
@@ -94,7 +94,7 @@
                 </div>
                 <div style="flex: 2; min-width: 160px;">
                     <MudAutocomplete T="PartyItem" Label="العميل / المورد" @bind-Value="lines[index].SelectedParty"
-                                     SearchFunc="@SearchParties" ToStringFunc="@(p => p == null ? "" : p.DisplayText)"
+                                     SearchFunc="@SearchParties" ToStringFunc='@(p => p == null ? string.Empty : p.DisplayText)'
                                      Placeholder="اختياري..." Clearable="true"
                                      Variant="Variant.Outlined" Margin="Margin.Dense"
                                      MinCharacters="0" ResetValueOnEmptyText="true" MaxItems="10" />
@@ -403,3 +403,4 @@
         public string DisplayText => $"{Code} - {NameAr} ({(IsCustomer ? "عميل" : "مورد")})";
     }
 }
+

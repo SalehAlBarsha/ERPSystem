@@ -34,7 +34,7 @@
                         </MudTd>
                         <MudTd DataLabel="مركز التكلفة">
                             <MudAutocomplete T="CostCenterDto" @bind-Value="context.CostCenter"
-                                             SearchFunc="@SearchCC" ToStringFunc="@(c => c == null ? "" : $"{c.Code} - {c.NameAr}")"
+                                             SearchFunc="@SearchCC" ToStringFunc='@(c => c == null ? string.Empty : $"{c.Code} - {c.NameAr}")'
                                              Placeholder="اختر مركز التكلفة..." Variant="Variant.Outlined" Margin="Margin.Dense"
                                              MinCharacters="0" ResetValueOnEmptyText="true" MaxItems="10" />
                         </MudTd>
@@ -73,7 +73,7 @@
                     <RowTemplate>
                         <MudTd>
                             <MudAutocomplete T="CostCenterDto" @bind-Value="context.CostCenter"
-                                             SearchFunc="@SearchCC" ToStringFunc="@(c => c == null ? "" : $"{c.Code} - {c.NameAr}")"
+                                             SearchFunc="@SearchCC" ToStringFunc='@(c => c == null ? string.Empty : $"{c.Code} - {c.NameAr}")'
                                              Placeholder="اختر مركز التكلفة..." Variant="Variant.Outlined" Margin="Margin.Dense"
                                              MinCharacters="0" ResetValueOnEmptyText="true" MaxItems="10" />
                         </MudTd>
@@ -147,7 +147,7 @@
                 AccountNameAr = l.AccountNameAr,
                 DebitAmount = l.DebitAmount,
                 CreditAmount = l.CreditAmount,
-                Description = l.Description ?? "",
+                Description = l.Description ?? string.Empty,
                 CustomerId = l.CustomerId,
                 VendorId = l.VendorId,
                 CostCenter = AllCostCenters.FirstOrDefault(c => c.Id == l.CostCenterId)
@@ -333,3 +333,4 @@
         public CostCenterDto? CostCenter { get; set; }
     }
 }
+

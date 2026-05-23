@@ -307,12 +307,20 @@
     // Role assignment dialog
     private bool isRolesDialogOpen = false;
     private AppUser? selectedUserForRoles;
-    private IReadOnlyCollection<int> selectedRoleIds = new HashSet<int>();
+    private HashSet<int> selectedRoleIds = new HashSet<int>();
 
     private void OnRoleIdsChanged(IEnumerable<int> values)
     {
         selectedRoleIds = values.ToHashSet();
     }
+
+    private Task<IEnumerable<AppRole>> SearchRoles(string value, CancellationToken token)
+    {
+        if (roles == null) return Task.FromResult(Enumerable.Empty<AppRole>());
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(roles.AsEnumerable());
+        return Task.FromResult(roles.Where(x => x.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+    private void AddRole(AppRole? item) { if (item != null) selectedRoleIds.Add(item.Id); }
 
     private void OpenRolesDialog(AppUser user)
     {
@@ -349,11 +357,11 @@
     // Permissions Dialog
     private bool isPermissionsDialogOpen = false;
     private AppUser? selectedUserForPermissions;
-    private IReadOnlyCollection<int> selectedAccountIds = new HashSet<int>();
-    private IReadOnlyCollection<int> selectedBankIds = new HashSet<int>();
-    private IReadOnlyCollection<int> selectedSafeIds = new HashSet<int>();
-    private IReadOnlyCollection<int> selectedCustomerCategoryIds = new HashSet<int>();
-    private IReadOnlyCollection<int> selectedVendorCategoryIds = new HashSet<int>();
+    private HashSet<int> selectedAccountIds = new HashSet<int>();
+    private HashSet<int> selectedBankIds = new HashSet<int>();
+    private HashSet<int> selectedSafeIds = new HashSet<int>();
+    private HashSet<int> selectedCustomerCategoryIds = new HashSet<int>();
+    private HashSet<int> selectedVendorCategoryIds = new HashSet<int>();
 
     private async Task OpenPermissionsDialog(AppUser user)
     {
@@ -382,6 +390,46 @@
         isPermissionsDialogOpen = false;
         selectedUserForPermissions = null;
     }
+
+    private Task<IEnumerable<BankDto>> SearchBanksForPermissions(string value, CancellationToken token)
+    {
+        if (allBanks == null) return Task.FromResult(Enumerable.Empty<BankDto>());
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(allBanks.AsEnumerable());
+        return Task.FromResult(allBanks.Where(x => x.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+    private void AddBankPermission(BankDto? item) { if (item != null) selectedBankIds.Add(item.Id); }
+
+    private Task<IEnumerable<SafeDto>> SearchSafesForPermissions(string value, CancellationToken token)
+    {
+        if (allSafes == null) return Task.FromResult(Enumerable.Empty<SafeDto>());
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(allSafes.AsEnumerable());
+        return Task.FromResult(allSafes.Where(x => x.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+    private void AddSafePermission(SafeDto? item) { if (item != null) selectedSafeIds.Add(item.Id); }
+
+    private Task<IEnumerable<AccountDto>> SearchAccountsForPermissions(string value, CancellationToken token)
+    {
+        if (allAccounts == null) return Task.FromResult(Enumerable.Empty<AccountDto>());
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(allAccounts.AsEnumerable());
+        return Task.FromResult(allAccounts.Where(a => a.AccountCode.Contains(value, StringComparison.OrdinalIgnoreCase) || a.AccountNameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+    private void AddAccountPermission(AccountDto? item) { if (item != null) selectedAccountIds.Add(item.Id); }
+
+    private Task<IEnumerable<CustomerCategoryDto>> SearchCustomerCategoriesForPermissions(string value, CancellationToken token)
+    {
+        if (allCustomerCategories == null) return Task.FromResult(Enumerable.Empty<CustomerCategoryDto>());
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(allCustomerCategories.AsEnumerable());
+        return Task.FromResult(allCustomerCategories.Where(x => x.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+    private void AddCustomerCategoryPermission(CustomerCategoryDto? item) { if (item != null) selectedCustomerCategoryIds.Add(item.Id); }
+
+    private Task<IEnumerable<VendorCategoryDto>> SearchVendorCategoriesForPermissions(string value, CancellationToken token)
+    {
+        if (allVendorCategories == null) return Task.FromResult(Enumerable.Empty<VendorCategoryDto>());
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(allVendorCategories.AsEnumerable());
+        return Task.FromResult(allVendorCategories.Where(x => x.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+    private void AddVendorCategoryPermission(VendorCategoryDto? item) { if (item != null) selectedVendorCategoryIds.Add(item.Id); }
 
     private async Task SaveUserPermissions()
     {
@@ -416,12 +464,10 @@
         <MudText Typo="Typo.h6">تحديد أدوار: @selectedUserForRoles?.FullNameAr</MudText>
     </TitleContent>
     <DialogContent>
-        <MudSelect T="int" SelectedValues="@selectedRoleIds" SelectedValuesChanged="OnRoleIdsChanged" MultiSelection="true" Label="الأدوار الممنوحة" Variant="Variant.Outlined">
-            @foreach (var role in roles)
-            {
-                <MudSelectItem Value="@role.Id">@role.NameAr</MudSelectItem>
-            }
-        </MudSelect>
+        <MudAutocomplete T="AppRole" Label="ابحث لإضافة دور" SearchFunc="SearchRoles" ValueChanged="AddRole" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" Variant="Variant.Outlined" Class="mb-1" ToStringFunc='@(r => r == null ? string.Empty : r.NameAr)' />
+        <div class="d-flex flex-wrap gap-2 mt-3">
+            @foreach (var id in selectedRoleIds) { var item = roles.FirstOrDefault(x => x.Id == id); if (item != null) { <MudChip T="string" Color="Color.Primary" OnClose="@(() => { selectedRoleIds.Remove(id); StateHasChanged(); })">@item.NameAr</MudChip> } }
+        </div>
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="CloseRolesDialog" Class="me-2">إلغاء</MudButton>
@@ -434,22 +480,31 @@
         <MudText Typo="Typo.h6">صلاحيات السجلات: @selectedUserForPermissions?.FullNameAr</MudText>
     </TitleContent>
     <DialogContent>
-        <div style="max-height: 400px; overflow-y: auto;">
-            <MudSelect T="int" @bind-SelectedValues="selectedBankIds" MultiSelection="true" SearchBox="true" SearchBoxAutoFocus="true" SearchBoxPlaceholder="بحث..." Label="البنوك" Variant="Variant.Outlined" Class="mb-3">
-                @foreach (var item in allBanks) { <MudSelectItem Value="@item.Id">@item.NameAr</MudSelectItem> }
-            </MudSelect>
-            <MudSelect T="int" @bind-SelectedValues="selectedSafeIds" MultiSelection="true" SearchBox="true" SearchBoxAutoFocus="true" SearchBoxPlaceholder="بحث..." Label="الخزائن" Variant="Variant.Outlined" Class="mb-3">
-                @foreach (var item in allSafes) { <MudSelectItem Value="@item.Id">@item.NameAr</MudSelectItem> }
-            </MudSelect>
-            <MudSelect T="int" @bind-SelectedValues="selectedAccountIds" MultiSelection="true" SearchBox="true" SearchBoxAutoFocus="true" SearchBoxPlaceholder="بحث..." Label="الحسابات (القيود)" Variant="Variant.Outlined" Class="mb-3">
-                @foreach (var item in allAccounts) { <MudSelectItem Value="@item.Id">@item.AccountCode - @item.AccountNameAr</MudSelectItem> }
-            </MudSelect>
-            <MudSelect T="int" @bind-SelectedValues="selectedCustomerCategoryIds" MultiSelection="true" SearchBox="true" SearchBoxAutoFocus="true" SearchBoxPlaceholder="بحث..." Label="تصنيفات العملاء" Variant="Variant.Outlined" Class="mb-3">
-                @foreach (var item in allCustomerCategories) { <MudSelectItem Value="@item.Id">@item.NameAr</MudSelectItem> }
-            </MudSelect>
-            <MudSelect T="int" @bind-SelectedValues="selectedVendorCategoryIds" MultiSelection="true" SearchBox="true" SearchBoxAutoFocus="true" SearchBoxPlaceholder="بحث..." Label="تصنيفات الموردين" Variant="Variant.Outlined" Class="mb-3">
-                @foreach (var item in allVendorCategories) { <MudSelectItem Value="@item.Id">@item.NameAr</MudSelectItem> }
-            </MudSelect>
+        <div style="max-height: 400px; overflow-y: auto; overflow-x: hidden; padding-right: 8px;">
+            <MudAutocomplete T="BankDto" Label="البنوك" SearchFunc="SearchBanksForPermissions" ValueChanged="AddBankPermission" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" Variant="Variant.Outlined" Class="mb-1" ToStringFunc='@(b => b == null ? string.Empty : b.NameAr)' />
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                @foreach (var id in selectedBankIds) { var item = allBanks.FirstOrDefault(x => x.Id == id); if (item != null) { <MudChip T="string" Color="Color.Primary" OnClose="@(() => { selectedBankIds.Remove(id); StateHasChanged(); })">@item.NameAr</MudChip> } }
+            </div>
+
+            <MudAutocomplete T="SafeDto" Label="الخزائن" SearchFunc="SearchSafesForPermissions" ValueChanged="AddSafePermission" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" Variant="Variant.Outlined" Class="mb-1" ToStringFunc='@(s => s == null ? string.Empty : s.NameAr)' />
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                @foreach (var id in selectedSafeIds) { var item = allSafes.FirstOrDefault(x => x.Id == id); if (item != null) { <MudChip T="string" Color="Color.Primary" OnClose="@(() => { selectedSafeIds.Remove(id); StateHasChanged(); })">@item.NameAr</MudChip> } }
+            </div>
+
+            <MudAutocomplete T="AccountDto" Label="الحسابات (القيود)" SearchFunc="SearchAccountsForPermissions" ValueChanged="AddAccountPermission" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" Variant="Variant.Outlined" Class="mb-1" ToStringFunc='@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")' />
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                @foreach (var id in selectedAccountIds) { var item = allAccounts.FirstOrDefault(x => x.Id == id); if (item != null) { <MudChip T="string" Color="Color.Primary" OnClose="@(() => { selectedAccountIds.Remove(id); StateHasChanged(); })">@item.AccountNameAr</MudChip> } }
+            </div>
+
+            <MudAutocomplete T="CustomerCategoryDto" Label="تصنيفات العملاء" SearchFunc="SearchCustomerCategoriesForPermissions" ValueChanged="AddCustomerCategoryPermission" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" Variant="Variant.Outlined" Class="mb-1" ToStringFunc='@(c => c == null ? string.Empty : c.NameAr)' />
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                @foreach (var id in selectedCustomerCategoryIds) { var item = allCustomerCategories.FirstOrDefault(x => x.Id == id); if (item != null) { <MudChip T="string" Color="Color.Primary" OnClose="@(() => { selectedCustomerCategoryIds.Remove(id); StateHasChanged(); })">@item.NameAr</MudChip> } }
+            </div>
+
+            <MudAutocomplete T="VendorCategoryDto" Label="تصنيفات الموردين" SearchFunc="SearchVendorCategoriesForPermissions" ValueChanged="AddVendorCategoryPermission" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" Variant="Variant.Outlined" Class="mb-1" ToStringFunc='@(v => v == null ? string.Empty : v.NameAr)' />
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                @foreach (var id in selectedVendorCategoryIds) { var item = allVendorCategories.FirstOrDefault(x => x.Id == id); if (item != null) { <MudChip T="string" Color="Color.Primary" OnClose="@(() => { selectedVendorCategoryIds.Remove(id); StateHasChanged(); })">@item.NameAr</MudChip> } }
+            </div>
         </div>
     </DialogContent>
     <DialogActions>
@@ -457,3 +512,4 @@
         <MudButton OnClick="SaveUserPermissions" Variant="Variant.Filled" Color="Color.Primary">حفظ</MudButton>
     </DialogActions>
 </MudDialog>
+

@@ -9,7 +9,7 @@
             <MudTextField @bind-Value="model.NameEn" Label="الاسم (إنجليزي)" Variant="Variant.Outlined" Class="mb-3" />
             
             <MudAutocomplete T="AccountDto" Label="الحساب المرتبط (شجرة الحسابات)" @bind-Value="selectedAccount"
-                             SearchFunc="@SearchAccounts" ToStringFunc="@(a => a == null ? "" : $"{a.AccountCode} - {a.AccountNameAr}")"
+                             SearchFunc="@SearchAccounts" ToStringFunc='@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")'
                              Variant="Variant.Outlined" Class="mb-3" Required="true" />
                              
             <MudSwitch @bind-Value="model.IsActive" Label="نشط" Color="Color.Primary" />
@@ -73,3 +73,4 @@
         }
     }
 }
+

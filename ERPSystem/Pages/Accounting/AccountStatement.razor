@@ -15,7 +15,7 @@
         <MudItem xs="12" md="4">
             <MudAutocomplete T="AccountDto" @bind-Value="selectedAccount"
                              SearchFunc="SearchAccount"
-                             ToStringFunc="@(a => a == null ? "" : $"{a.AccountCode} - {a.AccountNameAr}")"
+                             ToStringFunc='@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")'
                              Label="اختر الحساب" Variant="Variant.Outlined" Margin="Margin.Dense"
                              MinCharacters="0" MaxItems="20" Clearable="true" />
         </MudItem>
@@ -30,14 +30,14 @@
         <MudItem xs="12" md="2">
             <MudAutocomplete T="CostCenterDto" @bind-Value="selectedCostCenter"
                              SearchFunc="SearchCostCenter"
-                             ToStringFunc="@(c => c == null ? "" : $"{c.Code} - {c.NameAr}")"
+                             ToStringFunc='@(c => c == null ? string.Empty : $"{c.Code} - {c.NameAr}")'
                              Label="مركز التكلفة (اختياري)" Variant="Variant.Outlined" Margin="Margin.Dense"
                              MinCharacters="0" MaxItems="10" Clearable="true" />
         </MudItem>
         <MudItem xs="12" md="2">
             <MudAutocomplete T="PartyItem" @bind-Value="selectedParty"
                              SearchFunc="SearchParty"
-                             ToStringFunc="@(p => p == null ? "" : p.DisplayText)"
+                             ToStringFunc='@(p => p == null ? string.Empty : p.DisplayText)'
                              Label="العميل/المورد (اختياري)" Variant="Variant.Outlined" Margin="Margin.Dense"
                              MinCharacters="0" MaxItems="10" Clearable="true" />
         </MudItem>
@@ -345,3 +345,4 @@ else if (showResults && result != null)
         public string DisplayText => $"{Code} - {NameAr} ({(IsCustomer ? "عميل" : "مورد")})";
     }
 }
+

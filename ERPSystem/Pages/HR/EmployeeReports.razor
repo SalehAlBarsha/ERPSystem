@@ -136,7 +136,7 @@
                                 <MudTh>الحالة</MudTh>
                             </HeaderContent>
                             <RowTemplate>
-                                <MudTd>@(employees.FirstOrDefault(e => e.Id == context.EmployeeId)?.FirstNameAr ?? "-") @(employees.FirstOrDefault(e => e.Id == context.EmployeeId)?.LastNameAr ?? "")</MudTd>
+                                <MudTd>@(employees.FirstOrDefault(e => e.Id == context.EmployeeId)?.FirstNameAr ?? "-") @(employees.FirstOrDefault(e => e.Id == context.EmployeeId)?.LastNameAr ?? string.Empty)</MudTd>
                                 <MudTd>@context.DocumentType</MudTd>
                                 <MudTd>@context.DocumentNumber</MudTd>
                                 <MudTd>@context.ExpiryDate.ToString("yyyy/MM/dd")</MudTd>
@@ -244,3 +244,4 @@
         await JS.InvokeVoidAsync("window.print");
     }
 }
+

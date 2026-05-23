@@ -210,12 +210,7 @@
     <DialogContent>
         <MudGrid>
             <MudItem xs="12">
-                <MudSelect T="int" @bind-Value="targetFiscalPeriodId" Label="الفترة المالية المفتوحة" Variant="Variant.Outlined">
-                    @foreach (var p in openPeriods)
-                    {
-                        <MudSelectItem Value="@p.Id">@p.PeriodName</MudSelectItem>
-                    }
-                </MudSelect>
+                <MudAutocomplete T="FiscalPeriodDto" Value="openPeriods.FirstOrDefault(p => p.Id == targetFiscalPeriodId)" ValueChanged="(FiscalPeriodDto? p) => targetFiscalPeriodId = p?.Id ?? 0" SearchFunc="SearchPeriods" ToStringFunc='@(p => p == null ? string.Empty : p.PeriodName)' Label="الفترة المالية المفتوحة" Variant="Variant.Outlined" ResetValueOnEmptyText="true" CoerceValue="false" />
                 <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-2 d-block">
                     سيقوم النظام باحتساب أيام غياب الموظفين بناءً على سجلات الحضور والانصراف خلال فترة الشهر المحددة وتطبيق لوائح الخصم.
                 </MudText>
@@ -403,8 +398,15 @@
         }
     }
 
+    private Task<IEnumerable<FiscalPeriodDto>> SearchPeriods(string value, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(openPeriods.AsEnumerable());
+        return Task.FromResult(openPeriods.Where(x => x.PeriodName.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+
     private class ErrorResponse
     {
         public string Message { get; set; } = string.Empty;
     }
 }
+

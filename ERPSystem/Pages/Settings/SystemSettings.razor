@@ -203,8 +203,8 @@
                 { "ReportHeader", settingsModel.ReportHeader },
                 { "ReportFooter", settingsModel.ReportFooter },
                 { "EnableAuditLog", settingsModel.EnableAuditLog ? "true" : "false" },
-                { "PayrollExpenseAccountId", settingsModel.PayrollExpenseAccountId ?? "" },
-                { "PayrollPayableAccountId", settingsModel.PayrollPayableAccountId ?? "" },
+                { "PayrollExpenseAccountId", settingsModel.PayrollExpenseAccountId ?? string.Empty },
+                { "PayrollPayableAccountId", settingsModel.PayrollPayableAccountId ?? string.Empty },
                 { "HRAbsenceDeductionRate", settingsModel.HRAbsenceDeductionRate.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) },
                 { "HRGracePeriodMinutes", settingsModel.HRGracePeriodMinutes.ToString() }
             };
@@ -231,3 +231,4 @@
         }
     }
 }
+

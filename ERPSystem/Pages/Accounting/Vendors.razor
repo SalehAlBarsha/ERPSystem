@@ -17,13 +17,7 @@
             <MudItem xs="12" md="2"><MudTextField @bind-Value="newCmd.Phone" Label="الجوال" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
             <MudItem xs="12" md="2"><MudTextField @bind-Value="newCmd.TaxNumber" Label="الرقم الضريبي" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
             <MudItem xs="12" md="3">
-                <MudSelect T="int?" @bind-Value="newCmd.AccountId" Label="حساب المورد (دليل الحسابات)" Variant="Variant.Outlined" Margin="Margin.Dense">
-                    <MudSelectItem T="int?" Value="null">بدون ربط</MudSelectItem>
-                    @foreach(var acc in accounts)
-                    {
-                        <MudSelectItem T="int?" Value="@acc.Id">@acc.AccountCode - @acc.AccountNameAr</MudSelectItem>
-                    }
-                </MudSelect>
+                <MudAutocomplete T="AccountDto" Value="selectedAccount" ValueChanged="OnAccountSelected" Label="حساب المورد (دليل الحسابات)" Variant="Variant.Outlined" Margin="Margin.Dense" SearchFunc="SearchAccounts" ToStringFunc='@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")' Clearable="true" MinCharacters="0" MaxItems="20" />
             </MudItem>
             <MudItem xs="12" md="3">
                 <MudSelect T="int?" @bind-Value="newCmd.CategoryId" Label="التصنيف" Variant="Variant.Outlined" Margin="Margin.Dense">
@@ -74,6 +68,7 @@
     private List<AccountDto> accounts = new();
     private List<VendorCategoryDto> categories = new();
     private CreateVendorCommand newCmd = new();
+    private AccountDto? selectedAccount;
     private bool _busy;
     private string searchString = "";
 
@@ -85,6 +80,18 @@
         if (!string.IsNullOrEmpty(element.Phone) && element.Phone.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
         if (!string.IsNullOrEmpty(element.TaxNumber) && element.TaxNumber.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
         return false;
+    }
+
+    private Task<IEnumerable<AccountDto>> SearchAccounts(string value, CancellationToken token)
+    {
+        if (string.IsNullOrEmpty(value)) return Task.FromResult(accounts.AsEnumerable());
+        return Task.FromResult(accounts.Where(x => x.AccountCode.Contains(value, StringComparison.OrdinalIgnoreCase) || x.AccountNameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private void OnAccountSelected(AccountDto account)
+    {
+        selectedAccount = account;
+        newCmd.AccountId = account?.Id;
     }
 
     // Permissions now handled at category level
@@ -126,6 +133,7 @@
             {
                 Snackbar.Add("تمت الإضافة بنجاح", Severity.Success);
                 newCmd = new();
+                selectedAccount = null;
                 await LoadData();
             }
             else
@@ -137,3 +145,4 @@
         finally { _busy = false; }
     }
 }
+

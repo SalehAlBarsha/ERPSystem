@@ -56,13 +56,7 @@
                         <MudTextField T="string" Value="@searchString" ValueChanged="OnSearch" Placeholder="بحث بالاسم أو الرقم الوظيفي..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0" Clearable="true"></MudTextField>
                     </MudItem>
                     <MudItem xs="12" md="3">
-                        <MudSelect T="int?" Value="@filterDeptId" ValueChanged="OnFilterDeptChanged" Label="تصفية بالإدارة/القسم" Clearable="true">
-                            <MudSelectItem T="int?" Value="@((int?)null)">الكل</MudSelectItem>
-                            @foreach (var dept in departments)
-                            {
-                                <MudSelectItem T="int?" Value="@((int?)dept.Id)">@dept.NameAr</MudSelectItem>
-                            }
-                        </MudSelect>
+                        <MudAutocomplete T="Department" Value="departments.FirstOrDefault(d => d.Id == filterDeptId)" ValueChanged="(Department? d) => OnFilterDeptChanged(d?.Id)" SearchFunc="SearchFilterDepartments" ToStringFunc='@(d => d == null ? string.Empty : d.NameAr)' Label="تصفية بالإدارة/القسم" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" />
                     </MudItem>
                     <MudItem xs="12" md="3">
                         <MudSelect T="bool?" Value="@filterIsActive" ValueChanged="OnFilterIsActiveChanged" Label="تصفية بالحالة" Clearable="true">
@@ -72,13 +66,7 @@
                         </MudSelect>
                     </MudItem>
                     <MudItem xs="12" md="2">
-                        <MudSelect T="int?" Value="@filterPositionId" ValueChanged="OnFilterPositionChanged" Label="المسمى الوظيفي" Clearable="true">
-                            <MudSelectItem T="int?" Value="@((int?)null)">الكل</MudSelectItem>
-                            @foreach (var pos in positions)
-                            {
-                                <MudSelectItem T="int?" Value="@((int?)pos.Id)">@pos.TitleAr</MudSelectItem>
-                            }
-                        </MudSelect>
+                        <MudAutocomplete T="ERPSystem.Domain.HR.Entities.Position" Value="positions.FirstOrDefault(p => p.Id == filterPositionId)" ValueChanged="(ERPSystem.Domain.HR.Entities.Position? p) => OnFilterPositionChanged(p?.Id)" SearchFunc="SearchFilterPositions" ToStringFunc='@(p => p == null ? string.Empty : p.TitleAr)' Label="المسمى الوظيفي" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" />
                     </MudItem>
                 </MudGrid>
             </MudCardContent>
@@ -308,74 +296,26 @@
                         </MudItem>
 
                         <MudItem xs="12" md="4">
-                            <MudSelect T="int?" Value="selectedAdminId" ValueChanged="OnAdminChanged" Label="الإدارة" Required="true" Variant="Variant.Outlined" Clearable="true">
-                                <MudSelectItem T="int?" Value="@((int?)null)">اختر الإدارة...</MudSelectItem>
-                                @foreach (var dept in departments.Where(d => d.ParentDepartmentId == null))
-                                {
-                                    <MudSelectItem T="int?" Value="@((int?)dept.Id)">@dept.NameAr</MudSelectItem>
-                                }
-                            </MudSelect>
+                            <MudAutocomplete T="Department" Value="departments.FirstOrDefault(d => d.Id == selectedAdminId)" ValueChanged="(Department? d) => OnAdminChanged(d?.Id)" SearchFunc="SearchAdminDepartments" ToStringFunc='@(d => d == null ? string.Empty : d.NameAr)' Label="الإدارة" Required="true" Variant="Variant.Outlined" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" />
                         </MudItem>
                         <MudItem xs="12" md="4">
-                            <MudSelect T="int?" Value="selectedDeptId" ValueChanged="OnDeptChanged" Label="القسم" Variant="Variant.Outlined" Clearable="true" Disabled="@(selectedAdminId == null || !departments.Any(d => d.ParentDepartmentId == selectedAdminId))">
-                                <MudSelectItem T="int?" Value="@((int?)null)">اختر القسم...</MudSelectItem>
-                                @if (selectedAdminId != null)
-                                {
-                                    @foreach (var dept in departments.Where(d => d.ParentDepartmentId == selectedAdminId))
-                                    {
-                                        <MudSelectItem T="int?" Value="@((int?)dept.Id)">@dept.NameAr</MudSelectItem>
-                                    }
-                                }
-                            </MudSelect>
+                            <MudAutocomplete T="Department" Value="departments.FirstOrDefault(d => d.Id == selectedDeptId)" ValueChanged="(Department? d) => OnDeptChanged(d?.Id)" SearchFunc="SearchDepartments" ToStringFunc='@(d => d == null ? string.Empty : d.NameAr)' Label="القسم" Variant="Variant.Outlined" Clearable="true" Disabled="@(selectedAdminId == null || !departments.Any(d => d.ParentDepartmentId == selectedAdminId))" ResetValueOnEmptyText="true" CoerceValue="false" />
                         </MudItem>
                         <MudItem xs="12" md="4">
-                            <MudSelect T="int?" Value="selectedUnitId" ValueChanged="OnUnitChanged" Label="الوحدة" Variant="Variant.Outlined" Clearable="true" Disabled="@(selectedDeptId == null || !departments.Any(d => d.ParentDepartmentId == selectedDeptId))">
-                                <MudSelectItem T="int?" Value="@((int?)null)">اختر الوحدة...</MudSelectItem>
-                                @if (selectedDeptId != null)
-                                {
-                                    @foreach (var dept in departments.Where(d => d.ParentDepartmentId == selectedDeptId))
-                                    {
-                                        <MudSelectItem T="int?" Value="@((int?)dept.Id)">@dept.NameAr</MudSelectItem>
-                                    }
-                                }
-                            </MudSelect>
+                            <MudAutocomplete T="Department" Value="departments.FirstOrDefault(d => d.Id == selectedUnitId)" ValueChanged="(Department? d) => OnUnitChanged(d?.Id)" SearchFunc="SearchUnits" ToStringFunc='@(d => d == null ? string.Empty : d.NameAr)' Label="الوحدة" Variant="Variant.Outlined" Clearable="true" Disabled="@(selectedDeptId == null || !departments.Any(d => d.ParentDepartmentId == selectedDeptId))" ResetValueOnEmptyText="true" CoerceValue="false" />
                         </MudItem>
                         <MudItem xs="12" md="6">
-                            <MudSelect T="int?" @bind-Value="employeeModel.PositionId" Label="المسمى الوظيفي" Required="true" Variant="Variant.Outlined" Clearable="true" Disabled="@(selectedAdminId == null)">
-                                <MudSelectItem T="int?" Value="@((int?)null)">اختر الوظيفة...</MudSelectItem>
-                                @foreach (var pos in GetFilteredPositions())
-                                {
-                                    <MudSelectItem T="int?" Value="@((int?)pos.Id)">@pos.TitleAr</MudSelectItem>
-                                }
-                            </MudSelect>
+                            <MudAutocomplete T="ERPSystem.Domain.HR.Entities.Position" Value="positions.FirstOrDefault(p => p.Id == employeeModel.PositionId)" ValueChanged="(ERPSystem.Domain.HR.Entities.Position? p) => { employeeModel.PositionId = p?.Id; ResetPositionIfInvalid(); }" SearchFunc="SearchPositions" ToStringFunc='@(p => p == null ? string.Empty : p.TitleAr)' Label="المسمى الوظيفي" Required="true" Variant="Variant.Outlined" Clearable="true" Disabled="@(selectedAdminId == null)" ResetValueOnEmptyText="true" CoerceValue="false" />
                         </MudItem>
 
                         <MudItem xs="12" md="6">
-                            <MudSelect T="int?" @bind-Value="employeeModel.UserId" Label="ربط بمستخدم النظام" Variant="Variant.Outlined" Clearable="true">
-                                <MudSelectItem T="int?" Value="@((int?)null)">لا يوجد (غير مرتبط)</MudSelectItem>
-                                @foreach (var user in users)
-                                {
-                                    <MudSelectItem T="int?" Value="@((int?)user.Id)">@($"{user.FullNameAr} ({user.Username})")</MudSelectItem>
-                                }
-                            </MudSelect>
+                            <MudAutocomplete T="AppUser" Value="users.FirstOrDefault(u => u.Id == employeeModel.UserId)" ValueChanged="(AppUser? u) => employeeModel.UserId = u?.Id" SearchFunc="SearchUsers" ToStringFunc='@(u => u == null ? string.Empty : $"{u.FullNameAr} ({u.Username})")' Label="ربط بمستخدم النظام" Variant="Variant.Outlined" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" />
                         </MudItem>
                         <MudItem xs="12" md="6">
-                            <MudSelect T="int?" @bind-Value="employeeModel.AttendancePolicyId" Label="لائحة الحضور والانصراف" Variant="Variant.Outlined" Clearable="true">
-                                <MudSelectItem T="int?" Value="@((int?)null)">لائحة الدوام الافتراضية</MudSelectItem>
-                                @foreach (var policy in attendancePolicies)
-                                {
-                                    <MudSelectItem T="int?" Value="@((int?)policy.Id)">@policy.NameAr</MudSelectItem>
-                                }
-                            </MudSelect>
+                            <MudAutocomplete T="ERPSystem.Application.HR.AttendancePolicies.AttendancePolicyDto" Value="attendancePolicies.FirstOrDefault(p => p.Id == employeeModel.AttendancePolicyId)" ValueChanged="(ERPSystem.Application.HR.AttendancePolicies.AttendancePolicyDto? p) => employeeModel.AttendancePolicyId = p?.Id" SearchFunc="SearchPolicies" ToStringFunc='@(p => p == null ? string.Empty : p.NameAr)' Label="لائحة الحضور والانصراف" Variant="Variant.Outlined" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" />
                         </MudItem>
                         <MudItem xs="12" md="6">
-                            <MudSelect T="int?" @bind-Value="employeeModel.CostCenterId" Label="مركز التكلفة" Variant="Variant.Outlined" Clearable="true">
-                                <MudSelectItem T="int?" Value="@((int?)null)">عام / غير محدد</MudSelectItem>
-                                @foreach (var cc in costCenters)
-                                {
-                                    <MudSelectItem T="int?" Value="@((int?)cc.Id)">@($"{cc.Code} - {cc.NameAr}")</MudSelectItem>
-                                }
-                            </MudSelect>
+                            <MudAutocomplete T="CostCenterDto" Value="costCenters.FirstOrDefault(c => c.Id == employeeModel.CostCenterId)" ValueChanged="(CostCenterDto? c) => employeeModel.CostCenterId = c?.Id" SearchFunc="SearchCostCenters" ToStringFunc='@(c => c == null ? string.Empty : $"{c.Code} - {c.NameAr}")' Label="مركز التكلفة" Variant="Variant.Outlined" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" />
                         </MudItem>
                         <MudItem xs="12" md="6" Class="d-flex align-center">
                             <MudSwitch @bind-Value="employeeModel.IsActive" Label="الموظف نشط" Color="Color.Primary" />
@@ -1822,6 +1762,56 @@
         }
     }
 
+    private Task<IEnumerable<Department>> SearchFilterDepartments(string value, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(departments.AsEnumerable());
+        return Task.FromResult(departments.Where(x => x.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+    private Task<IEnumerable<ERPSystem.Domain.HR.Entities.Position>> SearchFilterPositions(string value, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(positions.AsEnumerable());
+        return Task.FromResult(positions.Where(x => x.TitleAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+    private Task<IEnumerable<Department>> SearchAdminDepartments(string value, CancellationToken token)
+    {
+        var admins = departments.Where(d => d.ParentDepartmentId == null);
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(admins);
+        return Task.FromResult(admins.Where(x => x.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+    private Task<IEnumerable<Department>> SearchDepartments(string value, CancellationToken token)
+    {
+        var depts = departments.Where(d => d.ParentDepartmentId == selectedAdminId);
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(depts);
+        return Task.FromResult(depts.Where(x => x.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+    private Task<IEnumerable<Department>> SearchUnits(string value, CancellationToken token)
+    {
+        var units = departments.Where(d => d.ParentDepartmentId == selectedDeptId);
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(units);
+        return Task.FromResult(units.Where(x => x.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+    private Task<IEnumerable<ERPSystem.Domain.HR.Entities.Position>> SearchPositions(string value, CancellationToken token)
+    {
+        var pos = GetFilteredPositions();
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(pos);
+        return Task.FromResult(pos.Where(x => x.TitleAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+    private Task<IEnumerable<AppUser>> SearchUsers(string value, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(users.AsEnumerable());
+        return Task.FromResult(users.Where(x => x.FullNameAr.Contains(value, StringComparison.OrdinalIgnoreCase) || x.Username.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+    private Task<IEnumerable<ERPSystem.Application.HR.AttendancePolicies.AttendancePolicyDto>> SearchPolicies(string value, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(attendancePolicies.AsEnumerable());
+        return Task.FromResult(attendancePolicies.Where(x => x.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+    private Task<IEnumerable<CostCenterDto>> SearchCostCenters(string value, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(costCenters.AsEnumerable());
+        return Task.FromResult(costCenters.Where(x => x.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase) || x.Code.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+
     private void OpenIdCardDialog(Employee emp)
     {
         selectedEmployeeForIdCard = emp;
@@ -1833,3 +1823,5 @@
         await JS.InvokeVoidAsync("window.print");
     }
 }
+
+

@@ -336,7 +336,7 @@
                     CostCenterId = l.CostCenter?.Id,
                     CustomerId = l.CustomerId,
                     VendorId = l.VendorId,
-                    Description = l.Description ?? "",
+                    Description = l.Description ?? string.Empty,
                     DebitAmount = l.DebitAmount,
                     CreditAmount = l.CreditAmount
                 }).ToList();
@@ -378,7 +378,7 @@
             .Select(g => new JournalEntryLineInput
             {
                 AccountId = g.Key.AccountId,
-                Description = g.Key.Description ?? "",
+                Description = g.Key.Description ?? string.Empty,
                 CustomerId = g.Key.CustomerId,
                 VendorId = g.Key.VendorId,
                 CostCenterId = null,
@@ -430,3 +430,4 @@
         }
     }
 }
+

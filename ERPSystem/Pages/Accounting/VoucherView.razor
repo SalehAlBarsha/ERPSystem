@@ -187,7 +187,7 @@ else
             {
                 <MudItem xs="12" md="4">
                     <MudAutocomplete T="AccountDto" @bind-Value="eSelectedHeaderAccount" Label="الحساب الفرعي"
-                                     SearchFunc="@SearchAccounts" ToStringFunc="@(a => a == null ? "" : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                     SearchFunc="@SearchAccounts" ToStringFunc='@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")'
                                      Variant="Variant.Outlined" Required="true" />
                 </MudItem>
             }
@@ -230,17 +230,17 @@ else
             <RowTemplate Context="line">
                 <MudTd>
                     <MudAutocomplete T="AccountDto" @bind-Value="line.Account"
-                                     SearchFunc="@SearchAccounts" ToStringFunc="@(a => a == null ? "" : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                     SearchFunc="@SearchAccounts" ToStringFunc='@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")'
                                      Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="15" Required="true" />
                 </MudTd>
                 <MudTd>
                     <MudAutocomplete T="PartyUI" @bind-Value="line.Party"
-                                     SearchFunc="@SearchParties" ToStringFunc="@(p => p == null ? "" : $"{p.Code} - {p.NameAr} ({(p.Type == "Customer" ? "عميل" : "مورد")})")"
+                                     SearchFunc="@SearchParties" ToStringFunc='@(p => p == null ? string.Empty : $"{p.Code} - {p.NameAr} ({(p.Type == "Customer" ? "عميل" : "مورد")})")'
                                      Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="10" Clearable="true" />
                 </MudTd>
                 <MudTd>
                     <MudAutocomplete T="CostCenterDto" @bind-Value="line.CostCenter"
-                                     SearchFunc="@SearchCostCenters" ToStringFunc="@(c => c == null ? "" : $"{c.Code} - {c.NameAr}")"
+                                     SearchFunc="@SearchCostCenters" ToStringFunc='@(c => c == null ? string.Empty : $"{c.Code} - {c.NameAr}")'
                                      Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="10" Clearable="true" />
                 </MudTd>
                 <MudTd>
@@ -669,3 +669,4 @@ else
         }
     }
 }
+

@@ -240,12 +240,7 @@
         <MudTabPanel Text="سجل الموظف التفصيلي" Icon="@Icons.Material.Filled.PersonSearch" PanelClass="pa-6">
             <MudGrid Class="mb-4" Spacing="2">
                 <MudItem xs="12" md="4">
-                    <MudSelect T="int?" @bind-Value="reportEmployeeId" Label="الموظف" Variant="Variant.Outlined" Required="true" Clearable="true">
-                        @foreach (var emp in employees)
-                        {
-                            <MudSelectItem T="int?" Value="@((int?)emp.Id)">@($"{emp.EmployeeNumber} - {emp.FirstNameAr} {emp.LastNameAr}")</MudSelectItem>
-                        }
-                    </MudSelect>
+                    <MudAutocomplete T="Employee" Value="employees.FirstOrDefault(e => e.Id == reportEmployeeId)" ValueChanged="(Employee? e) => reportEmployeeId = e?.Id" SearchFunc="SearchEmployees" ToStringFunc='@(e => e == null ? string.Empty : $"{e.EmployeeNumber} - {e.FirstNameAr} {e.LastNameAr}")' Label="الموظف" Variant="Variant.Outlined" Required="true" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" />
                 </MudItem>
                 <MudItem xs="6" md="3">
                     <MudSelect T="int" @bind-Value="reportYear" Label="السنة" Variant="Variant.Outlined">
@@ -511,12 +506,7 @@
         <MudTabPanel Text="تقويم الحضور الشهري" Icon="@Icons.Material.Filled.CalendarMonth" PanelClass="pa-3">
             <MudGrid Class="mb-4" Spacing="2">
                 <MudItem xs="12" md="6">
-                    <MudSelect T="int?" Value="calEmployeeId" ValueChanged="OnCalEmployeeIdChanged" Label="الموظف" Variant="Variant.Outlined" Required="true" Clearable="true" Margin="Margin.Dense">
-                        @foreach (var emp in employees)
-                        {
-                            <MudSelectItem T="int?" Value="@((int?)emp.Id)">@($"{emp.EmployeeNumber} - {emp.FirstNameAr} {emp.LastNameAr}")</MudSelectItem>
-                        }
-                    </MudSelect>
+                    <MudAutocomplete T="Employee" Value="employees.FirstOrDefault(e => e.Id == calEmployeeId)" ValueChanged="(Employee? e) => OnCalEmployeeIdChanged(e?.Id)" SearchFunc="SearchEmployees" ToStringFunc='@(e => e == null ? string.Empty : $"{e.EmployeeNumber} - {e.FirstNameAr} {e.LastNameAr}")' Label="الموظف" Variant="Variant.Outlined" Required="true" Clearable="true" Margin="Margin.Dense" ResetValueOnEmptyText="true" CoerceValue="false" />
                 </MudItem>
                 <MudItem xs="6" md="3">
                     <MudSelect T="int" Value="calYear" ValueChanged="OnCalYearChanged" Label="السنة" Variant="Variant.Outlined" Margin="Margin.Dense">
@@ -694,13 +684,7 @@
                     <MudCardContent>
                         <MudGrid>
                             <MudItem xs="12" md="4">
-                                <MudSelect T="int?" Value="selectedCorrectionEmployeeId" ValueChanged="OnCorrectionFilterEmployeeChanged" Label="تصفية بحسب الموظف" Variant="Variant.Outlined" Clearable="true" Dense="true" Margin="Margin.Dense">
-                                    <MudSelectItem T="int?" Value="@((int?)null)">كل الموظفين</MudSelectItem>
-                                    @foreach (var emp in employees)
-                                    {
-                                        <MudSelectItem T="int?" Value="@((int?)emp.Id)">@($"{emp.EmployeeNumber} - {emp.FirstNameAr} {emp.LastNameAr}")</MudSelectItem>
-                                    }
-                                </MudSelect>
+                                <MudAutocomplete T="Employee" Value="employees.FirstOrDefault(e => e.Id == selectedCorrectionEmployeeId)" ValueChanged="(Employee? e) => OnCorrectionFilterEmployeeChanged(e?.Id)" SearchFunc="SearchEmployees" ToStringFunc='@(e => e == null ? string.Empty : $"{e.EmployeeNumber} - {e.FirstNameAr} {e.LastNameAr}")' Label="تصفية بحسب الموظف" Variant="Variant.Outlined" Clearable="true" Dense="true" Margin="Margin.Dense" ResetValueOnEmptyText="true" CoerceValue="false" />
                             </MudItem>
                             <MudItem xs="12" md="4">
                                 <MudSelect T="LeaveStatus?" Value="selectedCorrectionStatus" ValueChanged="OnCorrectionFilterStatusChanged" Label="تصفية بحسب الحالة" Variant="Variant.Outlined" Clearable="true" Dense="true" Margin="Margin.Dense">
@@ -872,12 +856,7 @@
             <MudForm @ref="correctionForm" @bind-IsValid="isCorrectionFormValid">
                 <MudGrid>
                     <MudItem xs="12">
-                        <MudSelect T="int" @bind-Value="newCorrection.EmployeeId" Label="الموظف" Variant="Variant.Outlined" Required="true">
-                            @foreach (var emp in employees)
-                            {
-                                <MudSelectItem T="int" Value="@emp.Id">@($"{emp.EmployeeNumber} - {emp.FirstNameAr} {emp.LastNameAr}")</MudSelectItem>
-                            }
-                        </MudSelect>
+                        <MudAutocomplete T="Employee" Value="employees.FirstOrDefault(e => e.Id == newCorrection.EmployeeId)" ValueChanged="(Employee? e) => newCorrection.EmployeeId = e?.Id ?? 0" SearchFunc="SearchEmployees" ToStringFunc='@(e => e == null ? string.Empty : $"{e.EmployeeNumber} - {e.FirstNameAr} {e.LastNameAr}")' Label="الموظف" Variant="Variant.Outlined" Required="true" ResetValueOnEmptyText="true" CoerceValue="false" />
                     </MudItem>
                     <MudItem xs="12" md="6">
                         <MudDatePicker @bind-Date="newCorrectionDate" Label="التاريخ" Variant="Variant.Outlined" Required="true" />
@@ -1006,7 +985,7 @@
     {
         public string Convert(TimeSpan? value)
         {
-            return value?.ToString(@"hh\:mm") ?? "";
+            return value?.ToString(@"hh\:mm") ?? string.Empty;
         }
 
         public TimeSpan? ConvertBack(string value)
@@ -1891,8 +1870,16 @@
         }
     }
 
+    private Task<IEnumerable<Employee>> SearchEmployees(string value, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(employees.AsEnumerable());
+        return Task.FromResult(employees.Where(x => x.FirstNameAr.Contains(value, StringComparison.OrdinalIgnoreCase) || x.LastNameAr.Contains(value, StringComparison.OrdinalIgnoreCase) || x.EmployeeNumber.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+
     private class ErrorResponse
     {
         public string Message { get; set; } = string.Empty;
     }
 }
+
+
