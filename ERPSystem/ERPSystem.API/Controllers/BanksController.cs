@@ -6,16 +6,22 @@ namespace ERPSystem.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Microsoft.AspNetCore.Authorization.Authorize(Policy = "MasterData.Banks")]
 public class BanksController : ControllerBase
 {
     private readonly IMediator _mediator;
     public BanksController(IMediator mediator) => _mediator = mediator;
 
     [HttpGet]
-    public async Task<IActionResult> Get() => Ok(await _mediator.Send(new GetBanksQuery()));
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Banks.View")]
+    public async Task<IActionResult> Get()
+    {
+        var query = new GetBanksQuery();
+        if (!User.IsInRole("Admin")) query.UserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        return Ok(await _mediator.Send(query));
+    }
 
     [HttpPost]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Banks.Create")]
     public async Task<IActionResult> Create([FromBody] CreateBankCommand command)
     {
         try { return Ok(new { Id = await _mediator.Send(command) }); }
@@ -23,6 +29,7 @@ public class BanksController : ControllerBase
     }
 
     [HttpPut("{id}")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Banks.Edit")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateBankCommand command)
     {
         try { command.Id = id; await _mediator.Send(command); return Ok(new { Success = true }); }

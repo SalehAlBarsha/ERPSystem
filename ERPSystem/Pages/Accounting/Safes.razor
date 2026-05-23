@@ -12,7 +12,7 @@
         <MudText Typo="Typo.h6">إدارة الخزائن</MudText>
         <MudSpacer />
         <MudTextField @bind-Value="searchString" Placeholder="بحث بالاسم، الحساب..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Style="max-width:300px;" Immediate="true" Clearable="true" />
-        <AuthorizeView Policy="MasterData.Safes" Context="authContext">
+        <AuthorizeView Policy="Safes.Create" Context="authContext">
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OpenAddDialog" StartIcon="@Icons.Material.Filled.Add">
                 إضافة خزينة
             </MudButton>
@@ -48,7 +48,7 @@ else
                 </MudChip>
             </MudTd>
             <MudTd DataLabel="الإجراءات">
-                <AuthorizeView Policy="MasterData.Safes" Context="authContext">
+                <AuthorizeView Policy="Safes.Edit" Context="authContext">
                     <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEditDialog(context))" />
                 </AuthorizeView>
             </MudTd>

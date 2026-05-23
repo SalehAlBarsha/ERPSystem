@@ -31,7 +31,7 @@ else
                 <MudButton Variant="@(displayLevel == 0 ? Variant.Filled : Variant.Outlined)"
                            OnClick="@(() => SetDisplayLevel(0))">الكل</MudButton>
             </MudButtonGroup>
-            <AuthorizeView Policy="MasterData.Accounts" Context="authContext">
+            <AuthorizeView Policy="Accounts.Create" Context="authContext">
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
                            OnClick="OpenAddDialog">حساب جديد</MudButton>
             </AuthorizeView>
@@ -103,9 +103,11 @@ else
                         </td>
                         @* Actions *@
                         <td>
-                            <AuthorizeView Policy="MasterData.Accounts" Context="authContext">
+                            <AuthorizeView Policy="Accounts.Edit" Context="authContext">
                                 <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary"
                                                OnClick="@(() => OpenEditDialog(account))" />
+                            </AuthorizeView>
+                            <AuthorizeView Policy="Accounts.Delete" Context="authContext">
                                 <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
                                                OnClick="@(() => DeleteAccount(account))" />
                             </AuthorizeView>

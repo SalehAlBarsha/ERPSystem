@@ -6,7 +6,7 @@
 
 <MudText Typo="Typo.h5" Class="mb-4">إدارة الموردين</MudText>
 
-<AuthorizeView Policy="MasterData.Vendors" Context="authContext">
+<AuthorizeView Policy="Vendors.Create" Context="authContext">
     <MudPaper Class="pa-4 mb-4" Elevation="2">
         <MudGrid>
             <MudItem xs="12" md="2"><MudTextField @bind-Value="newCmd.Code" Label="رمز المورد" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>

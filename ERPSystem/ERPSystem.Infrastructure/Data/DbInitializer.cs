@@ -117,12 +117,40 @@ public static class DbInitializer
             new Permission { Code = "Settings.Users", NameAr = "إدارة المستخدمين", Module = "System", Group = "Settings" },
             new Permission { Code = "Settings.Roles", NameAr = "إدارة الأدوار", Module = "System", Group = "Settings" },
 
-            new Permission { Code = "MasterData.Accounts", NameAr = "دليل الحسابات", Module = "Accounting", Group = "MasterData" },
-            new Permission { Code = "MasterData.Customers", NameAr = "العملاء", Module = "Accounting", Group = "MasterData" },
-            new Permission { Code = "MasterData.Vendors", NameAr = "الموردين", Module = "Accounting", Group = "MasterData" },
-            new Permission { Code = "MasterData.Banks", NameAr = "البنوك", Module = "Accounting", Group = "MasterData" },
-            new Permission { Code = "MasterData.Safes", NameAr = "الخزائن", Module = "Accounting", Group = "MasterData" },
-            new Permission { Code = "MasterData.Currencies", NameAr = "العملات", Module = "Accounting", Group = "MasterData" },
+            new Permission { Code = "Accounts.View", NameAr = "عرض دليل الحسابات", Module = "Accounting", Group = "Accounts" },
+            new Permission { Code = "Accounts.Create", NameAr = "إضافة حساب", Module = "Accounting", Group = "Accounts" },
+            new Permission { Code = "Accounts.Edit", NameAr = "تعديل حساب", Module = "Accounting", Group = "Accounts" },
+            new Permission { Code = "Accounts.Delete", NameAr = "حذف حساب", Module = "Accounting", Group = "Accounts" },
+
+            new Permission { Code = "Banks.View", NameAr = "عرض البنوك", Module = "Accounting", Group = "Banks" },
+            new Permission { Code = "Banks.Create", NameAr = "إضافة بنك", Module = "Accounting", Group = "Banks" },
+            new Permission { Code = "Banks.Edit", NameAr = "تعديل بنك", Module = "Accounting", Group = "Banks" },
+            new Permission { Code = "Banks.Delete", NameAr = "حذف بنك", Module = "Accounting", Group = "Banks" },
+
+            new Permission { Code = "Safes.View", NameAr = "عرض الخزائن", Module = "Accounting", Group = "Safes" },
+            new Permission { Code = "Safes.Create", NameAr = "إضافة خزينة", Module = "Accounting", Group = "Safes" },
+            new Permission { Code = "Safes.Edit", NameAr = "تعديل خزينة", Module = "Accounting", Group = "Safes" },
+            new Permission { Code = "Safes.Delete", NameAr = "حذف خزينة", Module = "Accounting", Group = "Safes" },
+
+            new Permission { Code = "Customers.View", NameAr = "عرض العملاء", Module = "Accounting", Group = "Customers" },
+            new Permission { Code = "Customers.Create", NameAr = "إضافة عميل", Module = "Accounting", Group = "Customers" },
+            new Permission { Code = "Customers.Edit", NameAr = "تعديل عميل", Module = "Accounting", Group = "Customers" },
+            new Permission { Code = "Customers.Delete", NameAr = "حذف عميل", Module = "Accounting", Group = "Customers" },
+
+            new Permission { Code = "Vendors.View", NameAr = "عرض الموردين", Module = "Accounting", Group = "Vendors" },
+            new Permission { Code = "Vendors.Create", NameAr = "إضافة مورد", Module = "Accounting", Group = "Vendors" },
+            new Permission { Code = "Vendors.Edit", NameAr = "تعديل مورد", Module = "Accounting", Group = "Vendors" },
+            new Permission { Code = "Vendors.Delete", NameAr = "حذف مورد", Module = "Accounting", Group = "Vendors" },
+
+            new Permission { Code = "CostCenters.View", NameAr = "عرض مراكز التكلفة", Module = "Accounting", Group = "CostCenters" },
+            new Permission { Code = "CostCenters.Create", NameAr = "إضافة مركز تكلفة", Module = "Accounting", Group = "CostCenters" },
+            new Permission { Code = "CostCenters.Edit", NameAr = "تعديل مركز تكلفة", Module = "Accounting", Group = "CostCenters" },
+            new Permission { Code = "CostCenters.Delete", NameAr = "حذف مركز تكلفة", Module = "Accounting", Group = "CostCenters" },
+
+            new Permission { Code = "Currencies.View", NameAr = "عرض العملات", Module = "Accounting", Group = "Currencies" },
+            new Permission { Code = "Currencies.Create", NameAr = "إضافة عملة", Module = "Accounting", Group = "Currencies" },
+            new Permission { Code = "Currencies.Edit", NameAr = "تعديل عملة", Module = "Accounting", Group = "Currencies" },
+            new Permission { Code = "Currencies.Delete", NameAr = "حذف عملة", Module = "Accounting", Group = "Currencies" },
             
             // HR Modules (Employees, Contracts, Leaves, Attendance, Payroll)
             new Permission { Code = "Employees.View", NameAr = "عرض الموظفين", Module = "HR", Group = "Employees" },

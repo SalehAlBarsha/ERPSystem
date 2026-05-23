@@ -42,7 +42,7 @@
 
     <div class="erp-nav-divider"></div>
     <div class="erp-nav-label">الإعدادات</div>
-    <AuthorizeView Policy="MasterData.Accounts">
+    <AuthorizeView Policy="Accounts.View">
         <a href="/accounting/chart-of-accounts" class="erp-nav-item @IsActive("/accounting/chart-of-accounts")">
             <MudIcon Icon="@Icons.Material.Filled.AccountTree" class="nav-icon" Size="Size.Small" />
             <span>دليل الحسابات</span>
@@ -54,37 +54,37 @@
             <span>السنوات المالية</span>
         </a>
     </AuthorizeView>
-    <AuthorizeView Policy="MasterData.Currencies">
+    <AuthorizeView Policy="Currencies.View">
         <a href="/accounting/currencies" class="erp-nav-item @IsActive("/accounting/currencies")">
             <MudIcon Icon="@Icons.Material.Filled.AttachMoney" class="nav-icon" Size="Size.Small" />
             <span>العملات</span>
         </a>
     </AuthorizeView>
-    <AuthorizeView Policy="MasterData.Accounts">
+    <AuthorizeView Policy="CostCenters.View">
         <a href="/accounting/cost-centers" class="erp-nav-item @IsActive("/accounting/cost-centers")">
             <MudIcon Icon="@Icons.Material.Filled.AccountTree" class="nav-icon" Size="Size.Small" />
             <span>مراكز التكلفة</span>
         </a>
     </AuthorizeView>
-    <AuthorizeView Policy="MasterData.Customers">
+    <AuthorizeView Policy="Customers.View">
         <a href="/accounting/customers" class="erp-nav-item @IsActive("/accounting/customers")">
             <MudIcon Icon="@Icons.Material.Filled.People" class="nav-icon" Size="Size.Small" />
             <span>العملاء</span>
         </a>
     </AuthorizeView>
-    <AuthorizeView Policy="MasterData.Safes">
+    <AuthorizeView Policy="Safes.View">
         <a href="/accounting/safes" class="erp-nav-item @IsActive("/accounting/safes")">
             <MudIcon Icon="@Icons.Material.Filled.AccountBalanceWallet" class="nav-icon" Size="Size.Small" />
             <span>الخزائن</span>
         </a>
     </AuthorizeView>
-    <AuthorizeView Policy="MasterData.Banks">
+    <AuthorizeView Policy="Banks.View">
         <a href="/accounting/banks" class="erp-nav-item @IsActive("/accounting/banks")">
             <MudIcon Icon="@Icons.Material.Filled.AccountBalance" class="nav-icon" Size="Size.Small" />
             <span>البنوك</span>
         </a>
     </AuthorizeView>
-    <AuthorizeView Policy="MasterData.Vendors">
+    <AuthorizeView Policy="Vendors.View">
         <a href="/accounting/vendors" class="erp-nav-item @IsActive("/accounting/vendors")">
             <MudIcon Icon="@Icons.Material.Filled.Store" class="nav-icon" Size="Size.Small" />
             <span>الموردين</span>

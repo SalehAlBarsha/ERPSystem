@@ -45,6 +45,11 @@
     --erp-active-bg: rgba(67, 97, 238, 0.15);
 }
 
+[data-theme="dark"] .erp-dock-tooltip {
+    background: #e2e8f0;
+    color: #0f172a;
+}
+
 /* Global */
 html, body {
     font-family: 'Cairo', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
@@ -64,6 +69,22 @@ html, body {
 /* Override MudBlazor fonts */
 .mud-typography, .mud-input, .mud-button, .mud-chip, .mud-tab, .mud-nav-link {
     font-family: 'Cairo', 'Inter', sans-serif !important;
+}
+
+/* Fix text readability across themes */
+.mud-input, 
+.mud-input > input,
+.mud-table-cell {
+    color: var(--erp-text) !important;
+}
+
+.mud-input-label {
+    color: var(--erp-text-secondary) !important;
+}
+
+::placeholder {
+    color: var(--erp-text-secondary) !important;
+    opacity: 0.6;
 }
 
 /* ==================
@@ -311,8 +332,8 @@ html, body {
 .erp-dock-tooltip {
     position: absolute;
     bottom: 52px;
-    background: var(--erp-text);
-    color: white;
+    background: #1e293b;
+    color: #ffffff;
     padding: 4px 10px;
     border-radius: 6px;
     font-size: 11px;
@@ -346,6 +367,13 @@ html, body {
     border-radius: var(--erp-radius) !important;
     border: 1px solid var(--erp-border) !important;
     box-shadow: var(--erp-shadow-sm) !important;
+    background-color: var(--erp-surface) !important;
+    color: var(--erp-text) !important;
+}
+
+.mud-table, .mud-table-container {
+    background-color: var(--erp-surface) !important;
+    color: var(--erp-text) !important;
 }
 
 .mud-table {

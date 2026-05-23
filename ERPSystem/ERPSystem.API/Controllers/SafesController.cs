@@ -6,16 +6,22 @@ namespace ERPSystem.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Microsoft.AspNetCore.Authorization.Authorize(Policy = "MasterData.Safes")]
 public class SafesController : ControllerBase
 {
     private readonly IMediator _mediator;
     public SafesController(IMediator mediator) => _mediator = mediator;
 
     [HttpGet]
-    public async Task<IActionResult> Get() => Ok(await _mediator.Send(new GetSafesQuery()));
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Safes.View")]
+    public async Task<IActionResult> Get()
+    {
+        var query = new GetSafesQuery();
+        if (!User.IsInRole("Admin")) query.UserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        return Ok(await _mediator.Send(query));
+    }
 
     [HttpPost]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Safes.Create")]
     public async Task<IActionResult> Create([FromBody] CreateSafeCommand command)
     {
         try { return Ok(new { Id = await _mediator.Send(command) }); }
@@ -23,6 +29,7 @@ public class SafesController : ControllerBase
     }
 
     [HttpPut("{id}")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Safes.Edit")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateSafeCommand command)
     {
         try { command.Id = id; await _mediator.Send(command); return Ok(new { Success = true }); }

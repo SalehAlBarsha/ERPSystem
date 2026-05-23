@@ -1,0 +1,43 @@
+using ERPSystem.Application.Common.Interfaces;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace ERPSystem.Application.Identity.Users.Queries;
+
+public class UserPermissionsDto
+{
+    public string UserId { get; set; } = string.Empty;
+    public List<int> AccountIds { get; set; } = new();
+    public List<int> BankIds { get; set; } = new();
+    public List<int> SafeIds { get; set; } = new();
+    public List<int> CustomerIds { get; set; } = new();
+    public List<int> VendorIds { get; set; } = new();
+}
+
+public class GetUserPermissionsQuery : IRequest<UserPermissionsDto>
+{
+    public string UserId { get; set; } = string.Empty;
+}
+
+public class GetUserPermissionsQueryHandler : IRequestHandler<GetUserPermissionsQuery, UserPermissionsDto>
+{
+    private readonly IERPDbContext _context;
+    
+    public GetUserPermissionsQueryHandler(IERPDbContext context)
+    {
+        _context = context;
+    }
+
+    public async Task<UserPermissionsDto> Handle(GetUserPermissionsQuery request, CancellationToken cancellationToken)
+    {
+        var dto = new UserPermissionsDto { UserId = request.UserId };
+        
+        dto.AccountIds = await _context.UserAccounts.Where(x => x.UserId == request.UserId).Select(x => x.AccountId).ToListAsync(cancellationToken);
+        dto.BankIds = await _context.UserBanks.Where(x => x.UserId == request.UserId).Select(x => x.BankId).ToListAsync(cancellationToken);
+        dto.SafeIds = await _context.UserSafes.Where(x => x.UserId == request.UserId).Select(x => x.SafeId).ToListAsync(cancellationToken);
+        dto.CustomerIds = await _context.UserCustomers.Where(x => x.UserId == request.UserId).Select(x => x.CustomerId).ToListAsync(cancellationToken);
+        dto.VendorIds = await _context.UserVendors.Where(x => x.UserId == request.UserId).Select(x => x.VendorId).ToListAsync(cancellationToken);
+
+        return dto;
+    }
+}

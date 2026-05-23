@@ -6,16 +6,22 @@ namespace ERPSystem.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Microsoft.AspNetCore.Authorization.Authorize(Policy = "MasterData.Customers")]
 public class CustomersController : ControllerBase
 {
     private readonly IMediator _mediator;
     public CustomersController(IMediator mediator) => _mediator = mediator;
 
     [HttpGet]
-    public async Task<IActionResult> GetAll() => Ok(await _mediator.Send(new GetCustomersQuery()));
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Customers.View")]
+    public async Task<IActionResult> Get()
+    {
+        var query = new GetCustomersQuery();
+        if (!User.IsInRole("Admin")) query.UserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        return Ok(await _mediator.Send(query));
+    }
 
     [HttpPost]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Customers.Create")]
     public async Task<IActionResult> Create([FromBody] CreateCustomerCommand command)
     {
         try { return Ok(new { Id = await _mediator.Send(command) }); }

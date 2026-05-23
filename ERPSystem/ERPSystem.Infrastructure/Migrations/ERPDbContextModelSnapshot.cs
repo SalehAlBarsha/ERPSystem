@@ -563,6 +563,81 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.ToTable("Safes");
                 });
 
+            modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.UserAccount", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("AccountId")
+                        .HasColumnType("int");
+
+                    b.HasKey("UserId", "AccountId");
+
+                    b.HasIndex("AccountId");
+
+                    b.ToTable("UserAccounts");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.UserBank", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("BankId")
+                        .HasColumnType("int");
+
+                    b.HasKey("UserId", "BankId");
+
+                    b.HasIndex("BankId");
+
+                    b.ToTable("UserBanks");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.UserCustomer", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("CustomerId")
+                        .HasColumnType("int");
+
+                    b.HasKey("UserId", "CustomerId");
+
+                    b.HasIndex("CustomerId");
+
+                    b.ToTable("UserCustomers");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.UserSafe", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("SafeId")
+                        .HasColumnType("int");
+
+                    b.HasKey("UserId", "SafeId");
+
+                    b.HasIndex("SafeId");
+
+                    b.ToTable("UserSafes");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.UserVendor", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("VendorId")
+                        .HasColumnType("int");
+
+                    b.HasKey("UserId", "VendorId");
+
+                    b.HasIndex("VendorId");
+
+                    b.ToTable("UserVendors");
+                });
+
             modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.Vendor", b =>
                 {
                     b.Property<int>("Id")
@@ -1954,6 +2029,61 @@ namespace ERPSystem.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Account");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.UserAccount", b =>
+                {
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.Account", "Account")
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Account");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.UserBank", b =>
+                {
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.Bank", "Bank")
+                        .WithMany()
+                        .HasForeignKey("BankId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Bank");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.UserCustomer", b =>
+                {
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.Customer", "Customer")
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Customer");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.UserSafe", b =>
+                {
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.Safe", "Safe")
+                        .WithMany()
+                        .HasForeignKey("SafeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Safe");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.UserVendor", b =>
+                {
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.Vendor", "Vendor")
+                        .WithMany()
+                        .HasForeignKey("VendorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Vendor");
                 });
 
             modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.Vendor", b =>

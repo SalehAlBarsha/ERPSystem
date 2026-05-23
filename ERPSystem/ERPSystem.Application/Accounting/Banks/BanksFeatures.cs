@@ -17,7 +17,10 @@ public class BankDto
     public string AccountNameAr { get; set; } = string.Empty;
 }
 
-public class GetBanksQuery : IRequest<List<BankDto>> { }
+public class GetBanksQuery : IRequest<List<BankDto>> 
+{ 
+    public string? UserId { get; set; }
+}
 
 public class GetBanksQueryHandler : IRequestHandler<GetBanksQuery, List<BankDto>>
 {
@@ -26,8 +29,14 @@ public class GetBanksQueryHandler : IRequestHandler<GetBanksQuery, List<BankDto>
 
     public async Task<List<BankDto>> Handle(GetBanksQuery request, CancellationToken cancellationToken)
     {
-        return await _context.Banks
-            .Include(b => b.Account)
+        var query = _context.Banks.Include(b => b.Account).AsQueryable();
+
+        if (!string.IsNullOrEmpty(request.UserId))
+        {
+            query = query.Where(b => _context.UserBanks.Any(ub => ub.BankId == b.Id && ub.UserId == request.UserId));
+        }
+
+        return await query
             .Select(b => new BankDto
             {
                 Id = b.Id,

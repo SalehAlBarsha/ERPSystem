@@ -19,7 +19,10 @@ public class CustomerDto
     public bool IsActive { get; set; }
 }
 
-public class GetCustomersQuery : IRequest<List<CustomerDto>> { }
+public class GetCustomersQuery : IRequest<List<CustomerDto>> 
+{ 
+    public string? UserId { get; set; }
+}
 
 public class GetCustomersQueryHandler : IRequestHandler<GetCustomersQuery, List<CustomerDto>>
 {
@@ -28,7 +31,14 @@ public class GetCustomersQueryHandler : IRequestHandler<GetCustomersQuery, List<
 
     public async Task<List<CustomerDto>> Handle(GetCustomersQuery request, CancellationToken cancellationToken)
     {
-        return await _context.Customers
+        var query = _context.Customers.AsQueryable();
+
+        if (!string.IsNullOrEmpty(request.UserId))
+        {
+            query = query.Where(c => _context.UserCustomers.Any(uc => uc.CustomerId == c.Id && uc.UserId == request.UserId));
+        }
+
+        return await query
             .OrderBy(c => c.Code)
             .Select(c => new CustomerDto
             {

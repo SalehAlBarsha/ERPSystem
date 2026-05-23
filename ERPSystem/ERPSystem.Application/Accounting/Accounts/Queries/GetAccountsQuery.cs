@@ -8,6 +8,7 @@ namespace ERPSystem.Application.Accounting.Accounts.Queries;
 
 public class GetAccountsQuery : IRequest<List<AccountDto>>
 {
+    public string? UserId { get; set; }
 }
 
 public class GetAccountsQueryHandler : IRequestHandler<GetAccountsQuery, List<AccountDto>>
@@ -21,9 +22,15 @@ public class GetAccountsQueryHandler : IRequestHandler<GetAccountsQuery, List<Ac
 
     public async Task<List<AccountDto>> Handle(GetAccountsQuery request, CancellationToken cancellationToken)
     {
-        var accounts = await _context.Accounts
+        var query = _context.Accounts.AsNoTracking().AsQueryable();
+
+        if (!string.IsNullOrEmpty(request.UserId))
+        {
+            query = query.Where(a => _context.UserAccounts.Any(ua => ua.AccountId == a.Id && ua.UserId == request.UserId));
+        }
+
+        var accounts = await query
             .OrderBy(a => a.AccountCode)
-            .AsNoTracking()
             .ProjectToType<AccountDto>()
             .ToListAsync(cancellationToken);
 

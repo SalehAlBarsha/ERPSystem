@@ -19,7 +19,10 @@ public class VendorDto
     public bool IsActive { get; set; }
 }
 
-public class GetVendorsQuery : IRequest<List<VendorDto>> { }
+public class GetVendorsQuery : IRequest<List<VendorDto>> 
+{ 
+    public string? UserId { get; set; }
+}
 
 public class GetVendorsQueryHandler : IRequestHandler<GetVendorsQuery, List<VendorDto>>
 {
@@ -28,7 +31,14 @@ public class GetVendorsQueryHandler : IRequestHandler<GetVendorsQuery, List<Vend
 
     public async Task<List<VendorDto>> Handle(GetVendorsQuery request, CancellationToken cancellationToken)
     {
-        return await _context.Vendors
+        var query = _context.Vendors.AsQueryable();
+
+        if (!string.IsNullOrEmpty(request.UserId))
+        {
+            query = query.Where(v => _context.UserVendors.Any(uv => uv.VendorId == v.Id && uv.UserId == request.UserId));
+        }
+
+        return await query
             .OrderBy(v => v.Code)
             .Select(v => new VendorDto
             {

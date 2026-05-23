@@ -4,6 +4,12 @@
 @using ERPSystem.Application.Identity.Roles.Queries
 @using ERPSystem.Domain.Identity.Entities
 @using System.Net.Http.Json
+@using ERPSystem.Application.Identity.Users.Queries
+@using ERPSystem.Application.Accounting.Accounts.DTOs
+@using ERPSystem.Application.Accounting.Banks
+@using ERPSystem.Application.Accounting.Safes
+@using ERPSystem.Application.Accounting.Customers
+@using ERPSystem.Application.Accounting.Vendors
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
@@ -59,6 +65,7 @@
                 <AuthorizeView Policy="Settings.Users" Context="authContext">
                     <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditDialog(context))" />
                     <MudIconButton Icon="@Icons.Material.Filled.Shield" Color="Color.Secondary" Size="Size.Small" OnClick="@(() => OpenRolesDialog(context))" Title="تحديد الصلاحيات" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Security" Color="Color.Info" Size="Size.Small" OnClick="@(() => OpenPermissionsDialog(context))" Title="صلاحيات السجلات" />
                     @if (context.Username != "admin")
                     {
                         <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteUser(context))" />
@@ -117,6 +124,13 @@
     
     private List<AppRole> roles = new();
     
+    // RLS Data
+    private List<AccountDto> allAccounts = new();
+    private List<BankDto> allBanks = new();
+    private List<SafeDto> allSafes = new();
+    private List<CustomerDto> allCustomers = new();
+    private List<VendorDto> allVendors = new();
+    
     private bool isDialogOpen = false;
     private bool isEditing = false;
     private UserFormModel userModel = new();
@@ -135,6 +149,25 @@
     protected override async Task OnInitializedAsync()
     {
         await LoadRoles();
+        await LoadRLSData();
+    }
+
+    private async Task LoadRLSData()
+    {
+        try
+        {
+            var acc = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts");
+            if (acc != null) allAccounts = acc;
+            var bnk = await Http.GetFromJsonAsync<List<BankDto>>("api/Banks");
+            if (bnk != null) allBanks = bnk;
+            var sfs = await Http.GetFromJsonAsync<List<SafeDto>>("api/Safes");
+            if (sfs != null) allSafes = sfs;
+            var cst = await Http.GetFromJsonAsync<List<CustomerDto>>("api/Customers");
+            if (cst != null) allCustomers = cst;
+            var vnd = await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors");
+            if (vnd != null) allVendors = vnd;
+        }
+        catch { }
     }
 
     private async Task LoadRoles()
@@ -310,6 +343,70 @@
             Snackbar.Add("حدث خطأ أثناء حفظ الأدوار", Severity.Error);
         }
     }
+
+    // Permissions Dialog
+    private bool isPermissionsDialogOpen = false;
+    private AppUser? selectedUserForPermissions;
+    private IReadOnlyCollection<int> selectedAccountIds = new HashSet<int>();
+    private IReadOnlyCollection<int> selectedBankIds = new HashSet<int>();
+    private IReadOnlyCollection<int> selectedSafeIds = new HashSet<int>();
+    private IReadOnlyCollection<int> selectedCustomerIds = new HashSet<int>();
+    private IReadOnlyCollection<int> selectedVendorIds = new HashSet<int>();
+
+    private async Task OpenPermissionsDialog(AppUser user)
+    {
+        selectedUserForPermissions = user;
+        try
+        {
+            var perms = await Http.GetFromJsonAsync<UserPermissionsDto>($"api/UserPermissions/{user.Id}");
+            if (perms != null)
+            {
+                selectedAccountIds = perms.AccountIds.ToHashSet();
+                selectedBankIds = perms.BankIds.ToHashSet();
+                selectedSafeIds = perms.SafeIds.ToHashSet();
+                selectedCustomerIds = perms.CustomerIds.ToHashSet();
+                selectedVendorIds = perms.VendorIds.ToHashSet();
+            }
+            isPermissionsDialogOpen = true;
+        }
+        catch
+        {
+            Snackbar.Add("خطأ في جلب الصلاحيات", Severity.Error);
+        }
+    }
+
+    private void ClosePermissionsDialog()
+    {
+        isPermissionsDialogOpen = false;
+        selectedUserForPermissions = null;
+    }
+
+    private async Task SaveUserPermissions()
+    {
+        if (selectedUserForPermissions == null) return;
+        try
+        {
+            var command = new
+            {
+                UserId = selectedUserForPermissions.Id,
+                AccountIds = selectedAccountIds.ToList(),
+                BankIds = selectedBankIds.ToList(),
+                SafeIds = selectedSafeIds.ToList(),
+                CustomerIds = selectedCustomerIds.ToList(),
+                VendorIds = selectedVendorIds.ToList()
+            };
+            var response = await Http.PutAsJsonAsync($"api/UserPermissions/{selectedUserForPermissions.Id}", command);
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم حفظ صلاحيات السجلات بنجاح", Severity.Success);
+                ClosePermissionsDialog();
+            }
+        }
+        catch
+        {
+            Snackbar.Add("خطأ في حفظ الصلاحيات", Severity.Error);
+        }
+    }
 }
 
 <MudDialog @bind-Visible="isRolesDialogOpen">
@@ -327,5 +424,34 @@
     <DialogActions>
         <MudButton OnClick="CloseRolesDialog" Class="me-2">إلغاء</MudButton>
         <MudButton OnClick="SaveUserRoles" Variant="Variant.Filled" Color="Color.Primary">حفظ الأدوار</MudButton>
+    </DialogActions>
+</MudDialog>
+
+<MudDialog @bind-Visible="isPermissionsDialogOpen">
+    <TitleContent>
+        <MudText Typo="Typo.h6">صلاحيات السجلات: @selectedUserForPermissions?.FullNameAr</MudText>
+    </TitleContent>
+    <DialogContent>
+        <div style="max-height: 400px; overflow-y: auto;">
+            <MudSelect T="int" @bind-SelectedValues="selectedBankIds" MultiSelection="true" Label="البنوك" Variant="Variant.Outlined" Class="mb-3">
+                @foreach (var item in allBanks) { <MudSelectItem Value="@item.Id">@item.NameAr</MudSelectItem> }
+            </MudSelect>
+            <MudSelect T="int" @bind-SelectedValues="selectedSafeIds" MultiSelection="true" Label="الخزائن" Variant="Variant.Outlined" Class="mb-3">
+                @foreach (var item in allSafes) { <MudSelectItem Value="@item.Id">@item.NameAr</MudSelectItem> }
+            </MudSelect>
+            <MudSelect T="int" @bind-SelectedValues="selectedAccountIds" MultiSelection="true" Label="الحسابات (القيود)" Variant="Variant.Outlined" Class="mb-3">
+                @foreach (var item in allAccounts) { <MudSelectItem Value="@item.Id">@item.AccountCode - @item.AccountNameAr</MudSelectItem> }
+            </MudSelect>
+            <MudSelect T="int" @bind-SelectedValues="selectedCustomerIds" MultiSelection="true" Label="العملاء" Variant="Variant.Outlined" Class="mb-3">
+                @foreach (var item in allCustomers) { <MudSelectItem Value="@item.Id">@item.Code - @item.NameAr</MudSelectItem> }
+            </MudSelect>
+            <MudSelect T="int" @bind-SelectedValues="selectedVendorIds" MultiSelection="true" Label="الموردين" Variant="Variant.Outlined" Class="mb-3">
+                @foreach (var item in allVendors) { <MudSelectItem Value="@item.Id">@item.Code - @item.NameAr</MudSelectItem> }
+            </MudSelect>
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="ClosePermissionsDialog" Class="me-2">إلغاء</MudButton>
+        <MudButton OnClick="SaveUserPermissions" Variant="Variant.Filled" Color="Color.Primary">حفظ</MudButton>
     </DialogActions>
 </MudDialog>

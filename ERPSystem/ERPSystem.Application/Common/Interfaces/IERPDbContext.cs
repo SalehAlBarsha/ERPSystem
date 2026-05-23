@@ -24,6 +24,13 @@ public interface IERPDbContext
     DbSet<Employee> Employees { get; }
     DbSet<Department> Departments { get; }
     DbSet<Position> Positions { get; }
+
+    // RLS DbSets
+    DbSet<UserBank> UserBanks { get; }
+    DbSet<UserSafe> UserSafes { get; }
+    DbSet<UserAccount> UserAccounts { get; }
+    DbSet<UserCustomer> UserCustomers { get; }
+    DbSet<UserVendor> UserVendors { get; }
     
     DbSet<AppUser> AppUsers { get; }
     DbSet<AppRole> AppRoles { get; }

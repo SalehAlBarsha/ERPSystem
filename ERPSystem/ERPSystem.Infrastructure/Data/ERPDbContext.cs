@@ -53,6 +53,13 @@ public class ERPDbContext : DbContext, IERPDbContext
     public DbSet<AttendanceCorrection> AttendanceCorrections => Set<AttendanceCorrection>();
     public DbSet<BiometricDevice> BiometricDevices => Set<BiometricDevice>();
     public DbSet<EmployeePositionHistory> EmployeePositionHistories => Set<EmployeePositionHistory>();
+    
+    // RLS DbSets
+    public DbSet<UserBank> UserBanks => Set<UserBank>();
+    public DbSet<UserSafe> UserSafes => Set<UserSafe>();
+    public DbSet<UserAccount> UserAccounts => Set<UserAccount>();
+    public DbSet<UserCustomer> UserCustomers => Set<UserCustomer>();
+    public DbSet<UserVendor> UserVendors => Set<UserVendor>();
 
     // Identity & System DbSets
     public DbSet<AppUser> AppUsers => Set<AppUser>();
@@ -119,6 +126,12 @@ public class ERPDbContext : DbContext, IERPDbContext
                   .HasForeignKey(e => e.JournalEntryId)
                   .OnDelete(DeleteBehavior.SetNull);
         });
+
+        modelBuilder.Entity<UserBank>().HasKey(x => new { x.UserId, x.BankId });
+        modelBuilder.Entity<UserSafe>().HasKey(x => new { x.UserId, x.SafeId });
+        modelBuilder.Entity<UserAccount>().HasKey(x => new { x.UserId, x.AccountId });
+        modelBuilder.Entity<UserCustomer>().HasKey(x => new { x.UserId, x.CustomerId });
+        modelBuilder.Entity<UserVendor>().HasKey(x => new { x.UserId, x.VendorId });
 
         // Apply all configurations from this assembly
         modelBuilder.ApplyConfigurationsFromAssembly(Assembly.GetExecutingAssembly());

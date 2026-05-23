@@ -16,7 +16,10 @@ public class SafeDto
     public string AccountNameAr { get; set; } = string.Empty;
 }
 
-public class GetSafesQuery : IRequest<List<SafeDto>> { }
+public class GetSafesQuery : IRequest<List<SafeDto>> 
+{ 
+    public string? UserId { get; set; }
+}
 
 public class GetSafesQueryHandler : IRequestHandler<GetSafesQuery, List<SafeDto>>
 {
@@ -25,8 +28,14 @@ public class GetSafesQueryHandler : IRequestHandler<GetSafesQuery, List<SafeDto>
 
     public async Task<List<SafeDto>> Handle(GetSafesQuery request, CancellationToken cancellationToken)
     {
-        return await _context.Safes
-            .Include(s => s.Account)
+        var query = _context.Safes.Include(s => s.Account).AsQueryable();
+
+        if (!string.IsNullOrEmpty(request.UserId))
+        {
+            query = query.Where(s => _context.UserSafes.Any(us => us.SafeId == s.Id && us.UserId == request.UserId));
+        }
+
+        return await query
             .Select(s => new SafeDto
             {
                 Id = s.Id,
