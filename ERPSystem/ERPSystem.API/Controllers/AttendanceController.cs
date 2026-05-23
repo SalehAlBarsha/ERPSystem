@@ -14,7 +14,7 @@ namespace ERPSystem.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Policy = "Attendance.View")]
+[Authorize]
 public class AttendanceController : ControllerBase
 {
     private readonly IMediator _mediator;
@@ -25,6 +25,7 @@ public class AttendanceController : ControllerBase
     }
 
     [HttpGet]
+    [Authorize(Policy = "Attendance.View")]
     public async Task<ActionResult<List<AttendanceRecord>>> GetAll([FromQuery] int? employeeId, [FromQuery] DateTime? startDate, [FromQuery] DateTime? endDate)
     {
         return Ok(await _mediator.Send(new GetAttendanceRecordsQuery 
@@ -36,6 +37,7 @@ public class AttendanceController : ControllerBase
     }
 
     [HttpGet("report")]
+    [Authorize(Policy = "Attendance.View")]
     public async Task<ActionResult<AttendanceReportDto>> GetReport([FromQuery] int year, [FromQuery] int month, [FromQuery] int? employeeId)
     {
         return Ok(await _mediator.Send(new GetAttendanceReportQuery 
@@ -47,6 +49,7 @@ public class AttendanceController : ControllerBase
     }
 
     [HttpPost("save-daily")]
+    [Authorize(Policy = "Attendance.Edit")]
     public async Task<ActionResult<bool>> SaveDaily([FromBody] SaveDailyAttendanceCommand command)
     {
         try
@@ -112,6 +115,7 @@ public class AttendanceController : ControllerBase
     }
 
     [HttpGet("corrections")]
+    [Authorize(Policy = "Attendance.View")]
     public async Task<ActionResult<List<AttendanceCorrection>>> GetCorrections([FromQuery] int? employeeId, [FromQuery] LeaveStatus? status, [FromQuery] DateTime? startDate, [FromQuery] DateTime? endDate)
     {
         return Ok(await _mediator.Send(new GetAttendanceCorrectionsQuery
@@ -138,6 +142,7 @@ public class AttendanceController : ControllerBase
     }
 
     [HttpPut("corrections/{id}/status")]
+    [Authorize(Policy = "Attendance.Edit")]
     public async Task<ActionResult<bool>> UpdateCorrectionStatus(int id, [FromBody] UpdateAttendanceCorrectionStatusRequest request)
     {
         try

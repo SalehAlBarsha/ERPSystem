@@ -40,6 +40,7 @@ public class JournalEntriesController : ControllerBase
     }
 
     [HttpPost]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "JournalEntries.Create")]
     public async Task<IActionResult> Create([FromBody] CreateJournalEntryCommand command)
     {
         try { return Ok(new { Id = await _mediator.Send(command) }); }
@@ -47,6 +48,7 @@ public class JournalEntriesController : ControllerBase
     }
 
     [HttpPut("{id}")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "JournalEntries.Edit")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateJournalEntryCommand command)
     {
         try
@@ -59,6 +61,7 @@ public class JournalEntriesController : ControllerBase
     }
 
     [HttpDelete("{id}")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "JournalEntries.Delete")]
     public async Task<IActionResult> Delete(int id)
     {
         try
@@ -70,6 +73,7 @@ public class JournalEntriesController : ControllerBase
     }
 
     [HttpPost("{id}/post")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "JournalEntries.Post")]
     public async Task<IActionResult> Post(int id)
     {
         try
@@ -81,6 +85,7 @@ public class JournalEntriesController : ControllerBase
     }
 
     [HttpPost("{id}/unpost")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "JournalEntries.Unpost")]
     public async Task<IActionResult> Unpost(int id)
     {
         try

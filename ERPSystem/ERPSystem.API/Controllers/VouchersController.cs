@@ -48,6 +48,7 @@ public class VouchersController : ControllerBase
     }
 
     [HttpPost]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Vouchers.Create")]
     public async Task<IActionResult> CreateVoucher([FromBody] CreateVoucherCommand command)
     {
         try
@@ -62,6 +63,7 @@ public class VouchersController : ControllerBase
     }
 
     [HttpPut("{id}")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Vouchers.Edit")]
     public async Task<IActionResult> UpdateVoucher(int id, [FromBody] UpdateVoucherCommand command)
     {
         try
@@ -77,6 +79,7 @@ public class VouchersController : ControllerBase
     }
 
     [HttpDelete("{id}")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Vouchers.Delete")]
     public async Task<IActionResult> DeleteVoucher(int id)
     {
         try

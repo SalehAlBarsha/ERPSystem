@@ -29,6 +29,7 @@ public class PayrollController : ControllerBase
     }
 
     [HttpPost("generate")]
+    [Authorize(Policy = "Payroll.Create")]
     public async Task<ActionResult<int>> Generate([FromBody] GeneratePayrollCommand command)
     {
         try
@@ -44,6 +45,7 @@ public class PayrollController : ControllerBase
     }
 
     [HttpPost("approve")]
+    [Authorize(Policy = "Payroll.Post")]
     public async Task<ActionResult<bool>> Approve([FromBody] ApprovePayrollCommand command)
     {
         try

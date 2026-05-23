@@ -13,7 +13,7 @@ namespace ERPSystem.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Policy = "Leaves.View")]
+[Authorize]
 public class LeavesController : ControllerBase
 {
     private readonly IMediator _mediator;
@@ -24,12 +24,14 @@ public class LeavesController : ControllerBase
     }
 
     [HttpGet]
+    [Authorize(Policy = "Leaves.View")]
     public async Task<ActionResult<List<LeaveRequest>>> GetAll([FromQuery] int? employeeId)
     {
         return Ok(await _mediator.Send(new GetLeaveRequestsQuery { EmployeeId = employeeId }));
     }
 
     [HttpPost]
+    [Authorize(Policy = "Leaves.Create")]
     public async Task<ActionResult<int>> Create([FromBody] CreateLeaveRequestCommand command)
     {
         try
@@ -44,6 +46,7 @@ public class LeavesController : ControllerBase
     }
 
     [HttpPut("{id}/status")]
+    [Authorize(Policy = "Leaves.Approve")]
     public async Task<ActionResult> UpdateStatus(int id, [FromBody] UpdateStatusRequest request)
     {
         try
