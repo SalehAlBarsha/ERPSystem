@@ -19,9 +19,11 @@
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadData" StartIcon="@Icons.Material.Filled.Search">
                 بحث
             </MudButton>
-            <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => Nav.NavigateTo("/accounting/receipt-vouchers/new"))" StartIcon="@Icons.Material.Filled.Add">
-                سند قبض جديد
-            </MudButton>
+            <AuthorizeView Policy="Vouchers.Create">
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => Nav.NavigateTo("/accounting/receipt-vouchers/new"))" StartIcon="@Icons.Material.Filled.Add">
+                    إضافة سند قبض
+                </MudButton>
+            </AuthorizeView>
         </MudItem>
     </MudGrid>
 </MudPaper>

@@ -27,10 +27,12 @@
                        Style="height: 40px;">عرض</MudButton>
         </MudItem>
         <MudItem xs="12" md="4" Class="d-flex justify-end gap-2">
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
-                       OnClick="@(() => NavigationManager.NavigateTo("/accounting/journal-entries/new"))">
-                قيد جديد
-            </MudButton>
+            <AuthorizeView Policy="JournalEntries.Create">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                           OnClick="@(() => NavigationManager.NavigateTo("/accounting/journal-entries/new"))">
+                    قيد جديد
+                </MudButton>
+            </AuthorizeView>
         </MudItem>
     </MudGrid>
 
@@ -133,17 +135,21 @@
                         </MudButton>
                         @if (context.Status != JournalEntryStatus.Voided && !context.HasDependentTransactions)
                         {
-                            <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Edit"
-                                       OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{context.Id}?edit=true"))">
-                                تعديل
-                            </MudButton>
+                            <AuthorizeView Policy="JournalEntries.Edit" Context="authContext">
+                                <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Edit"
+                                           OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{context.Id}?edit=true"))">
+                                    تعديل
+                                </MudButton>
+                            </AuthorizeView>
                         }
                         @if (context.Status == JournalEntryStatus.Draft)
                         {
-                            <MudButton Variant="Variant.Filled" Size="Size.Small" Color="Color.Success" StartIcon="@Icons.Material.Filled.CheckCircle"
-                                       OnClick="@(() => OpenPostConfirmation(context))">
-                                ترحيل
-                            </MudButton>
+                            <AuthorizeView Policy="JournalEntries.Post" Context="authContext">
+                                <MudButton Variant="Variant.Filled" Size="Size.Small" Color="Color.Success" StartIcon="@Icons.Material.Filled.CheckCircle"
+                                           OnClick="@(() => OpenPostConfirmation(context))">
+                                    ترحيل
+                                </MudButton>
+                            </AuthorizeView>
                         }
                         <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Default" StartIcon="@Icons.Material.Filled.Print"
                                    OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{context.Id}/print"))">
@@ -151,31 +157,35 @@
                         </MudButton>
                         @if (context.Status != JournalEntryStatus.Voided)
                         {
-                            if (context.IsDistributed)
-                            {
-                                <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.EditAttributes"
-                                           OnClick="@(() => OpenDistributionDialog(context))">
-                                    تعديل التوزيع
-                                </MudButton>
-                                <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Warning" StartIcon="@Icons.Material.Filled.ClearAll"
-                                           OnClick="@(() => CancelDistribution(context))">
-                                    إلغاء التوزيع
-                                </MudButton>
-                            }
-                            else
-                            {
-                                <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.AccountTree"
-                                           OnClick="@(() => OpenDistributionDialog(context))">
-                                    توزيع
-                                </MudButton>
-                            }
+                            <AuthorizeView Policy="JournalEntries.Edit" Context="authContext">
+                                @if (context.IsDistributed)
+                                {
+                                    <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.EditAttributes"
+                                               OnClick="@(() => OpenDistributionDialog(context))">
+                                        تعديل التوزيع
+                                    </MudButton>
+                                    <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Warning" StartIcon="@Icons.Material.Filled.ClearAll"
+                                               OnClick="@(() => CancelDistribution(context))">
+                                        إلغاء التوزيع
+                                    </MudButton>
+                                }
+                                else
+                                {
+                                    <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.AccountTree"
+                                               OnClick="@(() => OpenDistributionDialog(context))">
+                                        توزيع
+                                    </MudButton>
+                                }
+                            </AuthorizeView>
                         }
                         @if (!context.HasDependentTransactions)
                         {
-                            <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Error" StartIcon="@Icons.Material.Filled.DeleteOutline"
-                                       OnClick="@(() => DeleteEntry(context))">
-                                حذف
-                            </MudButton>
+                            <AuthorizeView Policy="JournalEntries.Delete" Context="authContext">
+                                <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Error" StartIcon="@Icons.Material.Filled.DeleteOutline"
+                                           OnClick="@(() => DeleteEntry(context))">
+                                    حذف
+                                </MudButton>
+                            </AuthorizeView>
                         }
                     </div>
                 </MudTd>

@@ -23,19 +23,21 @@
                        Class="me-2">
                 تصدير لإكسيل
             </MudButton>
-            <MudFileUpload T="IBrowserFile" FilesChanged="UploadEmployeesExcel" Accept=".xlsx" Class="mt-0 me-2">
-                <ActivatorContent>
-                    <MudButton HtmlTag="label"
-                               Variant="Variant.Outlined"
-                               Color="Color.Secondary"
-                               StartIcon="@Icons.Material.Filled.FileUpload">
-                        رفع من Excel
-                    </MudButton>
-                </ActivatorContent>
-            </MudFileUpload>
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
-                إضافة موظف جديد
-            </MudButton>
+            <AuthorizeView Policy="Employees.Create">
+                <MudFileUpload T="IBrowserFile" FilesChanged="UploadEmployeesExcel" Accept=".xlsx" Class="mt-0 me-2">
+                    <ActivatorContent>
+                        <MudButton HtmlTag="label"
+                                   Variant="Variant.Outlined"
+                                   Color="Color.Secondary"
+                                   StartIcon="@Icons.Material.Filled.FileUpload">
+                            رفع من Excel
+                        </MudButton>
+                    </ActivatorContent>
+                </MudFileUpload>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
+                    إضافة موظف جديد
+                </MudButton>
+            </AuthorizeView>
         </div>
     </div>
 
@@ -157,10 +159,14 @@
                 </MudTd>
                 <MudTd DataLabel="الإجراءات">
                     <MudMenu Icon="@Icons.Material.Filled.MoreVert" Color="Color.Primary" Size="Size.Small" AnchorOrigin="Origin.BottomLeft">
-                        <MudMenuItem Icon="@Icons.Material.Filled.Edit" OnClick="@(async () => await OpenEditDialog(context))">تعديل بيانات الموظف</MudMenuItem>
-                        <MudMenuItem Icon="@Icons.Material.Filled.WorkHistory" OnClick="@(() => OpenChangePositionDialog(context))">تغيير الوظيفة</MudMenuItem>
+                        <AuthorizeView Policy="Employees.Edit" Context="authContext">
+                            <MudMenuItem Icon="@Icons.Material.Filled.Edit" OnClick="@(async () => await OpenEditDialog(context))">تعديل بيانات الموظف</MudMenuItem>
+                            <MudMenuItem Icon="@Icons.Material.Filled.WorkHistory" OnClick="@(() => OpenChangePositionDialog(context))">تغيير الوظيفة</MudMenuItem>
+                        </AuthorizeView>
                         <MudMenuItem Icon="@Icons.Material.Filled.Badge" OnClick="@(() => OpenIdCardDialog(context))">طباعة الهوية</MudMenuItem>
-                        <MudMenuItem Icon="@Icons.Material.Filled.Delete" IconColor="Color.Error" OnClick="@(() => DeleteEmployee(context))">حذف الموظف</MudMenuItem>
+                        <AuthorizeView Policy="Employees.Delete" Context="authContext">
+                            <MudMenuItem Icon="@Icons.Material.Filled.Delete" IconColor="Color.Error" OnClick="@(() => DeleteEmployee(context))">حذف الموظف</MudMenuItem>
+                        </AuthorizeView>
                     </MudMenu>
                 </MudTd>
             </RowTemplate>
@@ -451,9 +457,11 @@
                         {
                             <div class="d-flex justify-space-between align-center mb-4">
                                 <MudText Typo="Typo.subtitle1" Class="font-weight-bold">مستندات ووثائق الموظف</MudText>
-                                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Size="Size.Small" OnClick="OpenCreateDocumentDialog">
-                                    إضافة وثيقة جديدة
-                                </MudButton>
+                                <AuthorizeView Policy="Employees.Edit">
+                                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Size="Size.Small" OnClick="OpenCreateDocumentDialog">
+                                        إضافة وثيقة جديدة
+                                    </MudButton>
+                                </AuthorizeView>
                             </div>
 
                             @if (isDocumentLoading)
@@ -499,8 +507,10 @@
                                         <MudTd DataLabel="جهة الإصدار">@(docContext.IssuingAuthority ?? "-")</MudTd>
                                         <MudTd DataLabel="الإجراءات">
                                             <div class="d-flex gap-1">
-                                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditDocumentDialog(docContext))" />
-                                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteDocument(docContext))" />
+                                                <AuthorizeView Policy="Employees.Edit" Context="authContext">
+                                                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditDocumentDialog(docContext))" />
+                                                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteDocument(docContext))" />
+                                                </AuthorizeView>
                                             </div>
                                         </MudTd>
                                     </RowTemplate>
@@ -522,9 +532,11 @@
                         {
                             <div class="d-flex justify-space-between align-center mb-4">
                                 <MudText Typo="Typo.subtitle1" Class="font-weight-bold">العهد والأصول المسلمة</MudText>
-                                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Size="Size.Small" OnClick="OpenCreateAssetDialog">
-                                    تسليم عهدة جديدة
-                                </MudButton>
+                                <AuthorizeView Policy="Employees.Edit">
+                                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Size="Size.Small" OnClick="OpenCreateAssetDialog">
+                                        تسليم عهدة جديدة
+                                    </MudButton>
+                                </AuthorizeView>
                             </div>
 
                             @if (isAssetLoading)
@@ -573,8 +585,10 @@
                                         <MudTd DataLabel="ملاحظات">@(assetContext.Notes ?? "-")</MudTd>
                                         <MudTd DataLabel="الإجراءات">
                                             <div class="d-flex gap-1">
-                                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditAssetDialog(assetContext))" />
-                                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteAsset(assetContext))" />
+                                                <AuthorizeView Policy="Employees.Edit" Context="authContext">
+                                                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditAssetDialog(assetContext))" />
+                                                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteAsset(assetContext))" />
+                                                </AuthorizeView>
                                             </div>
                                         </MudTd>
                                     </RowTemplate>

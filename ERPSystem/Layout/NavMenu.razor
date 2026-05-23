@@ -4,10 +4,12 @@
 @if (CurrentModule == "accounting")
 {
     <div class="erp-nav-label">العمليات</div>
-    <a href="/accounting" class="erp-nav-item @IsActive("/accounting", true)">
-        <MudIcon Icon="@Icons.Material.Filled.Dashboard" class="nav-icon" Size="Size.Small" />
-        <span>لوحة التحكم</span>
-    </a>
+    <AuthorizeView Policy="JournalEntries.View">
+        <a href="/accounting" class="erp-nav-item @IsActive("/accounting", true)">
+            <MudIcon Icon="@Icons.Material.Filled.Dashboard" class="nav-icon" Size="Size.Small" />
+            <span>لوحة التحكم</span>
+        </a>
+    </AuthorizeView>
     <AuthorizeView Policy="JournalEntries.View">
         <a href="/accounting/journal-entries" class="erp-nav-item @IsActive("/accounting/journal-entries")">
             <MudIcon Icon="@Icons.Material.Filled.EditNote" class="nav-icon" Size="Size.Small" />

@@ -68,11 +68,13 @@
                 <span class="erp-dock-tooltip">لوحة التحكم</span>
                 <MudIcon Icon="@Icons.Material.Filled.GridView" />
             </button>
-            <button class="erp-dock-item @(_selectedModule == "sales" ? "active" : "")"
-                    @onclick="@(() => NavigateTo("sales"))">
-                <span class="erp-dock-tooltip">المبيعات</span>
-                <MudIcon Icon="@Icons.Material.Filled.ShoppingCart" />
-            </button>
+            <AuthorizeView Policy="Settings.View">
+                <button class="erp-dock-item @(_selectedModule == "sales" ? "active" : "")"
+                        @onclick="@(() => NavigateTo("sales"))">
+                    <span class="erp-dock-tooltip">المبيعات</span>
+                    <MudIcon Icon="@Icons.Material.Filled.ShoppingCart" />
+                </button>
+            </AuthorizeView>
             <AuthorizeView Policy="JournalEntries.View">
                 <button class="erp-dock-item @(_selectedModule == "accounting" ? "active" : "")"
                         @onclick="@(() => NavigateTo("accounting"))">
@@ -80,16 +82,18 @@
                     <MudIcon Icon="@Icons.Material.Filled.AccountBalance" />
                 </button>
             </AuthorizeView>
-            <button class="erp-dock-item @(_selectedModule == "finance" ? "active" : "")"
-                    @onclick="@(() => NavigateTo("finance"))">
-                <span class="erp-dock-tooltip">المالية</span>
-                <MudIcon Icon="@Icons.Material.Filled.AttachMoney" />
-            </button>
-            <button class="erp-dock-item @(_selectedModule == "inventory" ? "active" : "")"
-                    @onclick="@(() => NavigateTo("inventory"))">
-                <span class="erp-dock-tooltip">المخزون</span>
-                <MudIcon Icon="@Icons.Material.Filled.Inventory2" />
-            </button>
+            <AuthorizeView Policy="Settings.View">
+                <button class="erp-dock-item @(_selectedModule == "finance" ? "active" : "")"
+                        @onclick="@(() => NavigateTo("finance"))">
+                    <span class="erp-dock-tooltip">المالية</span>
+                    <MudIcon Icon="@Icons.Material.Filled.AttachMoney" />
+                </button>
+                <button class="erp-dock-item @(_selectedModule == "inventory" ? "active" : "")"
+                        @onclick="@(() => NavigateTo("inventory"))">
+                    <span class="erp-dock-tooltip">المخزون</span>
+                    <MudIcon Icon="@Icons.Material.Filled.Inventory2" />
+                </button>
+            </AuthorizeView>
             <AuthorizeView Policy="Reports.AccountStatement">
                 <button class="erp-dock-item @(_selectedModule == "reports" ? "active" : "")"
                         @onclick="@(() => NavigateTo("reports"))">

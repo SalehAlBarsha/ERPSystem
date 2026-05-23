@@ -12,9 +12,11 @@
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
     <div class="d-flex justify-space-between align-center mb-4">
         <MudText Typo="Typo.h5">مسيرات الرواتب والمستحقات</MudText>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.AddCard" OnClick="OpenGenerateDialog">
-            توليد مسير رواتب جديد
-        </MudButton>
+        <AuthorizeView Policy="Payroll.Create">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.AddCard" OnClick="OpenGenerateDialog">
+                توليد مسير جديد
+            </MudButton>
+        </AuthorizeView>
     </div>
 
     @if (isLoading)
@@ -94,17 +96,19 @@
                                     </div>
                                     @if (selectedPayroll.Status == PayrollStatus.Draft)
                                     {
-                                        <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.CheckCircle" OnClick="ApproveAndPostPayroll" Disabled="isApproving">
-                                            @if (isApproving)
-                                            {
-                                                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" />
-                                                <span>جاري الترحيل...</span>
-                                            }
-                                            else
-                                            {
-                                                <span>اعتماد وترحيل محاسبياً</span>
-                                            }
-                                        </MudButton>
+                                        <AuthorizeView Policy="Payroll.Post">
+                                            <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.CheckCircle" OnClick="ApproveAndPostPayroll" Disabled="isApproving">
+                                                @if (isApproving)
+                                                {
+                                                    <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" />
+                                                    <span class="ms-2">جاري الاعتماد...</span>
+                                                }
+                                                else
+                                                {
+                                                    <span>اعتماد وترحيل للمحاسبة</span>
+                                                }
+                                            </MudButton>
+                                        </AuthorizeView>
                                     }
                                     else
                                     {
