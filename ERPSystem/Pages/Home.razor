@@ -145,10 +145,17 @@ else if (stats != null)
         </MudItem>
     </MudGrid>
 }
+else if (!string.IsNullOrEmpty(errorMessage))
+{
+    <MudAlert Severity="Severity.Error">@errorMessage</MudAlert>
+    <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="OnInitializedAsync" Class="mt-2">إعادة المحاولة</MudButton>
+}
 
 @code {
     private bool loading = true;
     private DashboardStatsDto? stats;
+    
+    private string? errorMessage;
     
     // Chart Variables
     private List<ChartSeries<double>> series = new();
@@ -162,6 +169,7 @@ else if (stats != null)
     {
         try
         {
+            errorMessage = null;
             loading = true;
             stats = await Http.GetFromJsonAsync<DashboardStatsDto>("api/Dashboard/stats");
             
@@ -176,9 +184,9 @@ else if (stats != null)
                 xAxisLabels = stats.MonthlyActivities.Select(m => m.Month).ToArray();
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // fallback if api is not reachable yet
+            errorMessage = "حدث خطأ أثناء تحميل بيانات لوحة التحكم: " + ex.Message;
         }
         finally
         {
