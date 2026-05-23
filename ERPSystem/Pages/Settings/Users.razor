@@ -15,9 +15,11 @@
             <MudTextField @bind-Value="searchString" Placeholder="بحث عن مستخدم..." Adornment="Adornment.Start" 
                           AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0 me-4"
                           OnKeyDown="@(e => { if (e.Key == "Enter") table?.ReloadServerData(); })" />
+        <AuthorizeView Policy="Settings.Users" Context="authContext">
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
                 إضافة مستخدم جديد
             </MudButton>
+        </AuthorizeView>
         </div>
     </div>
 
@@ -54,12 +56,14 @@
                 </MudTd>
                 <MudTd DataLabel="آخر دخول">@(context.LastLoginAt?.ToString("yyyy/MM/dd HH:mm") ?? "-")</MudTd>
                 <MudTd DataLabel="الإجراءات">
+                <AuthorizeView Policy="Settings.Users" Context="authContext">
                     <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditDialog(context))" />
                     <MudIconButton Icon="@Icons.Material.Filled.Shield" Color="Color.Secondary" Size="Size.Small" OnClick="@(() => OpenRolesDialog(context))" Title="تحديد الصلاحيات" />
                     @if (context.Username != "admin")
                     {
                         <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteUser(context))" />
                     }
+                </AuthorizeView>
                 </MudTd>
             </RowTemplate>
             <PagerContent>

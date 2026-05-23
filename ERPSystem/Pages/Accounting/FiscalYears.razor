@@ -17,8 +17,10 @@ else
         <div class="d-flex align-center mb-4">
             <MudText Typo="Typo.h6">إدارة السنوات والفترات المالية</MudText>
             <MudSpacer />
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
-                       OnClick="OpenAddDialog">سنة مالية جديدة</MudButton>
+            <AuthorizeView Policy="Settings.Edit" Context="authContext">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                           OnClick="OpenAddDialog">سنة مالية جديدة</MudButton>
+            </AuthorizeView>
         </div>
 
         @if (!years.Any())

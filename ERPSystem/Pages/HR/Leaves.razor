@@ -13,9 +13,11 @@
         <MudTabPanel Text="طلبات الإجازات" Icon="@Icons.Material.Filled.EventNote">
             <div class="d-flex justify-space-between align-center mb-4">
                 <MudText Typo="Typo.h6" Class="font-weight-bold">سجلات وطلبات إجازات الموظفين</MudText>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
-                    تقديم طلب إجازة جديد
-                </MudButton>
+                <AuthorizeView Policy="Leaves.Create" Context="authContext">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
+                        طلب إجازة
+                    </MudButton>
+                </AuthorizeView>
             </div>
 
             @if (isLoading)
@@ -95,8 +97,10 @@
                             @if (leaveContext.Status == LeaveStatus.Pending)
                             {
                                 <div class="d-flex gap-1">
-                                    <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Small" OnClick="@(() => UpdateStatus(leaveContext.Id, LeaveStatus.Approved))">موافقة</MudButton>
-                                    <MudButton Variant="Variant.Filled" Color="Color.Error" Size="Size.Small" OnClick="@(() => UpdateStatus(leaveContext.Id, LeaveStatus.Rejected))">رفض</MudButton>
+                                    <AuthorizeView Policy="Leaves.Approve" Context="authContext">
+                                        <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Small" OnClick="@(() => UpdateStatus(leaveContext.Id, LeaveStatus.Approved))">موافقة</MudButton>
+                                        <MudButton Variant="Variant.Filled" Color="Color.Error" Size="Size.Small" OnClick="@(() => UpdateStatus(leaveContext.Id, LeaveStatus.Rejected))">رفض</MudButton>
+                                    </AuthorizeView>
                                 </div>
                             }
                             else
@@ -112,9 +116,11 @@
         <MudTabPanel Text="أرصدة الإجازات (Allocations)" Icon="@Icons.Material.Filled.Assessment">
             <div class="d-flex justify-space-between align-center mb-4">
                 <MudText Typo="Typo.h6" Class="font-weight-bold">أرصدة إجازات الموظفين السنوية والمستحقة</MudText>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateAllocationDialog">
-                    تخصيص رصيد جديد
-                </MudButton>
+                <AuthorizeView Policy="Leaves.Approve" Context="authContext">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateAllocationDialog">
+                        إضافة رصيد
+                    </MudButton>
+                </AuthorizeView>
             </div>
 
             <MudCard Outlined="true" Class="mb-4">
@@ -172,8 +178,10 @@
                         </MudTd>
                         <MudTd DataLabel="الإجراءات">
                             <div class="d-flex gap-1">
-                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditAllocationDialog(allocContext))" />
-                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteAllocation(allocContext))" />
+                                <AuthorizeView Policy="Leaves.Approve" Context="authContext">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditAllocationDialog(allocContext))" />
+                                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteAllocation(allocContext))" />
+                                </AuthorizeView>
                             </div>
                         </MudTd>
                     </RowTemplate>

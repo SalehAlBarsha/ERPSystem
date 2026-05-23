@@ -17,9 +17,11 @@
         <MudTabPanel Text="إدارة الأقسام" Icon="@Icons.Material.Filled.AccountTree" PanelClass="pa-6">
             <div class="d-flex justify-space-between align-center mb-4">
                 <MudText Typo="Typo.h6">الأقسام الإدارية</MudText>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDeptDialog">
-                    إضافة قسم جديد
-                </MudButton>
+                <AuthorizeView Policy="Settings.Edit" Context="authContext">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDeptDialog">
+                        إضافة إدارة / قسم
+                    </MudButton>
+                </AuthorizeView>
             </div>
 
             @if (isLoadingDepts)
@@ -64,8 +66,10 @@
                             }
                         </MudTd>
                         <MudTd DataLabel="الإجراءات">
-                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditDeptDialog(context))" />
-                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteDept(context))" />
+                            <AuthorizeView Policy="Settings.Edit" Context="authContext">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditDeptDialog(context))" />
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteDept(context))" />
+                            </AuthorizeView>
                         </MudTd>
                     </RowTemplate>
                 </MudTable>
@@ -76,9 +80,11 @@
         <MudTabPanel Text="المسميات الوظيفية" Icon="@Icons.Material.Filled.Badge" PanelClass="pa-6">
             <div class="d-flex justify-space-between align-center mb-4">
                 <MudText Typo="Typo.h6">المسميات الوظيفية والوظائف</MudText>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreatePosDialog">
-                    إضافة وظيفة جديدة
-                </MudButton>
+                <AuthorizeView Policy="Settings.Edit" Context="authContext">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreatePosDialog">
+                        إضافة مسمى وظيفي
+                    </MudButton>
+                </AuthorizeView>
             </div>
 
             @if (isLoadingPos)
@@ -112,8 +118,10 @@
                             }
                         </MudTd>
                         <MudTd DataLabel="الإجراءات">
-                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditPosDialog(context))" />
-                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeletePos(context))" />
+                            <AuthorizeView Policy="Settings.Edit" Context="authContext">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditPosDialog(context))" />
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeletePos(context))" />
+                            </AuthorizeView>
                         </MudTd>
                     </RowTemplate>
                 </MudTable>

@@ -92,17 +92,19 @@
         </MudTabs>
 
         <div class="mt-4 d-flex justify-end">
+        <AuthorizeView Policy="Settings.Edit" Context="authContext">
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveSettings" Disabled="@isSaving">
                 @if (isSaving)
                 {
-                    <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true"/>
-                    <MudText Class="ms-2">جاري الحفظ...</MudText>
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" />
+                    <span>جاري الحفظ...</span>
                 }
                 else
                 {
-                    <MudText>حفظ الإعدادات</MudText>
+                    <span>حفظ التعديلات</span>
                 }
             </MudButton>
+        </AuthorizeView>
         </div>
     }
 </MudContainer>

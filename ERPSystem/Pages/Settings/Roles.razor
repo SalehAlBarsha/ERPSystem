@@ -11,9 +11,11 @@
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
     <div class="d-flex justify-space-between align-center mb-4">
         <MudText Typo="Typo.h5">إدارة الأدوار والصلاحيات</MudText>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
-            إضافة دور جديد
-        </MudButton>
+        <AuthorizeView Policy="Settings.Roles" Context="authContext">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
+                إضافة دور جديد
+            </MudButton>
+        </AuthorizeView>
     </div>
 
     @if (isLoading)
@@ -45,8 +47,10 @@
                     }
                 </MudTd>
                 <MudTd DataLabel="الإجراءات">
+                <AuthorizeView Policy="Settings.Roles" Context="authContext">
                     <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" Disabled="@context.IsSystem" OnClick="@(() => OpenEditDialog(context))" />
                     <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Disabled="@context.IsSystem" OnClick="@(() => DeleteRole(context))" />
+                </AuthorizeView>
                 </MudTd>
             </RowTemplate>
         </MudTable>

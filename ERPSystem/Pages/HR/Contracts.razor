@@ -171,8 +171,10 @@
                     </MudTd>
                     <MudTd>
                         <MudTooltip Text="تجديد / تعديل العقد">
-                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary"
-                                           OnClick="@(() => OpenRenewDialog(context))" />
+                            <AuthorizeView Policy="Contracts.Edit" Context="authContext">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary"
+                                               OnClick="@(() => OpenRenewDialog(context))" title="تعديل" />
+                            </AuthorizeView>
                         </MudTooltip>
                     </MudTd>
                 </RowTemplate>

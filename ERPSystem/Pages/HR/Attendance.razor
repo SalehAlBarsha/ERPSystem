@@ -167,17 +167,19 @@
                 <div class="d-flex align-center gap-3" style="width: 300px;">
                     <MudDatePicker Date="@entryDate" DateChanged="OnEntryDateChanged" Label="تاريخ كشف الحضور" Variant="Variant.Outlined" Editable="true" />
                 </div>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveDailyAttendance" Disabled="isSavingDaily">
-                    @if (isSavingDaily)
-                    {
-                        <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" />
-                        <span>جاري الحفظ...</span>
-                    }
-                    else
-                    {
-                        <span>حفظ الكشف اليومي</span>
-                    }
-                </MudButton>
+                <AuthorizeView Policy="Attendance.Edit" Context="authContext">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveDailyAttendance" Disabled="isSavingDaily">
+                        @if (isSavingDaily)
+                        {
+                            <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" />
+                            <span>جاري الحفظ...</span>
+                        }
+                        else
+                        {
+                            <span>حفظ الكشف اليومي</span>
+                        }
+                    </MudButton>
+                </AuthorizeView>
             </div>
 
             @if (isLoadingDaily)
@@ -673,9 +675,11 @@
         <MudTabPanel Text="طلبات تصحيح البصمة" Icon="@Icons.Material.Filled.Build" PanelClass="pa-6">
             <div class="d-flex justify-space-between align-center mb-4">
                 <MudText Typo="Typo.h6" Class="font-weight-bold">طلبات تصحيح البصمة والمبررات</MudText>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateCorrectionDialog">
-                    تقديم طلب تصحيح بصمة
-                </MudButton>
+                <AuthorizeView Policy="Attendance.Edit" Context="authContext">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateCorrectionDialog">
+                        تقديم طلب تصحيح بصمة
+                    </MudButton>
+                </AuthorizeView>
             </div>
 
             @if (isLoadingCorrections)
@@ -748,8 +752,10 @@
                             @if (corrContext.Status == LeaveStatus.Pending)
                             {
                                 <div class="d-flex gap-1">
-                                    <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Small" OnClick="@(() => OpenDecisionDialog(corrContext, LeaveStatus.Approved))">اعتماد</MudButton>
-                                    <MudButton Variant="Variant.Filled" Color="Color.Error" Size="Size.Small" OnClick="@(() => OpenDecisionDialog(corrContext, LeaveStatus.Rejected))">رفض</MudButton>
+                                    <AuthorizeView Policy="Attendance.Edit" Context="authContext">
+                                        <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Small" OnClick="@(() => OpenDecisionDialog(corrContext, LeaveStatus.Approved))">اعتماد</MudButton>
+                                        <MudButton Variant="Variant.Filled" Color="Color.Error" Size="Size.Small" OnClick="@(() => OpenDecisionDialog(corrContext, LeaveStatus.Rejected))">رفض</MudButton>
+                                    </AuthorizeView>
                                 </div>
                             }
                             else
@@ -766,9 +772,11 @@
         <MudTabPanel Text="مزامنة وأجهزة البصمة" Icon="@Icons.Material.Filled.SettingsRemote" PanelClass="pa-6">
             <div class="d-flex justify-space-between align-center mb-4">
                 <MudText Typo="Typo.h6" Class="font-weight-bold">إدارة أجهزة البصمة ومراقبة الاتصال</MudText>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDeviceDialog">
-                    إضافة جهاز بصمة جديد
-                </MudButton>
+                <AuthorizeView Policy="Attendance.Edit" Context="authContext">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDeviceDialog">
+                        إضافة جهاز بصمة جديد
+                    </MudButton>
+                </AuthorizeView>
             </div>
 
             @if (isLoadingDevices)
@@ -796,8 +804,10 @@
                                     </CardHeaderContent>
                                     <CardHeaderActions>
                                         <div class="d-flex">
-                                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditDeviceDialog(device))" />
-                                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteDevice(device))" />
+                                            <AuthorizeView Policy="Attendance.Edit" Context="authContext">
+                                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditDeviceDialog(device))" />
+                                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteDevice(device))" />
+                                            </AuthorizeView>
                                         </div>
                                     </CardHeaderActions>
                                 </MudCardHeader>
@@ -829,9 +839,11 @@
                                     </div>
                                 </MudCardContent>
                                 <MudCardActions Class="justify-center border-top">
-                                    <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Sync" FullWidth="true" OnClick="@(() => SyncDevice(device))" Disabled="isSyncingDevice">
-                                        مزامنة وسحب سجلات البصمة
-                                     </MudButton>
+                                    <AuthorizeView Policy="Attendance.Edit" Context="authContext">
+                                        <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Sync" FullWidth="true" OnClick="@(() => SyncDevice(device))" Disabled="isSyncingDevice">
+                                            مزامنة وسحب سجلات البصمة
+                                         </MudButton>
+                                    </AuthorizeView>
                                 </MudCardActions>
                             </MudCard>
                         </MudItem>

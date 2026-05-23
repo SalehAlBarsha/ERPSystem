@@ -6,26 +6,28 @@
 
 <MudText Typo="Typo.h5" Class="mb-4">إدارة الموردين</MudText>
 
-<MudPaper Class="pa-4 mb-4" Elevation="2">
-    <MudGrid>
-        <MudItem xs="12" md="2"><MudTextField @bind-Value="newCmd.Code" Label="رمز المورد" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-        <MudItem xs="12" md="3"><MudTextField @bind-Value="newCmd.NameAr" Label="اسم المورد" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-        <MudItem xs="12" md="2"><MudTextField @bind-Value="newCmd.Phone" Label="الجوال" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-        <MudItem xs="12" md="2"><MudTextField @bind-Value="newCmd.TaxNumber" Label="الرقم الضريبي" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-        <MudItem xs="12" md="3">
-            <MudSelect T="int?" @bind-Value="newCmd.AccountId" Label="حساب المورد (دليل الحسابات)" Variant="Variant.Outlined" Margin="Margin.Dense">
-                <MudSelectItem T="int?" Value="null">بدون ربط</MudSelectItem>
-                @foreach(var acc in accounts)
-                {
-                    <MudSelectItem T="int?" Value="@acc.Id">@acc.AccountCode - @acc.AccountNameAr</MudSelectItem>
-                }
-            </MudSelect>
-        </MudItem>
-        <MudItem xs="12" md="2" Class="d-flex align-end">
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="@_busy" FullWidth="true">إضافة مورد</MudButton>
-        </MudItem>
-    </MudGrid>
-</MudPaper>
+<AuthorizeView Policy="MasterData.Vendors" Context="authContext">
+    <MudPaper Class="pa-4 mb-4" Elevation="2">
+        <MudGrid>
+            <MudItem xs="12" md="2"><MudTextField @bind-Value="newCmd.Code" Label="رمز المورد" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="12" md="3"><MudTextField @bind-Value="newCmd.NameAr" Label="اسم المورد" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="12" md="2"><MudTextField @bind-Value="newCmd.Phone" Label="الجوال" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="12" md="2"><MudTextField @bind-Value="newCmd.TaxNumber" Label="الرقم الضريبي" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="12" md="3">
+                <MudSelect T="int?" @bind-Value="newCmd.AccountId" Label="حساب المورد (دليل الحسابات)" Variant="Variant.Outlined" Margin="Margin.Dense">
+                    <MudSelectItem T="int?" Value="null">بدون ربط</MudSelectItem>
+                    @foreach(var acc in accounts)
+                    {
+                        <MudSelectItem T="int?" Value="@acc.Id">@acc.AccountCode - @acc.AccountNameAr</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="2" Class="d-flex align-end">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="@_busy" FullWidth="true">إضافة مورد</MudButton>
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+</AuthorizeView>
 
 <MudTable Items="@vendors" Hover="true" Striped="true" Elevation="2" Loading="@_busy" Filter="new Func<VendorDto, bool>(FilterFunc)">
     <ToolBarContent>
