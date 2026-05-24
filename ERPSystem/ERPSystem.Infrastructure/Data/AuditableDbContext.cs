@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 
 namespace ERPSystem.Infrastructure.Data;
 
-public class AuditableDbContext : DbContext
+public class AuditableDbContext
 {
     // This static method can be called from ERPDbContext's SaveChangesAsync override
     public static List<AuditLog> GetAuditEntries(ChangeTracker changeTracker, string? userName)
