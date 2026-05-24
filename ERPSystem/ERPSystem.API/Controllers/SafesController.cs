@@ -12,7 +12,7 @@ public class SafesController : ControllerBase
     public SafesController(IMediator mediator) => _mediator = mediator;
 
     [HttpGet]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Safes.View")]
+    [Microsoft.AspNetCore.Authorization.Authorize]
     public async Task<IActionResult> Get()
     {
         var query = new GetSafesQuery();

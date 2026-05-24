@@ -12,7 +12,7 @@ public class BanksController : ControllerBase
     public BanksController(IMediator mediator) => _mediator = mediator;
 
     [HttpGet]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Banks.View")]
+    [Microsoft.AspNetCore.Authorization.Authorize]
     public async Task<IActionResult> Get()
     {
         var query = new GetBanksQuery();
