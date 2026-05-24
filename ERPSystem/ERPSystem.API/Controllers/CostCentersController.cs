@@ -9,7 +9,7 @@ namespace ERPSystem.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Microsoft.AspNetCore.Authorization.Authorize(Policy = "MasterData.Accounts")]
+[Microsoft.AspNetCore.Authorization.Authorize]
 public class CostCentersController : ControllerBase
 {
     private readonly IMediator _mediator;
@@ -23,6 +23,7 @@ public class CostCentersController : ControllerBase
     }
 
     [HttpPost]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "MasterData.Accounts")]
     public async Task<IActionResult> Create([FromBody] CreateCostCenterCommand command)
     {
         try { return Ok(new { Id = await _mediator.Send(command) }); }

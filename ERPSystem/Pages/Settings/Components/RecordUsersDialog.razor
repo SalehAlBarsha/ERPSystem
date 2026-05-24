@@ -12,7 +12,7 @@
         else
         {
             <div style="max-height: 400px; overflow-y: auto; overflow-x: hidden;">
-                <MudSelect T="string" @bind-SelectedValues="selectedUserIds" MultiSelection="true" SearchBox="true" SearchBoxAutoFocus="true" SearchBoxPlaceholder="بحث عن مستخدم..." Label="المستخدمين المسموح لهم" Variant="Variant.Outlined" Class="mb-3">
+                <MudSelect T="string" SelectedValues="selectedUserIds" SelectedValuesChanged="OnSelectedUsersChanged" MultiSelection="true" Label="المستخدمين المسموح لهم" Variant="Variant.Outlined" Class="mb-3">
                     @foreach (var user in allUsers)
                     {
                         <MudSelectItem Value="@user.Id.ToString()">@user.Username - @user.FullNameAr</MudSelectItem>
@@ -37,6 +37,11 @@
     private bool isSaving = false;
     private List<AppUser> allUsers = new();
     private IReadOnlyCollection<string> selectedUserIds = new HashSet<string>();
+
+    private void OnSelectedUsersChanged(IEnumerable<string> values)
+    {
+        selectedUserIds = values.ToList().AsReadOnly();
+    }
 
     protected override async Task OnInitializedAsync()
     {

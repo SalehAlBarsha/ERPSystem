@@ -12,7 +12,7 @@ public class VendorsController : ControllerBase
     public VendorsController(IMediator mediator) => _mediator = mediator;
 
     [HttpGet]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Vendors.View")]
+    [Microsoft.AspNetCore.Authorization.Authorize]
     public async Task<IActionResult> Get()
     {
         var query = new GetVendorsQuery();

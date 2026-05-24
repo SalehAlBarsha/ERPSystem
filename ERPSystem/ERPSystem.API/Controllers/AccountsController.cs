@@ -17,7 +17,7 @@ public class AccountsController : ControllerBase
     }
 
     [HttpGet]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Accounts.View")]
+    [Microsoft.AspNetCore.Authorization.Authorize]
     public async Task<IActionResult> GetAccounts()
     {
         var query = new GetAccountsQuery();
