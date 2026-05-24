@@ -438,7 +438,7 @@
         {
             var command = new
             {
-                UserId = selectedUserForPermissions.Id,
+                UserId = selectedUserForPermissions.Id.ToString(),
                 AccountIds = selectedAccountIds.ToList(),
                 BankIds = selectedBankIds.ToList(),
                 SafeIds = selectedSafeIds.ToList(),
