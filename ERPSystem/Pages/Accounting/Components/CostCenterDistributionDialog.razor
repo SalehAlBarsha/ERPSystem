@@ -8,73 +8,73 @@
             @if (Entry != null)
             {
                 <MudText Typo="Typo.subtitle1" Color="Color.Primary" Class="mb-2">
-                    طھظˆط²ظٹط¹ ظ…ط±ط§ظƒط² ط§ظ„طھظƒظ„ظپط© ط¹ظ„ظ‰ ط£ط³ط·ط± ط§ظ„ظ‚ظٹط¯ ط±ظ‚ظ… (<strong>@Entry.EntryNumber</strong>)
+                    توزيع مراكز التكلفة على أسطر القيد رقم (<strong>@Entry.EntryNumber</strong>)
                 </MudText>
                 <MudTable Items="@entryLines" Dense="true" Hover="true" Elevation="0" Class="mb-3" Style="border: 1px solid #e2e8f0; border-radius: 8px;">
                     <HeaderContent>
-                        <MudTh>ط§ظ„ط­ط³ط§ط¨</MudTh>
-                        <MudTh>ط§ظ„ط¨ظٹط§ظ†</MudTh>
-                        <MudTh Style="width: 140px;">ط§ظ„ظ…ط¯ظٹظ†</MudTh>
-                        <MudTh Style="width: 140px;">ط§ظ„ط¯ط§ط¦ظ†</MudTh>
-                        <MudTh Style="width: 220px;">ظ…ط±ظƒط² ط§ظ„طھظƒظ„ظپط©</MudTh>
-                        <MudTh Style="width: 90px;">ط¥ط¬ط±ط§ط،ط§طھ</MudTh>
+                        <MudTh>الحساب</MudTh>
+                        <MudTh>البيان</MudTh>
+                        <MudTh Style="width: 140px;">المدين</MudTh>
+                        <MudTh Style="width: 140px;">الدائن</MudTh>
+                        <MudTh Style="width: 220px;">مركز التكلفة</MudTh>
+                        <MudTh Style="width: 90px;">إجراءات</MudTh>
                     </HeaderContent>
                     <RowTemplate>
-                        <MudTd DataLabel="ط§ظ„ط­ط³ط§ط¨">
+                        <MudTd DataLabel="الحساب">
                             <MudText Typo="Typo.body2">@context.AccountCode - @context.AccountNameAr</MudText>
                         </MudTd>
-                        <MudTd DataLabel="ط§ظ„ط¨ظٹط§ظ†">
+                        <MudTd DataLabel="البيان">
                             <MudTextField @bind-Value="context.Description" Variant="Variant.Outlined" Margin="Margin.Dense" />
                         </MudTd>
-                        <MudTd DataLabel="ط§ظ„ظ…ط¯ظٹظ†">
+                        <MudTd DataLabel="المدين">
                             <MudNumericField @bind-Value="context.DebitAmount" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" HideSpinButtons="true" />
                         </MudTd>
-                        <MudTd DataLabel="ط§ظ„ط¯ط§ط¦ظ†">
+                        <MudTd DataLabel="الدائن">
                             <MudNumericField @bind-Value="context.CreditAmount" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" HideSpinButtons="true" />
                         </MudTd>
-                        <MudTd DataLabel="ظ…ط±ظƒط² ط§ظ„طھظƒظ„ظپط©">
+                        <MudTd DataLabel="مركز التكلفة">
                             <MudAutocomplete T="CostCenterDto" @bind-Value="context.CostCenter"
                                              SearchFunc="@SearchCC" ToStringFunc='@(c => c == null ? string.Empty : $"{c.Code} - {c.NameAr}")'
-                                             Placeholder="ط§ط®طھط± ظ…ط±ظƒط² ط§ظ„طھظƒظ„ظپط©..." Variant="Variant.Outlined" Margin="Margin.Dense"
+                                             Placeholder="اختر مركز التكلفة..." Variant="Variant.Outlined" Margin="Margin.Dense"
                                              MinCharacters="0" ResetValueOnEmptyText="true" MaxItems="10" />
                         </MudTd>
-                        <MudTd DataLabel="ط¥ط¬ط±ط§ط،ط§طھ">
+                        <MudTd DataLabel="إجراءات">
                             <div class="d-flex gap-1">
                                 <MudIconButton Icon="@Icons.Material.Filled.CallSplit" Size="Size.Small" Color="Color.Primary"
-                                               OnClick="@(() => SplitLine(context))" title="طھظ‚ط³ظٹظ… ط§ظ„ط³ط·ط±" />
+                                               OnClick="@(() => SplitLine(context))" title="تقسيم السطر" />
                                 <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline" Size="Size.Small" Color="Color.Error"
-                                               OnClick="@(() => RemoveLine(context))" title="ط­ط°ظپ ط§ظ„ط³ط·ط±" />
+                                               OnClick="@(() => RemoveLine(context))" title="حذف السطر" />
                             </div>
                         </MudTd>
                     </RowTemplate>
                 </MudTable>
                 <div class="d-flex align-center gap-3 pa-2" style="background-color: #f8fafc; border-radius: 8px;">
-                    <MudText Typo="Typo.body2">ط¥ط¬ظ…ط§ظ„ظٹ ط§ظ„ظ…ط¯ظٹظ†: <strong style="color: #10b981;">@entryLines.Sum(l => l.DebitAmount).ToString("N")</strong></MudText>
-                    <MudText Typo="Typo.body2">ط¥ط¬ظ…ط§ظ„ظٹ ط§ظ„ط¯ط§ط¦ظ†: <strong style="color: #ef4444;">@entryLines.Sum(l => l.CreditAmount).ToString("N")</strong></MudText>
+                    <MudText Typo="Typo.body2">إجمالي المدين: <strong style="color: #10b981;">@entryLines.Sum(l => l.DebitAmount).ToString("N")</strong></MudText>
+                    <MudText Typo="Typo.body2">إجمالي الدائن: <strong style="color: #ef4444;">@entryLines.Sum(l => l.CreditAmount).ToString("N")</strong></MudText>
                     <MudSpacer />
                     <MudText Typo="Typo.body2" Color="@(IsBalanced && MatchesOriginal ? Color.Success : Color.Error)">
-                        ط§ظ„ط­ط§ظ„ط©: <strong>@(IsBalanced ? (MatchesOriginal ? "ظ…طھظˆط§ط²ظ† ظˆظ…ط·ط§ط¨ظ‚ ظ„ظ„ط£طµظ„" : "ظ…طھظˆط§ط²ظ† ظ„ظƒظ† ظ„ط§ ظٹط·ط§ط¨ظ‚ ط§ظ„ط¥ط¬ظ…ط§ظ„ظٹ ط§ظ„ط£طµظ„ظٹ") : "ط؛ظٹط± ظ…طھظˆط§ط²ظ†")</strong>
+                        الحالة: <strong>@(IsBalanced ? (MatchesOriginal ? "متوازن ومطابق للأصل" : "متوازن لكن لا يطابق الإجمالي الأصلي") : "غير متوازن")</strong>
                     </MudText>
                 </div>
             }
             else
             {
                 <MudText Typo="Typo.subtitle1" Color="Color.Primary">
-                    طھظˆط²ظٹط¹ ط§ظ„ظ…ط¨ظ„ط؛ (<strong>@LineAmount.ToString("N")</strong>) ط¹ظ„ظ‰ ظ…ط±ط§ظƒط² ط§ظ„طھظƒظ„ظپط©
+                    توزيع المبلغ (<strong>@LineAmount.ToString("N")</strong>) على مراكز التكلفة
                 </MudText>
                 
                 <MudTable Items="@items" Dense="true" Hover="true" Elevation="0" Class="mb-3" Style="border: 1px solid #e2e8f0; border-radius: 8px;">
                     <HeaderContent>
-                        <MudTh>ظ…ط±ظƒط² ط§ظ„طھظƒظ„ظپط©</MudTh>
-                        <MudTh Style="width: 120px;">ط§ظ„ظ†ط³ط¨ط© (%)</MudTh>
-                        <MudTh Style="width: 150px;">ط§ظ„ظ…ط¨ظ„ط؛</MudTh>
+                        <MudTh>مركز التكلفة</MudTh>
+                        <MudTh Style="width: 120px;">النسبة (%)</MudTh>
+                        <MudTh Style="width: 150px;">المبلغ</MudTh>
                         <MudTh Style="width: 50px;"></MudTh>
                     </HeaderContent>
                     <RowTemplate>
                         <MudTd>
                             <MudAutocomplete T="CostCenterDto" @bind-Value="context.CostCenter"
                                              SearchFunc="@SearchCC" ToStringFunc='@(c => c == null ? string.Empty : $"{c.Code} - {c.NameAr}")'
-                                             Placeholder="ط§ط®طھط± ظ…ط±ظƒط² ط§ظ„طھظƒظ„ظپط©..." Variant="Variant.Outlined" Margin="Margin.Dense"
+                                             Placeholder="اختر مركز التكلفة..." Variant="Variant.Outlined" Margin="Margin.Dense"
                                              MinCharacters="0" ResetValueOnEmptyText="true" MaxItems="10" />
                         </MudTd>
                         <MudTd>
@@ -94,32 +94,32 @@
                 
                 <div class="d-flex align-center gap-3">
                     <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="AddItem">
-                        ط¥ط¶ط§ظپط© ظ…ط±ظƒط² طھظƒظ„ظپط©
+                        إضافة مركز تكلفة
                     </MudButton>
                     <MudSpacer />
-                    <MudText Typo="Typo.body2">ط§ظ„ط¥ط¬ظ…ط§ظ„ظٹ: <strong>@TotalDistributed.ToString("N")</strong></MudText>
+                    <MudText Typo="Typo.body2">الإجمالي: <strong>@TotalDistributed.ToString("N")</strong></MudText>
                     <MudText Typo="Typo.body2" Color="@(Remaining == 0 ? Color.Success : Color.Error)">
-                        ط§ظ„ظ…طھط¨ظ‚ظٹ: <strong>@Remaining.ToString("N")</strong>
+                        المتبقي: <strong>@Remaining.ToString("N")</strong>
                     </MudText>
                 </div>
             }
         </div>
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Cancel" Variant="Variant.Text">ط¥ظ„ط؛ط§ط،</MudButton>
+        <MudButton OnClick="Cancel" Variant="Variant.Text">إلغاء</MudButton>
         @if (Entry != null)
         {
             <MudButton Color="Color.Error" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.ClearAll" OnClick="ClearAllDistributions">
-                ط¥ظ„ط؛ط§ط، ط§ظ„طھظˆط²ظٹط¹ ط¨ط§ظ„ظƒط§ظ…ظ„
+                إلغاء التوزيع بالكامل
             </MudButton>
             <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Apply" Disabled="@(!IsBalanced || !MatchesOriginal)">
-                طھط·ط¨ظٹظ‚ ط§ظ„طھظˆط²ظٹط¹
+                تطبيق التوزيع
             </MudButton>
         }
         else
         {
             <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Apply" Disabled="@(Remaining != 0 || !items.Any(i => i.CostCenter != null))">
-                طھط·ط¨ظٹظ‚ ط§ظ„طھظˆط²ظٹط¹
+                تطبيق التوزيع
             </MudButton>
         }
     </DialogActions>
@@ -243,7 +243,7 @@
         }
         else
         {
-            Snackbar.Add("ظ„ط§ ظٹظ…ظƒظ† ط­ط°ظپ ط§ظ„ط³ط·ط± ط§ظ„ظˆط­ظٹط¯ ط§ظ„ط®ط§طµ ط¨ظ‡ط°ط§ ط§ظ„ط­ط³ط§ط¨", Severity.Warning);
+            Snackbar.Add("لا يمكن حذف السطر الوحيد الخاص بهذا الحساب", Severity.Warning);
         }
     }
 
@@ -268,7 +268,7 @@
                 }).ToList();
 
             entryLines = merged;
-            Snackbar.Add("طھظ… طھط¬ظ…ظٹط¹ ط§ظ„ط£ط³ط·ط± ظˆط¥ظ„ط؛ط§ط، ظ…ط±ط§ظƒط² ط§ظ„طھظƒظ„ظپط©", Severity.Info);
+            Snackbar.Add("تم تجميع الأسطر وإلغاء مراكز التكلفة", Severity.Info);
         }
     }
 
@@ -281,13 +281,13 @@
 
             if (totalDebit != totalCredit)
             {
-                Snackbar.Add($"ط§ظ„ظ‚ظٹط¯ ط؛ظٹط± ظ…طھظˆط§ط²ظ†: ط§ظ„ظ…ط¯ظٹظ† ({totalDebit:N2}) ظ„ط§ ظٹط³ط§ظˆظٹ ط§ظ„ط¯ط§ط¦ظ† ({totalCredit:N2})", Severity.Warning);
+                Snackbar.Add($"القيد غير متوازن: المدين ({totalDebit:N2}) لا يساوي الدائن ({totalCredit:N2})", Severity.Warning);
                 return;
             }
 
             if (totalDebit != Entry.TotalDebit)
             {
-                Snackbar.Add($"ط¥ط¬ظ…ط§ظ„ظٹ ط§ظ„ظ‚ظٹط¯ ط¨ط¹ط¯ ط§ظ„طھظˆط²ظٹط¹ ({totalDebit:N2}) ظٹط¬ط¨ ط£ظ† ظٹط·ط§ط¨ظ‚ ط§ظ„ط¥ط¬ظ…ط§ظ„ظٹ ط§ظ„ط£طµظ„ظٹ ({Entry.TotalDebit:N2})", Severity.Warning);
+                Snackbar.Add($"إجمالي القيد بعد التوزيع ({totalDebit:N2}) يجب أن يطابق الإجمالي الأصلي ({Entry.TotalDebit:N2})", Severity.Warning);
                 return;
             }
 
@@ -298,12 +298,12 @@
             var validItems = items.Where(i => i.CostCenter != null && decimal.TryParse(i.AmountText, out var a) && a > 0).ToList();
             if (!validItems.Any())
             {
-                Snackbar.Add("ظٹط±ط¬ظ‰ ط§ط®طھظٹط§ط± ظ…ط±ط§ظƒط² ط§ظ„طھظƒظ„ظپط© ظˆط¥ط¯ط®ط§ظ„ ظ…ط¨ط§ظ„ط؛ طµط­ظٹط­ط©", Severity.Warning);
+                Snackbar.Add("يرجى اختيار مراكز التكلفة وإدخال مبالغ صحيحة", Severity.Warning);
                 return;
             }
             if (Remaining != 0)
             {
-                Snackbar.Add("ظٹط¬ط¨ ط£ظ† ظٹظƒظˆظ† ط§ظ„ظ…ط¨ظ„ط؛ ط§ظ„ظ…طھط¨ظ‚ظٹ طµظپط±ط§ظ‹", Severity.Warning);
+                Snackbar.Add("يجب أن يكون المبلغ المتبقي صفراً", Severity.Warning);
                 return;
             }
             MudDialog.Close(DialogResult.Ok(validItems));

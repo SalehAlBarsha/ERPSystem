@@ -8,7 +8,7 @@
 @inject ISnackbar Snackbar
 @inject NavigationManager Nav
 
-<MudText Typo="Typo.h4" Class="mb-4">ظƒط´ظپ ط­ط³ط§ط¨</MudText>
+<MudText Typo="Typo.h4" Class="mb-4">كشف حساب</MudText>
 
 <MudCard Elevation="3" Class="pa-4 mb-6">
     <MudGrid>
@@ -16,34 +16,34 @@
             <MudAutocomplete T="AccountDto" @bind-Value="selectedAccount"
                              SearchFunc="SearchAccount"
                              ToStringFunc='@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")'
-                             Label="ط§ط®طھط± ط§ظ„ط­ط³ط§ط¨" Variant="Variant.Outlined" Margin="Margin.Dense"
+                             Label="اختر الحساب" Variant="Variant.Outlined" Margin="Margin.Dense"
                              MinCharacters="0" MaxItems="20" Clearable="true" />
         </MudItem>
         <MudItem xs="12" md="2">
-            <MudDatePicker @bind-Date="fromDate" Label="ظ…ظ† طھط§ط±ظٹط®" DateFormat="yyyy/MM/dd"
+            <MudDatePicker @bind-Date="fromDate" Label="من تاريخ" DateFormat="yyyy/MM/dd"
                            Variant="Variant.Outlined" Margin="Margin.Dense" />
         </MudItem>
         <MudItem xs="12" md="2">
-            <MudDatePicker @bind-Date="toDate" Label="ط¥ظ„ظ‰ طھط§ط±ظٹط®" DateFormat="yyyy/MM/dd"
+            <MudDatePicker @bind-Date="toDate" Label="إلى تاريخ" DateFormat="yyyy/MM/dd"
                            Variant="Variant.Outlined" Margin="Margin.Dense" />
         </MudItem>
         <MudItem xs="12" md="2">
             <MudAutocomplete T="CostCenterDto" @bind-Value="selectedCostCenter"
                              SearchFunc="SearchCostCenter"
                              ToStringFunc='@(c => c == null ? string.Empty : $"{c.Code} - {c.NameAr}")'
-                             Label="ظ…ط±ظƒط² ط§ظ„طھظƒظ„ظپط© (ط§ط®طھظٹط§ط±ظٹ)" Variant="Variant.Outlined" Margin="Margin.Dense"
+                             Label="مركز التكلفة (اختياري)" Variant="Variant.Outlined" Margin="Margin.Dense"
                              MinCharacters="0" MaxItems="10" Clearable="true" />
         </MudItem>
         <MudItem xs="12" md="2">
             <MudAutocomplete T="PartyItem" @bind-Value="selectedParty"
                              SearchFunc="SearchParty"
                              ToStringFunc='@(p => p == null ? string.Empty : p.DisplayText)'
-                             Label="ط§ظ„ط¹ظ…ظٹظ„/ط§ظ„ظ…ظˆط±ط¯ (ط§ط®طھظٹط§ط±ظٹ)" Variant="Variant.Outlined" Margin="Margin.Dense"
+                             Label="العميل/المورد (اختياري)" Variant="Variant.Outlined" Margin="Margin.Dense"
                              MinCharacters="0" MaxItems="10" Clearable="true" />
         </MudItem>
         <MudItem xs="12" Class="d-flex justify-end">
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Search"
-                       StartIcon="@Icons.Material.Filled.Search" Size="Size.Medium">ط¹ط±ط¶ ط§ظ„ظƒط´ظپ</MudButton>
+                       StartIcon="@Icons.Material.Filled.Search" Size="Size.Medium">عرض الكشف</MudButton>
         </MudItem>
     </MudGrid>
 </MudCard>
@@ -60,37 +60,37 @@ else if (showResults && result != null)
             @if (selectedCostCenter != null || selectedParty != null)
             {
                 <MudText Typo="Typo.caption" Color="Color.Secondary">
-                    @if (selectedCostCenter != null) { <span>ظ…ط±ظƒط² ط§ظ„طھظƒظ„ظپط©: @selectedCostCenter.NameAr &nbsp;|&nbsp; </span> }
-                    @if (selectedParty != null) { <span>@(selectedParty.IsCustomer ? "ط§ظ„ط¹ظ…ظٹظ„" : "ط§ظ„ظ…ظˆط±ط¯"): @selectedParty.NameAr</span> }
+                    @if (selectedCostCenter != null) { <span>مركز التكلفة: @selectedCostCenter.NameAr &nbsp;|&nbsp; </span> }
+                    @if (selectedParty != null) { <span>@(selectedParty.IsCustomer ? "العميل" : "المورد"): @selectedParty.NameAr</span> }
                 </MudText>
             }
         </div>
         <MudSpacer />
         <MudButton Variant="Variant.Outlined" Color="Color.Default" StartIcon="@Icons.Material.Filled.Print"
-                   OnClick="PrintStatement">ط·ط¨ط§ط¹ط©</MudButton>
+                   OnClick="PrintStatement">طباعة</MudButton>
     </div>
 
 
     <MudPaper Class="pa-4 mb-4" Elevation="2">
         <MudGrid>
             <MudItem xs="3">
-                <MudText Typo="Typo.subtitle2">ط±طµظٹط¯ ط§ظپطھطھط§ط­ظٹ</MudText>
+                <MudText Typo="Typo.subtitle2">رصيد افتتاحي</MudText>
                 <MudText Typo="Typo.h6" Style="@(result.OpeningBalance >= 0 ? "color: #10b981;" : "color: #ef4444;")"> 
-                    @Math.Abs(result.OpeningBalance).ToString("N") @(result.OpeningBalance >= 0 ? "ظ…ط¯ظٹظ†" : "ط¯ط§ط¦ظ†")
+                    @Math.Abs(result.OpeningBalance).ToString("N") @(result.OpeningBalance >= 0 ? "مدين" : "دائن")
                 </MudText>
             </MudItem>
             <MudItem xs="3">
-                <MudText Typo="Typo.subtitle2">ط¥ط¬ظ…ط§ظ„ظٹ ط§ظ„ط­ط±ظƒط§طھ (ظ…ط¯ظٹظ†)</MudText>
+                <MudText Typo="Typo.subtitle2">إجمالي الحركات (مدين)</MudText>
                 <MudText Typo="Typo.h6" Style="color: #10b981;">@GetFilteredLines().Sum(l => l.Debit).ToString("N")</MudText>
             </MudItem>
             <MudItem xs="3">
-                <MudText Typo="Typo.subtitle2">ط¥ط¬ظ…ط§ظ„ظٹ ط§ظ„ط­ط±ظƒط§طھ (ط¯ط§ط¦ظ†)</MudText>
+                <MudText Typo="Typo.subtitle2">إجمالي الحركات (دائن)</MudText>
                 <MudText Typo="Typo.h6" Style="color: #ef4444;">@GetFilteredLines().Sum(l => l.Credit).ToString("N")</MudText>
             </MudItem>
             <MudItem xs="3">
-                <MudText Typo="Typo.subtitle2">ط±طµظٹط¯ ط®طھط§ظ…ظٹ</MudText>
+                <MudText Typo="Typo.subtitle2">رصيد ختامي</MudText>
                 <MudText Typo="Typo.h6" Style="@(GetClosingBalance() >= 0 ? "color: #10b981;" : "color: #ef4444;")"> 
-                    @Math.Abs(GetClosingBalance()).ToString("N") @(GetClosingBalance() >= 0 ? "ظ…ط¯ظٹظ†" : "ط¯ط§ط¦ظ†")
+                    @Math.Abs(GetClosingBalance()).ToString("N") @(GetClosingBalance() >= 0 ? "مدين" : "دائن")
                 </MudText>
             </MudItem>
         </MudGrid>
@@ -98,54 +98,54 @@ else if (showResults && result != null)
 
     <MudTable Items="@GetFilteredLines()" Hover="true" Striped="true" Elevation="2" Dense="true">
         <HeaderContent>
-            <MudTh>ط§ظ„طھط§ط±ظٹط®</MudTh>
-            <MudTh>ط§ظ„ظ‚ظٹط¯</MudTh>
-            <MudTh>ط§ظ„ط¨ظٹط§ظ†</MudTh>
-            <MudTh>ط§ظ„ط¹ظ…ظٹظ„/ط§ظ„ظ…ظˆط±ط¯</MudTh>
-            <MudTh>ظ…. ط§ظ„طھظƒظ„ظپط©</MudTh>
-            <MudTh>ط§ظ„ط¹ظ…ظ„ط©</MudTh>
-            <MudTh Style="color: #10b981;">ظ…ط¯ظٹظ†</MudTh>
-            <MudTh Style="color: #ef4444;">ط¯ط§ط¦ظ†</MudTh>
-            <MudTh>ط§ظ„ط±طµظٹط¯</MudTh>
+            <MudTh>التاريخ</MudTh>
+            <MudTh>القيد</MudTh>
+            <MudTh>البيان</MudTh>
+            <MudTh>العميل/المورد</MudTh>
+            <MudTh>م. التكلفة</MudTh>
+            <MudTh>العملة</MudTh>
+            <MudTh Style="color: #10b981;">مدين</MudTh>
+            <MudTh Style="color: #ef4444;">دائن</MudTh>
+            <MudTh>الرصيد</MudTh>
         </HeaderContent>
         <RowTemplate>
-            <MudTd DataLabel="ط§ظ„طھط§ط±ظٹط®">@context.Date.ToString("yyyy/MM/dd")</MudTd>
-            <MudTd DataLabel="ط§ظ„ظ‚ظٹط¯">
+            <MudTd DataLabel="التاريخ">@context.Date.ToString("yyyy/MM/dd")</MudTd>
+            <MudTd DataLabel="القيد">
                 <MudLink Href="@($"/accounting/journal-entries/{context.EntryId}")">@context.EntryNumber</MudLink>
             </MudTd>
-            <MudTd DataLabel="ط§ظ„ط¨ظٹط§ظ†">@context.Description</MudTd>
-            <MudTd DataLabel="ط§ظ„ط¹ظ…ظٹظ„/ط§ظ„ظ…ظˆط±ط¯">
+            <MudTd DataLabel="البيان">@context.Description</MudTd>
+            <MudTd DataLabel="العميل/المورد">
                 @if (!string.IsNullOrEmpty(context.CustomerName))
                 {
                     <span>@context.CustomerName </span>
-                    <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Text">ط¹ظ…ظٹظ„</MudChip>
+                    <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Text">عميل</MudChip>
                 }
                 else if (!string.IsNullOrEmpty(context.VendorName))
                 {
                     <span>@context.VendorName </span>
-                    <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Text">ظ…ظˆط±ط¯</MudChip>
+                    <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Text">مورد</MudChip>
                 }
                 else { <span style="color:#94a3b8">-</span> }
             </MudTd>
-            <MudTd DataLabel="ظ…. ط§ظ„طھظƒظ„ظپط©">
+            <MudTd DataLabel="م. التكلفة">
                 @if (!string.IsNullOrEmpty(context.CostCenterName))
                 {
                     <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Variant="Variant.Text">@context.CostCenterName</MudChip>
                 }
                 else { <span style="color:#94a3b8">-</span> }
             </MudTd>
-            <MudTd DataLabel="ط§ظ„ط¹ظ…ظ„ط©">
+            <MudTd DataLabel="العملة">
                 @(context.CurrencyName ?? "-")
                 @if(context.ExchangeRate != 1) { <span class="ms-1" style="font-size:10px;color:gray;">(@context.ExchangeRate)</span> }
             </MudTd>
-            <MudTd DataLabel="ظ…ط¯ظٹظ†" Style="color: #10b981; font-weight:500;">@(context.Debit > 0 ? context.Debit.ToString("N") : "-")</MudTd>
-            <MudTd DataLabel="ط¯ط§ط¦ظ†" Style="color: #ef4444; font-weight:500;">@(context.Credit > 0 ? context.Credit.ToString("N") : "-")</MudTd>
-            <MudTd DataLabel="ط§ظ„ط±طµظٹط¯" Style="@($"font-weight: bold; color: {(context.RunningBalance >= 0 ? "#10b981" : "#ef4444")};")">
-                @Math.Abs(context.RunningBalance).ToString("N") @(context.RunningBalance >= 0 ? "ظ…" : "ط¯")
+            <MudTd DataLabel="مدين" Style="color: #10b981; font-weight:500;">@(context.Debit > 0 ? context.Debit.ToString("N") : "-")</MudTd>
+            <MudTd DataLabel="دائن" Style="color: #ef4444; font-weight:500;">@(context.Credit > 0 ? context.Credit.ToString("N") : "-")</MudTd>
+            <MudTd DataLabel="الرصيد" Style="@($"font-weight: bold; color: {(context.RunningBalance >= 0 ? "#10b981" : "#ef4444")};")">
+                @Math.Abs(context.RunningBalance).ToString("N") @(context.RunningBalance >= 0 ? "م" : "د")
             </MudTd>
         </RowTemplate>
         <PagerContent>
-            <MudTablePager RowsPerPageString="ط£ط³ط·ط± ظ„ظƒظ„ طµظپط­ط©:" InfoFormat="{first_item}-{last_item} ظ…ظ† {all_items}" />
+            <MudTablePager RowsPerPageString="أسطر لكل صفحة:" InfoFormat="{first_item}-{last_item} من {all_items}" />
         </PagerContent>
     </MudTable>
 }
@@ -255,7 +255,7 @@ else if (showResults && result != null)
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"ط­ط¯ط« ط®ط·ط£ ط£ط«ظ†ط§ط، طھط­ظ…ظٹظ„ ط§ظ„ط¨ظٹط§ظ†ط§طھ: {ex.Message}", Severity.Error);
+            Snackbar.Add($"حدث خطأ أثناء تحميل البيانات: {ex.Message}", Severity.Error);
         }
     }
 
@@ -308,12 +308,12 @@ else if (showResults && result != null)
     {
         if (selectedAccount == null)
         {
-            Snackbar.Add("ط§ظ„ط±ط¬ط§ط، ط§ط®طھظٹط§ط± ط§ظ„ط­ط³ط§ط¨", Severity.Warning);
+            Snackbar.Add("الرجاء اختيار الحساب", Severity.Warning);
             return;
         }
         if (fromDate == null || toDate == null)
         {
-            Snackbar.Add("ط§ظ„ط±ط¬ط§ط، طھط­ط¯ظٹط¯ ط§ظ„ظپطھط±ط©", Severity.Warning);
+            Snackbar.Add("الرجاء تحديد الفترة", Severity.Warning);
             return;
         }
 
@@ -328,7 +328,7 @@ else if (showResults && result != null)
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"ط­ط¯ط« ط®ط·ط£ ط£ط«ظ†ط§ط، ط¬ظ„ط¨ ط§ظ„ظƒط´ظپ: {ex.Message}", Severity.Error);
+            Snackbar.Add($"حدث خطأ أثناء جلب الكشف: {ex.Message}", Severity.Error);
         }
         finally
         {
@@ -342,7 +342,7 @@ else if (showResults && result != null)
         public string Code { get; set; } = "";
         public string NameAr { get; set; } = "";
         public bool IsCustomer { get; set; }
-        public string DisplayText => $"{Code} - {NameAr} ({(IsCustomer ? "ط¹ظ…ظٹظ„" : "ظ…ظˆط±ط¯")})";
+        public string DisplayText => $"{Code} - {NameAr} ({(IsCustomer ? "عميل" : "مورد")})";
     }
 }
 

@@ -1,4 +1,4 @@
-﻿@page "/hr"
+@page "/hr"
 @page "/hr/employees"
 @using ERPSystem.Application.HR.Employees.Commands
 @using ERPSystem.Application.HR.EmployeeDocuments.Commands
@@ -14,28 +14,29 @@
 
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
     <div class="d-flex justify-space-between align-center mb-4">
-        <MudText Typo="Typo.h5">ط¥ط¯ط§ط±ط© ط§ظ„ظ…ظˆط¸ظپظٹظ†</MudText>
+        <MudText Typo="Typo.h5">إدارة الموظفين</MudText>
         <div class="d-flex align-center">
             <MudButton Variant="Variant.Outlined"
                        Color="Color.Success"
                        StartIcon="@Icons.Material.Filled.Download"
                        OnClick="ExportToExcel"
                        Class="me-2">
-                طھطµط¯ظٹط± ظ„ط¥ظƒط³ظٹظ„
+                تصدير لإكسيل
             </MudButton>
             <AuthorizeView Policy="Employees.Create">
                 <MudFileUpload T="IBrowserFile" FilesChanged="UploadEmployeesExcel" Accept=".xlsx" Class="mt-0 me-2">
-                    <ActivatorContent>
+                    <ButtonTemplate>
                         <MudButton HtmlTag="label"
                                    Variant="Variant.Outlined"
                                    Color="Color.Secondary"
-                                   StartIcon="@Icons.Material.Filled.FileUpload">
-                            ط±ظپط¹ ظ…ظ† Excel
+                                   StartIcon="@Icons.Material.Filled.FileUpload"
+                                   for="@context">
+                            رفع من Excel
                         </MudButton>
-                    </ActivatorContent>
+                    </ButtonTemplate>
                 </MudFileUpload>
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
-                    ط¥ط¶ط§ظپط© ظ…ظˆط¸ظپ ط¬ط¯ظٹط¯
+                    إضافة موظف جديد
                 </MudButton>
             </AuthorizeView>
         </div>
@@ -53,20 +54,20 @@
             <MudCardContent>
                 <MudGrid>
                     <MudItem xs="12" md="4">
-                        <MudTextField T="string" Value="@searchString" ValueChanged="OnSearch" Placeholder="ط¨ط­ط« ط¨ط§ظ„ط§ط³ظ… ط£ظˆ ط§ظ„ط±ظ‚ظ… ط§ظ„ظˆط¸ظٹظپظٹ..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0" Clearable="true"></MudTextField>
+                        <MudTextField T="string" Value="@searchString" ValueChanged="OnSearch" Placeholder="بحث بالاسم أو الرقم الوظيفي..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0" Clearable="true"></MudTextField>
                     </MudItem>
                     <MudItem xs="12" md="3">
-                        <MudAutocomplete T="Department" Value="departments.FirstOrDefault(d => d.Id == filterDeptId)" ValueChanged="(Department? d) => OnFilterDeptChanged(d?.Id)" SearchFunc="SearchFilterDepartments" ToStringFunc='@(d => d == null ? string.Empty : d.NameAr)' Label="طھطµظپظٹط© ط¨ط§ظ„ط¥ط¯ط§ط±ط©/ط§ظ„ظ‚ط³ظ…" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" />
+                        <MudAutocomplete T="Department" Value="departments.FirstOrDefault(d => d.Id == filterDeptId)" ValueChanged="(Department? d) => OnFilterDeptChanged(d?.Id)" SearchFunc="SearchFilterDepartments" ToStringFunc='@(d => d == null ? string.Empty : d.NameAr)' Label="تصفية بالإدارة/القسم" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" />
                     </MudItem>
                     <MudItem xs="12" md="3">
-                        <MudSelect T="bool?" Value="@filterIsActive" ValueChanged="OnFilterIsActiveChanged" Label="طھطµظپظٹط© ط¨ط§ظ„ط­ط§ظ„ط©" Clearable="true">
-                            <MudSelectItem T="bool?" Value="@((bool?)null)">ط§ظ„ظƒظ„</MudSelectItem>
-                            <MudSelectItem T="bool?" Value="true">ظ†ط´ط·</MudSelectItem>
-                            <MudSelectItem T="bool?" Value="false">ظ…ظˆظ‚ظپ</MudSelectItem>
+                        <MudSelect T="bool?" Value="@filterIsActive" ValueChanged="OnFilterIsActiveChanged" Label="تصفية بالحالة" Clearable="true">
+                            <MudSelectItem T="bool?" Value="@((bool?)null)">الكل</MudSelectItem>
+                            <MudSelectItem T="bool?" Value="true">نشط</MudSelectItem>
+                            <MudSelectItem T="bool?" Value="false">موقف</MudSelectItem>
                         </MudSelect>
                     </MudItem>
                     <MudItem xs="12" md="2">
-                        <MudAutocomplete T="ERPSystem.Domain.HR.Entities.Position" Value="positions.FirstOrDefault(p => p.Id == filterPositionId)" ValueChanged="(ERPSystem.Domain.HR.Entities.Position? p) => OnFilterPositionChanged(p?.Id)" SearchFunc="SearchFilterPositions" ToStringFunc='@(p => p == null ? string.Empty : p.TitleAr)' Label="ط§ظ„ظ…ط³ظ…ظ‰ ط§ظ„ظˆط¸ظٹظپظٹ" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" />
+                        <MudAutocomplete T="ERPSystem.Domain.HR.Entities.Position" Value="positions.FirstOrDefault(p => p.Id == filterPositionId)" ValueChanged="(ERPSystem.Domain.HR.Entities.Position? p) => OnFilterPositionChanged(p?.Id)" SearchFunc="SearchFilterPositions" ToStringFunc='@(p => p == null ? string.Empty : p.TitleAr)' Label="المسمى الوظيفي" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" />
                     </MudItem>
                 </MudGrid>
             </MudCardContent>
@@ -88,16 +89,16 @@
             </ColGroup>
             <HeaderContent>
                 <MudTh></MudTh>
-                <MudTh>ط±ظ‚ظ… ط§ظ„ظ…ظˆط¸ظپ</MudTh>
-                <MudTh>ط§ظ„ط§ط³ظ… ط§ظ„ظƒط§ظ…ظ„ (ط¹ط±ط¨ظٹ)</MudTh>
-                <MudTh>ط§ظ„ط§ط³ظ… ط§ظ„ظƒط§ظ…ظ„ (ط¥ظ†ط¬ظ„ظٹط²ظٹ)</MudTh>
-                <MudTh>ط§ظ„ط¥ط¯ط§ط±ط© / ط§ظ„ظ‚ط³ظ…</MudTh>
-                <MudTh>ط§ظ„ظˆط­ط¯ط©</MudTh>
-                <MudTh>ط§ظ„ظ…ط³ظ…ظ‰ ط§ظ„ظˆط¸ظٹظپظٹ</MudTh>
-                <MudTh>طھط§ط±ظٹط® ط§ظ„طھط¹ظٹظٹظ†</MudTh>
-                <MudTh>ط§ظ„ظ…ط³طھط®ط¯ظ… ط§ظ„ظ…ط±طھط¨ط·</MudTh>
-                <MudTh>ط§ظ„ط­ط§ظ„ط©</MudTh>
-                <MudTh>ط§ظ„ط¥ط¬ط±ط§ط،ط§طھ</MudTh>
+                <MudTh>رقم الموظف</MudTh>
+                <MudTh>الاسم الكامل (عربي)</MudTh>
+                <MudTh>الاسم الكامل (إنجليزي)</MudTh>
+                <MudTh>الإدارة / القسم</MudTh>
+                <MudTh>الوحدة</MudTh>
+                <MudTh>المسمى الوظيفي</MudTh>
+                <MudTh>تاريخ التعيين</MudTh>
+                <MudTh>المستخدم المرتبط</MudTh>
+                <MudTh>الحالة</MudTh>
+                <MudTh>الإجراءات</MudTh>
             </HeaderContent>
             <RowTemplate>
                 <MudTd>
@@ -106,9 +107,9 @@
                                    Size="Size.Small"
                                    OnClick="@(() => ToggleEmployeeDetails(context.Id))" />
                 </MudTd>
-                <MudTd DataLabel="ط±ظ‚ظ… ط§ظ„ظ…ظˆط¸ظپ">@context.EmployeeNumber</MudTd>
-                <MudTd DataLabel="ط§ظ„ط§ط³ظ… ط§ظ„ظƒط§ظ…ظ„ (ط¹ط±ط¨ظٹ)">@($"{context.FirstNameAr} {context.LastNameAr}")</MudTd>
-                <MudTd DataLabel="ط§ظ„ط§ط³ظ… ط§ظ„ظƒط§ظ…ظ„ (ط¥ظ†ط¬ظ„ظٹط²ظٹ)">
+                <MudTd DataLabel="رقم الموظف">@context.EmployeeNumber</MudTd>
+                <MudTd DataLabel="الاسم الكامل (عربي)">@($"{context.FirstNameAr} {context.LastNameAr}")</MudTd>
+                <MudTd DataLabel="الاسم الكامل (إنجليزي)">
                     @if (!string.IsNullOrEmpty(context.FirstNameEn) || !string.IsNullOrEmpty(context.LastNameEn))
                     {
                         @($"{context.FirstNameEn} {context.LastNameEn}")
@@ -118,11 +119,11 @@
                         <span style="color: var(--mud-palette-text-disabled);">-</span>
                     }
                 </MudTd>
-                <MudTd DataLabel="ط§ظ„ط¥ط¯ط§ط±ط© / ط§ظ„ظ‚ط³ظ…">@GetEmployeeDeptName(context)</MudTd>
-                <MudTd DataLabel="ط§ظ„ظˆط­ط¯ط©">@GetEmployeeUnitName(context)</MudTd>
-                <MudTd DataLabel="ط§ظ„ظ…ط³ظ…ظ‰ ط§ظ„ظˆط¸ظٹظپظٹ">@context.Position?.TitleAr</MudTd>
-                <MudTd DataLabel="طھط§ط±ظٹط® ط§ظ„طھط¹ظٹظٹظ†">@context.HireDate.ToString("yyyy/MM/dd")</MudTd>
-                <MudTd DataLabel="ط§ظ„ظ…ط³طھط®ط¯ظ… ط§ظ„ظ…ط±طھط¨ط·">
+                <MudTd DataLabel="الإدارة / القسم">@GetEmployeeDeptName(context)</MudTd>
+                <MudTd DataLabel="الوحدة">@GetEmployeeUnitName(context)</MudTd>
+                <MudTd DataLabel="المسمى الوظيفي">@context.Position?.TitleAr</MudTd>
+                <MudTd DataLabel="تاريخ التعيين">@context.HireDate.ToString("yyyy/MM/dd")</MudTd>
+                <MudTd DataLabel="المستخدم المرتبط">
                     @if (context.User != null)
                     {
                         <div class="d-flex align-center gap-1">
@@ -132,28 +133,28 @@
                     }
                     else
                     {
-                        <span style="color: var(--mud-palette-text-disabled);">ط؛ظٹط± ظ…ط±طھط¨ط·</span>
+                        <span style="color: var(--mud-palette-text-disabled);">غير مرتبط</span>
                     }
                 </MudTd>
-                <MudTd DataLabel="ط§ظ„ط­ط§ظ„ط©">
+                <MudTd DataLabel="الحالة">
                     @if (context.IsActive)
                     {
-                        <MudChip T="string" Color="Color.Success" Size="Size.Small">ظ†ط´ط·</MudChip>
+                        <MudChip T="string" Color="Color.Success" Size="Size.Small">نشط</MudChip>
                     }
                     else
                     {
-                        <MudChip T="string" Color="Color.Error" Size="Size.Small">ظ…ظˆظ‚ظپ</MudChip>
+                        <MudChip T="string" Color="Color.Error" Size="Size.Small">موقف</MudChip>
                     }
                 </MudTd>
-                <MudTd DataLabel="ط§ظ„ط¥ط¬ط±ط§ط،ط§طھ">
+                <MudTd DataLabel="الإجراءات">
                     <MudMenu Icon="@Icons.Material.Filled.MoreVert" Color="Color.Primary" Size="Size.Small" AnchorOrigin="Origin.BottomLeft">
                         <AuthorizeView Policy="Employees.Edit" Context="authContext">
-                            <MudMenuItem Icon="@Icons.Material.Filled.Edit" OnClick="@(async () => await OpenEditDialog(context))">طھط¹ط¯ظٹظ„ ط¨ظٹط§ظ†ط§طھ ط§ظ„ظ…ظˆط¸ظپ</MudMenuItem>
-                            <MudMenuItem Icon="@Icons.Material.Filled.WorkHistory" OnClick="@(() => OpenChangePositionDialog(context))">طھط؛ظٹظٹط± ط§ظ„ظˆط¸ظٹظپط©</MudMenuItem>
+                            <MudMenuItem Icon="@Icons.Material.Filled.Edit" OnClick="@(async () => await OpenEditDialog(context))">تعديل بيانات الموظف</MudMenuItem>
+                            <MudMenuItem Icon="@Icons.Material.Filled.WorkHistory" OnClick="@(() => OpenChangePositionDialog(context))">تغيير الوظيفة</MudMenuItem>
                         </AuthorizeView>
-                        <MudMenuItem Icon="@Icons.Material.Filled.Badge" OnClick="@(() => OpenIdCardDialog(context))">ط·ط¨ط§ط¹ط© ط§ظ„ظ‡ظˆظٹط©</MudMenuItem>
+                        <MudMenuItem Icon="@Icons.Material.Filled.Badge" OnClick="@(() => OpenIdCardDialog(context))">طباعة الهوية</MudMenuItem>
                         <AuthorizeView Policy="Employees.Delete" Context="authContext">
-                            <MudMenuItem Icon="@Icons.Material.Filled.Delete" IconColor="Color.Error" OnClick="@(() => DeleteEmployee(context))">ط­ط°ظپ ط§ظ„ظ…ظˆط¸ظپ</MudMenuItem>
+                            <MudMenuItem Icon="@Icons.Material.Filled.Delete" IconColor="Color.Error" OnClick="@(() => DeleteEmployee(context))">حذف الموظف</MudMenuItem>
                         </AuthorizeView>
                     </MudMenu>
                 </MudTd>
@@ -168,27 +169,27 @@
                                     <MudItem xs="12" md="4">
                                         <div class="d-flex align-center gap-2 mb-3">
                                             <MudIcon Icon="@Icons.Material.Filled.Assignment" Color="Color.Primary" />
-                                            <MudText Typo="Typo.subtitle1" Class="font-weight-bold">طھظپط§طµظٹظ„ ط¹ظ‚ط¯ ط§ظ„ط¹ظ…ظ„</MudText>
+                                            <MudText Typo="Typo.subtitle1" Class="font-weight-bold">تفاصيل عقد العمل</MudText>
                                         </div>
                                         <MudPaper Outlined="true" Class="pa-3 rounded-lg d-flex flex-column gap-2" Style="background: transparent;">
                                             <div class="d-flex justify-space-between">
-                                                <MudText Typo="Typo.body2" Color="Color.Secondary">ط±ظ‚ظ… ط§ظ„ط¹ظ‚ط¯:</MudText>
+                                                <MudText Typo="Typo.body2" Color="Color.Secondary">رقم العقد:</MudText>
                                                 <MudText Typo="Typo.body2" Class="font-weight-medium">@(context.ContractNumber ?? "-")</MudText>
                                             </div>
                                             <div class="d-flex justify-space-between">
-                                                <MudText Typo="Typo.body2" Color="Color.Secondary">ظ…ط±ظƒط² ط§ظ„طھظƒظ„ظپط©:</MudText>
-                                                <MudText Typo="Typo.body2" Class="font-weight-medium">@(context.CostCenter?.NameAr ?? "ط¹ط§ظ… / ط؛ظٹط± ظ…ط­ط¯ط¯")</MudText>
+                                                <MudText Typo="Typo.body2" Color="Color.Secondary">مركز التكلفة:</MudText>
+                                                <MudText Typo="Typo.body2" Class="font-weight-medium">@(context.CostCenter?.NameAr ?? "عام / غير محدد")</MudText>
                                             </div>
                                             <div class="d-flex justify-space-between">
-                                                <MudText Typo="Typo.body2" Color="Color.Secondary">ظ†ظˆط¹ ط§ظ„ط¹ظ‚ط¯:</MudText>
+                                                <MudText Typo="Typo.body2" Color="Color.Secondary">نوع العقد:</MudText>
                                                 <MudText Typo="Typo.body2" Class="font-weight-medium">@(context.ContractType ?? "-")</MudText>
                                             </div>
                                             <div class="d-flex justify-space-between">
-                                                <MudText Typo="Typo.body2" Color="Color.Secondary">طھط§ط±ظٹط® ط§ظ„ط¨ط¯ط،:</MudText>
+                                                <MudText Typo="Typo.body2" Color="Color.Secondary">تاريخ البدء:</MudText>
                                                 <MudText Typo="Typo.body2" Class="font-weight-medium">@(context.ContractStartDate?.ToString("yyyy/MM/dd") ?? "-")</MudText>
                                             </div>
                                             <div class="d-flex justify-space-between">
-                                                <MudText Typo="Typo.body2" Color="Color.Secondary">طھط§ط±ظٹط® ط§ظ„ط§ظ†طھظ‡ط§ط،:</MudText>
+                                                <MudText Typo="Typo.body2" Color="Color.Secondary">تاريخ الانتهاء:</MudText>
                                                 <MudText Typo="Typo.body2" Class="font-weight-medium">@(context.ContractEndDate?.ToString("yyyy/MM/dd") ?? "-")</MudText>
                                             </div>
                                         </MudPaper>
@@ -197,28 +198,28 @@
                                     <MudItem xs="12" md="4">
                                         <div class="d-flex align-center gap-2 mb-3">
                                             <MudIcon Icon="@Icons.Material.Filled.AttachMoney" Color="Color.Success" />
-                                            <MudText Typo="Typo.subtitle1" Class="font-weight-bold">طھظپط§طµظٹظ„ ط§ظ„ط±ط§طھط¨ ظˆط§ظ„ط¨ط¯ظ„ط§طھ</MudText>
+                                            <MudText Typo="Typo.subtitle1" Class="font-weight-bold">تفاصيل الراتب والبدلات</MudText>
                                         </div>
                                         <MudPaper Outlined="true" Class="pa-3 rounded-lg d-flex flex-column gap-2" Style="background: transparent;">
                                             <div class="d-flex justify-space-between">
-                                                <MudText Typo="Typo.body2" Color="Color.Secondary">ط§ظ„ط±ط§طھط¨ ط§ظ„ط£ط³ط§ط³ظٹ:</MudText>
+                                                <MudText Typo="Typo.body2" Color="Color.Secondary">الراتب الأساسي:</MudText>
                                                 <MudText Typo="Typo.body2" Class="font-weight-medium font-monospace">@context.BasicSalary.ToString("N") @currencySymbol</MudText>
                                             </div>
                                             <div class="d-flex justify-space-between">
-                                                <MudText Typo="Typo.body2" Color="Color.Secondary">ط¨ط¯ظ„ ط§ظ„ط³ظƒظ†:</MudText>
+                                                <MudText Typo="Typo.body2" Color="Color.Secondary">بدل السكن:</MudText>
                                                 <MudText Typo="Typo.body2" Class="font-weight-medium font-monospace">@context.HousingAllowance.ToString("N") @currencySymbol</MudText>
                                             </div>
                                             <div class="d-flex justify-space-between">
-                                                <MudText Typo="Typo.body2" Color="Color.Secondary">ط¨ط¯ظ„ ط§ظ„ظ†ظ‚ظ„:</MudText>
+                                                <MudText Typo="Typo.body2" Color="Color.Secondary">بدل النقل:</MudText>
                                                 <MudText Typo="Typo.body2" Class="font-weight-medium font-monospace">@context.TransportationAllowance.ToString("N") @currencySymbol</MudText>
                                             </div>
                                             <div class="d-flex justify-space-between">
-                                                <MudText Typo="Typo.body2" Color="Color.Secondary">ط¨ط¯ظ„ط§طھ ط£ط®ط±ظ‰:</MudText>
+                                                <MudText Typo="Typo.body2" Color="Color.Secondary">بدلات أخرى:</MudText>
                                                 <MudText Typo="Typo.body2" Class="font-weight-medium font-monospace">@context.OtherAllowances.ToString("N") @currencySymbol</MudText>
                                             </div>
                                             <MudDivider Class="my-1" />
                                             <div class="d-flex justify-space-between align-center">
-                                                <MudText Typo="Typo.subtitle2" Class="font-weight-bold" Color="Color.Success">ط¥ط¬ظ…ط§ظ„ظٹ ط§ظ„ط±ط§طھط¨:</MudText>
+                                                <MudText Typo="Typo.subtitle2" Class="font-weight-bold" Color="Color.Success">إجمالي الراتب:</MudText>
                                                 <MudChip T="string" Color="Color.Success" Size="Size.Small" Variant="Variant.Filled">
                                                     @((context.BasicSalary + context.HousingAllowance + context.TransportationAllowance + context.OtherAllowances).ToString("N")) @currencySymbol
                                                 </MudChip>
@@ -229,19 +230,19 @@
                                     <MudItem xs="12" md="4">
                                         <div class="d-flex align-center gap-2 mb-3">
                                             <MudIcon Icon="@Icons.Material.Filled.AccountBalance" Color="Color.Info" />
-                                            <MudText Typo="Typo.subtitle1" Class="font-weight-bold">ط§ظ„ط¨ظٹط§ظ†ط§طھ ط§ظ„ط¨ظ†ظƒظٹط©</MudText>
+                                            <MudText Typo="Typo.subtitle1" Class="font-weight-bold">البيانات البنكية</MudText>
                                         </div>
                                         <MudPaper Outlined="true" Class="pa-3 rounded-lg d-flex flex-column gap-2" Style="background: transparent;">
                                             <div class="d-flex justify-space-between">
-                                                <MudText Typo="Typo.body2" Color="Color.Secondary">ط§ط³ظ… ط§ظ„ط¨ظ†ظƒ:</MudText>
+                                                <MudText Typo="Typo.body2" Color="Color.Secondary">اسم البنك:</MudText>
                                                 <MudText Typo="Typo.body2" Class="font-weight-medium">@(context.BankName ?? "-")</MudText>
                                             </div>
                                             <div class="d-flex justify-space-between">
-                                                <MudText Typo="Typo.body2" Color="Color.Secondary">ط±ظ‚ظ… ط§ظ„ط­ط³ط§ط¨:</MudText>
+                                                <MudText Typo="Typo.body2" Color="Color.Secondary">رقم الحساب:</MudText>
                                                 <MudText Typo="Typo.body2" Class="font-weight-medium">@(context.BankAccountNumber ?? "-")</MudText>
                                             </div>
                                             <div class="d-flex justify-space-between">
-                                                <MudText Typo="Typo.body2" Color="Color.Secondary">ط§ظ„ط¢ظٹط¨ط§ظ† (IBAN):</MudText>
+                                                <MudText Typo="Typo.body2" Color="Color.Secondary">الآيبان (IBAN):</MudText>
                                                 <MudText Typo="Typo.body2" Class="font-weight-medium font-monospace" Style="font-size: 0.85rem;">@(context.IBAN ?? "-")</MudText>
                                             </div>
                                         </MudPaper>
@@ -263,7 +264,7 @@
     <TitleContent>
         <MudText Typo="Typo.h6">
             <MudIcon Icon="@(isEditing ? Icons.Material.Filled.Edit : Icons.Material.Filled.PersonAdd)" Class="me-2 align-middle" />
-            @(isEditing ? "طھط¹ط¯ظٹظ„ ط¨ظٹط§ظ†ط§طھ ظ…ظˆط¸ظپ" : "ط¥ط¶ط§ظپط© ظ…ظˆط¸ظپ ط¬ط¯ظٹط¯")
+            @(isEditing ? "تعديل بيانات موظف" : "إضافة موظف جديد")
         </MudText>
     </TitleContent>
     <DialogContent>
@@ -271,95 +272,95 @@
             <DataAnnotationsValidator />
             
             <MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true" Color="Color.Primary">
-                <MudTabPanel Text="ط§ظ„ط¨ظٹط§ظ†ط§طھ ط§ظ„ط£ط³ط§ط³ظٹط©" Icon="@Icons.Material.Filled.Person">
+                <MudTabPanel Text="البيانات الأساسية" Icon="@Icons.Material.Filled.Person">
                     <div class="pa-6">
                         <MudGrid>
                         <MudItem xs="12" md="6">
-                            <MudTextField @bind-Value="employeeModel.EmployeeNumber" Label="ط±ظ‚ظ… ط§ظ„ظ…ظˆط¸ظپ" Required="true" Variant="Variant.Outlined" />
+                            <MudTextField @bind-Value="employeeModel.EmployeeNumber" Label="رقم الموظف" Required="true" Variant="Variant.Outlined" />
                         </MudItem>
                         <MudItem xs="12" md="6">
-                            <MudDatePicker @bind-Date="employeeModel.HireDate" Label="طھط§ط±ظٹط® ط§ظ„طھط¹ظٹظٹظ†" Required="true" Variant="Variant.Outlined" Editable="true" />
-                        </MudItem>
-
-                        <MudItem xs="12" md="6">
-                            <MudTextField @bind-Value="employeeModel.FirstNameAr" Label="ط§ظ„ط§ط³ظ… ط§ظ„ط£ظˆظ„ (ط¹ط±ط¨ظٹ)" Required="true" Variant="Variant.Outlined" />
-                        </MudItem>
-                        <MudItem xs="12" md="6">
-                            <MudTextField @bind-Value="employeeModel.LastNameAr" Label="ط§ط³ظ… ط§ظ„ط¹ط§ط¦ظ„ط© (ط¹ط±ط¨ظٹ)" Required="true" Variant="Variant.Outlined" />
+                            <MudDatePicker @bind-Date="employeeModel.HireDate" Label="تاريخ التعيين" Required="true" Variant="Variant.Outlined" Editable="true" />
                         </MudItem>
 
                         <MudItem xs="12" md="6">
-                            <MudTextField @bind-Value="employeeModel.FirstNameEn" Label="ط§ظ„ط§ط³ظ… ط§ظ„ط£ظˆظ„ (ط¥ظ†ط¬ظ„ظٹط²ظٹ)" Variant="Variant.Outlined" />
+                            <MudTextField @bind-Value="employeeModel.FirstNameAr" Label="الاسم الأول (عربي)" Required="true" Variant="Variant.Outlined" />
                         </MudItem>
                         <MudItem xs="12" md="6">
-                            <MudTextField @bind-Value="employeeModel.LastNameEn" Label="ط§ط³ظ… ط§ظ„ط¹ط§ط¦ظ„ط© (ط¥ظ†ط¬ظ„ظٹط²ظٹ)" Variant="Variant.Outlined" />
+                            <MudTextField @bind-Value="employeeModel.LastNameAr" Label="اسم العائلة (عربي)" Required="true" Variant="Variant.Outlined" />
+                        </MudItem>
+
+                        <MudItem xs="12" md="6">
+                            <MudTextField @bind-Value="employeeModel.FirstNameEn" Label="الاسم الأول (إنجليزي)" Variant="Variant.Outlined" />
+                        </MudItem>
+                        <MudItem xs="12" md="6">
+                            <MudTextField @bind-Value="employeeModel.LastNameEn" Label="اسم العائلة (إنجليزي)" Variant="Variant.Outlined" />
                         </MudItem>
 
                         <MudItem xs="12" md="4">
-                            <MudAutocomplete T="Department" Value="departments.FirstOrDefault(d => d.Id == selectedAdminId)" ValueChanged="(Department? d) => OnAdminChanged(d?.Id)" SearchFunc="SearchAdminDepartments" ToStringFunc='@(d => d == null ? string.Empty : d.NameAr)' Label="ط§ظ„ط¥ط¯ط§ط±ط©" Required="true" Variant="Variant.Outlined" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" />
+                            <MudAutocomplete T="Department" Value="departments.FirstOrDefault(d => d.Id == selectedAdminId)" ValueChanged="(Department? d) => OnAdminChanged(d?.Id)" SearchFunc="SearchAdminDepartments" ToStringFunc='@(d => d == null ? string.Empty : d.NameAr)' Label="الإدارة" Required="true" Variant="Variant.Outlined" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" />
                         </MudItem>
                         <MudItem xs="12" md="4">
-                            <MudAutocomplete T="Department" Value="departments.FirstOrDefault(d => d.Id == selectedDeptId)" ValueChanged="(Department? d) => OnDeptChanged(d?.Id)" SearchFunc="SearchDepartments" ToStringFunc='@(d => d == null ? string.Empty : d.NameAr)' Label="ط§ظ„ظ‚ط³ظ…" Variant="Variant.Outlined" Clearable="true" Disabled="@(selectedAdminId == null || !departments.Any(d => d.ParentDepartmentId == selectedAdminId))" ResetValueOnEmptyText="true" CoerceValue="false" />
+                            <MudAutocomplete T="Department" Value="departments.FirstOrDefault(d => d.Id == selectedDeptId)" ValueChanged="(Department? d) => OnDeptChanged(d?.Id)" SearchFunc="SearchDepartments" ToStringFunc='@(d => d == null ? string.Empty : d.NameAr)' Label="القسم" Variant="Variant.Outlined" Clearable="true" Disabled="@(selectedAdminId == null || !departments.Any(d => d.ParentDepartmentId == selectedAdminId))" ResetValueOnEmptyText="true" CoerceValue="false" />
                         </MudItem>
                         <MudItem xs="12" md="4">
-                            <MudAutocomplete T="Department" Value="departments.FirstOrDefault(d => d.Id == selectedUnitId)" ValueChanged="(Department? d) => OnUnitChanged(d?.Id)" SearchFunc="SearchUnits" ToStringFunc='@(d => d == null ? string.Empty : d.NameAr)' Label="ط§ظ„ظˆط­ط¯ط©" Variant="Variant.Outlined" Clearable="true" Disabled="@(selectedDeptId == null || !departments.Any(d => d.ParentDepartmentId == selectedDeptId))" ResetValueOnEmptyText="true" CoerceValue="false" />
+                            <MudAutocomplete T="Department" Value="departments.FirstOrDefault(d => d.Id == selectedUnitId)" ValueChanged="(Department? d) => OnUnitChanged(d?.Id)" SearchFunc="SearchUnits" ToStringFunc='@(d => d == null ? string.Empty : d.NameAr)' Label="الوحدة" Variant="Variant.Outlined" Clearable="true" Disabled="@(selectedDeptId == null || !departments.Any(d => d.ParentDepartmentId == selectedDeptId))" ResetValueOnEmptyText="true" CoerceValue="false" />
                         </MudItem>
                         <MudItem xs="12" md="6">
-                            <MudAutocomplete T="ERPSystem.Domain.HR.Entities.Position" Value="positions.FirstOrDefault(p => p.Id == employeeModel.PositionId)" ValueChanged="(ERPSystem.Domain.HR.Entities.Position? p) => { employeeModel.PositionId = p?.Id; ResetPositionIfInvalid(); }" SearchFunc="SearchPositions" ToStringFunc='@(p => p == null ? string.Empty : p.TitleAr)' Label="ط§ظ„ظ…ط³ظ…ظ‰ ط§ظ„ظˆط¸ظٹظپظٹ" Required="true" Variant="Variant.Outlined" Clearable="true" Disabled="@(selectedAdminId == null)" ResetValueOnEmptyText="true" CoerceValue="false" />
+                            <MudAutocomplete T="ERPSystem.Domain.HR.Entities.Position" Value="positions.FirstOrDefault(p => p.Id == employeeModel.PositionId)" ValueChanged="(ERPSystem.Domain.HR.Entities.Position? p) => { employeeModel.PositionId = p?.Id; ResetPositionIfInvalid(); }" SearchFunc="SearchPositions" ToStringFunc='@(p => p == null ? string.Empty : p.TitleAr)' Label="المسمى الوظيفي" Required="true" Variant="Variant.Outlined" Clearable="true" Disabled="@(selectedAdminId == null)" ResetValueOnEmptyText="true" CoerceValue="false" />
                         </MudItem>
 
                         <MudItem xs="12" md="6">
-                            <MudAutocomplete T="AppUser" Value="users.FirstOrDefault(u => u.Id == employeeModel.UserId)" ValueChanged="(AppUser? u) => employeeModel.UserId = u?.Id" SearchFunc="SearchUsers" ToStringFunc='@(u => u == null ? string.Empty : $"{u.FullNameAr} ({u.Username})")' Label="ط±ط¨ط· ط¨ظ…ط³طھط®ط¯ظ… ط§ظ„ظ†ط¸ط§ظ…" Variant="Variant.Outlined" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" />
+                            <MudAutocomplete T="AppUser" Value="users.FirstOrDefault(u => u.Id == employeeModel.UserId)" ValueChanged="(AppUser? u) => employeeModel.UserId = u?.Id" SearchFunc="SearchUsers" ToStringFunc='@(u => u == null ? string.Empty : $"{u.FullNameAr} ({u.Username})")' Label="ربط بمستخدم النظام" Variant="Variant.Outlined" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" />
                         </MudItem>
                         <MudItem xs="12" md="6">
-                            <MudAutocomplete T="ERPSystem.Application.HR.AttendancePolicies.AttendancePolicyDto" Value="attendancePolicies.FirstOrDefault(p => p.Id == employeeModel.AttendancePolicyId)" ValueChanged="(ERPSystem.Application.HR.AttendancePolicies.AttendancePolicyDto? p) => employeeModel.AttendancePolicyId = p?.Id" SearchFunc="SearchPolicies" ToStringFunc='@(p => p == null ? string.Empty : p.NameAr)' Label="ظ„ط§ط¦ط­ط© ط§ظ„ط­ط¶ظˆط± ظˆط§ظ„ط§ظ†طµط±ط§ظپ" Variant="Variant.Outlined" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" />
+                            <MudAutocomplete T="ERPSystem.Application.HR.AttendancePolicies.AttendancePolicyDto" Value="attendancePolicies.FirstOrDefault(p => p.Id == employeeModel.AttendancePolicyId)" ValueChanged="(ERPSystem.Application.HR.AttendancePolicies.AttendancePolicyDto? p) => employeeModel.AttendancePolicyId = p?.Id" SearchFunc="SearchPolicies" ToStringFunc='@(p => p == null ? string.Empty : p.NameAr)' Label="لائحة الحضور والانصراف" Variant="Variant.Outlined" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" />
                         </MudItem>
                         <MudItem xs="12" md="6">
-                            <MudAutocomplete T="CostCenterDto" Value="costCenters.FirstOrDefault(c => c.Id == employeeModel.CostCenterId)" ValueChanged="(CostCenterDto? c) => employeeModel.CostCenterId = c?.Id" SearchFunc="SearchCostCenters" ToStringFunc='@(c => c == null ? string.Empty : $"{c.Code} - {c.NameAr}")' Label="ظ…ط±ظƒط² ط§ظ„طھظƒظ„ظپط©" Variant="Variant.Outlined" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" />
+                            <MudAutocomplete T="CostCenterDto" Value="costCenters.FirstOrDefault(c => c.Id == employeeModel.CostCenterId)" ValueChanged="(CostCenterDto? c) => employeeModel.CostCenterId = c?.Id" SearchFunc="SearchCostCenters" ToStringFunc='@(c => c == null ? string.Empty : $"{c.Code} - {c.NameAr}")' Label="مركز التكلفة" Variant="Variant.Outlined" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" />
                         </MudItem>
                         <MudItem xs="12" md="6" Class="d-flex align-center">
-                            <MudSwitch @bind-Value="employeeModel.IsActive" Label="ط§ظ„ظ…ظˆط¸ظپ ظ†ط´ط·" Color="Color.Primary" />
+                            <MudSwitch @bind-Value="employeeModel.IsActive" Label="الموظف نشط" Color="Color.Primary" />
                         </MudItem>
                         </MudGrid>
                     </div>
                 </MudTabPanel>
                 
-                <MudTabPanel Text="ط§ظ„ط¹ظ‚ط¯ ظˆط§ظ„ط±ط§طھط¨" Icon="@Icons.Material.Filled.Description">
+                <MudTabPanel Text="العقد والراتب" Icon="@Icons.Material.Filled.Description">
                     <div class="pa-6">
                         <MudGrid>
                         <MudItem xs="12" md="6">
-                            <MudTextField @bind-Value="employeeModel.ContractNumber" Label="ط±ظ‚ظ… ط§ظ„ط¹ظ‚ط¯" Variant="Variant.Outlined" />
+                            <MudTextField @bind-Value="employeeModel.ContractNumber" Label="رقم العقد" Variant="Variant.Outlined" />
                         </MudItem>
                         <MudItem xs="12" md="6">
-                            <MudSelect T="string" @bind-Value="employeeModel.ContractType" Label="ظ†ظˆط¹ ط§ظ„ط¹ظ‚ط¯" Variant="Variant.Outlined">
-                                <MudSelectItem Value="@("ظ…ط­ط¯ط¯ ط§ظ„ظ…ط¯ط©")">ظ…ط­ط¯ط¯ ط§ظ„ظ…ط¯ط©</MudSelectItem>
-                                <MudSelectItem Value="@("ط؛ظٹط± ظ…ط­ط¯ط¯ ط§ظ„ظ…ط¯ط©")">ط؛ظٹط± ظ…ط­ط¯ط¯ ط§ظ„ظ…ط¯ط©</MudSelectItem>
+                            <MudSelect T="string" @bind-Value="employeeModel.ContractType" Label="نوع العقد" Variant="Variant.Outlined">
+                                <MudSelectItem Value="@("محدد المدة")">محدد المدة</MudSelectItem>
+                                <MudSelectItem Value="@("غير محدد المدة")">غير محدد المدة</MudSelectItem>
                             </MudSelect>
                         </MudItem>
                         <MudItem xs="12" md="6">
-                            <MudDatePicker @bind-Date="employeeModel.ContractStartDate" Label="طھط§ط±ظٹط® ط¨ط¯ط، ط§ظ„ط¹ظ‚ط¯" Variant="Variant.Outlined" Editable="true" />
+                            <MudDatePicker @bind-Date="employeeModel.ContractStartDate" Label="تاريخ بدء العقد" Variant="Variant.Outlined" Editable="true" />
                         </MudItem>
                         <MudItem xs="12" md="6">
-                            <MudDatePicker @bind-Date="employeeModel.ContractEndDate" Label="طھط§ط±ظٹط® ط§ظ†طھظ‡ط§ط، ط§ظ„ط¹ظ‚ط¯" Variant="Variant.Outlined" Editable="true" Disabled="@(employeeModel.ContractType == "ط؛ظٹط± ظ…ط­ط¯ط¯ ط§ظ„ظ…ط¯ط©")" />
+                            <MudDatePicker @bind-Date="employeeModel.ContractEndDate" Label="تاريخ انتهاء العقد" Variant="Variant.Outlined" Editable="true" Disabled="@(employeeModel.ContractType == "غير محدد المدة")" />
                         </MudItem>
 
                         <MudItem xs="12" md="3">
-                            <MudNumericField @bind-Value="employeeModel.BasicSalary" Label="ط§ظ„ط±ط§طھط¨ ط§ظ„ط£ط³ط§ط³ظٹ" Variant="Variant.Outlined" Format="N" HideSpinButtons="true" Min="0" />
+                            <MudNumericField @bind-Value="employeeModel.BasicSalary" Label="الراتب الأساسي" Variant="Variant.Outlined" Format="N" HideSpinButtons="true" Min="0" />
                         </MudItem>
                         <MudItem xs="12" md="3">
-                            <MudNumericField @bind-Value="employeeModel.HousingAllowance" Label="ط¨ط¯ظ„ ط§ظ„ط³ظƒظ†" Variant="Variant.Outlined" Format="N" HideSpinButtons="true" Min="0" />
+                            <MudNumericField @bind-Value="employeeModel.HousingAllowance" Label="بدل السكن" Variant="Variant.Outlined" Format="N" HideSpinButtons="true" Min="0" />
                         </MudItem>
                         <MudItem xs="12" md="3">
-                            <MudNumericField @bind-Value="employeeModel.TransportationAllowance" Label="ط¨ط¯ظ„ ط§ظ„ظ†ظ‚ظ„" Variant="Variant.Outlined" Format="N" HideSpinButtons="true" Min="0" />
+                            <MudNumericField @bind-Value="employeeModel.TransportationAllowance" Label="بدل النقل" Variant="Variant.Outlined" Format="N" HideSpinButtons="true" Min="0" />
                         </MudItem>
                         <MudItem xs="12" md="3">
-                            <MudNumericField @bind-Value="employeeModel.OtherAllowances" Label="ط¨ط¯ظ„ط§طھ ط£ط®ط±ظ‰" Variant="Variant.Outlined" Format="N" HideSpinButtons="true" Min="0" />
+                            <MudNumericField @bind-Value="employeeModel.OtherAllowances" Label="بدلات أخرى" Variant="Variant.Outlined" Format="N" HideSpinButtons="true" Min="0" />
                         </MudItem>
 
                         <MudItem xs="12">
                             <div class="d-flex align-center gap-2 pa-4 mud-theme-primary mud-elevation-2 rounded">
                                 <MudIcon Icon="@Icons.Material.Filled.Payments" />
-                                <MudText Typo="Typo.subtitle1">ط¥ط¬ظ…ط§ظ„ظٹ ط§ظ„ط±ط§طھط¨ ط§ظ„ظ…ظƒطھط³ط¨:</MudText>
+                                <MudText Typo="Typo.subtitle1">إجمالي الراتب المكتسب:</MudText>
                                 <MudText Typo="Typo.h6" Class="font-weight-bold">
                                 @((employeeModel.BasicSalary + employeeModel.HousingAllowance + employeeModel.TransportationAllowance + employeeModel.OtherAllowances).ToString("N")) @currencySymbol
                                 </MudText>
@@ -369,37 +370,37 @@
                     </div>
                 </MudTabPanel>
 
-                <MudTabPanel Text="ط§ظ„ط¨ظٹط§ظ†ط§طھ ط§ظ„ط¨ظ†ظƒظٹط©" Icon="@Icons.Material.Filled.AccountBalance">
+                <MudTabPanel Text="البيانات البنكية" Icon="@Icons.Material.Filled.AccountBalance">
                     <div class="pa-6">
                         <MudGrid>
                         <MudItem xs="12" md="6">
-                            <MudTextField @bind-Value="employeeModel.BankName" Label="ط§ط³ظ… ط§ظ„ط¨ظ†ظƒ" Variant="Variant.Outlined" />
+                            <MudTextField @bind-Value="employeeModel.BankName" Label="اسم البنك" Variant="Variant.Outlined" />
                         </MudItem>
                         <MudItem xs="12" md="6">
-                            <MudTextField @bind-Value="employeeModel.BankAccountNumber" Label="ط±ظ‚ظ… ط§ظ„ط­ط³ط§ط¨" Variant="Variant.Outlined" />
+                            <MudTextField @bind-Value="employeeModel.BankAccountNumber" Label="رقم الحساب" Variant="Variant.Outlined" />
                         </MudItem>
                         <MudItem xs="12">
-                            <MudTextField @bind-Value="employeeModel.IBAN" Label="ط±ظ‚ظ… ط§ظ„ط¢ظٹط¨ط§ظ† (IBAN)" Variant="Variant.Outlined" Placeholder="SA0000000000000000000000" />
+                            <MudTextField @bind-Value="employeeModel.IBAN" Label="رقم الآيبان (IBAN)" Variant="Variant.Outlined" Placeholder="SA0000000000000000000000" />
                         </MudItem>
                         </MudGrid>
                     </div>
                 </MudTabPanel>
 
-                <MudTabPanel Text="ط§ظ„ظˆط«ط§ط¦ظ‚ ظˆط§ظ„ظ…ط³طھظ†ط¯ط§طھ" Icon="@Icons.Material.Filled.FolderOpen">
+                <MudTabPanel Text="الوثائق والمستندات" Icon="@Icons.Material.Filled.FolderOpen">
                     <div class="pa-6">
                         @if (!isEditing)
                         {
                             <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
-                                ظٹط¬ط¨ ط­ظپط¸ ط¨ظٹط§ظ†ط§طھ ط§ظ„ظ…ظˆط¸ظپ ط§ظ„ط£ط³ط§ط³ظٹط© ط£ظˆظ„ط§ظ‹ ظ‚ط¨ظ„ ط¥ط¶ط§ظپط© ط§ظ„ظˆط«ط§ط¦ظ‚ ظˆط§ظ„ظ…ط³طھظ†ط¯ط§طھ.
+                                يجب حفظ بيانات الموظف الأساسية أولاً قبل إضافة الوثائق والمستندات.
                             </MudAlert>
                         }
                         else
                         {
                             <div class="d-flex justify-space-between align-center mb-4">
-                                <MudText Typo="Typo.subtitle1" Class="font-weight-bold">ظ…ط³طھظ†ط¯ط§طھ ظˆظˆط«ط§ط¦ظ‚ ط§ظ„ظ…ظˆط¸ظپ</MudText>
+                                <MudText Typo="Typo.subtitle1" Class="font-weight-bold">مستندات ووثائق الموظف</MudText>
                                 <AuthorizeView Policy="Employees.Edit" Context="authContext">
                                     <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Size="Size.Small" OnClick="OpenCreateDocumentDialog">
-                                        ط¥ط¶ط§ظپط© ظˆط«ظٹظ‚ط© ط¬ط¯ظٹط¯ط©
+                                        إضافة وثيقة جديدة
                                     </MudButton>
                                 </AuthorizeView>
                             </div>
@@ -413,27 +414,27 @@
                             else if (!employeeDocuments.Any())
                             {
                                 <MudAlert Severity="Severity.Normal" Variant="Variant.Outlined" Class="text-center">
-                                    ظ„ط§ طھظˆط¬ط¯ ط£ظٹ ظˆط«ط§ط¦ظ‚ ظ…ط¶ط§ظپط© ظ„ظ‡ط°ط§ ط§ظ„ظ…ظˆط¸ظپ ط­طھظ‰ ط§ظ„ط¢ظ†.
+                                    لا توجد أي وثائق مضافة لهذا الموظف حتى الآن.
                                 </MudAlert>
                             }
                             else
                             {
                                 <MudTable Items="@employeeDocuments" Dense="true" Hover="true" Bordered="true" Striped="true">
                                     <HeaderContent>
-                                        <MudTh>ظ†ظˆط¹ ط§ظ„ظˆط«ظٹظ‚ط©</MudTh>
-                                        <MudTh>ط±ظ‚ظ… ط§ظ„ظˆط«ظٹظ‚ط©</MudTh>
-                                        <MudTh>طھط§ط±ظٹط® ط§ظ„ط¥طµط¯ط§ط±</MudTh>
-                                        <MudTh>طھط§ط±ظٹط® ط§ظ„ط§ظ†طھظ‡ط§ط،</MudTh>
-                                        <MudTh>ط§ظ„ط­ط§ظ„ط© ط§ظ„طµظ„ط§ط­ظٹط©</MudTh>
-                                        <MudTh>ط¬ظ‡ط© ط§ظ„ط¥طµط¯ط§ط±</MudTh>
-                                        <MudTh Style="width: 100px;">ط§ظ„ط¥ط¬ط±ط§ط،ط§طھ</MudTh>
+                                        <MudTh>نوع الوثيقة</MudTh>
+                                        <MudTh>رقم الوثيقة</MudTh>
+                                        <MudTh>تاريخ الإصدار</MudTh>
+                                        <MudTh>تاريخ الانتهاء</MudTh>
+                                        <MudTh>الحالة الصلاحية</MudTh>
+                                        <MudTh>جهة الإصدار</MudTh>
+                                        <MudTh Style="width: 100px;">الإجراءات</MudTh>
                                     </HeaderContent>
                                     <RowTemplate Context="docContext">
-                                        <MudTd DataLabel="ظ†ظˆط¹ ط§ظ„ظˆط«ظٹظ‚ط©">@docContext.DocumentType</MudTd>
-                                        <MudTd DataLabel="ط±ظ‚ظ… ط§ظ„ظˆط«ظٹظ‚ط©">@docContext.DocumentNumber</MudTd>
-                                        <MudTd DataLabel="طھط§ط±ظٹط® ط§ظ„ط¥طµط¯ط§ط±">@docContext.IssueDate.ToString("yyyy/MM/dd")</MudTd>
-                                        <MudTd DataLabel="طھط§ط±ظٹط® ط§ظ„ط§ظ†طھظ‡ط§ط،">@docContext.ExpiryDate.ToString("yyyy/MM/dd")</MudTd>
-                                        <MudTd DataLabel="ط§ظ„ط­ط§ظ„ط© ط§ظ„طµظ„ط§ط­ظٹط©">
+                                        <MudTd DataLabel="نوع الوثيقة">@docContext.DocumentType</MudTd>
+                                        <MudTd DataLabel="رقم الوثيقة">@docContext.DocumentNumber</MudTd>
+                                        <MudTd DataLabel="تاريخ الإصدار">@docContext.IssueDate.ToString("yyyy/MM/dd")</MudTd>
+                                        <MudTd DataLabel="تاريخ الانتهاء">@docContext.ExpiryDate.ToString("yyyy/MM/dd")</MudTd>
+                                        <MudTd DataLabel="الحالة الصلاحية">
                                             <div class="d-flex align-center gap-1" style="@GetDocumentStatusColor(docContext)">
                                                 @{
                                                     var days = (docContext.ExpiryDate.Date - DateTime.Today).Days;
@@ -444,8 +445,8 @@
                                                 <span>@GetDocumentStatusText(docContext)</span>
                                             </div>
                                         </MudTd>
-                                        <MudTd DataLabel="ط¬ظ‡ط© ط§ظ„ط¥طµط¯ط§ط±">@(docContext.IssuingAuthority ?? "-")</MudTd>
-                                        <MudTd DataLabel="ط§ظ„ط¥ط¬ط±ط§ط،ط§طھ">
+                                        <MudTd DataLabel="جهة الإصدار">@(docContext.IssuingAuthority ?? "-")</MudTd>
+                                        <MudTd DataLabel="الإجراءات">
                                             <div class="d-flex gap-1">
                                                 <AuthorizeView Policy="Employees.Edit" Context="authContext">
                                                     <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditDocumentDialog(docContext))" />
@@ -460,21 +461,21 @@
                     </div>
                 </MudTabPanel>
 
-                <MudTabPanel Text="ط§ظ„ط¹ظ‡ط¯ ظˆط§ظ„ط£طµظˆظ„" Icon="@Icons.Material.Filled.DevicesOther">
+                <MudTabPanel Text="العهد والأصول" Icon="@Icons.Material.Filled.DevicesOther">
                     <div class="pa-6">
                         @if (!isEditing)
                         {
                             <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
-                                ظٹط¬ط¨ ط­ظپط¸ ط¨ظٹط§ظ†ط§طھ ط§ظ„ظ…ظˆط¸ظپ ط§ظ„ط£ط³ط§ط³ظٹط© ط£ظˆظ„ط§ظ‹ ظ‚ط¨ظ„ ط¥ط¯ط§ط±ط© ط§ظ„ط¹ظ‡ط¯ ظˆط§ظ„ط£طµظˆظ„.
+                                يجب حفظ بيانات الموظف الأساسية أولاً قبل إدارة العهد والأصول.
                             </MudAlert>
                         }
                         else
                         {
                             <div class="d-flex justify-space-between align-center mb-4">
-                                <MudText Typo="Typo.subtitle1" Class="font-weight-bold">ط§ظ„ط¹ظ‡ط¯ ظˆط§ظ„ط£طµظˆظ„ ط§ظ„ظ…ط³ظ„ظ…ط©</MudText>
+                                <MudText Typo="Typo.subtitle1" Class="font-weight-bold">العهد والأصول المسلمة</MudText>
                                 <AuthorizeView Policy="Employees.Edit" Context="authContext">
                                     <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Size="Size.Small" OnClick="OpenCreateAssetDialog">
-                                        طھط³ظ„ظٹظ… ط¹ظ‡ط¯ط© ط¬ط¯ظٹط¯ط©
+                                        تسليم عهدة جديدة
                                     </MudButton>
                                 </AuthorizeView>
                             </div>
@@ -488,42 +489,42 @@
                             else if (!employeeAssets.Any())
                             {
                                 <MudAlert Severity="Severity.Normal" Variant="Variant.Outlined" Class="text-center">
-                                    ظ„ط§ طھظˆط¬ط¯ ط£ظٹ ط¹ظ‡ط¯ ظ…ط³ط¬ظ„ط© ظ„ظ‡ط°ط§ ط§ظ„ظ…ظˆط¸ظپ ط­طھظ‰ ط§ظ„ط¢ظ†.
+                                    لا توجد أي عهد مسجلة لهذا الموظف حتى الآن.
                                 </MudAlert>
                             }
                             else
                             {
                                 <MudTable Items="@employeeAssets" Dense="true" Hover="true" Bordered="true" Striped="true">
                                     <HeaderContent>
-                                        <MudTh>ط§ط³ظ… ط§ظ„ط¹ظ‡ط¯ط© / ط§ظ„ط£طµظ„</MudTh>
-                                        <MudTh>ط§ظ„ط±ظ‚ظ… ط§ظ„طھط³ظ„ط³ظ„ظٹ</MudTh>
-                                        <MudTh>طھط§ط±ظٹط® ط§ظ„ط§ط³طھظ„ط§ظ…</MudTh>
-                                        <MudTh>طھط§ط±ظٹط® ط§ظ„ط¥ط±ط¬ط§ط¹</MudTh>
-                                        <MudTh>ط§ظ„ط­ط§ظ„ط©</MudTh>
-                                        <MudTh>ظ…ظ„ط§ط­ط¸ط§طھ</MudTh>
-                                        <MudTh Style="width: 100px;">ط§ظ„ط¥ط¬ط±ط§ط،ط§طھ</MudTh>
+                                        <MudTh>اسم العهدة / الأصل</MudTh>
+                                        <MudTh>الرقم التسلسلي</MudTh>
+                                        <MudTh>تاريخ الاستلام</MudTh>
+                                        <MudTh>تاريخ الإرجاع</MudTh>
+                                        <MudTh>الحالة</MudTh>
+                                        <MudTh>ملاحظات</MudTh>
+                                        <MudTh Style="width: 100px;">الإجراءات</MudTh>
                                     </HeaderContent>
                                     <RowTemplate Context="assetContext">
-                                        <MudTd DataLabel="ط§ط³ظ… ط§ظ„ط¹ظ‡ط¯ط© / ط§ظ„ط£طµظ„">@assetContext.AssetName</MudTd>
-                                        <MudTd DataLabel="ط§ظ„ط±ظ‚ظ… ط§ظ„طھط³ظ„ط³ظ„ظٹ">@(assetContext.SerialNumber ?? "-")</MudTd>
-                                        <MudTd DataLabel="طھط§ط±ظٹط® ط§ظ„ط§ط³طھظ„ط§ظ…">@assetContext.HandoverDate.ToString("yyyy/MM/dd")</MudTd>
-                                        <MudTd DataLabel="طھط§ط±ظٹط® ط§ظ„ط¥ط±ط¬ط§ط¹">@(assetContext.ReturnDate?.ToString("yyyy/MM/dd") ?? "ظپظٹ ط­ظˆط²ط© ط§ظ„ظ…ظˆط¸ظپ")</MudTd>
-                                        <MudTd DataLabel="ط§ظ„ط­ط§ظ„ط©">
+                                        <MudTd DataLabel="اسم العهدة / الأصل">@assetContext.AssetName</MudTd>
+                                        <MudTd DataLabel="الرقم التسلسلي">@(assetContext.SerialNumber ?? "-")</MudTd>
+                                        <MudTd DataLabel="تاريخ الاستلام">@assetContext.HandoverDate.ToString("yyyy/MM/dd")</MudTd>
+                                        <MudTd DataLabel="تاريخ الإرجاع">@(assetContext.ReturnDate?.ToString("yyyy/MM/dd") ?? "في حوزة الموظف")</MudTd>
+                                        <MudTd DataLabel="الحالة">
                                             @if (assetContext.Status == "Active")
                                             {
-                                                <MudChip T="string" Color="Color.Info" Size="Size.Small" Variant="Variant.Filled">ظ…ط³طھظ„ظ…ط©</MudChip>
+                                                <MudChip T="string" Color="Color.Info" Size="Size.Small" Variant="Variant.Filled">مستلمة</MudChip>
                                             }
                                             else if (assetContext.Status == "Returned")
                                             {
-                                                <MudChip T="string" Color="Color.Success" Size="Size.Small" Variant="Variant.Outlined">ظ…ط³طھط±ط¬ط¹ط©</MudChip>
+                                                <MudChip T="string" Color="Color.Success" Size="Size.Small" Variant="Variant.Outlined">مسترجعة</MudChip>
                                             }
                                             else
                                             {
-                                                <MudChip T="string" Color="Color.Error" Size="Size.Small" Variant="Variant.Filled">طھط§ظ„ظپط©</MudChip>
+                                                <MudChip T="string" Color="Color.Error" Size="Size.Small" Variant="Variant.Filled">تالفة</MudChip>
                                             }
                                         </MudTd>
-                                        <MudTd DataLabel="ظ…ظ„ط§ط­ط¸ط§طھ">@(assetContext.Notes ?? "-")</MudTd>
-                                        <MudTd DataLabel="ط§ظ„ط¥ط¬ط±ط§ط،ط§طھ">
+                                        <MudTd DataLabel="ملاحظات">@(assetContext.Notes ?? "-")</MudTd>
+                                        <MudTd DataLabel="الإجراءات">
                                             <div class="d-flex gap-1">
                                                 <AuthorizeView Policy="Employees.Edit" Context="authContext">
                                                     <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditAssetDialog(assetContext))" />
@@ -540,8 +541,8 @@
             </MudTabs>
 
             <div class="d-flex justify-end mt-4">
-                <MudButton OnClick="CloseDialog" Class="me-2">ط¥ظ„ط؛ط§ط،</MudButton>
-                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary">ط­ظپط¸</MudButton>
+                <MudButton OnClick="CloseDialog" Class="me-2">إلغاء</MudButton>
+                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary">حفظ</MudButton>
             </div>
         </EditForm>
     </DialogContent>
@@ -551,7 +552,7 @@
 <MudDialog @bind-Visible="isDocumentDialogOpen" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true }">
     <TitleContent>
         <MudText Typo="Typo.h6">
-            @(isEditingDocument ? "طھط¹ط¯ظٹظ„ ظ…ط³طھظ†ط¯/ظˆط«ظٹظ‚ط©" : "ط¥ط¶ط§ظپط© ظ…ط³طھظ†ط¯/ظˆط«ظٹظ‚ط© ط¬ط¯ظٹط¯")
+            @(isEditingDocument ? "تعديل مستند/وثيقة" : "إضافة مستند/وثيقة جديد")
         </MudText>
     </TitleContent>
     <DialogContent>
@@ -559,32 +560,32 @@
             <DataAnnotationsValidator />
             <MudGrid>
                 <MudItem xs="12">
-                    <MudSelect T="string" @bind-Value="documentModel.DocumentType" Label="ظ†ظˆط¹ ط§ظ„ظˆط«ظٹظ‚ط©" Required="true" Variant="Variant.Outlined">
-                        <MudSelectItem Value="@("ط¬ظˆط§ط² ط³ظپط±")">ط¬ظˆط§ط² ط³ظپط±</MudSelectItem>
-                        <MudSelectItem Value="@("ط¨ط·ط§ظ‚ط© ظ‡ظˆظٹط©")">ط¨ط·ط§ظ‚ط© ظ‡ظˆظٹط©</MudSelectItem>
-                        <MudSelectItem Value="@("ط¥ظ‚ط§ظ…ط©")">ط¥ظ‚ط§ظ…ط©</MudSelectItem>
-                        <MudSelectItem Value="@("ط±ط®طµط© ظ‚ظٹط§ط¯ط©")">ط±ط®طµط© ظ‚ظٹط§ط¯ط©</MudSelectItem>
-                        <MudSelectItem Value="@("طھط£ظ…ظٹظ† طµط­ظٹ")">طھط£ظ…ظٹظ† طµط­ظٹ</MudSelectItem>
-                        <MudSelectItem Value="@("طھطµط±ظٹط­ ط¹ظ…ظ„")">طھطµط±ظٹط­ ط¹ظ…ظ„</MudSelectItem>
-                        <MudSelectItem Value="@("ط£ط®ط±ظ‰")">ط£ط®ط±ظ‰</MudSelectItem>
+                    <MudSelect T="string" @bind-Value="documentModel.DocumentType" Label="نوع الوثيقة" Required="true" Variant="Variant.Outlined">
+                        <MudSelectItem Value="@("جواز سفر")">جواز سفر</MudSelectItem>
+                        <MudSelectItem Value="@("بطاقة هوية")">بطاقة هوية</MudSelectItem>
+                        <MudSelectItem Value="@("إقامة")">إقامة</MudSelectItem>
+                        <MudSelectItem Value="@("رخصة قيادة")">رخصة قيادة</MudSelectItem>
+                        <MudSelectItem Value="@("تأمين صحي")">تأمين صحي</MudSelectItem>
+                        <MudSelectItem Value="@("تصريح عمل")">تصريح عمل</MudSelectItem>
+                        <MudSelectItem Value="@("أخرى")">أخرى</MudSelectItem>
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="12">
-                    <MudTextField @bind-Value="documentModel.DocumentNumber" Label="ط±ظ‚ظ… ط§ظ„ظˆط«ظٹظ‚ط©" Required="true" Variant="Variant.Outlined" />
+                    <MudTextField @bind-Value="documentModel.DocumentNumber" Label="رقم الوثيقة" Required="true" Variant="Variant.Outlined" />
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudDatePicker @bind-Date="documentModel.IssueDate" Label="طھط§ط±ظٹط® ط§ظ„ط¥طµط¯ط§ط±" Required="true" Variant="Variant.Outlined" Editable="true" />
+                    <MudDatePicker @bind-Date="documentModel.IssueDate" Label="تاريخ الإصدار" Required="true" Variant="Variant.Outlined" Editable="true" />
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudDatePicker @bind-Date="documentModel.ExpiryDate" Label="طھط§ط±ظٹط® ط§ظ„ط§ظ†طھظ‡ط§ط،" Required="true" Variant="Variant.Outlined" Editable="true" />
+                    <MudDatePicker @bind-Date="documentModel.ExpiryDate" Label="تاريخ الانتهاء" Required="true" Variant="Variant.Outlined" Editable="true" />
                 </MudItem>
                 <MudItem xs="12">
-                    <MudTextField @bind-Value="documentModel.IssuingAuthority" Label="ط¬ظ‡ط© ط§ظ„ط¥طµط¯ط§ط±" Variant="Variant.Outlined" />
+                    <MudTextField @bind-Value="documentModel.IssuingAuthority" Label="جهة الإصدار" Variant="Variant.Outlined" />
                 </MudItem>
             </MudGrid>
             <div class="d-flex justify-end mt-4">
-                <MudButton OnClick="CloseDocumentDialog" Class="me-2">ط¥ظ„ط؛ط§ط،</MudButton>
-                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary">ط­ظپط¸</MudButton>
+                <MudButton OnClick="CloseDocumentDialog" Class="me-2">إلغاء</MudButton>
+                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary">حفظ</MudButton>
             </div>
         </EditForm>
     </DialogContent>
@@ -594,7 +595,7 @@
 <MudDialog @bind-Visible="isAssetDialogOpen" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true }">
     <TitleContent>
         <MudText Typo="Typo.h6">
-            @(isEditingAsset ? "طھط¹ط¯ظٹظ„ ط¹ظ‡ط¯ط©/ط£طµظ„" : "ط¥ط¶ط§ظپط© ط¹ظ‡ط¯ط©/ط£طµظ„ ط¬ط¯ظٹط¯")
+            @(isEditingAsset ? "تعديل عهدة/أصل" : "إضافة عهدة/أصل جديد")
         </MudText>
     </TitleContent>
     <DialogContent>
@@ -602,31 +603,31 @@
             <DataAnnotationsValidator />
             <MudGrid>
                 <MudItem xs="12">
-                    <MudTextField @bind-Value="assetModel.AssetName" Label="ط§ط³ظ… ط§ظ„ط¹ظ‡ط¯ط© / ط§ظ„ط£طµظ„" Required="true" Variant="Variant.Outlined" Placeholder="ظ…ط«ط§ظ„: ظ„ط§ط¨طھظˆط¨ ط¯ظٹظ„طŒ ط³ظٹط§ط±ط© طھظˆظٹظˆطھط§طŒ ظ‡ط§طھظپ ط¢ظٹظپظˆظ†" />
+                    <MudTextField @bind-Value="assetModel.AssetName" Label="اسم العهدة / الأصل" Required="true" Variant="Variant.Outlined" Placeholder="مثال: لابتوب ديل، سيارة تويوتا، هاتف آيفون" />
                 </MudItem>
                 <MudItem xs="12">
-                    <MudTextField @bind-Value="assetModel.SerialNumber" Label="ط§ظ„ط±ظ‚ظ… ط§ظ„طھط³ظ„ط³ظ„ظٹ" Variant="Variant.Outlined" />
+                    <MudTextField @bind-Value="assetModel.SerialNumber" Label="الرقم التسلسلي" Variant="Variant.Outlined" />
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudDatePicker @bind-Date="assetModel.HandoverDate" Label="طھط§ط±ظٹط® ط§ظ„ط§ط³طھظ„ط§ظ…" Required="true" Variant="Variant.Outlined" Editable="true" />
+                    <MudDatePicker @bind-Date="assetModel.HandoverDate" Label="تاريخ الاستلام" Required="true" Variant="Variant.Outlined" Editable="true" />
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudDatePicker @bind-Date="assetModel.ReturnDate" Label="طھط§ط±ظٹط® ط§ظ„ط¥ط±ط¬ط§ط¹ (ط¥ظ† ظˆط¬ط¯)" Variant="Variant.Outlined" Editable="true" Clearable="true" />
+                    <MudDatePicker @bind-Date="assetModel.ReturnDate" Label="تاريخ الإرجاع (إن وجد)" Variant="Variant.Outlined" Editable="true" Clearable="true" />
                 </MudItem>
                 <MudItem xs="12">
-                    <MudSelect T="string" @bind-Value="assetModel.Status" Label="ط§ظ„ط­ط§ظ„ط©" Required="true" Variant="Variant.Outlined">
-                        <MudSelectItem Value="@("Active")">ظ†ط´ط·ط© (ظ…ط³طھظ„ظ…ط©)</MudSelectItem>
-                        <MudSelectItem Value="@("Returned")">ظ…ط³طھط±ط¬ط¹ط©</MudSelectItem>
-                        <MudSelectItem Value="@("Damaged")">طھط§ظ„ظپط©</MudSelectItem>
+                    <MudSelect T="string" @bind-Value="assetModel.Status" Label="الحالة" Required="true" Variant="Variant.Outlined">
+                        <MudSelectItem Value="@("Active")">نشطة (مستلمة)</MudSelectItem>
+                        <MudSelectItem Value="@("Returned")">مسترجعة</MudSelectItem>
+                        <MudSelectItem Value="@("Damaged")">تالفة</MudSelectItem>
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="12">
-                    <MudTextField @bind-Value="assetModel.Notes" Label="ظ…ظ„ط§ط­ط¸ط§طھ" Variant="Variant.Outlined" Lines="2" />
+                    <MudTextField @bind-Value="assetModel.Notes" Label="ملاحظات" Variant="Variant.Outlined" Lines="2" />
                 </MudItem>
             </MudGrid>
             <div class="d-flex justify-end mt-4">
-                <MudButton OnClick="CloseAssetDialog" Class="me-2">ط¥ظ„ط؛ط§ط،</MudButton>
-                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary">ط­ظپط¸</MudButton>
+                <MudButton OnClick="CloseAssetDialog" Class="me-2">إلغاء</MudButton>
+                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary">حفظ</MudButton>
             </div>
         </EditForm>
     </DialogContent>
@@ -637,18 +638,18 @@
     <TitleContent>
         <MudText Typo="Typo.h6">
             <MudIcon Icon="@Icons.Material.Filled.WorkHistory" Class="me-2 align-middle" />
-            طھط؛ظٹظٹط± ظˆط¸ظٹظپط©: @selectedEmployeeForPosition?.FirstNameAr @selectedEmployeeForPosition?.LastNameAr
+            تغيير وظيفة: @selectedEmployeeForPosition?.FirstNameAr @selectedEmployeeForPosition?.LastNameAr
         </MudText>
     </TitleContent>
     <DialogContent>
         <MudGrid>
             <MudItem xs="12">
-                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">ط§ظ„ظˆط¸ظٹظپط© ط§ظ„ط­ط§ظ„ظٹط©: @selectedEmployeeForPosition?.Position?.TitleAr</MudText>
-                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">ط§ظ„ط¥ط¯ط§ط±ط© ط§ظ„ط­ط§ظ„ظٹط©: @GetEmployeeDeptName(selectedEmployeeForPosition)</MudText>
+                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">الوظيفة الحالية: @selectedEmployeeForPosition?.Position?.TitleAr</MudText>
+                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">الإدارة الحالية: @GetEmployeeDeptName(selectedEmployeeForPosition)</MudText>
             </MudItem>
             <MudItem xs="12" md="6">
-                <MudSelect T="int?" Value="changePosAdminId" ValueChanged="OnChangePosAdminChanged" Label="ط§ظ„ط¥ط¯ط§ط±ط© ط§ظ„ط¬ط¯ظٹط¯ط©" Required="true" Variant="Variant.Outlined" Clearable="true">
-                    <MudSelectItem T="int?" Value="@((int?)null)">ط§ط®طھط± ط§ظ„ط¥ط¯ط§ط±ط©...</MudSelectItem>
+                <MudSelect T="int?" Value="changePosAdminId" ValueChanged="OnChangePosAdminChanged" Label="الإدارة الجديدة" Required="true" Variant="Variant.Outlined" Clearable="true">
+                    <MudSelectItem T="int?" Value="@((int?)null)">اختر الإدارة...</MudSelectItem>
                     @foreach (var dept in departments.Where(d => d.ParentDepartmentId == null))
                     {
                         <MudSelectItem T="int?" Value="@((int?)dept.Id)">@dept.NameAr</MudSelectItem>
@@ -656,8 +657,8 @@
                 </MudSelect>
             </MudItem>
             <MudItem xs="12" md="6">
-                <MudSelect T="int?" Value="changePosDeptId" ValueChanged="OnChangePosDeptChanged" Label="ط§ظ„ظ‚ط³ظ… ط§ظ„ط¬ط¯ظٹط¯" Variant="Variant.Outlined" Clearable="true" Disabled="@(changePosAdminId == null || !departments.Any(d => d.ParentDepartmentId == changePosAdminId))">
-                    <MudSelectItem T="int?" Value="@((int?)null)">ط§ط®طھط± ط§ظ„ظ‚ط³ظ…...</MudSelectItem>
+                <MudSelect T="int?" Value="changePosDeptId" ValueChanged="OnChangePosDeptChanged" Label="القسم الجديد" Variant="Variant.Outlined" Clearable="true" Disabled="@(changePosAdminId == null || !departments.Any(d => d.ParentDepartmentId == changePosAdminId))">
+                    <MudSelectItem T="int?" Value="@((int?)null)">اختر القسم...</MudSelectItem>
                     @if (changePosAdminId != null)
                     {
                         @foreach (var dept in departments.Where(d => d.ParentDepartmentId == changePosAdminId))
@@ -668,8 +669,8 @@
                 </MudSelect>
             </MudItem>
             <MudItem xs="12">
-                <MudSelect T="int?" @bind-Value="changePositionCommand.NewPositionId" Label="ط§ظ„ظ…ط³ظ…ظ‰ ط§ظ„ظˆط¸ظٹظپظٹ ط§ظ„ط¬ط¯ظٹط¯" Required="true" Variant="Variant.Outlined" Clearable="true" Disabled="@(changePosAdminId == null)">
-                    <MudSelectItem T="int?" Value="@((int?)null)">ط§ط®طھط± ط§ظ„ظˆط¸ظٹظپط©...</MudSelectItem>
+                <MudSelect T="int?" @bind-Value="changePositionCommand.NewPositionId" Label="المسمى الوظيفي الجديد" Required="true" Variant="Variant.Outlined" Clearable="true" Disabled="@(changePosAdminId == null)">
+                    <MudSelectItem T="int?" Value="@((int?)null)">اختر الوظيفة...</MudSelectItem>
                     @foreach (var pos in GetFilteredChangePositions())
                     {
                         <MudSelectItem T="int?" Value="@((int?)pos.Id)">@pos.TitleAr</MudSelectItem>
@@ -677,18 +678,18 @@
                 </MudSelect>
             </MudItem>
             <MudItem xs="12">
-                <MudDatePicker @bind-Date="changePositionCommand.ChangeDate" Label="طھط§ط±ظٹط® ط§ظ„طھط؛ظٹظٹط±" Required="true" Variant="Variant.Outlined" Editable="true" />
+                <MudDatePicker @bind-Date="changePositionCommand.ChangeDate" Label="تاريخ التغيير" Required="true" Variant="Variant.Outlined" Editable="true" />
             </MudItem>
             <MudItem xs="12">
-                <MudTextField @bind-Value="changePositionCommand.Reason" Label="ط§ظ„ط³ط¨ط¨" Required="true" Variant="Variant.Outlined" />
+                <MudTextField @bind-Value="changePositionCommand.Reason" Label="السبب" Required="true" Variant="Variant.Outlined" />
             </MudItem>
             <MudItem xs="12">
-                <MudTextField @bind-Value="changePositionCommand.Notes" Label="ظ…ظ„ط§ط­ط¸ط§طھ" Variant="Variant.Outlined" Lines="2" />
+                <MudTextField @bind-Value="changePositionCommand.Notes" Label="ملاحظات" Variant="Variant.Outlined" Lines="2" />
             </MudItem>
         </MudGrid>
         <div class="d-flex justify-end mt-4">
-            <MudButton OnClick="() => isChangePositionDialogOpen = false" Class="me-2">ط¥ظ„ط؛ط§ط،</MudButton>
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SavePositionChange">ط­ظپط¸ ط§ظ„طھط؛ظٹظٹط±</MudButton>
+            <MudButton OnClick="() => isChangePositionDialogOpen = false" Class="me-2">إلغاء</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SavePositionChange">حفظ التغيير</MudButton>
         </div>
     </DialogContent>
 </MudDialog>
@@ -724,7 +725,7 @@
                 <MudCard Elevation="4" Style="width: 350px; border-radius: 16px; overflow: hidden; background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%); direction: rtl;">
                     <div style="background-color: var(--mud-palette-primary); height: 80px; position: relative;">
                         <div class="d-flex justify-center align-center h-100">
-                            <MudText Typo="Typo.h5" Style="color: white; font-weight: bold;">ط¨ط·ط§ظ‚ط© ظ…ظˆط¸ظپ</MudText>
+                            <MudText Typo="Typo.h5" Style="color: white; font-weight: bold;">بطاقة موظف</MudText>
                         </div>
                     </div>
                     <div class="d-flex justify-center" style="margin-top: -40px; position: relative; z-index: 2;">
@@ -734,19 +735,19 @@
                     </div>
                     <MudCardContent Class="text-center pb-2 mt-2">
                         <MudText Typo="Typo.h6" Class="font-weight-bold mb-1">@selectedEmployeeForIdCard.FirstNameAr @selectedEmployeeForIdCard.LastNameAr</MudText>
-                        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">@(selectedEmployeeForIdCard.Position?.TitleAr ?? "ط؛ظٹط± ظ…ط­ط¯ط¯")</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">@(selectedEmployeeForIdCard.Position?.TitleAr ?? "غير محدد")</MudText>
                         
                         <div class="d-flex flex-column align-start mt-4 px-4" style="text-align: right; border-top: 1px dashed #ccc; padding-top: 16px;">
                             <div class="mb-3 d-flex w-100 justify-space-between align-center">
-                                <MudText Typo="Typo.caption" Color="Color.Secondary">ط§ظ„ط±ظ‚ظ… ط§ظ„ظˆط¸ظٹظپظٹ</MudText>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">الرقم الوظيفي</MudText>
                                 <MudText Typo="Typo.body1" Class="font-weight-bold">@selectedEmployeeForIdCard.EmployeeNumber</MudText>
                             </div>
                             <div class="mb-3 d-flex w-100 justify-space-between align-center">
-                                <MudText Typo="Typo.caption" Color="Color.Secondary">ط§ظ„ط¥ط¯ط§ط±ط© / ط§ظ„ظ‚ط³ظ…</MudText>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">الإدارة / القسم</MudText>
                                 <MudText Typo="Typo.body2" Class="font-weight-medium">@GetEmployeeDeptName(selectedEmployeeForIdCard)</MudText>
                             </div>
                             <div class="mb-2 d-flex w-100 justify-space-between align-center">
-                                <MudText Typo="Typo.caption" Color="Color.Secondary">طھط§ط±ظٹط® ط§ظ„طھط¹ظٹظٹظ†</MudText>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">تاريخ التعيين</MudText>
                                 <MudText Typo="Typo.body2" Class="font-weight-medium">@selectedEmployeeForIdCard.HireDate.ToString("yyyy/MM/dd")</MudText>
                             </div>
                         </div>
@@ -758,8 +759,8 @@
             </div>
             
             <div class="d-flex justify-end mt-4 no-print">
-                <MudButton Variant="Variant.Outlined" OnClick="() => isIdCardDialogOpen = false" Class="me-2">ط¥ط؛ظ„ط§ظ‚</MudButton>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print" OnClick="PrintIdCard">ط·ط¨ط§ط¹ط©</MudButton>
+                <MudButton Variant="Variant.Outlined" OnClick="() => isIdCardDialogOpen = false" Class="me-2">إغلاق</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print" OnClick="PrintIdCard">طباعة</MudButton>
             </div>
         }
     </DialogContent>
@@ -773,7 +774,7 @@
     private int? filterPositionId = null;
 
     private MudTable<Employee> table;
-    private string currencySymbol = "ط¯.ظ„";
+    private string currencySymbol = "د.ل";
 
     private void OnSearch(string text)
     {
@@ -832,7 +833,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"ط®ط·ط£ ظپظٹ ط¬ظ„ط¨ ط§ظ„ط¨ظٹط§ظ†ط§طھ: {ex.Message}", Severity.Error);
+            Snackbar.Add($"خطأ في جلب البيانات: {ex.Message}", Severity.Error);
         }
 
         return new TableData<Employee> { TotalItems = 0, Items = new List<Employee>() };
@@ -882,7 +883,7 @@
     {
         public int Id { get; set; }
         public int EmployeeId { get; set; }
-        public string DocumentType { get; set; } = "ط¬ظˆط§ط² ط³ظپط±";
+        public string DocumentType { get; set; } = "جواز سفر";
         public string DocumentNumber { get; set; } = string.Empty;
         public DateTime? IssueDate { get; set; } = DateTime.Today;
         public DateTime? ExpiryDate { get; set; } = DateTime.Today.AddYears(5);
@@ -942,7 +943,7 @@
         public string? ContractNumber { get; set; }
         public DateTime? ContractStartDate { get; set; }
         public DateTime? ContractEndDate { get; set; }
-        public string? ContractType { get; set; } = "ط؛ظٹط± ظ…ط­ط¯ط¯ ط§ظ„ظ…ط¯ط©";
+        public string? ContractType { get; set; } = "غير محدد المدة";
 
         // Financial Details
         public decimal BasicSalary { get; set; }
@@ -1129,7 +1130,7 @@
                     var defaultCurrencySetting = settingsResult.FirstOrDefault(s => s.Key == "DefaultCurrency")?.Value;
                     if (!string.IsNullOrEmpty(defaultCurrencySetting))
                     {
-                        currencySymbol = defaultCurrencySetting == "LYD" ? "ط¯.ظ„" : (defaultCurrencySetting == "SAR" ? "ط±.ط³." : defaultCurrencySetting);
+                        currencySymbol = defaultCurrencySetting == "LYD" ? "د.ل" : (defaultCurrencySetting == "SAR" ? "ر.س." : defaultCurrencySetting);
                     }
                 }
             }
@@ -1141,7 +1142,7 @@
         catch (Exception ex)
         {
             Console.WriteLine(ex.Message);
-            Snackbar.Add("ط­ط¯ط« ط®ط·ط£ ط£ط«ظ†ط§ط، طھط­ظ…ظٹظ„ ط§ظ„ط¨ظٹط§ظ†ط§طھ", Severity.Error);
+            Snackbar.Add("حدث خطأ أثناء تحميل البيانات", Severity.Error);
         }
         finally
         {
@@ -1183,7 +1184,7 @@
             ContractNumber = emp.ContractNumber,
             ContractStartDate = emp.ContractStartDate,
             ContractEndDate = emp.ContractEndDate,
-            ContractType = emp.ContractType ?? "ط؛ظٹط± ظ…ط­ط¯ط¯ ط§ظ„ظ…ط¯ط©",
+            ContractType = emp.ContractType ?? "غير محدد المدة",
             BasicSalary = emp.BasicSalary,
             HousingAllowance = emp.HousingAllowance,
             TransportationAllowance = emp.TransportationAllowance,
@@ -1210,7 +1211,7 @@
         catch (Exception ex)
         {
             Console.WriteLine($"Error loading documents: {ex.Message}");
-            Snackbar.Add("ط­ط¯ط« ط®ط·ط£ ط£ط«ظ†ط§ط، طھط­ظ…ظٹظ„ ظˆط«ط§ط¦ظ‚ ط§ظ„ظ…ظˆط¸ظپ", Severity.Error);
+            Snackbar.Add("حدث خطأ أثناء تحميل وثائق الموظف", Severity.Error);
         }
         finally
         {
@@ -1225,7 +1226,7 @@
         catch (Exception ex)
         {
             Console.WriteLine($"Error loading assets: {ex.Message}");
-            Snackbar.Add("ط­ط¯ط« ط®ط·ط£ ط£ط«ظ†ط§ط، طھط­ظ…ظٹظ„ ط¹ظ‡ط¯ ط§ظ„ظ…ظˆط¸ظپ", Severity.Error);
+            Snackbar.Add("حدث خطأ أثناء تحميل عهد الموظف", Severity.Error);
         }
         finally
         {
@@ -1244,10 +1245,10 @@
     private string GetDocumentStatusText(EmployeeDocument doc)
     {
         var days = (doc.ExpiryDate.Date - DateTime.Today).Days;
-        if (days < 0) return $"ظ…ظ†طھظ‡ظٹط© ظ…ظ†ط° {Math.Abs(days)} ظٹظˆظ…";
-        if (days == 0) return "طھظ†طھظ‡ظٹ ط§ظ„ظٹظˆظ…";
-        if (days <= 60) return $"طھظ†طھظ‡ظٹ ط®ظ„ط§ظ„ {days} ظٹظˆظ…";
-        return $"طµط§ظ„ط­ط© ({days} ظٹظˆظ… ظ…طھط¨ظ‚ظٹ)";
+        if (days < 0) return $"منتهية منذ {Math.Abs(days)} يوم";
+        if (days == 0) return "تنتهي اليوم";
+        if (days <= 60) return $"تنتهي خلال {days} يوم";
+        return $"صالحة ({days} يوم متبقي)";
     }
 
     private void OpenCreateDocumentDialog()
@@ -1256,7 +1257,7 @@
         documentModel = new DocumentFormModel
         {
             EmployeeId = employeeModel.Id,
-            DocumentType = "ط¬ظˆط§ط² ط³ظپط±",
+            DocumentType = "جواز سفر",
             IssueDate = DateTime.Today,
             ExpiryDate = DateTime.Today.AddYears(5)
         };
@@ -1304,14 +1305,14 @@
                 var response = await Http.PutAsJsonAsync($"api/EmployeeDocuments/{documentModel.Id}", command);
                 if (response.IsSuccessStatusCode)
                 {
-                    Snackbar.Add("طھظ… طھط¹ط¯ظٹظ„ ط§ظ„ظˆط«ظٹظ‚ط© ط¨ظ†ط¬ط§ط­", Severity.Success);
+                    Snackbar.Add("تم تعديل الوثيقة بنجاح", Severity.Success);
                     await LoadEmployeeExtraData(employeeModel.Id);
                     CloseDocumentDialog();
                 }
                 else
                 {
                     var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
-                    Snackbar.Add(error?.Message ?? "ط­ط¯ط« ط®ط·ط£ ط؛ظٹط± ظ…طھظˆظ‚ط¹", Severity.Error);
+                    Snackbar.Add(error?.Message ?? "حدث خطأ غير متوقع", Severity.Error);
                 }
             }
             else
@@ -1329,27 +1330,27 @@
                 var response = await Http.PostAsJsonAsync("api/EmployeeDocuments", command);
                 if (response.IsSuccessStatusCode)
                 {
-                    Snackbar.Add("طھظ… ط¥ط¶ط§ظپط© ط§ظ„ظˆط«ظٹظ‚ط© ط¨ظ†ط¬ط§ط­", Severity.Success);
+                    Snackbar.Add("تم إضافة الوثيقة بنجاح", Severity.Success);
                     await LoadEmployeeExtraData(employeeModel.Id);
                     CloseDocumentDialog();
                 }
                 else
                 {
                     var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
-                    Snackbar.Add(error?.Message ?? "ط­ط¯ط« ط®ط·ط£ ط؛ظٹط± ظ…طھظˆظ‚ط¹", Severity.Error);
+                    Snackbar.Add(error?.Message ?? "حدث خطأ غير متوقع", Severity.Error);
                 }
             }
         }
         catch (Exception ex)
         {
             Console.WriteLine(ex.Message);
-            Snackbar.Add("ط­ط¯ط« ط®ط·ط£ ط£ط«ظ†ط§ط، ط­ظپط¸ ط§ظ„ظˆط«ظٹظ‚ط©", Severity.Error);
+            Snackbar.Add("حدث خطأ أثناء حفظ الوثيقة", Severity.Error);
         }
     }
 
     private async Task DeleteDocument(EmployeeDocument doc)
     {
-        bool confirmed = await JS.InvokeAsync<bool>("confirm", $"ظ‡ظ„ ط£ظ†طھ ظ…طھط£ظƒط¯ ظ…ظ† ط­ط°ظپ ط§ظ„ظˆط«ظٹظ‚ط© {doc.DocumentType} ({doc.DocumentNumber})طں");
+        bool confirmed = await JS.InvokeAsync<bool>("confirm", $"هل أنت متأكد من حذف الوثيقة {doc.DocumentType} ({doc.DocumentNumber})؟");
         if (confirmed)
         {
             try
@@ -1357,18 +1358,18 @@
                 var response = await Http.DeleteAsync($"api/EmployeeDocuments/{doc.Id}");
                 if (response.IsSuccessStatusCode)
                 {
-                    Snackbar.Add("طھظ… ط­ط°ظپ ط§ظ„ظˆط«ظٹظ‚ط© ط¨ظ†ط¬ط§ط­", Severity.Success);
+                    Snackbar.Add("تم حذف الوثيقة بنجاح", Severity.Success);
                     await LoadEmployeeExtraData(employeeModel.Id);
                 }
                 else
                 {
-                    Snackbar.Add("ط­ط¯ط« ط®ط·ط£ ط£ط«ظ†ط§ط، ط­ط°ظپ ط§ظ„ظˆط«ظٹظ‚ط©", Severity.Error);
+                    Snackbar.Add("حدث خطأ أثناء حذف الوثيقة", Severity.Error);
                 }
             }
             catch (Exception ex)
             {
                 Console.WriteLine(ex.Message);
-                Snackbar.Add("ط­ط¯ط« ط®ط·ط£ ط£ط«ظ†ط§ط، ط­ط°ظپ ط§ظ„ظˆط«ظٹظ‚ط©", Severity.Error);
+                Snackbar.Add("حدث خطأ أثناء حذف الوثيقة", Severity.Error);
             }
         }
     }
@@ -1426,14 +1427,14 @@
                 var response = await Http.PutAsJsonAsync($"api/EmployeeAssets/{assetModel.Id}", command);
                 if (response.IsSuccessStatusCode)
                 {
-                    Snackbar.Add("طھظ… طھط¹ط¯ظٹظ„ ط¨ظٹط§ظ†ط§طھ ط§ظ„ط¹ظ‡ط¯ط© ط¨ظ†ط¬ط§ط­", Severity.Success);
+                    Snackbar.Add("تم تعديل بيانات العهدة بنجاح", Severity.Success);
                     await LoadEmployeeExtraData(employeeModel.Id);
                     CloseAssetDialog();
                 }
                 else
                 {
                     var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
-                    Snackbar.Add(error?.Message ?? "ط­ط¯ط« ط®ط·ط£ ط؛ظٹط± ظ…طھظˆظ‚ط¹", Severity.Error);
+                    Snackbar.Add(error?.Message ?? "حدث خطأ غير متوقع", Severity.Error);
                 }
             }
             else
@@ -1451,27 +1452,27 @@
                 var response = await Http.PostAsJsonAsync("api/EmployeeAssets", command);
                 if (response.IsSuccessStatusCode)
                 {
-                    Snackbar.Add("طھظ… طھط³ظ„ظٹظ… ط§ظ„ط¹ظ‡ط¯ط© ط¨ظ†ط¬ط§ط­", Severity.Success);
+                    Snackbar.Add("تم تسليم العهدة بنجاح", Severity.Success);
                     await LoadEmployeeExtraData(employeeModel.Id);
                     CloseAssetDialog();
                 }
                 else
                 {
                     var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
-                    Snackbar.Add(error?.Message ?? "ط­ط¯ط« ط®ط·ط£ ط؛ظٹط± ظ…طھظˆظ‚ط¹", Severity.Error);
+                    Snackbar.Add(error?.Message ?? "حدث خطأ غير متوقع", Severity.Error);
                 }
             }
         }
         catch (Exception ex)
         {
             Console.WriteLine(ex.Message);
-            Snackbar.Add("ط­ط¯ط« ط®ط·ط£ ط£ط«ظ†ط§ط، ط­ظپط¸ ط§ظ„ط¹ظ‡ط¯ط©", Severity.Error);
+            Snackbar.Add("حدث خطأ أثناء حفظ العهدة", Severity.Error);
         }
     }
 
     private async Task DeleteAsset(EmployeeAsset asset)
     {
-        bool confirmed = await JS.InvokeAsync<bool>("confirm", $"ظ‡ظ„ ط£ظ†طھ ظ…طھط£ظƒط¯ ظ…ظ† ط­ط°ظپ ط§ظ„ط¹ظ‡ط¯ط© {asset.AssetName}طں");
+        bool confirmed = await JS.InvokeAsync<bool>("confirm", $"هل أنت متأكد من حذف العهدة {asset.AssetName}؟");
         if (confirmed)
         {
             try
@@ -1479,18 +1480,18 @@
                 var response = await Http.DeleteAsync($"api/EmployeeAssets/{asset.Id}");
                 if (response.IsSuccessStatusCode)
                 {
-                    Snackbar.Add("طھظ… ط­ط°ظپ ط§ظ„ط¹ظ‡ط¯ط© ط¨ظ†ط¬ط§ط­", Severity.Success);
+                    Snackbar.Add("تم حذف العهدة بنجاح", Severity.Success);
                     await LoadEmployeeExtraData(employeeModel.Id);
                 }
                 else
                 {
-                    Snackbar.Add("ط­ط¯ط« ط®ط·ط£ ط£ط«ظ†ط§ط، ط­ط°ظپ ط§ظ„ط¹ظ‡ط¯ط©", Severity.Error);
+                    Snackbar.Add("حدث خطأ أثناء حذف العهدة", Severity.Error);
                 }
             }
             catch (Exception ex)
             {
                 Console.WriteLine(ex.Message);
-                Snackbar.Add("ط­ط¯ط« ط®ط·ط£ ط£ط«ظ†ط§ط، ط­ط°ظپ ط§ظ„ط¹ظ‡ط¯ط©", Severity.Error);
+                Snackbar.Add("حدث خطأ أثناء حذف العهدة", Severity.Error);
             }
         }
     }
@@ -1537,14 +1538,14 @@
                 var response = await Http.PutAsJsonAsync($"api/Employees/{employeeModel.Id}", command);
                 if (response.IsSuccessStatusCode)
                 {
-                    Snackbar.Add("طھظ… طھط¹ط¯ظٹظ„ ط¨ظٹط§ظ†ط§طھ ط§ظ„ظ…ظˆط¸ظپ ط¨ظ†ط¬ط§ط­", Severity.Success);
+                    Snackbar.Add("تم تعديل بيانات الموظف بنجاح", Severity.Success);
                     await LoadData(); if (table != null) await table.ReloadServerData();
                     CloseDialog();
                 }
                 else
                 {
                     var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
-                    Snackbar.Add(error?.Message ?? "ط­ط¯ط« ط®ط·ط£ ط؛ظٹط± ظ…طھظˆظ‚ط¹", Severity.Error);
+                    Snackbar.Add(error?.Message ?? "حدث خطأ غير متوقع", Severity.Error);
                 }
             }
             else
@@ -1578,26 +1579,26 @@
                 var response = await Http.PostAsJsonAsync("api/Employees", command);
                 if (response.IsSuccessStatusCode)
                 {
-                    Snackbar.Add("طھظ… ط¥ط¶ط§ظپط© ط§ظ„ظ…ظˆط¸ظپ ط¨ظ†ط¬ط§ط­", Severity.Success);
+                    Snackbar.Add("تم إضافة الموظف بنجاح", Severity.Success);
                     await LoadData(); if (table != null) await table.ReloadServerData();
                     CloseDialog();
                 }
                 else
                 {
                     var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
-                    Snackbar.Add(error?.Message ?? "ط­ط¯ط« ط®ط·ط£ ط؛ظٹط± ظ…طھظˆظ‚ط¹", Severity.Error);
+                    Snackbar.Add(error?.Message ?? "حدث خطأ غير متوقع", Severity.Error);
                 }
             }
         }
         catch (Exception)
         {
-            Snackbar.Add("ط­ط¯ط« ط®ط·ط£ ط£ط«ظ†ط§ط، ط§ظ„ط­ظپط¸", Severity.Error);
+            Snackbar.Add("حدث خطأ أثناء الحفظ", Severity.Error);
         }
     }
 
     private async Task DeleteEmployee(Employee emp)
     {
-        bool confirmed = await JS.InvokeAsync<bool>("confirm", $"ظ‡ظ„ ط£ظ†طھ ظ…طھط£ظƒط¯ ظ…ظ† ط­ط°ظپ ط§ظ„ظ…ظˆط¸ظپ {emp.FirstNameAr} {emp.LastNameAr}طں");
+        bool confirmed = await JS.InvokeAsync<bool>("confirm", $"هل أنت متأكد من حذف الموظف {emp.FirstNameAr} {emp.LastNameAr}؟");
 
         if (confirmed)
         {
@@ -1606,17 +1607,17 @@
                 var response = await Http.DeleteAsync($"api/Employees/{emp.Id}");
                 if (response.IsSuccessStatusCode)
                 {
-                    Snackbar.Add("طھظ… ط­ط°ظپ ط§ظ„ظ…ظˆط¸ظپ ط¨ظ†ط¬ط§ط­", Severity.Success);
+                    Snackbar.Add("تم حذف الموظف بنجاح", Severity.Success);
                     await LoadData(); if (table != null) await table.ReloadServerData();
                 }
                 else
                 {
-                    Snackbar.Add("ظ„ط§ ظٹظ…ظƒظ† ط­ط°ظپ ط§ظ„ظ…ظˆط¸ظپ ظ„ظˆط¬ظˆط¯ ظ‚ظٹظˆط¯ ط£ظˆ ظ…ط´ظƒظ„ط© ظپظٹ ط§ظ„ط·ظ„ط¨", Severity.Error);
+                    Snackbar.Add("لا يمكن حذف الموظف لوجود قيود أو مشكلة في الطلب", Severity.Error);
                 }
             }
             catch (Exception)
             {
-                Snackbar.Add("ط­ط¯ط« ط®ط·ط£ ط£ط«ظ†ط§ط، ط§ظ„ط­ط°ظپ", Severity.Error);
+                Snackbar.Add("حدث خطأ أثناء الحذف", Severity.Error);
             }
         }
     }
@@ -1676,7 +1677,7 @@
     {
         if (changePositionCommand.NewPositionId == null || string.IsNullOrWhiteSpace(changePositionCommand.Reason))
         {
-            Snackbar.Add("ظٹط±ط¬ظ‰ ط¥ظƒظ…ط§ظ„ ط¬ظ…ظٹط¹ ط§ظ„ط­ظ‚ظˆظ„ ط§ظ„ظ…ط·ظ„ظˆط¨ط©", Severity.Warning);
+            Snackbar.Add("يرجى إكمال جميع الحقول المطلوبة", Severity.Warning);
             return;
         }
 
@@ -1686,18 +1687,18 @@
             
             if (response.IsSuccessStatusCode)
             {
-                Snackbar.Add("طھظ… طھط؛ظٹظٹط± ظˆط¸ظٹظپط© ط§ظ„ظ…ظˆط¸ظپ ط¨ظ†ط¬ط§ط­ ظˆط­ظپط¸ ط§ظ„ط³ط¬ظ„ ط§ظ„طھط§ط±ظٹط®ظٹ", Severity.Success);
+                Snackbar.Add("تم تغيير وظيفة الموظف بنجاح وحفظ السجل التاريخي", Severity.Success);
                 isChangePositionDialogOpen = false;
                 await LoadData(); if (table != null) await table.ReloadServerData();
             }
             else
             {
-                Snackbar.Add("ط­ط¯ط« ط®ط·ط£ ط£ط«ظ†ط§ط، طھط؛ظٹظٹط± ط§ظ„ظˆط¸ظٹظپط©", Severity.Error);
+                Snackbar.Add("حدث خطأ أثناء تغيير الوظيفة", Severity.Error);
             }
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"ط®ط·ط£: {ex.Message}", Severity.Error);
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
         }
     }
 
@@ -1720,12 +1721,12 @@
                 var result = await response.Content.ReadFromJsonAsync<ImportEmployeesResult>();
                 if (result != null && result.Success)
                 {
-                    Snackbar.Add($"طھظ… ط§ط³طھظٹط±ط§ط¯ {result.ImportedCount} ظ…ظˆط¸ظپ ط¨ظ†ط¬ط§ط­.", Severity.Success);
+                    Snackbar.Add($"تم استيراد {result.ImportedCount} موظف بنجاح.", Severity.Success);
                     await LoadData(); if (table != null) await table.ReloadServerData();
                 }
                 else if (result != null)
                 {
-                    Snackbar.Add($"طھظ… ط§ظ„ط§ط³طھظٹط±ط§ط¯ ط¬ط²ط¦ظٹط§ظ‹. ط¹ط¯ط¯ ط§ظ„ظ…ظˆط¸ظپظٹظ† ط§ظ„ظ…ط¶ط§ظپظٹظ†: {result.ImportedCount}. ط§ظ„ط£ط®ط·ط§ط،: {result.Errors.Count}", Severity.Warning);
+                    Snackbar.Add($"تم الاستيراد جزئياً. عدد الموظفين المضافين: {result.ImportedCount}. الأخطاء: {result.Errors.Count}", Severity.Warning);
                     foreach(var err in result.Errors)
                     {
                         Snackbar.Add(err, Severity.Error);
@@ -1747,18 +1748,18 @@
                     }
                     else
                     {
-                        Snackbar.Add("ط­ط¯ط« ط®ط·ط£ ط£ط«ظ†ط§ط، ط±ظپط¹ ط§ظ„ظ…ظ„ظپ (1)", Severity.Error);
+                        Snackbar.Add("حدث خطأ أثناء رفع الملف (1)", Severity.Error);
                     }
                 }
                 catch
                 {
-                    Snackbar.Add("ط­ط¯ط« ط®ط·ط£ ط£ط«ظ†ط§ط، ط±ظپط¹ ط§ظ„ظ…ظ„ظپ (2)", Severity.Error);
+                    Snackbar.Add("حدث خطأ أثناء رفع الملف (2)", Severity.Error);
                 }
             }
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"ط®ط·ط£: {ex.Message}", Severity.Error);
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
         }
     }
 

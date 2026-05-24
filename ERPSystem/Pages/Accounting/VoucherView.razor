@@ -22,68 +22,68 @@ else if (!_edit)
 {
     @* VIEW MODE *@
     <div class="d-flex align-center mb-4">
-        <MudText Typo="Typo.h4">ط³ظ†ط¯ @(voucher.VoucherType == VoucherType.Receipt ? "ظ‚ط¨ط¶" : "طµط±ظپ"): @voucher.VoucherNumber</MudText>
+        <MudText Typo="Typo.h4">سند @(voucher.VoucherType == VoucherType.Receipt ? "قبض" : "صرف"): @voucher.VoucherNumber</MudText>
         <MudSpacer />
         @if (!string.IsNullOrEmpty(voucher.JournalEntryNumber))
         {
-            <MudChip T="string" Color="Color.Info" Size="Size.Medium" OnClick="ViewEntry" Style="cursor: pointer;">ظ…ط±طھط¨ط· ط¨ظ‚ظٹط¯: @voucher.JournalEntryNumber</MudChip>
+            <MudChip T="string" Color="Color.Info" Size="Size.Medium" OnClick="ViewEntry" Style="cursor: pointer;">مرتبط بقيد: @voucher.JournalEntryNumber</MudChip>
             
             @if (voucher.JournalEntryStatus == JournalEntryStatus.Posted)
             {
-                <MudChip T="string" Color="Color.Success" Size="Size.Medium" Icon="@Icons.Material.Filled.Check">ظ…ط±ط­ظ‘ظ„</MudChip>
+                <MudChip T="string" Color="Color.Success" Size="Size.Medium" Icon="@Icons.Material.Filled.Check">مرحّل</MudChip>
             }
             else
             {
-                <MudChip T="string" Color="Color.Warning" Size="Size.Medium" Icon="@Icons.Material.Filled.HourglassEmpty">ظ…ط³ظˆط¯ط© (ط؛ظٹط± ظ…ط±ط­ظ‘ظ„)</MudChip>
+                <MudChip T="string" Color="Color.Warning" Size="Size.Medium" Icon="@Icons.Material.Filled.HourglassEmpty">مسودة (غير مرحّل)</MudChip>
             }
         }
     </div>
 
     <MudPaper Elevation="2" Class="pa-4 mb-4">
         <MudGrid>
-            <MudItem xs="4"><MudText Typo="Typo.caption">ط§ظ„طھط§ط±ظٹط®</MudText><MudText>@voucher.VoucherDate.ToString("yyyy/MM/dd")</MudText></MudItem>
-            <MudItem xs="4"><MudText Typo="Typo.caption">ط§ظ„ظ…ط¨ظ„ط؛ ط§ظ„ط¥ط¬ظ…ط§ظ„ظٹ</MudText><MudText Style="font-weight: bold;">@voucher.TotalAmount.ToString("N")</MudText></MudItem>
-            <MudItem xs="4"><MudText Typo="Typo.caption">ط§ظ„ط¨ظٹط§ظ†</MudText><MudText>@voucher.Description</MudText></MudItem>
-            <MudItem xs="4"><MudText Typo="Typo.caption">ط·ط±ظٹظ‚ط© ط§ظ„ط¯ظپط¹</MudText><MudText>
-                @(voucher.PaymentMethod == PaymentMethod.Safe ? "ط®ط²ظٹظ†ط©" :
-                  voucher.PaymentMethod == PaymentMethod.Bank ? "ط¨ظ†ظƒ" :
-                  voucher.PaymentMethod == PaymentMethod.Check ? "ط´ظٹظƒ" : "ط­ط³ط§ط¨ ظپط±ط¹ظٹ")
+            <MudItem xs="4"><MudText Typo="Typo.caption">التاريخ</MudText><MudText>@voucher.VoucherDate.ToString("yyyy/MM/dd")</MudText></MudItem>
+            <MudItem xs="4"><MudText Typo="Typo.caption">المبلغ الإجمالي</MudText><MudText Style="font-weight: bold;">@voucher.TotalAmount.ToString("N")</MudText></MudItem>
+            <MudItem xs="4"><MudText Typo="Typo.caption">البيان</MudText><MudText>@voucher.Description</MudText></MudItem>
+            <MudItem xs="4"><MudText Typo="Typo.caption">طريقة الدفع</MudText><MudText>
+                @(voucher.PaymentMethod == PaymentMethod.Safe ? "خزينة" :
+                  voucher.PaymentMethod == PaymentMethod.Bank ? "بنك" :
+                  voucher.PaymentMethod == PaymentMethod.Check ? "شيك" : "حساب فرعي")
             </MudText></MudItem>
             
             @if (voucher.PaymentMethod == PaymentMethod.Safe)
             {
-                <MudItem xs="4"><MudText Typo="Typo.caption">ط§ظ„ط®ط²ظٹظ†ط©</MudText><MudText>@(voucher.SafeName ?? "-")</MudText></MudItem>
+                <MudItem xs="4"><MudText Typo="Typo.caption">الخزينة</MudText><MudText>@(voucher.SafeName ?? "-")</MudText></MudItem>
             }
             else if (voucher.PaymentMethod == PaymentMethod.Bank || voucher.PaymentMethod == PaymentMethod.Check)
             {
-                <MudItem xs="4"><MudText Typo="Typo.caption">ط§ظ„ط¨ظ†ظƒ</MudText><MudText>@(voucher.BankName ?? "-")</MudText></MudItem>
+                <MudItem xs="4"><MudText Typo="Typo.caption">البنك</MudText><MudText>@(voucher.BankName ?? "-")</MudText></MudItem>
             }
             else if (voucher.PaymentMethod == PaymentMethod.Account)
             {
-                <MudItem xs="4"><MudText Typo="Typo.caption">ط§ظ„ط­ط³ط§ط¨ ط§ظ„ظپط±ط¹ظٹ</MudText><MudText>@(voucher.AccountNameAr ?? "-")</MudText></MudItem>
+                <MudItem xs="4"><MudText Typo="Typo.caption">الحساب الفرعي</MudText><MudText>@(voucher.AccountNameAr ?? "-")</MudText></MudItem>
             }
             
             @if (voucher.PaymentMethod == PaymentMethod.Check)
             {
-                <MudItem xs="4"><MudText Typo="Typo.caption">ط±ظ‚ظ… ط§ظ„ط´ظٹظƒ</MudText><MudText>@(voucher.CheckNumber)</MudText></MudItem>
-                <MudItem xs="4"><MudText Typo="Typo.caption">طھط§ط±ظٹط® ط§ظ„ط´ظٹظƒ</MudText><MudText>@(voucher.CheckDate?.ToString("yyyy/MM/dd"))</MudText></MudItem>
-                <MudItem xs="4"><MudText Typo="Typo.caption">ط§ظ„ط¨ظ†ظƒ ط§ظ„ظ…ط³ط­ظˆط¨ ط¹ظ„ظٹظ‡</MudText><MudText>@(voucher.CheckBankName)</MudText></MudItem>
+                <MudItem xs="4"><MudText Typo="Typo.caption">رقم الشيك</MudText><MudText>@(voucher.CheckNumber)</MudText></MudItem>
+                <MudItem xs="4"><MudText Typo="Typo.caption">تاريخ الشيك</MudText><MudText>@(voucher.CheckDate?.ToString("yyyy/MM/dd"))</MudText></MudItem>
+                <MudItem xs="4"><MudText Typo="Typo.caption">البنك المسحوب عليه</MudText><MudText>@(voucher.CheckBankName)</MudText></MudItem>
             }
 
-            <MudItem xs="4"><MudText Typo="Typo.caption">ط§ظ„ظ…ط±ط¬ط¹</MudText><MudText>@(voucher.Reference ?? "-")</MudText></MudItem>
+            <MudItem xs="4"><MudText Typo="Typo.caption">المرجع</MudText><MudText>@(voucher.Reference ?? "-")</MudText></MudItem>
         </MudGrid>
     </MudPaper>
 
     <MudPaper Elevation="2" Class="pa-4 mb-4">
-        <MudText Typo="Typo.h6" Class="mb-3">ط£ط³ط·ط± ط§ظ„ط³ظ†ط¯ (طھظپط§طµظٹظ„ ط§ظ„ط­ط³ط§ط¨ط§طھ ط§ظ„ظ…ظ‚ط§ط¨ظ„ط©)</MudText>
+        <MudText Typo="Typo.h6" Class="mb-3">أسطر السند (تفاصيل الحسابات المقابلة)</MudText>
         <MudTable Items="voucher.Lines" Hover="true" Dense="true" Elevation="0">
             <HeaderContent>
-                <MudTh>ط±ظ‚ظ… ط§ظ„ط­ط³ط§ط¨</MudTh>
-                <MudTh>ط§ط³ظ… ط§ظ„ط­ط³ط§ط¨</MudTh>
-                <MudTh>ط§ظ„ط¹ظ…ظٹظ„/ط§ظ„ظ…ظˆط±ط¯</MudTh>
-                <MudTh>ظ…ط±ظƒط² ط§ظ„طھظƒظ„ظپط©</MudTh>
-                <MudTh>ط§ظ„ظ…ط¨ظ„ط؛</MudTh>
-                <MudTh>ط§ظ„ط¨ظٹط§ظ†</MudTh>
+                <MudTh>رقم الحساب</MudTh>
+                <MudTh>اسم الحساب</MudTh>
+                <MudTh>العميل/المورد</MudTh>
+                <MudTh>مركز التكلفة</MudTh>
+                <MudTh>المبلغ</MudTh>
+                <MudTh>البيان</MudTh>
             </HeaderContent>
             <RowTemplate Context="line">
                 <MudTd>@line.AccountCode</MudTd>
@@ -94,7 +94,7 @@ else if (!_edit)
                 <MudTd>@line.Description</MudTd>
             </RowTemplate>
             <FooterContent>
-                <MudTd colspan="4" Style="text-align:left; font-weight:bold;">ط§ظ„ط¥ط¬ظ…ط§ظ„ظٹ:</MudTd>
+                <MudTd colspan="4" Style="text-align:left; font-weight:bold;">الإجمالي:</MudTd>
                 <MudTd Style="font-weight:bold; color:var(--mud-palette-primary)">@voucher.Lines.Sum(l => l.Amount).ToString("N")</MudTd>
                 <MudTd></MudTd>
             </FooterContent>
@@ -105,60 +105,60 @@ else if (!_edit)
         @if (voucher.JournalEntryStatus == JournalEntryStatus.Draft)
         {
             <AuthorizeView Policy="JournalEntries.Post" Context="authContext">
-                <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Send" OnClick="PostVoucherEntry" Disabled="_busy">ط¥ط±ط³ط§ظ„ ط§ظ„ظ‚ظٹط¯</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Send" OnClick="PostVoucherEntry" Disabled="_busy">إرسال القيد</MudButton>
             </AuthorizeView>
         }
         else if (voucher.JournalEntryStatus == JournalEntryStatus.Posted)
         {
             <AuthorizeView Policy="JournalEntries.Unpost" Context="authContext">
-                <MudButton Variant="Variant.Filled" Color="Color.Warning" StartIcon="@Icons.Material.Filled.Undo" OnClick="UnpostVoucherEntry" Disabled="_busy">ط§ط³طھط±ط¬ط§ط¹ ط§ظ„ظ‚ظٹط¯</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Warning" StartIcon="@Icons.Material.Filled.Undo" OnClick="UnpostVoucherEntry" Disabled="_busy">استرجاع القيد</MudButton>
             </AuthorizeView>
         }
         <AuthorizeView Policy="@(voucher.VoucherType == VoucherType.Receipt ? "ReceiptVouchers.Edit" : "PaymentVouchers.Edit")" Context="authContext">
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="EnterEdit" Disabled="@(voucher.JournalEntryStatus == JournalEntryStatus.Posted || _busy)">طھط¹ط¯ظٹظ„</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="EnterEdit" Disabled="@(voucher.JournalEntryStatus == JournalEntryStatus.Posted || _busy)">تعديل</MudButton>
         </AuthorizeView>
         <AuthorizeView Policy="@(voucher.VoucherType == VoucherType.Receipt ? "ReceiptVouchers.Delete" : "PaymentVouchers.Delete")" Context="authContext">
-            <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="DeleteVoucher" Disabled="@(voucher.JournalEntryStatus == JournalEntryStatus.Posted || _busy)">ط­ط°ظپ</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="DeleteVoucher" Disabled="@(voucher.JournalEntryStatus == JournalEntryStatus.Posted || _busy)">حذف</MudButton>
         </AuthorizeView>
         
         @if (voucher.JournalEntryId.HasValue)
         {
             <AuthorizeView Policy="JournalEntries.View" Context="authContext">
-                <MudButton Variant="Variant.Filled" Color="Color.Info" StartIcon="@Icons.Material.Filled.Visibility" OnClick="ViewEntry">ط¹ط±ط¶ ط§ظ„ظ‚ظٹط¯</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Info" StartIcon="@Icons.Material.Filled.Visibility" OnClick="ViewEntry">عرض القيد</MudButton>
             </AuthorizeView>
-            <MudButton Variant="Variant.Filled" Color="Color.Info" StartIcon="@Icons.Material.Filled.Print" OnClick="PrintEntry">ط·ط¨ط§ط¹ط© ط§ظ„ظ‚ظٹط¯</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Info" StartIcon="@Icons.Material.Filled.Print" OnClick="PrintEntry">طباعة القيد</MudButton>
         }
-        <MudButton Variant="Variant.Filled" Color="Color.Default" StartIcon="@Icons.Material.Filled.Print" OnClick="PrintVoucher">ط·ط¨ط§ط¹ط©</MudButton>
-        <MudButton Variant="Variant.Outlined" OnClick="@(() => Nav.NavigateTo(voucher.VoucherType == VoucherType.Receipt ? "/accounting/receipt-vouchers" : "/accounting/payment-vouchers"))">ط±ط¬ظˆط¹</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Default" StartIcon="@Icons.Material.Filled.Print" OnClick="PrintVoucher">طباعة</MudButton>
+        <MudButton Variant="Variant.Outlined" OnClick="@(() => Nav.NavigateTo(voucher.VoucherType == VoucherType.Receipt ? "/accounting/receipt-vouchers" : "/accounting/payment-vouchers"))">رجوع</MudButton>
     </div>
 }
 else
 {
     @* EDIT MODE *@
-    <MudText Typo="Typo.h4" Class="mb-4">طھط¹ط¯ظٹظ„ ط³ظ†ط¯ @(voucher.VoucherType == VoucherType.Receipt ? "ظ‚ط¨ط¶" : "طµط±ظپ"): @voucher.VoucherNumber</MudText>
+    <MudText Typo="Typo.h4" Class="mb-4">تعديل سند @(voucher.VoucherType == VoucherType.Receipt ? "قبض" : "صرف"): @voucher.VoucherNumber</MudText>
     
     <MudPaper Elevation="2" Class="pa-4 mb-4">
         <MudGrid>
             <MudItem xs="12" md="3">
-                <MudDatePicker @bind-Date="eDate" Label="ط§ظ„طھط§ط±ظٹط®" DateFormat="yyyy/MM/dd" Variant="Variant.Outlined" Required="true" />
+                <MudDatePicker @bind-Date="eDate" Label="التاريخ" DateFormat="yyyy/MM/dd" Variant="Variant.Outlined" Required="true" />
             </MudItem>
             <MudItem xs="12" md="9">
-                <MudTextField @bind-Value="eDesc" Label="ط§ظ„ط¨ظٹط§ظ† ط§ظ„ط±ط¦ظٹط³ظٹ" Variant="Variant.Outlined" Required="true" />
+                <MudTextField @bind-Value="eDesc" Label="البيان الرئيسي" Variant="Variant.Outlined" Required="true" />
             </MudItem>
 
             <MudItem xs="12" md="3">
-                <MudSelect T="PaymentMethod" Value="ePaymentMethod" Label="ط·ط±ظٹظ‚ط© ط§ظ„ط¯ظپط¹/ط§ظ„ظ‚ط¨ط¶" Variant="Variant.Outlined" Required="true" ValueChanged="OnPaymentMethodChanged">
-                    <MudSelectItem Value="PaymentMethod.Safe">ظ†ظ‚ط¯ظٹ (ط®ط²ظٹظ†ط©)</MudSelectItem>
-                    <MudSelectItem Value="PaymentMethod.Bank">طھط­ظˆظٹظ„ ط¨ظ†ظƒظٹ</MudSelectItem>
-                    <MudSelectItem Value="PaymentMethod.Check">ط´ظٹظƒ</MudSelectItem>
-                    <MudSelectItem Value="PaymentMethod.Account">ط­ط³ط§ط¨ ظپط±ط¹ظٹ</MudSelectItem>
+                <MudSelect T="PaymentMethod" Value="ePaymentMethod" Label="طريقة الدفع/القبض" Variant="Variant.Outlined" Required="true" ValueChanged="OnPaymentMethodChanged">
+                    <MudSelectItem Value="PaymentMethod.Safe">نقدي (خزينة)</MudSelectItem>
+                    <MudSelectItem Value="PaymentMethod.Bank">تحويل بنكي</MudSelectItem>
+                    <MudSelectItem Value="PaymentMethod.Check">شيك</MudSelectItem>
+                    <MudSelectItem Value="PaymentMethod.Account">حساب فرعي</MudSelectItem>
                 </MudSelect>
             </MudItem>
 
             @if (ePaymentMethod == PaymentMethod.Safe)
             {
                 <MudItem xs="12" md="4">
-                    <MudSelect @bind-Value="eSafeId" Label="ط§ظ„ط®ط²ظٹظ†ط©" Variant="Variant.Outlined" Required="true">
+                    <MudSelect @bind-Value="eSafeId" Label="الخزينة" Variant="Variant.Outlined" Required="true">
                         @if (safesList != null)
                         {
                             foreach (var safe in safesList)
@@ -172,7 +172,7 @@ else
             else if (ePaymentMethod == PaymentMethod.Bank || ePaymentMethod == PaymentMethod.Check)
             {
                 <MudItem xs="12" md="4">
-                    <MudSelect @bind-Value="eBankId" Label="ط§ظ„ط¨ظ†ظƒ" Variant="Variant.Outlined" Required="true">
+                    <MudSelect @bind-Value="eBankId" Label="البنك" Variant="Variant.Outlined" Required="true">
                         @if (banksList != null)
                         {
                             foreach (var bank in banksList)
@@ -186,26 +186,26 @@ else
             else if (ePaymentMethod == PaymentMethod.Account)
             {
                 <MudItem xs="12" md="4">
-                    <MudAutocomplete T="AccountDto" @bind-Value="eSelectedHeaderAccount" Label="ط§ظ„ط­ط³ط§ط¨ ط§ظ„ظپط±ط¹ظٹ"
+                    <MudAutocomplete T="AccountDto" @bind-Value="eSelectedHeaderAccount" Label="الحساب الفرعي"
                                      SearchFunc="@SearchAccounts" ToStringFunc='@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")'
                                      Variant="Variant.Outlined" Required="true" />
                 </MudItem>
             }
 
             <MudItem xs="12" md="5">
-                <MudTextField @bind-Value="eRef" Label="ط§ظ„ظ…ط±ط¬ط¹ ط§ظ„ط¹ط§ظ…" Variant="Variant.Outlined" />
+                <MudTextField @bind-Value="eRef" Label="المرجع العام" Variant="Variant.Outlined" />
             </MudItem>
 
             @if (ePaymentMethod == PaymentMethod.Check)
             {
                 <MudItem xs="12" md="4">
-                    <MudTextField @bind-Value="eCheckNumber" Label="ط±ظ‚ظ… ط§ظ„ط´ظٹظƒ" Variant="Variant.Outlined" Required="true" />
+                    <MudTextField @bind-Value="eCheckNumber" Label="رقم الشيك" Variant="Variant.Outlined" Required="true" />
                 </MudItem>
                 <MudItem xs="12" md="4">
-                    <MudDatePicker @bind-Date="eCheckDate" Label="طھط§ط±ظٹط® ط§ظ„ط§ط³طھط­ظ‚ط§ظ‚" Variant="Variant.Outlined" Required="true" />
+                    <MudDatePicker @bind-Date="eCheckDate" Label="تاريخ الاستحقاق" Variant="Variant.Outlined" Required="true" />
                 </MudItem>
                 <MudItem xs="12" md="4">
-                    <MudTextField @bind-Value="eCheckBankName" Label="ط§ظ„ط¨ظ†ظƒ ط§ظ„ظ…ط³ط­ظˆط¨ ط¹ظ„ظٹظ‡" Variant="Variant.Outlined" Required="true" />
+                    <MudTextField @bind-Value="eCheckBankName" Label="البنك المسحوب عليه" Variant="Variant.Outlined" Required="true" />
                 </MudItem>
             }
         </MudGrid>
@@ -213,18 +213,18 @@ else
 
     <MudPaper Elevation="2" Class="pa-4 mb-4">
         <div class="d-flex align-center mb-3">
-            <MudText Typo="Typo.h6">ط£ط³ط·ط± ط§ظ„ط³ظ†ط¯</MudText>
+            <MudText Typo="Typo.h6">أسطر السند</MudText>
             <MudSpacer />
-            <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="AddLine" StartIcon="@Icons.Material.Filled.Add">ط¥ط¶ط§ظپط© ط³ط·ط±</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="AddLine" StartIcon="@Icons.Material.Filled.Add">إضافة سطر</MudButton>
         </div>
 
         <MudTable Items="eLines" Hover="true" Dense="true" Elevation="0">
             <HeaderContent>
-                <MudTh>ط§ظ„ط­ط³ط§ط¨</MudTh>
-                <MudTh>ط¬ظ‡ط© ط§ظ„طھط¹ط§ظ…ظ„ (ط¹ظ…ظٹظ„/ظ…ظˆط±ط¯)</MudTh>
-                <MudTh>ظ…ط±ظƒط² ط§ظ„طھظƒظ„ظپط© (ط§ط®طھظٹط§ط±ظٹ)</MudTh>
-                <MudTh>ط§ظ„ظ…ط¨ظ„ط؛</MudTh>
-                <MudTh>ط§ظ„ط¨ظٹط§ظ†</MudTh>
+                <MudTh>الحساب</MudTh>
+                <MudTh>جهة التعامل (عميل/مورد)</MudTh>
+                <MudTh>مركز التكلفة (اختياري)</MudTh>
+                <MudTh>المبلغ</MudTh>
+                <MudTh>البيان</MudTh>
                 <MudTh></MudTh>
             </HeaderContent>
             <RowTemplate Context="line">
@@ -235,7 +235,7 @@ else
                 </MudTd>
                 <MudTd>
                     <MudAutocomplete T="PartyUI" @bind-Value="line.Party"
-                                     SearchFunc="@SearchParties" ToStringFunc='@(p => p == null ? string.Empty : $"{p.Code} - {p.NameAr} ({(p.Type == "Customer" ? "ط¹ظ…ظٹظ„" : "ظ…ظˆط±ط¯")})")'
+                                     SearchFunc="@SearchParties" ToStringFunc='@(p => p == null ? string.Empty : $"{p.Code} - {p.NameAr} ({(p.Type == "Customer" ? "عميل" : "مورد")})")'
                                      Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="10" Clearable="true" />
                 </MudTd>
                 <MudTd>
@@ -254,7 +254,7 @@ else
                 </MudTd>
             </RowTemplate>
             <FooterContent>
-                <MudTd colspan="3" Style="text-align:left; font-weight:bold;">ط§ظ„ط¥ط¬ظ…ط§ظ„ظٹ:</MudTd>
+                <MudTd colspan="3" Style="text-align:left; font-weight:bold;">الإجمالي:</MudTd>
                 <MudTd Style="font-weight:bold; color:var(--mud-palette-primary)">@eLines.Sum(l => l.Amount).ToString("N")</MudTd>
                 <MudTd colspan="2"></MudTd>
             </FooterContent>
@@ -264,13 +264,13 @@ else
     <div class="d-flex gap-3">
         <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => SaveEdit(false))" Disabled="_busy">
             @if (_busy) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" /> }
-            ط­ظپط¸ ط§ظ„طھط¹ط¯ظٹظ„ط§طھ
+            حفظ التعديلات
         </MudButton>
         <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Send" OnClick="@(() => SaveEdit(true))" Disabled="_busy">
             @if (_busy) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" /> }
-            ط­ظپط¸ ظˆط¥ط±ط³ط§ظ„ ط§ظ„ظ‚ظٹط¯
+            حفظ وإرسال القيد
         </MudButton>
-        <MudButton Variant="Variant.Outlined" OnClick="@(() => _edit = false)">ط¥ظ„ط؛ط§ط،</MudButton>
+        <MudButton Variant="Variant.Outlined" OnClick="@(() => _edit = false)">إلغاء</MudButton>
     </div>
 }
 
@@ -331,7 +331,7 @@ else
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"ط®ط·ط£: {ex.Message}", Severity.Error);
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
         }
     }
 
@@ -345,14 +345,14 @@ else
             var entryDto = await Http.GetFromJsonAsync<JournalEntryDto>($"api/JournalEntries/{voucher.JournalEntryId.Value}");
             if (entryDto == null)
             {
-                Snackbar.Add("ظپط´ظ„ ظپظٹ طھط­ظ…ظٹظ„ طھظپط§طµظٹظ„ ط§ظ„ظ‚ظٹط¯ ط§ظ„ظ…ط±طھط¨ط·", Severity.Error);
+                Snackbar.Add("فشل في تحميل تفاصيل القيد المرتبط", Severity.Error);
                 _busy = false;
                 return;
             }
 
             var parameters = new DialogParameters { ["Entry"] = entryDto };
             var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
-            var dialog = await Dialog.ShowAsync<ERPSystem.Pages.Accounting.Components.PostConfirmationDialog>("طھط£ظƒظٹط¯ طھط±ط­ظٹظ„ ط§ظ„ظ‚ظٹط¯", parameters, options);
+            var dialog = await Dialog.ShowAsync<ERPSystem.Pages.Accounting.Components.PostConfirmationDialog>("تأكيد ترحيل القيد", parameters, options);
             var result = await dialog.Result;
 
             if (result != null && !result.Canceled && result.Data != null)
@@ -362,20 +362,20 @@ else
                     var resp = await Http.PostAsync($"api/JournalEntries/{voucher.JournalEntryId.Value}/post", null);
                     if (resp.IsSuccessStatusCode)
                     {
-                        Snackbar.Add("طھظ… طھط±ط­ظٹظ„ ظˆط¥ط±ط³ط§ظ„ ط§ظ„ظ‚ظٹط¯ ط¨ظ†ط¬ط§ط­ âœ…", Severity.Success);
+                        Snackbar.Add("تم ترحيل وإرسال القيد بنجاح ✅", Severity.Success);
                         await LoadVoucher();
                     }
                     else
                     {
                         var error = await resp.Content.ReadAsStringAsync();
-                        Snackbar.Add($"ظپط´ظ„ ط§ظ„طھط±ط­ظٹظ„: {error}", Severity.Error);
+                        Snackbar.Add($"فشل الترحيل: {error}", Severity.Error);
                     }
                 }
             }
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"ط®ط·ط£: {ex.Message}", Severity.Error);
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
         }
         _busy = false;
     }
@@ -464,25 +464,25 @@ else
     {
         if (string.IsNullOrWhiteSpace(eDesc))
         {
-            Snackbar.Add("ظٹط±ط¬ظ‰ طھط¹ط¨ط¦ط© ط§ظ„ط¨ظٹط§ظ† ط§ظ„ط±ط¦ظٹط³ظٹ ظ„ظ„ط³ظ†ط¯.", Severity.Warning); return;
+            Snackbar.Add("يرجى تعبئة البيان الرئيسي للسند.", Severity.Warning); return;
         }
 
         if (!eLines.Any() || eLines.Any(l => l.Amount <= 0))
         {
-            Snackbar.Add("ظٹط±ط¬ظ‰ ط¥ط¯ط®ط§ظ„ ظ…ط¨ط§ظ„ط؛ ط£ظƒط¨ط± ظ…ظ† طµظپط± ظ„ط¬ظ…ظٹط¹ ط§ظ„ط£ط³ط·ط±.", Severity.Warning); return;
+            Snackbar.Add("يرجى إدخال مبالغ أكبر من صفر لجميع الأسطر.", Severity.Warning); return;
         }
 
         int headerAccountId = 0;
         if (ePaymentMethod == PaymentMethod.Safe)
         {
-            if (!eSafeId.HasValue) { Snackbar.Add("ظٹط±ط¬ظ‰ ط§ط®طھظٹط§ط± ط§ظ„ط®ط²ظٹظ†ط©.", Severity.Warning); return; }
+            if (!eSafeId.HasValue) { Snackbar.Add("يرجى اختيار الخزينة.", Severity.Warning); return; }
             var safe = safesList?.FirstOrDefault(s => s.Id == eSafeId.Value);
             if (safe == null) return;
             headerAccountId = safe.AccountId;
         }
         else if (ePaymentMethod == PaymentMethod.Bank || ePaymentMethod == PaymentMethod.Check)
         {
-            if (!eBankId.HasValue) { Snackbar.Add("ظٹط±ط¬ظ‰ ط§ط®طھظٹط§ط± ط§ظ„ط¨ظ†ظƒ.", Severity.Warning); return; }
+            if (!eBankId.HasValue) { Snackbar.Add("يرجى اختيار البنك.", Severity.Warning); return; }
             var bank = banksList?.FirstOrDefault(b => b.Id == eBankId.Value);
             if (bank == null) return;
             headerAccountId = bank.AccountId;
@@ -491,20 +491,20 @@ else
             {
                 if (string.IsNullOrWhiteSpace(eCheckNumber) || string.IsNullOrWhiteSpace(eCheckBankName) || !eCheckDate.HasValue)
                 {
-                    Snackbar.Add("ظٹط±ط¬ظ‰ طھط¹ط¨ط¦ط© ط¬ظ…ظٹط¹ ط¨ظٹط§ظ†ط§طھ ط§ظ„ط´ظٹظƒ.", Severity.Warning); return;
+                    Snackbar.Add("يرجى تعبئة جميع بيانات الشيك.", Severity.Warning); return;
                 }
             }
         }
         else if (ePaymentMethod == PaymentMethod.Account)
         {
-            if (eSelectedHeaderAccount == null) { Snackbar.Add("ظٹط±ط¬ظ‰ ط§ط®طھظٹط§ط± ط§ظ„ط­ط³ط§ط¨ ط§ظ„ظپط±ط¹ظٹ.", Severity.Warning); return; }
+            if (eSelectedHeaderAccount == null) { Snackbar.Add("يرجى اختيار الحساب الفرعي.", Severity.Warning); return; }
             headerAccountId = eSelectedHeaderAccount.Id;
         }
 
         var commandLines = new List<UpdateVoucherLineCommand>();
         foreach (var l in eLines)
         {
-            if (l.Account == null) { Snackbar.Add("ظٹط±ط¬ظ‰ ط§ط®طھظٹط§ط± ط§ظ„ط­ط³ط§ط¨ ظ„ط¬ظ…ظٹط¹ ط§ظ„ط£ط³ط·ط±.", Severity.Warning); return; }
+            if (l.Account == null) { Snackbar.Add("يرجى اختيار الحساب لجميع الأسطر.", Severity.Warning); return; }
 
             int? lineCustomerId = l.Party?.Type == "Customer" ? l.Party.Id : null;
             int? lineVendorId = l.Party?.Type == "Vendor" ? l.Party.Id : null;
@@ -550,7 +550,7 @@ else
                     {
                         var parameters = new DialogParameters { ["Entry"] = entryDto };
                         var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
-                        var dialog = await Dialog.ShowAsync<ERPSystem.Pages.Accounting.Components.PostConfirmationDialog>("طھط£ظƒظٹط¯ طھط±ط­ظٹظ„ ط§ظ„ظ‚ظٹط¯", parameters, options);
+                        var dialog = await Dialog.ShowAsync<ERPSystem.Pages.Accounting.Components.PostConfirmationDialog>("تأكيد ترحيل القيد", parameters, options);
                         var dialogResult = await dialog.Result;
                         
                         if (dialogResult != null && !dialogResult.Canceled && dialogResult.Data != null)
@@ -560,7 +560,7 @@ else
                                 var postResp = await Http.PostAsync($"api/JournalEntries/{voucher.JournalEntryId.Value}/post", null);
                                 if (postResp.IsSuccessStatusCode)
                                 {
-                                    Snackbar.Add("طھظ… طھط¹ط¯ظٹظ„ ط§ظ„ط³ظ†ط¯ ظˆطھط±ط­ظٹظ„ ط§ظ„ظ‚ظٹط¯ ط¨ظ†ط¬ط§ط­ âœ…", Severity.Success);
+                                    Snackbar.Add("تم تعديل السند وترحيل القيد بنجاح ✅", Severity.Success);
                                     _edit = false;
                                     await LoadVoucher();
                                     return;
@@ -568,27 +568,27 @@ else
                             }
                         }
                         
-                        Snackbar.Add("طھظ… طھط¹ط¯ظٹظ„ ط§ظ„ط³ظ†ط¯ ظˆط­ظپط¸ ط§ظ„ظ‚ظٹط¯ ظƒظ…ط³ظˆط¯ط© ًںں،", Severity.Warning);
+                        Snackbar.Add("تم تعديل السند وحفظ القيد كمسودة 🟡", Severity.Warning);
                     }
                 }
                 
-                Snackbar.Add("طھظ… طھط¹ط¯ظٹظ„ ط§ظ„ط³ظ†ط¯ ط¨ظ†ط¬ط§ط­ âœ…", Severity.Success);
+                Snackbar.Add("تم تعديل السند بنجاح ✅", Severity.Success);
                 _edit = false;
                 await LoadVoucher();
             }
             else
             {
                 var e = await resp.Content.ReadAsStringAsync();
-                Snackbar.Add($"ظپط´ظ„: {e}", Severity.Error);
+                Snackbar.Add($"فشل: {e}", Severity.Error);
             }
         }
-        catch (Exception ex) { Snackbar.Add($"ط®ط·ط£: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
         _busy = false;
     }
 
     private async Task DeleteVoucher()
     {
-        var confirmed = await Dialog.ShowMessageBoxAsync("طھط£ظƒظٹط¯ ط§ظ„ط­ط°ظپ", "ظ‡ظ„ ط£ظ†طھ ظ…طھط£ظƒط¯ ظ…ظ† ط­ط°ظپ ظ‡ط°ط§ ط§ظ„ط³ظ†ط¯طں ط³ظٹطھظ… ط­ط°ظپ ط§ظ„ظ‚ظٹط¯ ط§ظ„ظ…ط±طھط¨ط· ط¨ظ‡ ظˆظ„ظ† طھطھظ…ظƒظ† ظ…ظ† ط§ظ„طھط±ط§ط¬ط¹.", yesText: "ط­ط°ظپ", cancelText: "ط¥ظ„ط؛ط§ط،");
+        var confirmed = await Dialog.ShowMessageBoxAsync("تأكيد الحذف", "هل أنت متأكد من حذف هذا السند؟ سيتم حذف القيد المرتبط به ولن تتمكن من التراجع.", yesText: "حذف", cancelText: "إلغاء");
         if (confirmed != true) return;
 
         _busy = true; StateHasChanged();
@@ -597,16 +597,16 @@ else
             var resp = await Http.DeleteAsync($"api/Vouchers/{Id}");
             if (resp.IsSuccessStatusCode)
             {
-                Snackbar.Add("طھظ… ط­ط°ظپ ط§ظ„ط³ظ†ط¯ ظˆط§ظ„ظ‚ظٹط¯ ط§ظ„ظ…ط±طھط¨ط· ط¨ظ‡ âœ…", Severity.Success);
+                Snackbar.Add("تم حذف السند والقيد المرتبط به ✅", Severity.Success);
                 Nav.NavigateTo(voucher!.VoucherType == VoucherType.Receipt ? "/accounting/receipt-vouchers" : "/accounting/payment-vouchers");
             }
             else
             {
                 var e = await resp.Content.ReadAsStringAsync();
-                Snackbar.Add($"ظپط´ظ„: {e}", Severity.Error);
+                Snackbar.Add($"فشل: {e}", Severity.Error);
             }
         }
-        catch (Exception ex) { Snackbar.Add($"ط®ط·ط£: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
         _busy = false;
     }
 
@@ -615,10 +615,10 @@ else
         if (voucher == null || !voucher.JournalEntryId.HasValue) return;
 
         bool? confirm = await Dialog.ShowMessageBoxAsync(
-            "طھط£ظƒظٹط¯ ط§ط³طھط±ط¬ط§ط¹ ط§ظ„ظ‚ظٹط¯", 
-            "ظ‡ظ„ ط£ظ†طھ ظ…طھط£ظƒط¯ ظ…ظ† ط±ط؛ط¨طھظƒ ظپظٹ ط§ط³طھط±ط¬ط§ط¹ ظ‡ط°ط§ ط§ظ„ظ‚ظٹط¯ ظˆط¥ط¹ط§ط¯طھظ‡ ط¥ظ„ظ‰ ط­ط§ظ„ط© ظ…ط³ظˆط¯ط©طں", 
-            yesText: "ظ†ط¹ظ…", 
-            cancelText: "ظ„ط§"
+            "تأكيد استرجاع القيد", 
+            "هل أنت متأكد من رغبتك في استرجاع هذا القيد وإعادته إلى حالة مسودة؟", 
+            yesText: "نعم", 
+            cancelText: "لا"
         );
 
         if (confirm != true) return;
@@ -629,18 +629,18 @@ else
             var resp = await Http.PostAsync($"api/JournalEntries/{voucher.JournalEntryId.Value}/unpost", null);
             if (resp.IsSuccessStatusCode)
             {
-                Snackbar.Add("طھظ… ط§ط³طھط±ط¬ط§ط¹ ط§ظ„ظ‚ظٹط¯ ط¨ظ†ط¬ط§ط­ âœ…", Severity.Success);
+                Snackbar.Add("تم استرجاع القيد بنجاح ✅", Severity.Success);
                 await LoadVoucher();
             }
             else
             {
                 var error = await resp.Content.ReadAsStringAsync();
-                Snackbar.Add($"ظپط´ظ„ ط§ط³طھط±ط¬ط§ط¹ ط§ظ„ظ‚ظٹط¯: {error}", Severity.Error);
+                Snackbar.Add($"فشل استرجاع القيد: {error}", Severity.Error);
             }
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"ط®ط·ط£: {ex.Message}", Severity.Error);
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
         }
         _busy = false;
     }

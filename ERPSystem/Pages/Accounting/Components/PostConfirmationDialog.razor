@@ -4,35 +4,35 @@
 <MudDialog>
     <DialogContent>
         <div class="d-flex flex-column gap-3 pa-2">
-            <MudText Typo="Typo.h6" Color="Color.Primary">طھط£ظƒظٹط¯ طھط±ط­ظٹظ„ ط§ظ„ظ‚ظٹط¯ ط§ظ„ظٹظˆظ…ظٹ</MudText>
-            <MudText>ظ‡ظ„ ط£ظ†طھ ظ…طھط£ظƒط¯ ظ…ظ† ط±ط؛ط¨طھظƒ ظپظٹ طھط±ط­ظٹظ„ ط§ظ„ظ‚ظٹط¯ ط±ظ‚ظ… <strong>@Entry.EntryNumber</strong>طں</MudText>
+            <MudText Typo="Typo.h6" Color="Color.Primary">تأكيد ترحيل القيد اليومي</MudText>
+            <MudText>هل أنت متأكد من رغبتك في ترحيل القيد رقم <strong>@Entry.EntryNumber</strong>؟</MudText>
             
             <MudPaper Elevation="0" Class="pa-3" Style="background-color: #f8f9fc; border: 1px solid #e2e8f0; border-radius: 8px;">
                 <MudGrid>
                     <MudItem xs="6">
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">ط¥ط¬ظ…ط§ظ„ظٹ ط§ظ„ظ…ط¯ظٹظ†</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">إجمالي المدين</MudText>
                         <MudText Typo="Typo.subtitle1" Style="font-weight: 700; color: #10b981;">@Entry.TotalDebit.ToString("N")</MudText>
                     </MudItem>
                     <MudItem xs="6">
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">ط¥ط¬ظ…ط§ظ„ظٹ ط§ظ„ط¯ط§ط¦ظ†</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">إجمالي الدائن</MudText>
                         <MudText Typo="Typo.subtitle1" Style="font-weight: 700; color: #ef4444;">@Entry.TotalCredit.ToString("N")</MudText>
                     </MudItem>
                     <MudItem xs="12">
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">ط§ظ„ط¨ظٹط§ظ†</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">البيان</MudText>
                         <MudText Typo="Typo.body2">@Entry.Description</MudText>
                     </MudItem>
                 </MudGrid>
             </MudPaper>
-            <MudAlert Severity="Severity.Warning" Class="mt-2">طھظ†ط¨ظٹظ‡: ط¨ط¹ط¯ ط§ظ„طھط±ط­ظٹظ„طŒ ظ„ظ† طھطھظ…ظƒظ† ظ…ظ† طھط¹ط¯ظٹظ„ ط£ظˆ ط­ط°ظپ ظ‡ط°ط§ ط§ظ„ظ‚ظٹط¯.</MudAlert>
+            <MudAlert Severity="Severity.Warning" Class="mt-2">تنبيه: بعد الترحيل، لن تتمكن من تعديل أو حذف هذا القيد.</MudAlert>
         </div>
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Cancel" Variant="Variant.Text">ط¥ظ„ط؛ط§ط،</MudButton>
+        <MudButton OnClick="Cancel" Variant="Variant.Text">إلغاء</MudButton>
         <MudButton Color="Color.Info" Variant="Variant.Outlined" OnClick="ReviewAndEdit" StartIcon="@Icons.Material.Filled.Edit">
-            ط§ط³طھط¹ط±ط§ط¶ ظˆطھط¹ط¯ظٹظ„ ط§ظ„ظ‚ظٹط¯
+            استعراض وتعديل القيد
         </MudButton>
         <MudButton Color="Color.Success" Variant="Variant.Filled" OnClick="ApproveAndPost" StartIcon="@Icons.Material.Filled.CheckCircle">
-            ظ…ظˆط§ظپظ‚ط© ظˆطھط±ط­ظٹظ„
+            موافقة وترحيل
         </MudButton>
     </DialogActions>
 </MudDialog>
