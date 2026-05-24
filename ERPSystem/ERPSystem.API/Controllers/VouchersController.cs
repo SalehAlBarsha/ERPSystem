@@ -89,7 +89,10 @@ public class VouchersController : ControllerBase
     {
         try
         {
-            var policy = command.VoucherType == VoucherType.Receipt ? "ReceiptVouchers.Edit" : "PaymentVouchers.Edit";
+            var voucher = await _mediator.Send(new GetVoucherByIdQuery { Id = id });
+            if (voucher == null) return NotFound();
+
+            var policy = voucher.VoucherType == VoucherType.Receipt ? "ReceiptVouchers.Edit" : "PaymentVouchers.Edit";
             if (!await CheckPermission(policy)) return Forbid();
 
             command.Id = id;
