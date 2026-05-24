@@ -2,6 +2,8 @@ using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Accounting.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using System.Linq;
+using System.Linq.Expressions;
 
 namespace ERPSystem.Application.Accounting.Customers;
 
@@ -71,6 +73,14 @@ public class CreateCustomerCommandHandler : IRequestHandler<CreateCustomerComman
 
     public async Task<int> Handle(CreateCustomerCommand request, CancellationToken cancellationToken)
     {
+        // If no code provided, generate an automatic sequential code
+        if (string.IsNullOrWhiteSpace(request.Code))
+        {
+            var maxId = await _context.Customers.MaxAsync(c => (int?)c.Id, cancellationToken) ?? 0;
+            var next = maxId + 1;
+            request.Code = $"C{next:D6}"; // Example: C000001
+        }
+
         if (await _context.Customers.AnyAsync(c => c.Code == request.Code, cancellationToken))
             throw new Exception($"رمز العميل '{request.Code}' موجود مسبقاً.");
 
@@ -91,5 +101,134 @@ public class CreateCustomerCommandHandler : IRequestHandler<CreateCustomerComman
         _context.Customers.Add(customer);
         await _context.SaveChangesAsync(cancellationToken);
         return customer.Id;
+    }
+}
+
+public class UpdateCustomerCommand : IRequest<bool>
+{
+    public int Id { get; set; }
+    public string NameAr { get; set; } = string.Empty;
+    public string? NameEn { get; set; }
+    public string? Phone { get; set; }
+    public string? Email { get; set; }
+    public string? Address { get; set; }
+    public string? TaxNumber { get; set; }
+    public int? AccountId { get; set; }
+    public int? CategoryId { get; set; }
+    public bool IsActive { get; set; }
+}
+
+public class UpdateCustomerCommandHandler : IRequestHandler<UpdateCustomerCommand, bool>
+{
+    private readonly IERPDbContext _context;
+    public UpdateCustomerCommandHandler(IERPDbContext context) => _context = context;
+
+    public async Task<bool> Handle(UpdateCustomerCommand request, CancellationToken cancellationToken)
+    {
+        var customer = await _context.Customers.FindAsync(new object[] { request.Id }, cancellationToken);
+        if (customer == null) return false;
+
+        customer.NameAr = request.NameAr;
+        customer.NameEn = request.NameEn ?? string.Empty;
+        customer.Phone = request.Phone;
+        customer.Email = request.Email;
+        customer.Address = request.Address;
+        customer.TaxNumber = request.TaxNumber;
+        customer.AccountId = request.AccountId;
+        customer.CategoryId = request.CategoryId;
+        customer.IsActive = request.IsActive;
+        customer.UpdatedAt = DateTime.UtcNow;
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+}
+
+public class DeleteCustomerCommand : IRequest<bool>
+{
+    public int Id { get; set; }
+    public bool Permanent { get; set; } = false; // if true, attempt permanent delete; otherwise archive (soft-delete)
+}
+
+public class DeleteCustomerCommandHandler : IRequestHandler<DeleteCustomerCommand, bool>
+{
+    private readonly IERPDbContext _context;
+    public DeleteCustomerCommandHandler(IERPDbContext context) => _context = context;
+
+    public async Task<bool> Handle(DeleteCustomerCommand request, CancellationToken cancellationToken)
+    {
+        var customer = await _context.Customers.FindAsync(new object[] { request.Id }, cancellationToken);
+        if (customer == null) return false;
+
+        if (request.Permanent)
+        {
+            // Prevent permanent delete if there are related transactions in known tables
+            var hasVoucherLines = await _context.VoucherLines.AnyAsync(vl => vl.CustomerId == request.Id, cancellationToken);
+            var hasJournalLines = await _context.JournalEntryLines.AnyAsync(jl => jl.CustomerId == request.Id, cancellationToken);
+            if (hasVoucherLines || hasJournalLines)
+            {
+                return false;
+            }
+
+            // Additionally check for common optional entities (Invoices, Payments, Orders) by reflection if they exist in the context
+            var dbContextType = _context.GetType();
+            var optionalChecks = new (string DbSetName, string ForeignKey)[ ]
+            {
+                ("Invoices", "CustomerId"),
+                ("Payments", "CustomerId"),
+                ("Orders", "CustomerId"),
+                ("SalesInvoices", "CustomerId"),
+                ("PurchaseInvoices", "VendorId") // vendor-side invoice check is useful for vendors
+            };
+
+            foreach (var (dbSetName, fk) in optionalChecks)
+            {
+                var prop = dbContextType.GetProperty(dbSetName);
+                if (prop == null) continue;
+
+                var dbSet = prop.GetValue(_context);
+                if (dbSet == null) continue;
+
+                // Build EF query: ((IQueryable)dbSet).AnyAsync(x => EF.Property<int?>(x, fk) == request.Id)
+                var queryable = dbSet as IQueryable<object>;
+                if (queryable == null) continue;
+
+                // Use LINQ Any via provider
+                var parameter = global::System.Linq.Expressions.Expression.Parameter(queryable.ElementType, "x");
+                var property = global::System.Linq.Expressions.Expression.Call(
+                    typeof(Microsoft.EntityFrameworkCore.EF),
+                    "Property",
+                    new Type[] { typeof(int?) },
+                    parameter,
+                    global::System.Linq.Expressions.Expression.Constant(fk));
+                var idConst = global::System.Linq.Expressions.Expression.Constant(request.Id, typeof(int?));
+                var body = global::System.Linq.Expressions.Expression.Equal(property, idConst);
+                var lambda = global::System.Linq.Expressions.Expression.Lambda(body, parameter);
+
+                var anyMethod = typeof(global::System.Linq.Queryable).GetMethods().FirstOrDefault(m => m.Name == "Any" && m.GetParameters().Length == 2);
+                if (anyMethod == null) continue;
+                var genericAny = anyMethod.MakeGenericMethod(queryable.ElementType);
+                try
+                {
+                    var result = (bool)genericAny.Invoke(null, new object[] { queryable, lambda });
+                    if (result) return false;
+                }
+                catch
+                {
+                    // ignore reflection-based check errors
+                }
+            }
+
+            // Safe to permanently remove
+            _context.Customers.Remove(customer);
+            await _context.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+
+        // Archive (soft-delete)
+        customer.IsActive = false;
+        customer.UpdatedAt = DateTime.UtcNow;
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
     }
 }

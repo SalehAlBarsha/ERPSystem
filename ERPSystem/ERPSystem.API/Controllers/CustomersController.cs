@@ -30,4 +30,32 @@ public class CustomersController : ControllerBase
         try { return Ok(new { Id = await _mediator.Send(command) }); }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
+
+    [HttpPut("{id}")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Customers.Edit")]
+    public async Task<IActionResult> Update(int id, [FromBody] UpdateCustomerCommand command)
+    {
+        if (id != command.Id) return BadRequest(new { Error = "Id mismatch" });
+        try
+        {
+            var success = await _mediator.Send(command);
+            if (!success) return NotFound();
+            return NoContent();
+        }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
+
+    [HttpDelete("{id}")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Customers.Delete")]
+    public async Task<IActionResult> Delete(int id, [FromQuery] bool permanent = false)
+    {
+        try
+        {
+            var cmd = new DeleteCustomerCommand { Id = id, Permanent = permanent };
+            var success = await _mediator.Send(cmd);
+            if (!success) return BadRequest(new { Error = "Cannot delete: account has related transactions or not found." });
+            return NoContent();
+        }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
 }
