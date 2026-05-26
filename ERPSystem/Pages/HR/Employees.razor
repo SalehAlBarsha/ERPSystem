@@ -842,22 +842,39 @@
 
     private async Task ExportToExcel()
     {
-        var query = new System.Text.StringBuilder($"api/Employees/export?");
-        
-        if (!string.IsNullOrWhiteSpace(searchString))
-            query.Append($"&searchString={Uri.EscapeDataString(searchString)}");
+        try
+        {
+            var query = new System.Text.StringBuilder($"api/Employees/export?");
             
-        if (filterDeptId.HasValue)
-            query.Append($"&departmentId={filterDeptId.Value}");
-            
-        if (filterPositionId.HasValue)
-            query.Append($"&positionId={filterPositionId.Value}");
-            
-        if (filterIsActive.HasValue)
-            query.Append($"&isActive={(filterIsActive.Value ? "true" : "false")}");
+            if (!string.IsNullOrWhiteSpace(searchString))
+                query.Append($"&searchString={Uri.EscapeDataString(searchString)}");
+                
+            if (filterDeptId.HasValue)
+                query.Append($"&departmentId={filterDeptId.Value}");
+                
+            if (filterPositionId.HasValue)
+                query.Append($"&positionId={filterPositionId.Value}");
+                
+            if (filterIsActive.HasValue)
+                query.Append($"&isActive={(filterIsActive.Value ? "true" : "false")}");
 
-        var url = query.ToString();
-        await JS.InvokeVoidAsync("open", url, "_blank");
+            var url = query.ToString();
+            
+            var response = await Http.GetAsync(url);
+            if (response.IsSuccessStatusCode)
+            {
+                var fileBytes = await response.Content.ReadAsByteArrayAsync();
+                await JS.InvokeVoidAsync("downloadFileFromByteArray", "Employees.xlsx", fileBytes);
+            }
+            else
+            {
+                Snackbar.Add("حدث خطأ أثناء تصدير الملف.", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
     }
     private List<AppUser> users = new();
     private List<Department> departments = new();
