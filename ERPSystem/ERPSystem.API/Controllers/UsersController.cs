@@ -45,8 +45,15 @@ public class UsersController : ControllerBase
     [HttpPost]
     public async Task<ActionResult<int>> Create([FromBody] CreateUserCommand command)
     {
-        var id = await _mediator.Send(command);
-        return Ok(id);
+        try
+        {
+            var id = await _mediator.Send(command);
+            return Ok(id);
+        }
+        catch (System.Exception ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
     }
 
     [HttpPut("{id}")]
@@ -81,9 +88,12 @@ public class UsersController : ControllerBase
     [HttpDelete("{id}")]
     public async Task<ActionResult> Delete(int id)
     {
-        var success = await _mediator.Send(new DeleteUserCommand { Id = id });
+        var currentUserIdStr = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        int.TryParse(currentUserIdStr, out int currentUserId);
+
+        var success = await _mediator.Send(new DeleteUserCommand { Id = id, CurrentUserId = currentUserId });
         if (!success)
-            return NotFound();
+            return BadRequest(new { message = "لا يمكن حذف هذا المستخدم. قد يكون المستخدم الحالي أو آخر مدير نظام." });
 
         return NoContent();
     }

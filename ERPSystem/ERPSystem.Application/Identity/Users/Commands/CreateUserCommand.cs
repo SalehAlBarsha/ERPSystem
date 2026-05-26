@@ -1,6 +1,7 @@
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Identity.Entities;
 using MediatR;
+using Microsoft.EntityFrameworkCore;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -28,6 +29,15 @@ public class CreateUserCommandHandler : IRequestHandler<CreateUserCommand, int>
 
     public async Task<int> Handle(CreateUserCommand request, CancellationToken cancellationToken)
     {
+        // 1. Validate if Username already exists
+        if (await _context.AppUsers.AnyAsync(u => u.Username == request.Username, cancellationToken))
+            throw new global::System.Exception("اسم المستخدم مستخدم بالفعل.");
+
+        // 2. Validate if Email already exists (if provided)
+        if (!string.IsNullOrWhiteSpace(request.Email) && 
+            await _context.AppUsers.AnyAsync(u => u.Email == request.Email, cancellationToken))
+            throw new global::System.Exception("البريد الإلكتروني مستخدم بالفعل.");
+
         var passwordHash = BCrypt.Net.BCrypt.HashPassword(request.Password);
 
         var user = new AppUser

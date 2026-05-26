@@ -23,7 +23,7 @@ public class CostCentersController : ControllerBase
     }
 
     [HttpPost]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "MasterData.Accounts")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "CostCenters.Create")]
     public async Task<IActionResult> Create([FromBody] CreateCostCenterCommand command)
     {
         try { return Ok(new { Id = await _mediator.Send(command) }); }
@@ -31,8 +31,14 @@ public class CostCentersController : ControllerBase
     }
 
     [HttpGet("setup")]
-    public async Task<IActionResult> SetupDatabase([FromServices] IERPDbContext context, [FromServices] ERPSystem.Infrastructure.Data.ERPDbContext dbContext)
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Settings.Edit")]
+    public async Task<IActionResult> SetupDatabase([FromServices] IERPDbContext context, [FromServices] ERPSystem.Infrastructure.Data.ERPDbContext dbContext, [FromServices] IWebHostEnvironment env)
     {
+        if (!env.IsDevelopment())
+        {
+            return BadRequest(new { Error = "This endpoint is only available in Development environment." });
+        }
+
         try
         {
             dbContext.Database.ExecuteSqlRaw(@"

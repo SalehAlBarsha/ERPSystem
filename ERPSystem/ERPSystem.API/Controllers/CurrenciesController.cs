@@ -16,7 +16,7 @@ public class CurrenciesController : ControllerBase
     public async Task<IActionResult> GetAll() => Ok(await _mediator.Send(new GetCurrenciesQuery()));
 
     [HttpPost]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "MasterData.Currencies")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Currencies.Create")]
     public async Task<IActionResult> Create([FromBody] CreateCurrencyCommand command)
     {
         try { return Ok(new { Id = await _mediator.Send(command) }); }
@@ -24,7 +24,7 @@ public class CurrenciesController : ControllerBase
     }
 
     [HttpPut("{id}")]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "MasterData.Currencies")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Currencies.Edit")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateCurrencyCommand command)
     {
         try
@@ -37,7 +37,7 @@ public class CurrenciesController : ControllerBase
     }
 
     [HttpDelete("{id}")]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "MasterData.Currencies")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Currencies.Delete")]
     public async Task<IActionResult> Delete(int id)
     {
         try

@@ -177,7 +177,10 @@ public static class DbInitializer
             
             new Permission { Code = "Payroll.View", NameAr = "عرض مسيرات الرواتب", Module = "HR", Group = "Payroll" },
             new Permission { Code = "Payroll.Create", NameAr = "إنشاء مسير رواتب", Module = "HR", Group = "Payroll" },
-            new Permission { Code = "Payroll.Post", NameAr = "اعتماد وترحيل الرواتب", Module = "HR", Group = "Payroll" }
+            new Permission { Code = "Payroll.Post", NameAr = "اعتماد وترحيل الرواتب", Module = "HR", Group = "Payroll" },
+
+            // Dashboard
+            new Permission { Code = "Dashboard.View", NameAr = "عرض لوحة التحكم", Module = "System", Group = "Dashboard" }
         };
 
         var existingPermissions = context.Permissions.Select(p => p.Code).ToHashSet();

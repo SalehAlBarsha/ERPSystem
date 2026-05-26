@@ -1,25 +1,28 @@
 using ERPSystem.Application.Accounting.Safes;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 
 namespace ERPSystem.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[Authorize]
 public class SafesController : ControllerBase
 {
     private readonly IMediator _mediator;
     public SafesController(IMediator mediator) => _mediator = mediator;
 
     [HttpGet]
-    [Microsoft.AspNetCore.Authorization.Authorize]
+    [Authorize(Policy = "Safes.View")]
     public async Task<IActionResult> Get()
     {
         var query = new GetSafesQuery();
-        bool isAdmin = User.IsInRole("Admin") || User.IsInRole("System Admin") || User.IsInRole("مدير النظام") || User.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value == "admin";
+        bool isAdmin = User.IsInRole("Admin") || User.IsInRole("System Admin") || User.IsInRole("مدير النظام");
         if (!isAdmin)
         {
-            query.UserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            query.UserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         }return Ok(await _mediator.Send(query));
     }
 

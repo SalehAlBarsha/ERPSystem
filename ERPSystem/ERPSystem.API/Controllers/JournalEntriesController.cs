@@ -100,6 +100,7 @@ public class JournalEntriesController : ControllerBase
 
 [ApiController]
 [Route("api/[controller]")]
+[Microsoft.AspNetCore.Authorization.Authorize(Policy = "Reports.AccountStatement")]
 public class AccountStatementController : ControllerBase
 {
     private readonly IMediator _mediator;

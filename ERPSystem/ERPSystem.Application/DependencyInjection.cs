@@ -1,3 +1,4 @@
+using ERPSystem.Application.Identity.Auth.Services;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using System.Reflection;
@@ -12,6 +13,9 @@ public static class DependencyInjection
 
         services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(assembly));
         services.AddValidatorsFromAssembly(assembly);
+        
+        // Register Auth Services
+        services.AddScoped<IJwtTokenService, JwtTokenService>();
 
         return services;
     }

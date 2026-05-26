@@ -1,12 +1,15 @@
 using ERPSystem.Application.Accounting.Accounts.Commands;
 using ERPSystem.Application.Accounting.Accounts.Queries;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 
 namespace ERPSystem.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[Authorize]
 public class AccountsController : ControllerBase
 {
     private readonly IMediator _mediator;
@@ -17,21 +20,21 @@ public class AccountsController : ControllerBase
     }
 
     [HttpGet]
-    [Microsoft.AspNetCore.Authorization.Authorize]
+    [Authorize(Policy = "Accounts.View")]
     public async Task<IActionResult> GetAccounts()
     {
         var query = new GetAccountsQuery();
-        bool isAdmin = User.IsInRole("Admin") || User.IsInRole("System Admin") || User.IsInRole("مدير النظام") || User.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value == "admin";
+        bool isAdmin = User.IsInRole("Admin") || User.IsInRole("System Admin") || User.IsInRole("مدير النظام");
         if (!isAdmin)
         {
-            query.UserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            query.UserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         }
         var accounts = await _mediator.Send(query);
         return Ok(accounts);
     }
 
     [HttpPost]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Accounts.Create")]
+    [Authorize(Policy = "Accounts.Create")]
     public async Task<IActionResult> CreateAccount([FromBody] CreateAccountCommand command)
     {
         try
@@ -46,6 +49,7 @@ public class AccountsController : ControllerBase
     }
 
     [HttpGet("next-code/{parentId}")]
+    [Authorize(Policy = "Accounts.View")]
     public async Task<IActionResult> GetNextAccountCode(int parentId)
     {
         var accounts = (await _mediator.Send(new GetAccountsQuery())).ToList();
@@ -74,7 +78,7 @@ public class AccountsController : ControllerBase
     }
 
     [HttpPut("{id}")]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Accounts.Edit")]
+    [Authorize(Policy = "Accounts.Edit")]
     public async Task<IActionResult> UpdateAccount(int id, [FromBody] UpdateAccountCommand command)
     {
         try
@@ -90,7 +94,7 @@ public class AccountsController : ControllerBase
     }
 
     [HttpDelete("{id}")]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Accounts.Delete")]
+    [Authorize(Policy = "Accounts.Delete")]
     public async Task<IActionResult> DeleteAccount(int id)
     {
         try
