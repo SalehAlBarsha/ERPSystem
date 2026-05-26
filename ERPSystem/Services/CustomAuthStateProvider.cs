@@ -73,6 +73,26 @@ public class CustomAuthStateProvider : AuthenticationStateProvider
         NotifyAuthenticationStateChanged(authState);
     }
 
+    public async Task ForceRefreshStateAsync()
+    {
+        try
+        {
+            var refreshed = await _authService.RefreshTokenAsync();
+            if (refreshed)
+            {
+                var token = await _authService.GetTokenAsync();
+                if (!string.IsNullOrEmpty(token))
+                {
+                    NotifyUserAuthentication(token);
+                }
+            }
+        }
+        catch
+        {
+            // Ignore refresh errors
+        }
+    }
+
     private IEnumerable<Claim> ParseClaimsFromJwt(string jwt)
     {
         var claims = new List<Claim>();

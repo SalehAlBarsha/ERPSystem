@@ -7,6 +7,7 @@
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
+@inject AuthenticationStateProvider AuthStateProvider
 
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
     <div class="d-flex justify-space-between align-center mb-4">
@@ -221,6 +222,12 @@
                 {
                     Snackbar.Add("تم تعديل الدور بنجاح", Severity.Success);
                     await LoadData();
+
+                    if (AuthStateProvider is CustomAuthStateProvider customProvider)
+                    {
+                        await customProvider.ForceRefreshStateAsync();
+                    }
+
                     CloseDialog();
                 }
             }
@@ -238,6 +245,12 @@
                 {
                     Snackbar.Add("تم إضافة الدور بنجاح", Severity.Success);
                     await LoadData();
+
+                    if (AuthStateProvider is CustomAuthStateProvider customProvider)
+                    {
+                        await customProvider.ForceRefreshStateAsync();
+                    }
+
                     CloseDialog();
                 }
             }

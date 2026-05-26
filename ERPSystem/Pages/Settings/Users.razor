@@ -15,6 +15,7 @@
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
+@inject AuthenticationStateProvider AuthStateProvider
 
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
     <div class="d-flex justify-space-between align-center mb-4">
@@ -345,6 +346,17 @@
             {
                 Snackbar.Add("تم تحديث أدوار المستخدم بنجاح", Severity.Success);
                 await table.ReloadServerData();
+
+                var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+                var currentUserIdClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                if (currentUserIdClaim != null && int.TryParse(currentUserIdClaim, out int currentUserId) && currentUserId == selectedUserForRoles.Id)
+                {
+                    if (AuthStateProvider is CustomAuthStateProvider customProvider)
+                    {
+                        await customProvider.ForceRefreshStateAsync();
+                    }
+                }
+
                 CloseRolesDialog();
             }
         }
@@ -449,6 +461,17 @@
             if (response.IsSuccessStatusCode)
             {
                 Snackbar.Add("تم حفظ صلاحيات السجلات بنجاح", Severity.Success);
+
+                var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+                var currentUserIdClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                if (currentUserIdClaim != null && int.TryParse(currentUserIdClaim, out int currentUserId) && currentUserId == selectedUserForPermissions.Id)
+                {
+                    if (AuthStateProvider is CustomAuthStateProvider customProvider)
+                    {
+                        await customProvider.ForceRefreshStateAsync();
+                    }
+                }
+
                 ClosePermissionsDialog();
             }
         }

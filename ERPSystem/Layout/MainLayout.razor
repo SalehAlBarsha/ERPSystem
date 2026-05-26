@@ -5,6 +5,7 @@
 @inject AuthenticationStateProvider AuthStateProvider
 @using System.Net.Http.Json
 @inject HttpClient Http
+@inject ISnackbar Snackbar
 
 <MudThemeProvider @ref="@_themeProvider" @bind-IsDarkMode="@_isDarkMode" Theme="_theme" />
 
@@ -51,6 +52,7 @@
                                 <MudDivider Class="my-1" />
                                 <MudMenuItem Icon="@Icons.Material.Filled.Person" OnClick="@(() => NavigateTo("settings/profile"))">البيانات الشخصية</MudMenuItem>
                                 <MudMenuItem Icon="@Icons.Material.Filled.VpnKey" OnClick="@(() => NavigateTo("settings/change-password"))">تعديل كلمة المرور</MudMenuItem>
+                                <MudMenuItem Icon="@Icons.Material.Filled.Refresh" OnClick="RefreshPermissions">تحديث الصلاحيات</MudMenuItem>
                                 <MudDivider Class="my-1" />
                                 <MudMenuItem Icon="@Icons.Material.Filled.Logout" IconColor="Color.Error" OnClick="Logout">تسجيل الخروج</MudMenuItem>
                             </ChildContent>
@@ -200,6 +202,15 @@
     {
         await AuthService.LogoutAsync();
         NavigationManager.NavigateTo("/login", true);
+    }
+
+    private async Task RefreshPermissions()
+    {
+        if (AuthStateProvider is CustomAuthStateProvider customProvider)
+        {
+            await customProvider.ForceRefreshStateAsync();
+            Snackbar.Add("تم تحديث الصلاحيات بنجاح ✅", Severity.Success);
+        }
     }
 
     void UpdateModule(string uri)
