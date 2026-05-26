@@ -1,4 +1,5 @@
 @page "/hr/policies"
+@attribute [Authorize(Policy = "Attendance.View")]
 @using ERPSystem.Application.HR.AttendancePolicies
 @using System.Net.Http.Json
 @inject HttpClient Http
@@ -7,7 +8,7 @@
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
     <div class="d-flex justify-space-between align-center mb-4">
         <MudText Typo="Typo.h5">إدارة لوائح الحضور والانصراف</MudText>
-        <AuthorizeView Policy="Settings.Edit" Context="authContext">
+        <AuthorizeView Policy="Attendance.Edit" Context="authContext">
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
                 إضافة لائحة جديدة
             </MudButton>

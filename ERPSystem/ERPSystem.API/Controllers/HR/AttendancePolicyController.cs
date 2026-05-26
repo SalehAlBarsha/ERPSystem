@@ -8,7 +8,7 @@ namespace ERPSystem.API.Controllers.HR;
 
 [Route("api/[controller]")]
 [ApiController]
-[Authorize(Policy = "Settings.View")]
+[Authorize(Policy = "Attendance.View")]
 public class AttendancePolicyController : ControllerBase
 {
     private readonly IMediator _mediator;
@@ -26,6 +26,7 @@ public class AttendancePolicyController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Policy = "Attendance.Edit")]
     public async Task<IActionResult> Create(CreateAttendancePolicyCommand command)
     {
         var id = await _mediator.Send(command);

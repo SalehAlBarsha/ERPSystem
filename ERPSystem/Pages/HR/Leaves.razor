@@ -1,4 +1,5 @@
 @page "/hr/leaves"
+@attribute [Authorize(Policy = "Leaves.View")]
 @using ERPSystem.Domain.HR.Entities
 @using ERPSystem.Domain.HR.Enums
 @using ERPSystem.Application.HR.Leaves.Commands

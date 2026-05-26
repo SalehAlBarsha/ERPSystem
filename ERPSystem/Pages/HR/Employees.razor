@@ -1,5 +1,6 @@
 @page "/hr"
 @page "/hr/employees"
+@attribute [Authorize(Policy = "Employees.View")]
 @using ERPSystem.Application.HR.Employees.Commands
 @using ERPSystem.Application.HR.EmployeeDocuments.Commands
 @using ERPSystem.Application.HR.EmployeeAssets.Commands

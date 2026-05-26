@@ -12,7 +12,7 @@ namespace ERPSystem.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Policy = "Settings.View")]
+[Authorize(Policy = "Employees.View")]
 public class DepartmentsController : ControllerBase
 {
     private readonly IMediator _mediator;
@@ -39,6 +39,7 @@ public class DepartmentsController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Policy = "Employees.Edit")]
     public async Task<ActionResult<int>> Create([FromBody] CreateDepartmentCommand command)
     {
         try
@@ -53,6 +54,7 @@ public class DepartmentsController : ControllerBase
     }
 
     [HttpPut("{id}")]
+    [Authorize(Policy = "Employees.Edit")]
     public async Task<ActionResult> Update(int id, [FromBody] UpdateDepartmentCommand command)
     {
         if (id != command.Id)
@@ -73,6 +75,7 @@ public class DepartmentsController : ControllerBase
     }
 
     [HttpDelete("{id}")]
+    [Authorize(Policy = "Employees.Edit")]
     public async Task<ActionResult> Delete(int id)
     {
         try

@@ -12,7 +12,7 @@ namespace ERPSystem.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Policy = "Settings.View")]
+[Authorize(Policy = "Attendance.View")]
 public class BiometricDevicesController : ControllerBase
 {
     private readonly IMediator _mediator;
@@ -29,6 +29,7 @@ public class BiometricDevicesController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Policy = "Attendance.Edit")]
     public async Task<ActionResult<int>> Create([FromBody] CreateBiometricDeviceCommand command)
     {
         try
@@ -43,6 +44,7 @@ public class BiometricDevicesController : ControllerBase
     }
 
     [HttpPut("{id}")]
+    [Authorize(Policy = "Attendance.Edit")]
     public async Task<ActionResult<bool>> Update(int id, [FromBody] UpdateBiometricDeviceCommand command)
     {
         if (id != command.Id)
@@ -61,6 +63,7 @@ public class BiometricDevicesController : ControllerBase
     }
 
     [HttpDelete("{id}")]
+    [Authorize(Policy = "Attendance.Edit")]
     public async Task<ActionResult<bool>> Delete(int id)
     {
         try
@@ -74,6 +77,7 @@ public class BiometricDevicesController : ControllerBase
     }
 
     [HttpPost("{id}/sync")]
+    [Authorize(Policy = "Attendance.Edit")]
     public async Task<ActionResult<bool>> Sync(int id)
     {
         try

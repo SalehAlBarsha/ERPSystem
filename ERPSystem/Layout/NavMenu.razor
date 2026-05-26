@@ -157,7 +157,7 @@ else if (CurrentModule == "employees")
     </AuthorizeView>
 
     <div class="erp-nav-label">العمليات والهيكلة</div>
-    <AuthorizeView Policy="Settings.View">
+    <AuthorizeView Policy="Employees.View">
         <a href="/hr/org-structure" class="erp-nav-item @IsActive("/hr/org-structure")">
             <MudIcon Icon="@Icons.Material.Filled.AccountTree" class="nav-icon" Size="Size.Small" />
             <span>الهيكل التنظيمي</span>
@@ -191,17 +191,19 @@ else if (CurrentModule == "employees")
 else if (CurrentModule == "attendance")
 {
     <div class="erp-nav-label">الحضور والانصراف</div>
-    <AuthorizeView>
+    <AuthorizeView Policy="Attendance.View">
         <a href="/hr/attendance" class="erp-nav-item @IsActive("/hr/attendance")">
             <MudIcon Icon="@Icons.Material.Filled.Fingerprint" class="nav-icon" Size="Size.Small" />
             <span>الحضور والانصراف</span>
         </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="Leaves.View">
         <a href="/hr/leaves" class="erp-nav-item @IsActive("/hr/leaves")">
             <MudIcon Icon="@Icons.Material.Filled.DateRange" class="nav-icon" Size="Size.Small" />
             <span>الإجازات</span>
         </a>
     </AuthorizeView>
-    <AuthorizeView Policy="Settings.View">
+    <AuthorizeView Policy="Attendance.View">
         <a href="/hr/policies" class="erp-nav-item @IsActive("/hr/policies")">
             <MudIcon Icon="@Icons.Material.Filled.Rule" class="nav-icon" Size="Size.Small" />
             <span>لوائح الحضور</span>
