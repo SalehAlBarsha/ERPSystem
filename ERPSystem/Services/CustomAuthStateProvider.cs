@@ -37,6 +37,11 @@ public class CustomAuthStateProvider : AuthenticationStateProvider
                 {
                     token = await _authService.GetTokenAsync();
                 }
+                else
+                {
+                    await _authService.LogoutAsync();
+                    return new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity()));
+                }
             }
             catch
             {
