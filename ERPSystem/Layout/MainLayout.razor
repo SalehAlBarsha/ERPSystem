@@ -14,9 +14,12 @@
     <MudSnackbarProvider />
     <MudPopoverProvider />
     
+    <MudOverlay Visible="_sidebarOpen" DarkBackground="true" AutoClose="true" OnClick="() => _sidebarOpen = false" ZIndex="1199" />
+    
     @* ===== TOP BAR ===== *@
     <div class="erp-topbar">
         <div class="erp-topbar-logo">
+            <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="@(() => _sidebarOpen = !_sidebarOpen)" Class="d-md-none me-2" />
             <div class="logo-icon">E</div>
             <span>ERP</span>
         </div>
@@ -28,10 +31,15 @@
         </div>
 
         <div class="erp-topbar-actions">
-            <MudIconButton Icon="@Icons.Material.Filled.Brightness4" Size="Size.Small"
-                           OnClick="ToggleDarkMode" Title="تغيير المظهر" />
-            <MudIconButton Icon="@Icons.Material.Outlined.Notifications" Size="Size.Small" Title="الإشعارات" />
-            <MudIconButton Icon="@Icons.Material.Filled.Settings" Size="Size.Small" Title="الإعدادات" OnClick="@(() => NavigateTo("settings"))" />
+            <MudTooltip Text="تغيير المظهر">
+                <MudIconButton Icon="@Icons.Material.Filled.Brightness4" Size="Size.Small" OnClick="ToggleDarkMode" />
+            </MudTooltip>
+            <MudTooltip Text="الإشعارات">
+                <MudIconButton Icon="@Icons.Material.Outlined.Notifications" Size="Size.Small" />
+            </MudTooltip>
+            <MudTooltip Text="الإعدادات">
+                <MudIconButton Icon="@Icons.Material.Filled.Settings" Size="Size.Small" OnClick="@(() => NavigateTo("settings"))" />
+            </MudTooltip>
             
             <AuthorizeView>
                 <Authorized Context="authState">
@@ -64,7 +72,7 @@
     </div>
 
     @* ===== SIDEBAR ===== *@
-    <div class="erp-sidebar">
+    <div class="erp-sidebar @(_sidebarOpen ? "open" : "")">
         <div class="erp-sidebar-header">
             <div class="module-badge">
                 <MudIcon Icon="@GetModuleIcon()" Size="Size.Small" />
@@ -157,6 +165,7 @@
     private MudThemeProvider _themeProvider = null!;
     private string _selectedModule = "accounting";
     private string _searchText = "";
+    private bool _sidebarOpen = false;
 
     protected override async Task OnInitializedAsync()
     {
@@ -226,6 +235,8 @@
         else if (uri.Contains("/reports")) _selectedModule = "reports";
         else if (uri.Contains("/finance") || uri.Contains("module=finance")) _selectedModule = "finance";
         else _selectedModule = "dashboard";
+        
+        _sidebarOpen = false; // Close sidebar on navigation (useful for mobile)
     }
 
     string GetModuleName()

@@ -67,8 +67,12 @@
                 <MudTd DataLabel="الإجراءات">
                 <AuthorizeView Policy="Settings.Users" Context="authContext">
                     <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditDialog(context))" />
-                    <MudIconButton Icon="@Icons.Material.Filled.Shield" Color="Color.Secondary" Size="Size.Small" OnClick="@(() => OpenRolesDialog(context))" Title="تحديد الصلاحيات" />
-                    <MudIconButton Icon="@Icons.Material.Filled.Security" Color="Color.Info" Size="Size.Small" OnClick="@(() => OpenPermissionsDialog(context))" Title="صلاحيات السجلات" />
+                    <MudTooltip Text="تحديد الصلاحيات">
+                        <MudIconButton Icon="@Icons.Material.Filled.Shield" Color="Color.Secondary" Size="Size.Small" OnClick="@(() => OpenRolesDialog(context))" />
+                    </MudTooltip>
+                    <MudTooltip Text="صلاحيات السجلات">
+                        <MudIconButton Icon="@Icons.Material.Filled.Security" Color="Color.Info" Size="Size.Small" OnClick="@(() => OpenPermissionsDialog(context))" />
+                    </MudTooltip>
                     @if (context.Username != "admin")
                     {
                         <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteUser(context))" />

@@ -108,16 +108,22 @@ else
                         @* Actions *@
                         <td>
                             <AuthorizeView Policy="Accounts.Edit" Context="authContext">
-                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary"
-                                               OnClick="@(() => OpenEditDialog(account))" Title="تعديل الحساب" />
+                                <MudTooltip Text="تعديل الحساب">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary"
+                                                   OnClick="@(() => OpenEditDialog(account))" />
+                                </MudTooltip>
                             </AuthorizeView>
                             <AuthorizeView Policy="Settings.Users" Context="authContext">
-                                <MudIconButton Icon="@Icons.Material.Filled.Group" Size="Size.Small" Color="Color.Info"
-                                               OnClick="@(() => OpenUsersDialog(account))" Title="تحديد الموظفين المسموح لهم" />
+                                <MudTooltip Text="تحديد الموظفين المسموح لهم">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Group" Size="Size.Small" Color="Color.Info"
+                                                   OnClick="@(() => OpenUsersDialog(account))" />
+                                </MudTooltip>
                             </AuthorizeView>
                             <AuthorizeView Policy="Accounts.Delete" Context="authContext">
-                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
-                                               OnClick="@(() => DeleteAccount(account))" Title="حذف الحساب" />
+                                <MudTooltip Text="حذف الحساب">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
+                                                   OnClick="@(() => DeleteAccount(account))" />
+                                </MudTooltip>
                             </AuthorizeView>
                         </td>
                     </tr>

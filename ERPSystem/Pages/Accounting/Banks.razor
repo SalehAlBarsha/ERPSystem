@@ -50,10 +50,14 @@ else
             </MudTd>
             <MudTd DataLabel="الإجراءات">
                 <AuthorizeView Policy="Banks.Edit" Context="authContext">
-                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEditDialog(context))" Title="تعديل البنك" />
+                    <MudTooltip Text="تعديل البنك">
+                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEditDialog(context))" />
+                    </MudTooltip>
                 </AuthorizeView>
                 <AuthorizeView Policy="Settings.Users" Context="authContext">
-                    <MudIconButton Icon="@Icons.Material.Filled.Group" Size="Size.Small" Color="Color.Info" OnClick="@(() => OpenUsersDialog(context))" Title="تحديد الموظفين المسموح لهم" />
+                        <MudTooltip Text="تحديد الموظفين المسموح لهم">
+                            <MudIconButton Icon="@Icons.Material.Filled.Group" Size="Size.Small" Color="Color.Info" OnClick="@(() => OpenUsersDialog(context))" />
+                        </MudTooltip>
                 </AuthorizeView>
             </MudTd>
         </RowTemplate>
