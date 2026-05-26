@@ -55,10 +55,17 @@ public class AuditableDbContext
                 {
                     if (property.IsModified)
                     {
+                        if (property.Metadata.Name == "LastLoginAt" || property.Metadata.Name == "PasswordHash" || 
+                            property.Metadata.Name == "ConcurrencyStamp" || property.Metadata.Name == "SecurityStamp")
+                            continue;
+
                         oldValues[property.Metadata.Name] = property.OriginalValue;
                         newValues[property.Metadata.Name] = property.CurrentValue;
                     }
                 }
+
+                if (oldValues.Count == 0 && newValues.Count == 0)
+                    continue;
 
                 auditLog.OldValues = oldValues.Count > 0 ? JsonSerializer.Serialize(oldValues, new JsonSerializerOptions { WriteIndented = true }) : null;
                 auditLog.NewValues = newValues.Count > 0 ? JsonSerializer.Serialize(newValues, new JsonSerializerOptions { WriteIndented = true }) : null;

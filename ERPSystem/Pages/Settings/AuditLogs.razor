@@ -92,53 +92,54 @@
     }
 </MudContainer>
 
-<MudDialog @bind-Visible="showDetailsDialog">
+<MudDialog @bind-Visible="showDetailsDialog" Options="dialogOptions">
     <TitleContent>
-        <MudText Typo="Typo.h6">تفاصيل العملية</MudText>
+        <MudText Typo="Typo.h6" Style="font-weight: 700;">تفاصيل العملية</MudText>
     </TitleContent>
     <DialogContent>
         @if (selectedLog != null)
         {
-            <MudGrid>
-                <MudItem xs="6">
-                    <MudText Typo="Typo.subtitle2" Class="fw-bold">المستخدم:</MudText>
-                    <MudText>@selectedLog.UserName</MudText>
+            <MudGrid Class="mb-3">
+                <MudItem xs="6" md="3">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">المستخدم</MudText>
+                    <MudText Style="font-weight: 600;">@selectedLog.UserName</MudText>
                 </MudItem>
-                <MudItem xs="6">
-                    <MudText Typo="Typo.subtitle2" Class="fw-bold">التاريخ:</MudText>
-                    <MudText>@selectedLog.Timestamp.ToLocalTime().ToString("yyyy/MM/dd HH:mm:ss")</MudText>
+                <MudItem xs="6" md="3">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">التاريخ والوقت</MudText>
+                    <MudText Style="font-weight: 600;">@selectedLog.Timestamp.ToLocalTime().ToString("yyyy/MM/dd HH:mm:ss")</MudText>
                 </MudItem>
-                <MudItem xs="6">
-                    <MudText Typo="Typo.subtitle2" Class="fw-bold">العملية:</MudText>
-                    <MudText>@GetActionLabel(selectedLog.Action)</MudText>
+                <MudItem xs="6" md="3">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">العملية</MudText>
+                    <div>
+                        <MudChip T="string" Color="@GetActionColor(selectedLog.Action)" Size="Size.Small">@GetActionLabel(selectedLog.Action)</MudChip>
+                    </div>
                 </MudItem>
-                <MudItem xs="6">
-                    <MudText Typo="Typo.subtitle2" Class="fw-bold">نوع السجل:</MudText>
-                    <MudText>@GetEntityLabel(selectedLog.EntityType)</MudText>
+                <MudItem xs="6" md="3">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">نوع السجل</MudText>
+                    <MudText Style="font-weight: 600;">@GetEntityLabel(selectedLog.EntityType) (ID: @selectedLog.EntityId)</MudText>
                 </MudItem>
 
-                @if (!string.IsNullOrEmpty(selectedLog.OldValues))
-                {
-                    <MudItem xs="12">
-                        <MudText Typo="Typo.subtitle2" Class="fw-bold mb-1">القيم السابقة:</MudText>
-                        <MudPaper Elevation="0" Class="pa-2" Style="background: #fff3e0; direction: ltr; font-family: monospace; font-size: 12px; max-height: 200px; overflow: auto; white-space: pre-wrap;">
-                            @selectedLog.OldValues
-                        </MudPaper>
-                    </MudItem>
-                }
-
-                @if (!string.IsNullOrEmpty(selectedLog.NewValues))
-                {
-                    <MudItem xs="12">
-                        <MudText Typo="Typo.subtitle2" Class="fw-bold mb-1">القيم الجديدة:</MudText>
-                        <MudPaper Elevation="0" Class="pa-2" Style="background: #e8f5e9; direction: ltr; font-family: monospace; font-size: 12px; max-height: 200px; overflow: auto; white-space: pre-wrap;">
-                            @selectedLog.NewValues
-                        </MudPaper>
-                    </MudItem>
-                }
+                <MudItem xs="12" Class="mt-3">
+                    <MudText Typo="Typo.subtitle2" Class="fw-bold mb-2">تغيرات البيانات:</MudText>
+                    <MudTable Items="GetChanges(selectedLog)" Dense="true" Hover="true" Bordered="true" Striped="true" Elevation="0">
+                        <HeaderContent>
+                            <MudTh>الحقل</MudTh>
+                            <MudTh>القيمة السابقة</MudTh>
+                            <MudTh>القيمة الجديدة</MudTh>
+                        </HeaderContent>
+                        <RowTemplate Context="change">
+                            <MudTd Style="font-weight: 600;">@change.PropertyName</MudTd>
+                            <MudTd Style="font-family: monospace; font-size: 13px; white-space: pre-wrap; word-break: break-all; color: var(--mud-palette-error);">@change.OldValue</MudTd>
+                            <MudTd Style="font-family: monospace; font-size: 13px; white-space: pre-wrap; word-break: break-all; color: var(--mud-palette-success);">@change.NewValue</MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                </MudItem>
             </MudGrid>
         }
     </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="() => showDetailsDialog = false">إغلاق</MudButton>
+    </DialogActions>
 </MudDialog>
 
 @code {
@@ -154,6 +155,122 @@
 
     private bool showDetailsDialog = false;
     private ERPSystem.Domain.Identity.Entities.AuditLog? selectedLog;
+    private DialogOptions dialogOptions = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseButton = true };
+
+    public class PropertyChange
+    {
+        public string PropertyName { get; set; } = string.Empty;
+        public string OldValue { get; set; } = string.Empty;
+        public string NewValue { get; set; } = string.Empty;
+    }
+
+    private List<PropertyChange> GetChanges(ERPSystem.Domain.Identity.Entities.AuditLog? log)
+    {
+        var list = new List<PropertyChange>();
+        if (log == null) return list;
+
+        Dictionary<string, object>? oldDict = null;
+        Dictionary<string, object>? newDict = null;
+
+        try
+        {
+            if (!string.IsNullOrEmpty(log.OldValues))
+                oldDict = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object>>(log.OldValues);
+        }
+        catch { }
+
+        try
+        {
+            if (!string.IsNullOrEmpty(log.NewValues))
+                newDict = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object>>(log.NewValues);
+        }
+        catch { }
+
+        var allKeys = new HashSet<string>();
+        if (oldDict != null) foreach (var k in oldDict.Keys) allKeys.Add(k);
+        if (newDict != null) foreach (var k in newDict.Keys) allKeys.Add(k);
+
+        foreach (var key in allKeys)
+        {
+            string oldVal = "-";
+            string newVal = "-";
+
+            if (oldDict != null && oldDict.TryGetValue(key, out var ov) && ov != null)
+                oldVal = FormatValue(ov);
+
+            if (newDict != null && newDict.TryGetValue(key, out var nv) && nv != null)
+                newVal = FormatValue(nv);
+
+            list.Add(new PropertyChange
+            {
+                PropertyName = GetPropertyLabel(key),
+                OldValue = oldVal,
+                NewValue = newVal
+            });
+        }
+
+        return list;
+    }
+
+    private string FormatValue(object val)
+    {
+        if (val is System.Text.Json.JsonElement element)
+        {
+            if (element.ValueKind == System.Text.Json.JsonValueKind.Array)
+            {
+                var list = new List<string>();
+                foreach (var el in element.EnumerateArray())
+                {
+                    list.Add(el.ToString());
+                }
+                return string.Join(", ", list);
+            }
+            return element.ToString();
+        }
+        return val.ToString() ?? "-";
+    }
+
+    private string GetPropertyLabel(string key)
+    {
+        return key switch
+        {
+            "LastLoginAt" => "تاريخ آخر دخول",
+            "Username" => "اسم المستخدم",
+            "FullNameAr" => "الاسم (عربي)",
+            "FullNameEn" => "الاسم (إنجليزي)",
+            "Email" => "البريد الإلكتروني",
+            "IsActive" => "نشط؟",
+            "PasswordHash" => "كلمة المرور (مشفرة)",
+            "AccountNameAr" => "اسم الحساب (عربي)",
+            "AccountNameEn" => "اسم الحساب (إنجليزي)",
+            "AccountCode" => "رمز الحساب",
+            "AccountType" => "نوع الحساب",
+            "AccountNature" => "طبيعة الحساب",
+            "IsSummary" => "حساب تجميعي؟",
+            "Amount" => "المبلغ",
+            "Description" => "البيان / الوصف",
+            "Reference" => "المرجع",
+            "VoucherDate" => "تاريخ السند",
+            "PaymentMethod" => "طريقة الدفع",
+            "EntryDate" => "تاريخ القيد",
+            "EntryNumber" => "رقم القيد",
+            "VoucherNumber" => "رقم السند",
+            "TotalAmount" => "المبلغ الإجمالي",
+            "NameAr" => "الاسم العربي",
+            "NameEn" => "الاسم الإنجليزي",
+            "Code" => "الرمز / الكود",
+            "IsSystem" => "نظامي؟",
+            "Value" => "القيمة",
+            "Key" => "المفتاح",
+            "HireDate" => "تاريخ التعيين",
+            "EmployeeNumber" => "الرقم الوظيفي",
+            "FirstNameAr" => "الاسم الأول (عربي)",
+            "LastNameAr" => "اسم العائلة (عربي)",
+            "FirstNameEn" => "الاسم الأول (إنجليزي)",
+            "LastNameEn" => "اسم العائلة (إنجليزي)",
+            _ => key
+        };
+    }
 
     private async Task<TableData<ERPSystem.Domain.Identity.Entities.AuditLog>> ServerReload(TableState state, CancellationToken token)
     {
