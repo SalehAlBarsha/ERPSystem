@@ -12,6 +12,8 @@ public class AppUser : AuditableEntity
     public string PasswordHash { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
     public DateTime? LastLoginAt { get; set; }
+    public int FailedLoginAttempts { get; set; } = 0;
+    public DateTime? LockoutEnd { get; set; }
     
     // Navigation
     public ICollection<AppRole> Roles { get; set; } = new List<AppRole>();

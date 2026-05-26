@@ -72,6 +72,7 @@ public class ERPDbContext : DbContext, IERPDbContext
     public DbSet<AppRole> AppRoles => Set<AppRole>();
     public DbSet<Permission> Permissions => Set<Permission>();
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
+    public DbSet<UserRefreshToken> UserRefreshTokens => Set<UserRefreshToken>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
 
@@ -138,6 +139,16 @@ public class ERPDbContext : DbContext, IERPDbContext
         modelBuilder.Entity<UserAccount>().HasKey(x => new { x.UserId, x.AccountId });
         modelBuilder.Entity<UserCustomer>().HasKey(x => new { x.UserId, x.CustomerId });
         modelBuilder.Entity<UserVendor>().HasKey(x => new { x.UserId, x.VendorId });
+
+        modelBuilder.Entity<UserRefreshToken>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Token).HasMaxLength(250).IsRequired();
+            entity.HasOne(e => e.AppUser)
+                  .WithMany()
+                  .HasForeignKey(e => e.AppUserId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
 
         // Apply all configurations from this assembly
         modelBuilder.ApplyConfigurationsFromAssembly(Assembly.GetExecutingAssembly());

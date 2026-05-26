@@ -10,7 +10,8 @@ namespace ERPSystem.Application.Identity.Auth.Commands;
 
 public class RefreshTokenCommand : IRequest<LoginResponseDto?>
 {
-    public int UserId { get; set; }
+    public string Token { get; set; } = string.Empty;
+    public string IpAddress { get; set; } = string.Empty;
 }
 
 public class RefreshTokenCommandHandler : IRequestHandler<RefreshTokenCommand, LoginResponseDto?>
@@ -26,15 +27,43 @@ public class RefreshTokenCommandHandler : IRequestHandler<RefreshTokenCommand, L
 
     public async Task<LoginResponseDto?> Handle(RefreshTokenCommand request, CancellationToken cancellationToken)
     {
-        var user = await _context.AppUsers
-            .Include(u => u.Roles)
+        if (string.IsNullOrWhiteSpace(request.Token))
+            return null;
+
+        var dbRefreshToken = await _context.UserRefreshTokens
+            .Include(rt => rt.AppUser)
+            .ThenInclude(u => u.Roles)
             .ThenInclude(r => r.Permissions)
             .ThenInclude(rp => rp.Permission)
-            .FirstOrDefaultAsync(u => u.Id == request.UserId, cancellationToken);
+            .FirstOrDefaultAsync(rt => rt.Token == request.Token && !rt.IsRevoked, cancellationToken);
 
+        if (dbRefreshToken == null)
+            return null;
+
+        // Check if expired
+        if (dbRefreshToken.ExpiryDate <= DateTime.UtcNow)
+        {
+            dbRefreshToken.IsRevoked = true;
+            await _context.SaveChangesAsync(cancellationToken);
+            return null;
+        }
+
+        var user = dbRefreshToken.AppUser;
         if (user == null || !user.IsActive)
             return null;
 
-        return await _jwtTokenService.GenerateTokenAsync(user, cancellationToken);
+        // Check if locked out
+        if (user.LockoutEnd.HasValue && user.LockoutEnd.Value > DateTime.UtcNow)
+            return null;
+
+        // Revoke the old token (Rotation)
+        dbRefreshToken.IsRevoked = true;
+
+        // Generate a new token pair
+        var response = await _jwtTokenService.GenerateTokenAsync(user, request.IpAddress, cancellationToken);
+        
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return response;
     }
 }

@@ -13,6 +13,7 @@ public class LoginCommand : IRequest<LoginResponseDto?>
 {
     public string Username { get; set; } = string.Empty;
     public string Password { get; set; } = string.Empty;
+    public string IpAddress { get; set; } = string.Empty;
 }
 
 public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponseDto?>
@@ -40,17 +41,40 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponseDt
             return null;
         }
 
+        // Check if account is locked
+        if (user.LockoutEnd.HasValue && user.LockoutEnd.Value > DateTime.UtcNow)
+        {
+            await LogFailedAttempt(request.Username, $"Account locked until {user.LockoutEnd.Value}", cancellationToken);
+            throw new global::System.Exception("تم قفل هذا الحساب مؤقتاً بسبب محاولات دخول خاطئة متكررة. يرجى المحاولة لاحقاً.");
+        }
+
         bool isPasswordValid = BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash);
         if (!isPasswordValid)
         {
-            await LogFailedAttempt(request.Username, "Invalid password", cancellationToken);
-            return null;
+            user.FailedLoginAttempts++;
+            if (user.FailedLoginAttempts >= 5)
+            {
+                user.LockoutEnd = DateTime.UtcNow.AddMinutes(15);
+                await LogFailedAttempt(request.Username, "Account locked out due to 5 failed attempts", cancellationToken);
+                await _context.SaveChangesAsync(cancellationToken);
+                throw new global::System.Exception("تم قفل هذا الحساب مؤقتاً بسبب محاولات دخول خاطئة متكررة. يرجى المحاولة لاحقاً.");
+            }
+            else
+            {
+                await LogFailedAttempt(request.Username, $"Invalid password. Attempt {user.FailedLoginAttempts} of 5", cancellationToken);
+                await _context.SaveChangesAsync(cancellationToken);
+                return null;
+            }
         }
 
-        var response = await _jwtTokenService.GenerateTokenAsync(user, cancellationToken);
+        // Reset failed login attempts on success
+        user.FailedLoginAttempts = 0;
+        user.LockoutEnd = null;
+        user.LastLoginAt = DateTime.UtcNow;
+
+        var response = await _jwtTokenService.GenerateTokenAsync(user, request.IpAddress, cancellationToken);
         if (response != null)
         {
-            user.LastLoginAt = DateTime.UtcNow;
             await _context.SaveChangesAsync(cancellationToken);
         }
 

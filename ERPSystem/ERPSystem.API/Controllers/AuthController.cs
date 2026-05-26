@@ -9,6 +9,7 @@ namespace ERPSystem.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("AuthPolicy")]
 public class AuthController : ControllerBase
 {
     private readonly IMediator _mediator;
@@ -22,11 +23,33 @@ public class AuthController : ControllerBase
     [AllowAnonymous]
     public async Task<ActionResult<LoginResponseDto>> Login([FromBody] LoginCommand command)
     {
-        var response = await _mediator.Send(command);
-        if (response == null)
-            return Unauthorized("اسم المستخدم أو كلمة المرور غير صحيحة");
+        try
+        {
+            command.IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "";
+            var response = await _mediator.Send(command);
+            if (response == null)
+                return Unauthorized("اسم المستخدم أو كلمة المرور غير صحيحة");
 
-        return Ok(response);
+            // Write Refresh Token to secure HttpOnly Cookie
+            if (!string.IsNullOrEmpty(response.RefreshToken))
+            {
+                var cookieOptions = new Microsoft.AspNetCore.Http.CookieOptions
+                {
+                    HttpOnly = true,
+                    Secure = true, // Force secure in production
+                    SameSite = Microsoft.AspNetCore.Http.SameSiteMode.None, // Allow cross-site in dev if needed, or Strict
+                    Expires = DateTime.UtcNow.AddDays(7)
+                };
+                Response.Cookies.Append("refreshToken", response.RefreshToken, cookieOptions);
+                response.RefreshToken = null; // Hide from client payload
+            }
+
+            return Ok(response);
+        }
+        catch (global::System.Exception ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
     }
 
     [HttpPost("change-password")]
@@ -47,19 +70,57 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("refresh-token")]
-    [Authorize]
+    [AllowAnonymous] // Allow expired JWT to access refresh endpoint
     public async Task<ActionResult<LoginResponseDto>> RefreshToken()
     {
-        var userIdClaim = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier);
-        if (userIdClaim == null || !int.TryParse(userIdClaim.Value, out int userId))
-            return Unauthorized();
+        if (!Request.Cookies.TryGetValue("refreshToken", out var refreshToken) || string.IsNullOrEmpty(refreshToken))
+            return Unauthorized("لا يوجد رمز تجديد صالح");
 
-        var command = new RefreshTokenCommand { UserId = userId };
+        var command = new RefreshTokenCommand 
+        { 
+            Token = refreshToken,
+            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? ""
+        };
+        
         var response = await _mediator.Send(command);
 
         if (response == null)
-            return Unauthorized();
+            return Unauthorized("رمز التجديد غير صالح أو منتهي الصلاحية");
+
+        // Write the rotated Refresh Token to Cookie
+        if (!string.IsNullOrEmpty(response.RefreshToken))
+        {
+            var cookieOptions = new Microsoft.AspNetCore.Http.CookieOptions
+            {
+                HttpOnly = true,
+                Secure = true,
+                SameSite = Microsoft.AspNetCore.Http.SameSiteMode.None,
+                Expires = DateTime.UtcNow.AddDays(7)
+            };
+            Response.Cookies.Append("refreshToken", response.RefreshToken, cookieOptions);
+            response.RefreshToken = null; // Hide from client payload
+        }
 
         return Ok(response);
+    }
+
+    [HttpPost("logout")]
+    [AllowAnonymous]
+    public async Task<ActionResult> Logout()
+    {
+        if (Request.Cookies.TryGetValue("refreshToken", out var refreshToken) && !string.IsNullOrEmpty(refreshToken))
+        {
+            var command = new RevokeTokenCommand { Token = refreshToken };
+            await _mediator.Send(command);
+        }
+
+        Response.Cookies.Delete("refreshToken", new Microsoft.AspNetCore.Http.CookieOptions
+        {
+            HttpOnly = true,
+            Secure = true,
+            SameSite = Microsoft.AspNetCore.Http.SameSiteMode.None
+        });
+
+        return Ok("تم تسجيل الخروج بنجاح");
     }
 }

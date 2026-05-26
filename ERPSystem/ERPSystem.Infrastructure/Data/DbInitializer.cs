@@ -80,6 +80,7 @@ public static class DbInitializer
                 new SystemSetting { Key = "CRNumber", Value = "1010000000", Group = "General" },
                 new SystemSetting { Key = "DefaultCurrency", Value = "LYD", Group = "Accounting" },
                 new SystemSetting { Key = "EnableAuditLog", Value = "true", Group = "Security" },
+                new SystemSetting { Key = "RequirePasswordComplexity", Value = "false", Group = "Security" },
                 new SystemSetting { Key = "ReportHeader", Value = "رأس التقرير الافتراضي", Group = "Printing" },
                 new SystemSetting { Key = "ReportFooter", Value = "تذييل التقرير الافتراضي", Group = "Printing" },
                 new SystemSetting { Key = "CurrencyFractionDigits", Value = "3", Group = "Accounting" },

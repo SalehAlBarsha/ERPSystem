@@ -17,7 +17,7 @@ namespace ERPSystem.Application.Identity.Auth.Services;
 
 public interface IJwtTokenService
 {
-    Task<LoginResponseDto?> GenerateTokenAsync(AppUser user, CancellationToken cancellationToken = default);
+    Task<LoginResponseDto?> GenerateTokenAsync(AppUser user, string ipAddress = "", CancellationToken cancellationToken = default);
 }
 
 public class JwtTokenService : IJwtTokenService
@@ -31,7 +31,7 @@ public class JwtTokenService : IJwtTokenService
         _configuration = configuration;
     }
 
-    public async Task<LoginResponseDto?> GenerateTokenAsync(AppUser user, CancellationToken cancellationToken = default)
+    public async Task<LoginResponseDto?> GenerateTokenAsync(AppUser user, string ipAddress = "", CancellationToken cancellationToken = default)
     {
         if (user == null || !user.IsActive)
             return null;
@@ -87,9 +87,25 @@ public class JwtTokenService : IJwtTokenService
 
         var token = tokenHandler.CreateToken(tokenDescriptor);
 
+        // Generate and save Refresh Token
+        var refreshTokenStr = GenerateRandomToken();
+        var refreshToken = new UserRefreshToken
+        {
+            AppUserId = user.Id,
+            Token = refreshTokenStr,
+            ExpiryDate = DateTime.UtcNow.AddDays(7), // Valid for 7 days
+            IsRevoked = false,
+            CreatedByIp = ipAddress,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        _context.UserRefreshTokens.Add(refreshToken);
+        await _context.SaveChangesAsync(cancellationToken);
+
         return new LoginResponseDto
         {
             Token = tokenHandler.WriteToken(token),
+            RefreshToken = refreshTokenStr,
             ExpiresAt = tokenDescriptor.Expires.Value,
             User = new UserInfoDto
             {
@@ -100,5 +116,13 @@ public class JwtTokenService : IJwtTokenService
                 Permissions = permissions
             }
         };
+    }
+
+    private string GenerateRandomToken()
+    {
+        var randomNumber = new byte[64];
+        using var rng = global::System.Security.Cryptography.RandomNumberGenerator.Create();
+        rng.GetBytes(randomNumber);
+        return Convert.ToBase64String(randomNumber);
     }
 }

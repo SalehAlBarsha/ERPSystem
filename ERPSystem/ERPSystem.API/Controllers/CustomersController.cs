@@ -1,4 +1,5 @@
 using ERPSystem.Application.Accounting.Customers;
+using ERPSystem.Application.Common.Extensions;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -19,10 +20,9 @@ public class CustomersController : ControllerBase
     public async Task<IActionResult> Get()
     {
         var query = new GetCustomersQuery();
-        bool isAdmin = User.IsInRole("Admin") || User.IsInRole("System Admin") || User.IsInRole("مدير النظام");
-        if (!isAdmin)
+        if (!User.IsSystemAdmin())
         {
-            query.UserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            query.UserId = User.GetUserIdString();
         }return Ok(await _mediator.Send(query));
     }
 

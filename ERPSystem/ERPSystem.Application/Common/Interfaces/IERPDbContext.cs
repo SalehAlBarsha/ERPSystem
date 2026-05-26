@@ -40,6 +40,7 @@ public interface IERPDbContext
     DbSet<AppRole> AppRoles { get; }
     DbSet<Permission> Permissions { get; }
     DbSet<RolePermission> RolePermissions { get; }
+    DbSet<UserRefreshToken> UserRefreshTokens { get; }
     DbSet<AuditLog> AuditLogs { get; }
     DbSet<SystemSetting> SystemSettings { get; }
     
