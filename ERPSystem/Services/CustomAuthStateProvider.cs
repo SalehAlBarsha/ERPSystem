@@ -46,7 +46,17 @@ public class CustomAuthStateProvider : AuthenticationStateProvider
 
         _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("bearer", token);
 
-        return new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity(ParseClaimsFromJwt(token!), "jwt")));
+        try
+        {
+            var claims = ParseClaimsFromJwt(token!);
+            return new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity(claims, "jwt")));
+        }
+        catch
+        {
+            // If token is corrupted/invalid, clear it and return anonymous state
+            await _authService.LogoutAsync();
+            return new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity()));
+        }
     }
 
     public void NotifyUserAuthentication(string token)
