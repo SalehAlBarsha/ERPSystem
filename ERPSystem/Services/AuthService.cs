@@ -30,6 +30,27 @@ public class AuthService
                 return result;
             }
         }
+        else
+        {
+            var error = await response.Content.ReadAsStringAsync();
+            if (!string.IsNullOrEmpty(error))
+            {
+                try
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(error);
+                    if (doc.RootElement.TryGetProperty("error", out var errProp) || doc.RootElement.TryGetProperty("Error", out errProp))
+                    {
+                        throw new System.Exception(errProp.GetString());
+                    }
+                }
+                catch (System.Exception ex) when (ex is not System.Text.Json.JsonException)
+                {
+                    throw;
+                }
+
+                throw new System.Exception(error);
+            }
+        }
         
         return null;
     }

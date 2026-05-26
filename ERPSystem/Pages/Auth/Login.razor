@@ -92,9 +92,9 @@
                 Snackbar.Add("اسم المستخدم أو كلمة المرور غير صحيحة", Severity.Error);
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            Snackbar.Add("حدث خطأ أثناء تسجيل الدخول", Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error);
         }
         finally
         {
