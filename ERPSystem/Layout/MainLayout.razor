@@ -87,26 +87,26 @@
             </button>
             <AuthorizeView Policy="Settings.View">
                 <button class="erp-dock-item @(_selectedModule == "sales" ? "active" : "")"
-                        @onclick="@(() => NavigateTo("sales"))">
+                        @onclick='@(() => NavigateTo("under-development?module=sales"))'>
                     <span class="erp-dock-tooltip">المبيعات</span>
                     <MudIcon Icon="@Icons.Material.Filled.ShoppingCart" />
                 </button>
             </AuthorizeView>
             <AuthorizeView Policy="JournalEntries.View">
                 <button class="erp-dock-item @(_selectedModule == "accounting" ? "active" : "")"
-                        @onclick="@(() => NavigateTo("accounting"))">
+                        @onclick='@(() => NavigateTo("accounting"))'>
                     <span class="erp-dock-tooltip">المحاسبة</span>
                     <MudIcon Icon="@Icons.Material.Filled.AccountBalance" />
                 </button>
             </AuthorizeView>
             <AuthorizeView Policy="Settings.View">
                 <button class="erp-dock-item @(_selectedModule == "finance" ? "active" : "")"
-                        @onclick="@(() => NavigateTo("finance"))">
+                        @onclick='@(() => NavigateTo("under-development?module=finance"))'>
                     <span class="erp-dock-tooltip">المالية</span>
                     <MudIcon Icon="@Icons.Material.Filled.AttachMoney" />
                 </button>
                 <button class="erp-dock-item @(_selectedModule == "inventory" ? "active" : "")"
-                        @onclick="@(() => NavigateTo("inventory"))">
+                        @onclick='@(() => NavigateTo("under-development?module=inventory"))'>
                     <span class="erp-dock-tooltip">المخزون</span>
                     <MudIcon Icon="@Icons.Material.Filled.Inventory2" />
                 </button>
@@ -206,14 +206,14 @@
     {
         uri = uri.ToLower();
         if (uri.Contains("/accounting")) _selectedModule = "accounting";
-        else if (uri.Contains("/sales")) _selectedModule = "sales";
-        else if (uri.Contains("/inventory")) _selectedModule = "inventory";
+        else if (uri.Contains("/sales") || uri.Contains("module=sales")) _selectedModule = "sales";
+        else if (uri.Contains("/inventory") || uri.Contains("module=inventory")) _selectedModule = "inventory";
         else if (uri.Contains("/settings")) _selectedModule = "settings";
         else if (uri.Contains("/hr/attendance") || uri.Contains("/hr/leaves")) _selectedModule = "attendance";
         else if (uri.Contains("/hr/payroll")) _selectedModule = "payroll";
         else if (uri.Contains("/hr")) _selectedModule = "employees";
         else if (uri.Contains("/reports")) _selectedModule = "reports";
-        else if (uri.Contains("/finance")) _selectedModule = "finance";
+        else if (uri.Contains("/finance") || uri.Contains("module=finance")) _selectedModule = "finance";
         else _selectedModule = "dashboard";
     }
 

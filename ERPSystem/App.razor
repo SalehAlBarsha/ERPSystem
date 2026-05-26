@@ -16,9 +16,8 @@
             <FocusOnNavigate RouteData="@routeData" Selector="h1" />
         </Found>
         <NotFound>
-            <PageTitle>Not found</PageTitle>
             <LayoutView Layout="@typeof(MainLayout)">
-                <p role="alert">عذراً، لا يوجد شيء هنا.</p>
+                <ERPSystem.Pages.NotFound />
             </LayoutView>
         </NotFound>
     </Router>

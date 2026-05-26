@@ -1,0 +1,36 @@
+@page "/under-development"
+@inject NavigationManager Nav
+
+<PageTitle>الوحدة قيد التطوير | ERP System</PageTitle>
+
+<div class="erp-error-container">
+    <div class="erp-glass-card">
+        <div class="erp-error-illustration">🚀</div>
+        <MudText Typo="Typo.h4" Class="erp-gradient-text mb-3" Style="font-weight: 800;">قيد التطوير</MudText>
+        <MudText Typo="Typo.h5" Class="mb-3" Style="font-weight: 700;">وحدة @(GetModuleName()) غير متوفرة بعد</MudText>
+        <MudText Typo="Typo.body1" Class="mud-text-secondary mb-8">
+            يعمل فريق التطوير حالياً على بناء وتجهيز وحدة @(GetModuleName()) بأعلى معايير الجودة. ستكون متاحة لكم في التحديث القادم إن شاء الله.
+        </MudText>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Home" 
+                   OnClick="@(() => Nav.NavigateTo("/"))" Size="Size.Large" Class="px-8 py-3 rounded-lg" Style="font-weight: 600;">
+            العودة إلى لوحة التحكم
+        </MudButton>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    [SupplyParameterFromQuery]
+    public string? Module { get; set; }
+
+    private string GetModuleName()
+    {
+        return Module?.ToLower() switch
+        {
+            "sales" => "المبيعات",
+            "inventory" => "المخزون",
+            "finance" => "المالية",
+            _ => "المستهدفة"
+        };
+    }
+}

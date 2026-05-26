@@ -1,5 +1,20 @@
-﻿@page "/not-found"
-@layout MainLayout
+@page "/404"
+@page "/not-found"
+@inject NavigationManager Nav
 
-<h3>Not Found</h3>
-<p>Sorry, the content you are looking for does not exist.</p>
+<PageTitle>الصفحة غير موجودة | ERP System</PageTitle>
+
+<div class="erp-error-container">
+    <div class="erp-glass-card">
+        <div class="erp-error-illustration">🔍</div>
+        <MudText Typo="Typo.h3" Class="erp-gradient-text mb-3" Style="font-weight: 800;">404</MudText>
+        <MudText Typo="Typo.h5" Class="mb-3" Style="font-weight: 700;">الصفحة غير موجودة!</MudText>
+        <MudText Typo="Typo.body1" Class="mud-text-secondary mb-8">
+            عذراً، يبدو أن الصفحة التي تحاول الوصول إليها قد تم نقلها، أو حذفها، أو أنها غير متوفرة في النظام حالياً.
+        </MudText>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Home" 
+                   OnClick="@(() => Nav.NavigateTo("/"))" Size="Size.Large" Class="px-8 py-3 rounded-lg" Style="font-weight: 600;">
+            العودة إلى لوحة التحكم
+        </MudButton>
+    </div>
+</div>

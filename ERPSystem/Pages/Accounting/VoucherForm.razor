@@ -1,4 +1,4 @@
-﻿@page "/accounting/receipt-vouchers/new"
+@page "/accounting/receipt-vouchers/new"
 @page "/accounting/payment-vouchers/new"
 @using ERPSystem.Application.Accounting.Vouchers.Commands
 @using ERPSystem.Application.Accounting.Vouchers.DTOs
@@ -109,7 +109,7 @@
             <MudTh>الحساب</MudTh>
             <MudTh>جهة التعامل (عميل/مورد)</MudTh>
             <MudTh>مركز التكلفة (اختياري)</MudTh>
-            <MudTh>المبلغ</MudTh>
+            <MudTh Style="text-align: left;">المبلغ</MudTh>
             <MudTh>البيان</MudTh>
             <MudTh></MudTh>
         </HeaderContent>
@@ -129,8 +129,8 @@
                                  SearchFunc="@SearchCostCenters" ToStringFunc='@(c => c == null ? string.Empty : $"{c.Code} - {c.NameAr}")'
                                  Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="10" Clearable="true" />
             </MudTd>
-            <MudTd>
-                <MudNumericField @bind-Value="line.Amount" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" HideSpinButtons="true" />
+            <MudTd Style="text-align: left;">
+                <MudNumericField @bind-Value="line.Amount" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" HideSpinButtons="true" Style="text-align: left;" />
             </MudTd>
             <MudTd>
                 <MudTextField @bind-Value="line.Description" Variant="Variant.Outlined" Margin="Margin.Dense" />
@@ -141,7 +141,7 @@
         </RowTemplate>
         <FooterContent>
             <MudTd colspan="3" Style="text-align:left; font-weight:bold;">الإجمالي:</MudTd>
-            <MudTd Style="font-weight:bold; color:var(--mud-palette-primary)">@lines.Sum(l => l.Amount).ToString("N")</MudTd>
+            <MudTd Style="font-weight:bold; color:var(--mud-palette-primary); text-align: left;">@lines.Sum(l => l.Amount).ToString("N")</MudTd>
             <MudTd colspan="2"></MudTd>
         </FooterContent>
     </MudTable>

@@ -1,4 +1,4 @@
-﻿@page "/accounting/vouchers/{Id:int}"
+@page "/accounting/vouchers/{Id:int}"
 @using ERPSystem.Application.Accounting.Vouchers.DTOs
 @using ERPSystem.Application.Accounting.Vouchers.Commands
 @using ERPSystem.Application.Accounting.JournalEntries.DTOs
@@ -82,7 +82,7 @@ else if (!_edit)
                 <MudTh>اسم الحساب</MudTh>
                 <MudTh>العميل/المورد</MudTh>
                 <MudTh>مركز التكلفة</MudTh>
-                <MudTh>المبلغ</MudTh>
+                <MudTh Style="text-align: left;">المبلغ</MudTh>
                 <MudTh>البيان</MudTh>
             </HeaderContent>
             <RowTemplate Context="line">
@@ -90,12 +90,12 @@ else if (!_edit)
                 <MudTd>@line.AccountNameAr</MudTd>
                 <MudTd>@(line.CustomerName ?? line.VendorName ?? "-")</MudTd>
                 <MudTd>@(line.CostCenterName ?? "-")</MudTd>
-                <MudTd>@line.Amount.ToString("N")</MudTd>
+                <MudTd Style="text-align: left;">@line.Amount.ToString("N")</MudTd>
                 <MudTd>@line.Description</MudTd>
             </RowTemplate>
             <FooterContent>
                 <MudTd colspan="4" Style="text-align:left; font-weight:bold;">الإجمالي:</MudTd>
-                <MudTd Style="font-weight:bold; color:var(--mud-palette-primary)">@voucher.Lines.Sum(l => l.Amount).ToString("N")</MudTd>
+                <MudTd Style="font-weight:bold; color:var(--mud-palette-primary); text-align: left;">@voucher.Lines.Sum(l => l.Amount).ToString("N")</MudTd>
                 <MudTd></MudTd>
             </FooterContent>
         </MudTable>
@@ -223,7 +223,7 @@ else
                 <MudTh>الحساب</MudTh>
                 <MudTh>جهة التعامل (عميل/مورد)</MudTh>
                 <MudTh>مركز التكلفة (اختياري)</MudTh>
-                <MudTh>المبلغ</MudTh>
+                <MudTh Style="text-align: left;">المبلغ</MudTh>
                 <MudTh>البيان</MudTh>
                 <MudTh></MudTh>
             </HeaderContent>
@@ -243,8 +243,8 @@ else
                                      SearchFunc="@SearchCostCenters" ToStringFunc='@(c => c == null ? string.Empty : $"{c.Code} - {c.NameAr}")'
                                      Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="10" Clearable="true" />
                 </MudTd>
-                <MudTd>
-                    <MudNumericField @bind-Value="line.Amount" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" HideSpinButtons="true" />
+                <MudTd Style="text-align: left;">
+                    <MudNumericField @bind-Value="line.Amount" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" HideSpinButtons="true" Style="text-align: left;" />
                 </MudTd>
                 <MudTd>
                     <MudTextField @bind-Value="line.Description" Variant="Variant.Outlined" Margin="Margin.Dense" />
@@ -255,7 +255,7 @@ else
             </RowTemplate>
             <FooterContent>
                 <MudTd colspan="3" Style="text-align:left; font-weight:bold;">الإجمالي:</MudTd>
-                <MudTd Style="font-weight:bold; color:var(--mud-palette-primary)">@eLines.Sum(l => l.Amount).ToString("N")</MudTd>
+                <MudTd Style="font-weight:bold; color:var(--mud-palette-primary); text-align: left;">@eLines.Sum(l => l.Amount).ToString("N")</MudTd>
                 <MudTd colspan="2"></MudTd>
             </FooterContent>
         </MudTable>

@@ -245,14 +245,16 @@ else
     private void UpdateState(string uri)
     {
         CurrentPath = new Uri(uri).AbsolutePath.ToLower().TrimEnd('/');
+        var query = new Uri(uri).Query.ToLower();
 
         if (CurrentPath.Contains("/accounting")) CurrentModule = "accounting";
-        else if (CurrentPath.Contains("/sales")) CurrentModule = "sales";
-        else if (CurrentPath.Contains("/inventory")) CurrentModule = "inventory";
+        else if (CurrentPath.Contains("/sales") || query.Contains("module=sales")) CurrentModule = "sales";
+        else if (CurrentPath.Contains("/inventory") || query.Contains("module=inventory")) CurrentModule = "inventory";
         else if (CurrentPath.Contains("/settings")) CurrentModule = "settings";
         else if (CurrentPath.Contains("/hr/attendance") || CurrentPath.Contains("/hr/leaves") || CurrentPath.Contains("/hr/policies")) CurrentModule = "attendance";
         else if (CurrentPath.Contains("/hr/payroll")) CurrentModule = "payroll";
         else if (CurrentPath.Contains("/hr")) CurrentModule = "employees";
+        else if (query.Contains("module=finance")) CurrentModule = "finance";
         else CurrentModule = "dashboard";
     }
 
