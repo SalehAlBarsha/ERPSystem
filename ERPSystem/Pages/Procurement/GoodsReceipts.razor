@@ -1,5 +1,6 @@
 @page "/procurement/goods-receipts"
 @using ERPSystem.Application.Procurement.GoodsReceipts.DTOs
+@using ERPSystem.Application.Procurement.GoodsReceipts.Commands
 @using ERPSystem.Domain.Procurement.Enums
 @using ERPSystem.Services.Procurement
 @using ERPSystem.Pages.Procurement.Dialogs
@@ -23,13 +24,34 @@
         <MudTh>الإجراءات</MudTh>
     </HeaderContent>
     <RowTemplate>
-        <MudTd DataLabel="رقم المحضر">@context.Id</MudTd>
-        <MudTd DataLabel="أمر الشراء">@context.PurchaseOrderId</MudTd>
-        <MudTd DataLabel="المورد">@context.VendorId</MudTd>
-        <MudTd DataLabel="تاريخ الاستلام">@context.ReceiptDate.ToShortDateString()</MudTd>
-        <MudTd DataLabel="الحالة">@context.Status</MudTd>
+        <MudTd DataLabel="رقم المحضر">@context.ReceiptNumber</MudTd>
+        <MudTd DataLabel="أمر الشراء">
+            @if (context.PurchaseOrderId.HasValue)
+            {
+                <MudChip T="string" Color="Color.Info" Size="Size.Small" Variant="Variant.Outlined">أمر شراء #@context.PurchaseOrderId</MudChip>
+            }
+            else
+            {
+                <MudChip T="string" Color="Color.Default" Size="Size.Small" Variant="Variant.Outlined">مباشر</MudChip>
+            }
+        </MudTd>
+        <MudTd DataLabel="المورد">@context.VendorName</MudTd>
+        <MudTd DataLabel="تاريخ الاستلام">@context.ReceiptDate.ToString("yyyy-MM-dd")</MudTd>
+        <MudTd DataLabel="الحالة">
+            <MudChip T="string" Color="@GetStatusColor(context.Status)" Size="Size.Small" Variant="Variant.Filled">
+                @GetStatusTextAr(context.Status)
+            </MudChip>
+        </MudTd>
         <MudTd>
-            <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" OnClick="() => OpenEditDialog(context.Id)" />
+            @if (context.Status == GoodsReceiptStatus.Draft)
+            {
+                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="() => OpenEditDialog(context.Id)" Title="تعديل" />
+                <MudIconButton Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Size="Size.Small" OnClick="() => ConfirmReceipt(context)" Title="تأكيد الاستلام" />
+            }
+            else
+            {
+                <MudChip T="string" Color="Color.Success" Size="Size.Small" Variant="Variant.Text" Icon="@Icons.Material.Filled.Verified">تم الاستلام والمطابقة</MudChip>
+            }
         </MudTd>
     </RowTemplate>
 </MudTable>
@@ -75,4 +97,63 @@
             await LoadData();
         }
     }
+
+    private async Task ConfirmReceipt(GoodsReceiptDto receipt)
+    {
+        var parameters = new DialogParameters { ["ContentText"] = "هل أنت متأكد من تأكيد محضر الاستلام هذا؟ سيتم إنشاء حركة استلام مخزنية وتحديث أرصدة المخزون تلقائياً." };
+        var options = new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.ExtraSmall };
+        var dialog = await DialogService.ShowAsync<ERPSystem.Pages.Accounting.Components.ConfirmDialog>("تأكيد الاستلام", parameters, options);
+        var result = await dialog.Result;
+        
+        if (!result.Canceled)
+        {
+            _loading = true;
+            try
+            {
+                var command = new UpdateGoodsReceiptStatusCommand
+                {
+                    Id = receipt.Id,
+                    NewStatus = GoodsReceiptStatus.Confirmed
+                };
+                var statusResult = await ProcurementService.UpdateGoodsReceiptStatusAsync(command);
+                
+                if (statusResult.AutoApproved)
+                {
+                    Snackbar.Add("تم تأكيد محضر الاستلام وتحديث كميات وأرصدة المستودع بنجاح!", Severity.Success);
+                }
+                else
+                {
+                    await DialogService.ShowMessageBoxAsync(
+                        "تنبيه: يتطلب إدخال بيانات التتبع",
+                        (MarkupString)$"تم تأكيد الاستلام بنجاح، ونظراً لاحتواء البنود على أصناف تتطلب تتبع الدُفعات أو الأرقام التسلسلية، تم حفظ الحركة المخزنية كمسودة (Draft) برقم <b>{statusResult.InventoryMovementId}</b>.<br/><br/>يرجى الانتقال إلى شاشة <b>أذونات الاستلام</b> في مديول المخازن لإدخال بيانات التتبع واعتماد الحركة.",
+                        yesText: "موافق"
+                    );
+                }
+                
+                await LoadData();
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"خطأ أثناء تأكيد الاستلام: {ex.Message}", Severity.Error);
+            }
+            finally
+            {
+                _loading = false;
+            }
+        }
+    }
+
+    private string GetStatusTextAr(GoodsReceiptStatus status) => status switch
+    {
+        GoodsReceiptStatus.Draft => "مسودة",
+        GoodsReceiptStatus.Confirmed => "معتمد ومطابق",
+        _ => status.ToString()
+    };
+
+    private Color GetStatusColor(GoodsReceiptStatus status) => status switch
+    {
+        GoodsReceiptStatus.Draft => Color.Default,
+        GoodsReceiptStatus.Confirmed => Color.Success,
+        _ => Color.Default
+    };
 }

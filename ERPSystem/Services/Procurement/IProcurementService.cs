@@ -46,7 +46,7 @@ public interface IProcurementService
     Task<List<GoodsReceiptDto>> GetGoodsReceiptsAsync();
     Task<GoodsReceiptDto> GetGoodsReceiptByIdAsync(int id);
     Task<int> CreateGoodsReceiptAsync(CreateGoodsReceiptCommand command);
-    Task UpdateGoodsReceiptStatusAsync(UpdateGoodsReceiptStatusCommand command);
+    Task<UpdateGoodsReceiptStatusResult> UpdateGoodsReceiptStatusAsync(UpdateGoodsReceiptStatusCommand command);
 
     // Receipt Inspections
     Task<List<ReceiptInspectionDto>> GetReceiptInspectionsAsync();

@@ -70,7 +70,12 @@ public class ProcurementService : IProcurementService
         var result = await response.Content.ReadFromJsonAsync<dynamic>();
         return result?.id ?? 0;
     }
-    public async Task UpdateGoodsReceiptStatusAsync(UpdateGoodsReceiptStatusCommand command) => await _http.PutAsJsonAsync($"api/GoodsReceipts/{command.Id}/status", command).ContinueWith(r => r.Result.EnsureSuccessStatusCode());
+    public async Task<UpdateGoodsReceiptStatusResult> UpdateGoodsReceiptStatusAsync(UpdateGoodsReceiptStatusCommand command)
+    {
+        var response = await _http.PutAsJsonAsync($"api/GoodsReceipts/{command.Id}/status", command);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<UpdateGoodsReceiptStatusResult>() ?? new();
+    }
 
     public async Task<List<ReceiptInspectionDto>> GetReceiptInspectionsAsync() => await _http.GetFromJsonAsync<List<ReceiptInspectionDto>>("api/ReceiptInspections") ?? new();
     public async Task<ReceiptInspectionDto> GetReceiptInspectionByIdAsync(int id) => await _http.GetFromJsonAsync<ReceiptInspectionDto>($"api/ReceiptInspections/{id}") ?? throw new Exception("Not found");
