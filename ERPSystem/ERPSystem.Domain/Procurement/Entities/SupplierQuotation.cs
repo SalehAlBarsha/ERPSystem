@@ -1,4 +1,4 @@
-﻿using ERPSystem.Domain.Common;
+using ERPSystem.Domain.Common;
 using ERPSystem.Domain.Accounting.Entities;
 using ERPSystem.Domain.Procurement.Enums;
 
@@ -16,8 +16,8 @@ public class SupplierQuotation : AuditableEntity
     public int VendorId { get; set; }
     public Vendor Vendor { get; set; } = null!;
 
-    public int PurchaseRequestId { get; set; }
-    public PurchaseRequest PurchaseRequest { get; set; } = null!;
+    public int? PurchaseRequestId { get; set; }
+    public PurchaseRequest? PurchaseRequest { get; set; }
 
     public ICollection<SupplierQuotationLine> Lines { get; set; } = new List<SupplierQuotationLine>();
 }

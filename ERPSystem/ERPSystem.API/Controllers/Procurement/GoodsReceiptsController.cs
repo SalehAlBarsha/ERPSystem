@@ -1,0 +1,52 @@
+﻿using ERPSystem.Application.Procurement.GoodsReceipts.Commands;
+using ERPSystem.Application.Procurement.GoodsReceipts.Queries;
+using MediatR;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace ERPSystem.API.Controllers.Procurement;
+
+[ApiController]
+[Route("api/[controller]")]
+[Authorize]
+public class GoodsReceiptsController : ControllerBase
+{
+    private readonly IMediator _mediator;
+    public GoodsReceiptsController(IMediator mediator) => _mediator = mediator;
+
+    [HttpGet]
+    [Authorize(Policy = "GoodsReceipts.View")]
+    public async Task<IActionResult> Get()
+    {
+        return Ok(await _mediator.Send(new GetGoodsReceiptsQuery()));
+    }
+
+    [HttpGet("{id}")]
+    [Authorize(Policy = "GoodsReceipts.View")]
+    public async Task<IActionResult> GetById(int id)
+    {
+        try { return Ok(await _mediator.Send(new GetGoodsReceiptByIdQuery { Id = id })); }
+        catch (Exception ex) { return NotFound(new { Error = ex.Message }); }
+    }
+
+    [HttpPost]
+    [Authorize(Policy = "GoodsReceipts.Create")]
+    public async Task<IActionResult> Create([FromBody] CreateGoodsReceiptCommand command)
+    {
+        try { return Ok(new { Id = await _mediator.Send(command) }); }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
+
+    [HttpPut("{id}/status")]
+    [Authorize(Policy = "GoodsReceipts.Edit")]
+    public async Task<IActionResult> UpdateStatus(int id, [FromBody] UpdateGoodsReceiptStatusCommand command)
+    {
+        if (id != command.Id) return BadRequest(new { Error = "Id mismatch" });
+        try
+        {
+            await _mediator.Send(command);
+            return NoContent();
+        }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
+}
