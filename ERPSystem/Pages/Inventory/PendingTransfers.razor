@@ -1,0 +1,82 @@
+@page "/inventory/pending-transfers"
+@using ERPSystem.Application.Inventory.Movements.DTOs
+@using ERPSystem.Application.Inventory.Movements.Commands
+@using ERPSystem.Domain.Inventory.Enums
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<MudText Typo="Typo.h4" Class="mb-4">التحويلات الواردة المعلقة</MudText>
+
+@if (loading)
+{
+    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+}
+else if (transfers == null || !transfers.Any())
+{
+    <MudAlert Severity="Severity.Info">لا توجد تحويلات معلقة.</MudAlert>
+}
+else
+{
+    <MudTable Items="@transfers" Hover="true" Striped="true" Elevation="2">
+        <HeaderContent>
+            <MudTh>الرقم</MudTh>
+            <MudTh>التاريخ</MudTh>
+            <MudTh>من مستودع</MudTh>
+            <MudTh>إلى مستودع</MudTh>
+            <MudTh Style="text-align:left">الكمية</MudTh>
+            <MudTh Style="text-align:left">التكلفة</MudTh>
+            <MudTh>الإجراءات</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.MovementNumber</MudTd>
+            <MudTd>@context.MovementDate.ToString("yyyy-MM-dd")</MudTd>
+            <MudTd>@context.WarehouseName</MudTd>
+            <MudTd>@context.DestinationWarehouseName</MudTd>
+            <MudTd Style="text-align:left">@context.TotalQuantity.ToString("N2")</MudTd>
+            <MudTd Style="text-align:left">@context.TotalCost.ToString("N2")</MudTd>
+            <MudTd>
+                <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Small" OnClick="@(() => Accept(context))" Class="me-2">قبول</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Error" Size="Size.Small" OnClick="@(() => Reject(context))">رفض</MudButton>
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+}
+
+@code {
+    private List<InventoryMovementDto>? transfers;
+    private bool loading = true;
+
+    protected override async Task OnInitializedAsync() => await LoadData();
+
+    private async Task LoadData()
+    {
+        loading = true;
+        try { transfers = await Http.GetFromJsonAsync<List<InventoryMovementDto>>("api/inventory/movements/pending-transfers"); }
+        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
+        finally { loading = false; }
+    }
+
+    private async Task Accept(InventoryMovementDto m)
+    {
+        bool? confirm = await DialogService.ShowMessageBoxAsync("قبول التحويل", $"هل تريد قبول التحويل {m.MovementNumber} من {m.WarehouseName}؟", yesText: "قبول وترحيل", cancelText: "إلغاء");
+        if (confirm == true)
+        {
+            var response = await Http.PostAsJsonAsync($"api/inventory/movements/{m.Id}/accept", new AcceptTransferCommand { PostJournalEntry = true });
+            if (response.IsSuccessStatusCode) { Snackbar.Add("تم قبول التحويل", Severity.Success); await LoadData(); }
+            else { var err = await response.Content.ReadFromJsonAsync<Dictionary<string, string>>(); Snackbar.Add(err?["Error"] ?? "خطأ", Severity.Error); }
+        }
+    }
+
+    private async Task Reject(InventoryMovementDto m)
+    {
+        var reason = await DialogService.ShowMessageBoxAsync("رفض التحويل", "أدخل سبب الرفض:", yesText: "رفض", cancelText: "إلغاء");
+        if (reason != null)
+        {
+            var response = await Http.PostAsJsonAsync($"api/inventory/movements/{m.Id}/reject", new RejectTransferCommand { RejectionReason = "رفض من المستودع الوجهة" });
+            if (response.IsSuccessStatusCode) { Snackbar.Add("تم رفض التحويل", Severity.Warning); await LoadData(); }
+            else { var err = await response.Content.ReadFromJsonAsync<Dictionary<string, string>>(); Snackbar.Add(err?["Error"] ?? "خطأ", Severity.Error); }
+        }
+    }
+}

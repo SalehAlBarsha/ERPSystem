@@ -1,0 +1,164 @@
+@page "/inventory/warehouses"
+@using ERPSystem.Application.Inventory.Warehouses.Commands
+@using ERPSystem.Application.Inventory.Warehouses.DTOs
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<MudText Typo="Typo.h4" Class="mb-4">المستودعات</MudText>
+
+<MudPaper Elevation="2" Class="pa-4 mb-4">
+    <div class="d-flex align-center gap-3">
+        <MudText Typo="Typo.h6">إدارة المستودعات</MudText>
+        <MudSpacer />
+        <MudTextField @bind-Value="searchString" Placeholder="بحث..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Style="max-width:300px;" Immediate="true" Clearable="true" />
+        <AuthorizeView Policy="Warehouses.Create" Context="authContext">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OpenAdd" StartIcon="@Icons.Material.Filled.Add">إضافة مستودع</MudButton>
+        </AuthorizeView>
+    </div>
+</MudPaper>
+
+@if (loading)
+{
+    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+}
+else if (items == null || !items.Any())
+{
+    <MudAlert Severity="Severity.Info">لم يتم إضافة أي مستودعات بعد.</MudAlert>
+}
+else
+{
+    <MudTable Items="@items" Hover="true" Striped="true" Elevation="2" Filter="new Func<WarehouseDto, bool>(FilterFunc)">
+        <HeaderContent>
+            <MudTh>الكود</MudTh>
+            <MudTh>الاسم (عربي)</MudTh>
+            <MudTh>الاسم (إنجليزي)</MudTh>
+            <MudTh>العنوان</MudTh>
+            <MudTh>حساب المخزون</MudTh>
+            <MudTh>الحالة</MudTh>
+            <MudTh>الإجراءات</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.Code</MudTd>
+            <MudTd>@context.NameAr</MudTd>
+            <MudTd>@context.NameEn</MudTd>
+            <MudTd>@context.Address</MudTd>
+            <MudTd>@(context.InventoryAccountName ?? "الافتراضي")</MudTd>
+            <MudTd><MudChip T="string" Color="@(context.IsActive ? Color.Success : Color.Error)" Size="Size.Small">@(context.IsActive ? "نشط" : "غير نشط")</MudChip></MudTd>
+            <MudTd>
+                <AuthorizeView Policy="Warehouses.Edit" Context="authContext">
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEdit(context))" />
+                </AuthorizeView>
+                <AuthorizeView Policy="Warehouses.Delete" Context="authContext">
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => Delete(context))" />
+                </AuthorizeView>
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+}
+
+<MudDialog @bind-Visible="dialogVisible" Options="dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(isEdit ? "تعديل مستودع" : "إضافة مستودع جديد")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudGrid>
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="model.Code" Label="الكود" Variant="Variant.Outlined" Required="true" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="model.NameAr" Label="الاسم (عربي)" Variant="Variant.Outlined" Required="true" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="model.NameEn" Label="الاسم (إنجليزي)" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="model.Address" Label="العنوان" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudSelect T="int?" @bind-Value="model.InventoryAccountId" Label="حساب المخزون" Variant="Variant.Outlined" Clearable="true">
+                    <MudSelectItem T="int?" Value="@((int?)null)">الحساب الافتراضي من الإعدادات</MudSelectItem>
+                    @foreach (var acc in accounts)
+                    {
+                        <MudSelectItem T="int?" Value="@((int?)acc.Id)">@acc.AccountCode - @acc.AccountNameAr</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            @if (isEdit)
+            {
+                <MudItem xs="12" md="6">
+                    <MudSwitch @bind-Value="model.IsActive" Label="نشط" Color="Color.Primary" />
+                </MudItem>
+            }
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => dialogVisible = false)">إلغاء</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="@saving">
+            @(saving ? "جاري الحفظ..." : "حفظ")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<WarehouseDto>? items;
+    private List<AccountDto> accounts = new();
+    private bool loading = true, dialogVisible = false, isEdit = false, saving = false;
+    private string searchString = "";
+    private WarehouseModel model = new();
+    private DialogOptions dialogOptions = new() { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+
+    private class AccountDto { public int Id { get; set; } public string AccountCode { get; set; } = ""; public string AccountNameAr { get; set; } = ""; public bool IsSummary { get; set; } }
+    private class WarehouseModel { public int Id { get; set; } public string Code { get; set; } = ""; public string NameAr { get; set; } = ""; public string NameEn { get; set; } = ""; public string? Address { get; set; } public int? InventoryAccountId { get; set; } public bool IsActive { get; set; } = true; }
+
+    private bool FilterFunc(WarehouseDto e) =>
+        string.IsNullOrWhiteSpace(searchString) || e.Code.Contains(searchString, StringComparison.OrdinalIgnoreCase) ||
+        e.NameAr.Contains(searchString, StringComparison.OrdinalIgnoreCase) || (e.NameEn ?? "").Contains(searchString, StringComparison.OrdinalIgnoreCase);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { accounts = (await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts"))?.Where(a => !a.IsSummary).ToList() ?? new(); } catch { }
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        loading = true;
+        try { items = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses"); }
+        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
+        finally { loading = false; }
+    }
+
+    private void OpenAdd() { isEdit = false; model = new(); dialogVisible = true; }
+    private void OpenEdit(WarehouseDto w) { isEdit = true; model = new() { Id = w.Id, Code = w.Code, NameAr = w.NameAr, NameEn = w.NameEn, Address = w.Address, InventoryAccountId = w.InventoryAccountId, IsActive = w.IsActive }; dialogVisible = true; }
+
+    private async Task Save()
+    {
+        saving = true;
+        try
+        {
+            HttpResponseMessage response;
+            if (isEdit)
+                response = await Http.PutAsJsonAsync($"api/inventory/warehouses/{model.Id}", new UpdateWarehouseCommand { Code = model.Code, NameAr = model.NameAr, NameEn = model.NameEn, Address = model.Address, InventoryAccountId = model.InventoryAccountId, IsActive = model.IsActive });
+            else
+                response = await Http.PostAsJsonAsync("api/inventory/warehouses", new CreateWarehouseCommand { Code = model.Code, NameAr = model.NameAr, NameEn = model.NameEn, Address = model.Address, InventoryAccountId = model.InventoryAccountId });
+
+            if (response.IsSuccessStatusCode) { Snackbar.Add(isEdit ? "تم التعديل بنجاح" : "تمت الإضافة بنجاح", Severity.Success); dialogVisible = false; await LoadData(); }
+            else { var err = await response.Content.ReadFromJsonAsync<Dictionary<string, string>>(); Snackbar.Add(err?["Error"] ?? "حدث خطأ", Severity.Error); }
+        }
+        catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+        finally { saving = false; }
+    }
+
+    private async Task Delete(WarehouseDto w)
+    {
+        bool? confirm = await DialogService.ShowMessageBoxAsync("حذف", $"هل أنت متأكد من حذف المستودع {w.NameAr}؟", yesText: "حذف", cancelText: "إلغاء");
+        if (confirm == true)
+        {
+            var response = await Http.DeleteAsync($"api/inventory/warehouses/{w.Id}");
+            if (response.IsSuccessStatusCode) { Snackbar.Add("تم الحذف بنجاح", Severity.Success); await LoadData(); }
+            else { var err = await response.Content.ReadFromJsonAsync<Dictionary<string, string>>(); Snackbar.Add(err?["Error"] ?? "فشل الحذف", Severity.Error); }
+        }
+    }
+}

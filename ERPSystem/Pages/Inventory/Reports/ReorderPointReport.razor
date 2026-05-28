@@ -1,0 +1,45 @@
+@page "/inventory/reports/reorder-point"
+@using ERPSystem.Application.Inventory.Reports.Queries
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h4" Class="mb-4">تقرير نقاط إعادة الطلب</MudText>
+
+@if (loading) { <MudProgressCircular Color="Color.Primary" Indeterminate="true" /> }
+else if (report == null || !report.Any()) { <MudAlert Severity="Severity.Success">جميع الأصناف فوق الحد الأدنى.</MudAlert> }
+else
+{
+    <MudAlert Severity="Severity.Warning" Class="mb-4">@report.Count صنف تحت حد إعادة الطلب</MudAlert>
+
+    <MudTable Items="@report" Hover="true" Striped="true" Elevation="2" Dense="true">
+        <HeaderContent>
+            <MudTh>الكود</MudTh>
+            <MudTh>الصنف</MudTh>
+            <MudTh Style="text-align:left">الرصيد الحالي</MudTh>
+            <MudTh Style="text-align:left">حد إعادة الطلب</MudTh>
+            <MudTh Style="text-align:left">كمية إعادة الطلب</MudTh>
+            <MudTh Style="text-align:left">العجز</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.ItemCode</MudTd>
+            <MudTd>@context.ItemName</MudTd>
+            <MudTd Style="text-align:left"><MudText Color="Color.Error">@context.CurrentStock.ToString("N2")</MudText></MudTd>
+            <MudTd Style="text-align:left">@context.ReorderPoint.ToString("N2")</MudTd>
+            <MudTd Style="text-align:left">@context.ReorderQuantity.ToString("N2")</MudTd>
+            <MudTd Style="text-align:left"><strong style="color:red;">@context.Deficit.ToString("N2")</strong></MudTd>
+        </RowTemplate>
+    </MudTable>
+}
+
+@code {
+    private bool loading = true;
+    private List<ReorderPointReportItem>? report;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { report = await Http.GetFromJsonAsync<List<ReorderPointReportItem>>("api/inventory/reports/reorder-point"); }
+        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
+        finally { loading = false; }
+    }
+}

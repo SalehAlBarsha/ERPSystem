@@ -1,0 +1,56 @@
+@page "/inventory/reports/slow-moving"
+@using ERPSystem.Application.Inventory.Reports.Queries
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h4" Class="mb-4">تقرير الأصناف الراكدة</MudText>
+
+<MudPaper Elevation="2" Class="pa-4 mb-4">
+    <div class="d-flex align-center gap-3">
+        <MudNumericField T="decimal" @bind-Value="daysThreshold" Label="عدد الأيام بدون حركة" Variant="Variant.Outlined" Min="1" Style="max-width:250px;" />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadData" StartIcon="@Icons.Material.Filled.Search">بحث</MudButton>
+    </div>
+</MudPaper>
+
+@if (loading) { <MudProgressCircular Color="Color.Primary" Indeterminate="true" /> }
+else if (report == null || !report.Any()) { <MudAlert Severity="Severity.Success">لا توجد أصناف راكدة.</MudAlert> }
+else
+{
+    <MudAlert Severity="Severity.Warning" Class="mb-4">@report.Count صنف بدون حركة لأكثر من @daysThreshold يوم</MudAlert>
+
+    <MudTable Items="@report" Hover="true" Striped="true" Elevation="2" Dense="true">
+        <HeaderContent>
+            <MudTh>الكود</MudTh>
+            <MudTh>الصنف</MudTh>
+            <MudTh Style="text-align:left">الرصيد</MudTh>
+            <MudTh Style="text-align:left">القيمة</MudTh>
+            <MudTh>آخر حركة</MudTh>
+            <MudTh Style="text-align:left">الأيام</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.ItemCode</MudTd>
+            <MudTd>@context.ItemName</MudTd>
+            <MudTd Style="text-align:left">@context.CurrentStock.ToString("N2")</MudTd>
+            <MudTd Style="text-align:left">@context.TotalValue.ToString("N2")</MudTd>
+            <MudTd>@(context.LastMovementDate?.ToString("yyyy-MM-dd") ?? "لم يتحرك")</MudTd>
+            <MudTd Style="text-align:left"><strong style="color:orange;">@context.DaysSinceLastMovement</strong></MudTd>
+        </RowTemplate>
+    </MudTable>
+}
+
+@code {
+    private bool loading = true;
+    private int daysThreshold = 90;
+    private List<SlowMovingReportItem>? report;
+
+    protected override async Task OnInitializedAsync() => await LoadData();
+
+    private async Task LoadData()
+    {
+        loading = true;
+        try { report = await Http.GetFromJsonAsync<List<SlowMovingReportItem>>($"api/inventory/reports/slow-moving?daysThreshold={daysThreshold}"); }
+        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
+        finally { loading = false; }
+    }
+}

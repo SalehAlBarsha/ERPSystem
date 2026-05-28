@@ -1,0 +1,152 @@
+@page "/inventory/item-categories"
+@using ERPSystem.Application.Inventory.ItemCategories.Commands
+@using ERPSystem.Application.Inventory.ItemCategories.DTOs
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<MudText Typo="Typo.h4" Class="mb-4">تصنيفات الأصناف</MudText>
+
+<MudPaper Elevation="2" Class="pa-4 mb-4">
+    <div class="d-flex align-center gap-3">
+        <MudText Typo="Typo.h6">شجرة التصنيفات</MudText>
+        <MudSpacer />
+        <AuthorizeView Policy="ItemCategories.Create" Context="authContext">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => OpenAdd(null))" StartIcon="@Icons.Material.Filled.Add">إضافة تصنيف رئيسي</MudButton>
+        </AuthorizeView>
+    </div>
+</MudPaper>
+
+@if (loading)
+{
+    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+}
+else if (flatList == null || !flatList.Any())
+{
+    <MudAlert Severity="Severity.Info">لم يتم إضافة أي تصنيفات بعد.</MudAlert>
+}
+else
+{
+    <MudPaper Elevation="2" Class="pa-4">
+        @foreach (var item in flatList)
+        {
+            <div style="padding-right: @(item.Level * 32)px; display: flex; align-items: center; padding-top: 8px; padding-bottom: 8px; border-bottom: 1px solid rgba(0,0,0,0.08);">
+                @if (item.HasChildren)
+                {
+                    <MudIcon Icon="@Icons.Material.Filled.FolderOpen" Color="Color.Warning" Class="me-2" />
+                }
+                else
+                {
+                    <MudIcon Icon="@Icons.Material.Filled.Label" Color="Color.Info" Class="me-2" />
+                }
+                <MudText Style="flex:1;">
+                    <strong>@item.Cat.Code</strong> - @item.Cat.NameAr
+                    @if (!string.IsNullOrEmpty(item.Cat.NameEn)) { <span style="color:gray; margin-right: 8px;">(@item.Cat.NameEn)</span> }
+                </MudText>
+                <MudChip T="string" Size="Size.Small" Color="@(item.Cat.IsActive ? Color.Success : Color.Error)">@(item.Cat.IsActive ? "نشط" : "غير نشط")</MudChip>
+                <AuthorizeView Policy="ItemCategories.Create" Context="authCtx2">
+                    <MudTooltip Text="إضافة تصنيف فرعي">
+                        <MudIconButton Icon="@Icons.Material.Filled.AddCircleOutline" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenAdd(item.Cat))" />
+                    </MudTooltip>
+                </AuthorizeView>
+                <AuthorizeView Policy="ItemCategories.Edit" Context="authCtx3">
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEdit(item.Cat))" />
+                </AuthorizeView>
+                <AuthorizeView Policy="ItemCategories.Delete" Context="authCtx4">
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteCat(item.Cat))" />
+                </AuthorizeView>
+            </div>
+        }
+    </MudPaper>
+}
+
+<MudDialog @bind-Visible="dialogVisible" Options="dialogOptions">
+    <TitleContent><MudText Typo="Typo.h6">@(isEdit ? "تعديل تصنيف" : "إضافة تصنيف")</MudText></TitleContent>
+    <DialogContent>
+        <MudGrid>
+            <MudItem xs="12" md="6"><MudTextField @bind-Value="model.Code" Label="الكود" Variant="Variant.Outlined" Required="true" /></MudItem>
+            <MudItem xs="12" md="6"><MudTextField @bind-Value="model.NameAr" Label="الاسم (عربي)" Variant="Variant.Outlined" Required="true" /></MudItem>
+            <MudItem xs="12" md="6"><MudTextField @bind-Value="model.NameEn" Label="الاسم (إنجليزي)" Variant="Variant.Outlined" /></MudItem>
+            @if (model.ParentName != null)
+            {
+                <MudItem xs="12" md="6">
+                    <MudTextField Value="@model.ParentName" Label="التصنيف الأب" Variant="Variant.Outlined" ReadOnly="true" />
+                </MudItem>
+            }
+            @if (isEdit)
+            {
+                <MudItem xs="12"><MudSwitch @bind-Value="model.IsActive" Label="نشط" Color="Color.Primary" /></MudItem>
+            }
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => dialogVisible = false)">إلغاء</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="@saving">@(saving ? "جاري الحفظ..." : "حفظ")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<ItemCategoryDto>? categories;
+    private List<FlatCategoryItem> flatList = new();
+    private bool loading = true, dialogVisible = false, isEdit = false, saving = false;
+    private CategoryModel model = new();
+    private DialogOptions dialogOptions = new() { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+
+    private class FlatCategoryItem { public ItemCategoryDto Cat { get; set; } = null!; public int Level { get; set; } public bool HasChildren { get; set; } }
+    private class CategoryModel { public int Id { get; set; } public string Code { get; set; } = ""; public string NameAr { get; set; } = ""; public string NameEn { get; set; } = ""; public int? ParentCategoryId { get; set; } public string? ParentName { get; set; } public bool IsActive { get; set; } = true; }
+
+    protected override async Task OnInitializedAsync() => await LoadData();
+
+    private async Task LoadData()
+    {
+        loading = true;
+        try
+        {
+            categories = await Http.GetFromJsonAsync<List<ItemCategoryDto>>("api/inventory/item-categories");
+            flatList = new();
+            if (categories != null) FlattenTree(categories, 0);
+        }
+        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
+        finally { loading = false; }
+    }
+
+    private void FlattenTree(List<ItemCategoryDto> cats, int level)
+    {
+        foreach (var c in cats)
+        {
+            flatList.Add(new FlatCategoryItem { Cat = c, Level = level, HasChildren = c.SubCategories.Any() });
+            FlattenTree(c.SubCategories, level + 1);
+        }
+    }
+
+    private void OpenAdd(ItemCategoryDto? parent) { isEdit = false; model = new() { ParentCategoryId = parent?.Id, ParentName = parent?.NameAr }; dialogVisible = true; }
+    private void OpenEdit(ItemCategoryDto c) { isEdit = true; model = new() { Id = c.Id, Code = c.Code, NameAr = c.NameAr, NameEn = c.NameEn, ParentCategoryId = c.ParentCategoryId, ParentName = c.ParentCategoryName, IsActive = c.IsActive }; dialogVisible = true; }
+
+    private async Task Save()
+    {
+        saving = true;
+        try
+        {
+            HttpResponseMessage response;
+            if (isEdit) response = await Http.PutAsJsonAsync($"api/inventory/item-categories/{model.Id}", new UpdateItemCategoryCommand { Code = model.Code, NameAr = model.NameAr, NameEn = model.NameEn, ParentCategoryId = model.ParentCategoryId, IsActive = model.IsActive });
+            else response = await Http.PostAsJsonAsync("api/inventory/item-categories", new CreateItemCategoryCommand { Code = model.Code, NameAr = model.NameAr, NameEn = model.NameEn, ParentCategoryId = model.ParentCategoryId });
+
+            if (response.IsSuccessStatusCode) { Snackbar.Add(isEdit ? "تم التعديل" : "تمت الإضافة", Severity.Success); dialogVisible = false; await LoadData(); }
+            else { var err = await response.Content.ReadFromJsonAsync<Dictionary<string, string>>(); Snackbar.Add(err?["Error"] ?? "خطأ", Severity.Error); }
+        }
+        catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+        finally { saving = false; }
+    }
+
+    private async Task DeleteCat(ItemCategoryDto c)
+    {
+        bool? confirm = await DialogService.ShowMessageBoxAsync("حذف", $"هل تريد حذف التصنيف {c.NameAr}؟", yesText: "حذف", cancelText: "إلغاء");
+        if (confirm == true)
+        {
+            var response = await Http.DeleteAsync($"api/inventory/item-categories/{c.Id}");
+            if (response.IsSuccessStatusCode) { Snackbar.Add("تم الحذف", Severity.Success); await LoadData(); }
+            else { var err = await response.Content.ReadFromJsonAsync<Dictionary<string, string>>(); Snackbar.Add(err?["Error"] ?? "فشل", Severity.Error); }
+        }
+    }
+}

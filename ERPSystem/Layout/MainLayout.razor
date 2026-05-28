@@ -116,8 +116,10 @@
                     <span class="erp-dock-tooltip">المالية</span>
                     <MudIcon Icon="@Icons.Material.Filled.AttachMoney" />
                 </button>
+            </AuthorizeView>
+            <AuthorizeView Policy="Items.View">
                 <button class="erp-dock-item @(_selectedModule == "inventory" ? "active" : "")"
-                        @onclick='@(() => NavigateTo("under-development?module=inventory"))'>
+                        @onclick='@(() => NavigateTo("inventory"))'>
                     <span class="erp-dock-tooltip">المخزون</span>
                     <MudIcon Icon="@Icons.Material.Filled.Inventory2" />
                 </button>

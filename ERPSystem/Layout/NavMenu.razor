@@ -266,6 +266,118 @@ else if (CurrentModule == "procurement")
         </a>
     </AuthorizeView>
 }
+else if (CurrentModule == "inventory")
+{
+    <div class="erp-nav-label">العمليات</div>
+    <AuthorizeView Policy="Items.View">
+        <a href="/inventory" class="erp-nav-item @IsActive("/inventory", true)">
+            <MudIcon Icon="@Icons.Material.Filled.Dashboard" class="nav-icon" Size="Size.Small" />
+            <span>لوحة التحكم</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="GoodsReceipt.View">
+        <a href="/inventory/goods-receipt" class="erp-nav-item @IsActive("/inventory/goods-receipt")">
+            <MudIcon Icon="@Icons.Material.Filled.MoveToInbox" class="nav-icon" Size="Size.Small" />
+            <span>أذونات الاستلام</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="GoodsIssue.View">
+        <a href="/inventory/goods-issue" class="erp-nav-item @IsActive("/inventory/goods-issue")">
+            <MudIcon Icon="@Icons.Material.Filled.Outbox" class="nav-icon" Size="Size.Small" />
+            <span>أذونات الصرف</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="StockTransfer.View">
+        <a href="/inventory/stock-transfer" class="erp-nav-item @IsActive("/inventory/stock-transfer")">
+            <MudIcon Icon="@Icons.Material.Filled.SwapHoriz" class="nav-icon" Size="Size.Small" />
+            <span>التحويلات</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="StockTransfer.Accept">
+        <a href="/inventory/pending-transfers" class="erp-nav-item @IsActive("/inventory/pending-transfers")">
+            <MudIcon Icon="@Icons.Material.Filled.PendingActions" class="nav-icon" Size="Size.Small" />
+            <span>التحويلات الواردة</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="InventoryAdjustment.View">
+        <a href="/inventory/adjustment" class="erp-nav-item @IsActive("/inventory/adjustment")">
+            <MudIcon Icon="@Icons.Material.Filled.Tune" class="nav-icon" Size="Size.Small" />
+            <span>التسويات الجردية</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="PurchaseReturn.View">
+        <a href="/inventory/purchase-return" class="erp-nav-item @IsActive("/inventory/purchase-return")">
+            <MudIcon Icon="@Icons.Material.Filled.AssignmentReturn" class="nav-icon" Size="Size.Small" />
+            <span>مرتد المشتريات</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="SalesReturn.View">
+        <a href="/inventory/sales-return" class="erp-nav-item @IsActive("/inventory/sales-return")">
+            <MudIcon Icon="@Icons.Material.Filled.KeyboardReturn" class="nav-icon" Size="Size.Small" />
+            <span>مرتد المبيعات</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="OpeningBalance.View">
+        <a href="/inventory/opening-balance" class="erp-nav-item @IsActive("/inventory/opening-balance")">
+            <MudIcon Icon="@Icons.Material.Filled.PlaylistAdd" class="nav-icon" Size="Size.Small" />
+            <span>الأرصدة الافتتاحية</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="Items.View">
+        <a href="/inventory/movements" class="erp-nav-item @IsActive("/inventory/movements")">
+            <MudIcon Icon="@Icons.Material.Filled.History" class="nav-icon" Size="Size.Small" />
+            <span>جميع الحركات</span>
+        </a>
+    </AuthorizeView>
+
+    <div class="erp-nav-divider"></div>
+    <div class="erp-nav-label">التقارير</div>
+    <AuthorizeView Policy="InventoryReports.View">
+        <a href="/inventory/reports/stock-balance" class="erp-nav-item @IsActive("/inventory/reports/stock-balance")">
+            <MudIcon Icon="@Icons.Material.Filled.Inventory" class="nav-icon" Size="Size.Small" />
+            <span>أرصدة المخزون</span>
+        </a>
+        <a href="/inventory/reports/item-movement" class="erp-nav-item @IsActive("/inventory/reports/item-movement")">
+            <MudIcon Icon="@Icons.Material.Filled.Timeline" class="nav-icon" Size="Size.Small" />
+            <span>حركة الأصناف</span>
+        </a>
+        <a href="/inventory/reports/reorder-point" class="erp-nav-item @IsActive("/inventory/reports/reorder-point")">
+            <MudIcon Icon="@Icons.Material.Filled.Warning" class="nav-icon" Size="Size.Small" />
+            <span>نقاط إعادة الطلب</span>
+        </a>
+        <a href="/inventory/reports/slow-moving" class="erp-nav-item @IsActive("/inventory/reports/slow-moving")">
+            <MudIcon Icon="@Icons.Material.Filled.HourglassBottom" class="nav-icon" Size="Size.Small" />
+            <span>الأصناف الراكدة</span>
+        </a>
+    </AuthorizeView>
+
+    <div class="erp-nav-divider"></div>
+    <div class="erp-nav-label">الإعدادات</div>
+    <AuthorizeView Policy="Items.View">
+        <a href="/inventory/items" class="erp-nav-item @IsActive("/inventory/items")">
+            <MudIcon Icon="@Icons.Material.Filled.Widgets" class="nav-icon" Size="Size.Small" />
+            <span>الأصناف</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="ItemCategories.View">
+        <a href="/inventory/item-categories" class="erp-nav-item @IsActive("/inventory/item-categories")">
+            <MudIcon Icon="@Icons.Material.Filled.Category" class="nav-icon" Size="Size.Small" />
+            <span>تصنيفات الأصناف</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="UnitsOfMeasure.View">
+        <a href="/inventory/units-of-measure" class="erp-nav-item @IsActive("/inventory/units-of-measure")">
+            <MudIcon Icon="@Icons.Material.Filled.Straighten" class="nav-icon" Size="Size.Small" />
+            <span>وحدات القياس</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="Warehouses.View">
+        <a href="/inventory/warehouses" class="erp-nav-item @IsActive("/inventory/warehouses")">
+            <MudIcon Icon="@Icons.Material.Filled.Warehouse" class="nav-icon" Size="Size.Small" />
+            <span>المستودعات</span>
+        </a>
+    </AuthorizeView>
+}
 else
 {
     <div style="padding: 24px 16px; text-align: center;">

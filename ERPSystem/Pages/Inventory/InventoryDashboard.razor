@@ -1,0 +1,149 @@
+@page "/inventory"
+@using ERPSystem.Application.Inventory.Reports.Queries
+@using ERPSystem.Application.Inventory.Movements.DTOs
+@using ERPSystem.Domain.Inventory.Enums
+@inject HttpClient Http
+@inject NavigationManager NavigationManager
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h4" Class="mb-4">لوحة تحكم المخزون</MudText>
+
+@if (loading)
+{
+    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+}
+else
+{
+    <MudGrid>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Elevation="2" Class="pa-4" Style="border-right: 4px solid var(--mud-palette-primary);">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">إجمالي الأصناف</MudText>
+                <MudText Typo="Typo.h5" Class="mt-1">@totalItems</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Elevation="2" Class="pa-4" Style="border-right: 4px solid var(--mud-palette-success);">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">إجمالي قيمة المخزون</MudText>
+                <MudText Typo="Typo.h5" Class="mt-1">@totalValue.ToString("N2")</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Elevation="2" Class="pa-4" Style="border-right: 4px solid var(--mud-palette-warning);">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">تحويلات معلقة</MudText>
+                <MudText Typo="Typo.h5" Class="mt-1">@pendingTransfers</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Elevation="2" Class="pa-4" Style="border-right: 4px solid var(--mud-palette-error);">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">أصناف تحت الحد الأدنى</MudText>
+                <MudText Typo="Typo.h5" Class="mt-1">@belowReorderPoint</MudText>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudGrid Class="mt-4">
+        <MudItem xs="12" md="6">
+            <MudPaper Elevation="2" Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-3">آخر الحركات</MudText>
+                @if (recentMovements != null && recentMovements.Any())
+                {
+                    <MudTable Items="@recentMovements" Hover="true" Dense="true" Elevation="0">
+                        <HeaderContent>
+                            <MudTh>الرقم</MudTh>
+                            <MudTh>النوع</MudTh>
+                            <MudTh>الحالة</MudTh>
+                            <MudTh>التاريخ</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd>
+                                <MudLink Href="@($"/inventory/movements/{context.Id}")">@context.MovementNumber</MudLink>
+                            </MudTd>
+                            <MudTd>@context.MovementTypeName</MudTd>
+                            <MudTd>
+                                <MudChip T="string" Size="Size.Small" Color="@GetStatusColor(context.Status)">@context.StatusName</MudChip>
+                            </MudTd>
+                            <MudTd>@context.MovementDate.ToString("yyyy-MM-dd")</MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                }
+                else
+                {
+                    <MudText Color="Color.Secondary">لا توجد حركات.</MudText>
+                }
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="6">
+            <MudPaper Elevation="2" Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-3">أصناف تحتاج إعادة طلب</MudText>
+                @if (reorderItems != null && reorderItems.Any())
+                {
+                    <MudTable Items="@reorderItems" Hover="true" Dense="true" Elevation="0">
+                        <HeaderContent>
+                            <MudTh>الكود</MudTh>
+                            <MudTh>الصنف</MudTh>
+                            <MudTh>الرصيد</MudTh>
+                            <MudTh>الحد الأدنى</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd>@context.ItemCode</MudTd>
+                            <MudTd>@context.ItemName</MudTd>
+                            <MudTd>
+                                <MudText Color="Color.Error">@context.CurrentStock.ToString("N2")</MudText>
+                            </MudTd>
+                            <MudTd>@context.ReorderPoint.ToString("N2")</MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                }
+                else
+                {
+                    <MudText Color="Color.Secondary">جميع الأصناف فوق الحد الأدنى.</MudText>
+                }
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    private bool loading = true;
+    private int totalItems;
+    private decimal totalValue;
+    private int pendingTransfers;
+    private int belowReorderPoint;
+    private List<InventoryMovementDto>? recentMovements;
+    private List<ReorderPointReportItem>? reorderItems;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var itemsTask = Http.GetFromJsonAsync<List<Application.Inventory.Items.DTOs.ItemDto>>("api/inventory/items");
+            var movementsTask = Http.GetFromJsonAsync<List<InventoryMovementDto>>("api/inventory/movements");
+            var reorderTask = Http.GetFromJsonAsync<List<ReorderPointReportItem>>("api/inventory/reports/reorder-point");
+            var pendingTask = Http.GetFromJsonAsync<List<InventoryMovementDto>>("api/inventory/movements/pending-transfers");
+
+            await Task.WhenAll(itemsTask, movementsTask, reorderTask, pendingTask);
+
+            var items = itemsTask.Result;
+            totalItems = items?.Count ?? 0;
+            totalValue = items?.Sum(i => i.TotalValue) ?? 0;
+
+            recentMovements = movementsTask.Result?.Take(10).ToList();
+            reorderItems = reorderTask.Result?.Take(10).ToList();
+            belowReorderPoint = reorderTask.Result?.Count ?? 0;
+            pendingTransfers = pendingTask.Result?.Count ?? 0;
+        }
+        catch { }
+        finally { loading = false; }
+    }
+
+    private Color GetStatusColor(MovementStatus status) => status switch
+    {
+        MovementStatus.Draft => Color.Default,
+        MovementStatus.Pending => Color.Warning,
+        MovementStatus.Approved => Color.Info,
+        MovementStatus.Posted => Color.Success,
+        MovementStatus.Rejected => Color.Error,
+        MovementStatus.Cancelled => Color.Dark,
+        _ => Color.Default
+    };
+}

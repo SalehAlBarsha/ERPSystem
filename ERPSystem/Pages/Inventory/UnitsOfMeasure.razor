@@ -1,0 +1,126 @@
+@page "/inventory/units-of-measure"
+@using ERPSystem.Application.Inventory.UnitsOfMeasure.Commands
+@using ERPSystem.Application.Inventory.UnitsOfMeasure.DTOs
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<MudText Typo="Typo.h4" Class="mb-4">وحدات القياس</MudText>
+
+<MudPaper Elevation="2" Class="pa-4 mb-4">
+    <div class="d-flex align-center gap-3">
+        <MudText Typo="Typo.h6">إدارة وحدات القياس</MudText>
+        <MudSpacer />
+        <MudTextField @bind-Value="searchString" Placeholder="بحث..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Style="max-width:300px;" Immediate="true" Clearable="true" />
+        <AuthorizeView Policy="UnitsOfMeasure.Create" Context="authContext">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OpenAdd" StartIcon="@Icons.Material.Filled.Add">إضافة وحدة</MudButton>
+        </AuthorizeView>
+    </div>
+</MudPaper>
+
+@if (loading)
+{
+    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+}
+else if (items == null || !items.Any())
+{
+    <MudAlert Severity="Severity.Info">لم يتم إضافة وحدات قياس بعد.</MudAlert>
+}
+else
+{
+    <MudTable Items="@items" Hover="true" Striped="true" Elevation="2" Filter="new Func<UnitOfMeasureDto, bool>(FilterFunc)">
+        <HeaderContent>
+            <MudTh>الكود</MudTh>
+            <MudTh>الاسم (عربي)</MudTh>
+            <MudTh>الاسم (إنجليزي)</MudTh>
+            <MudTh>الحالة</MudTh>
+            <MudTh>الإجراءات</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.Code</MudTd>
+            <MudTd>@context.NameAr</MudTd>
+            <MudTd>@context.NameEn</MudTd>
+            <MudTd><MudChip T="string" Color="@(context.IsActive ? Color.Success : Color.Error)" Size="Size.Small">@(context.IsActive ? "نشط" : "غير نشط")</MudChip></MudTd>
+            <MudTd>
+                <AuthorizeView Policy="UnitsOfMeasure.Edit" Context="authContext">
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEdit(context))" />
+                </AuthorizeView>
+                <AuthorizeView Policy="UnitsOfMeasure.Delete" Context="authContext">
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => Delete(context))" />
+                </AuthorizeView>
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+}
+
+<MudDialog @bind-Visible="dialogVisible" Options="dialogOptions">
+    <TitleContent><MudText Typo="Typo.h6">@(isEdit ? "تعديل وحدة قياس" : "إضافة وحدة قياس")</MudText></TitleContent>
+    <DialogContent>
+        <MudGrid>
+            <MudItem xs="12" md="4"><MudTextField @bind-Value="model.Code" Label="الكود" Variant="Variant.Outlined" Required="true" /></MudItem>
+            <MudItem xs="12" md="4"><MudTextField @bind-Value="model.NameAr" Label="الاسم (عربي)" Variant="Variant.Outlined" Required="true" /></MudItem>
+            <MudItem xs="12" md="4"><MudTextField @bind-Value="model.NameEn" Label="الاسم (إنجليزي)" Variant="Variant.Outlined" /></MudItem>
+            @if (isEdit)
+            {
+                <MudItem xs="12"><MudSwitch @bind-Value="model.IsActive" Label="نشط" Color="Color.Primary" /></MudItem>
+            }
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => dialogVisible = false)">إلغاء</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="@saving">@(saving ? "جاري الحفظ..." : "حفظ")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<UnitOfMeasureDto>? items;
+    private bool loading = true, dialogVisible = false, isEdit = false, saving = false;
+    private string searchString = "";
+    private UomModel model = new();
+    private DialogOptions dialogOptions = new() { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+
+    private class UomModel { public int Id { get; set; } public string Code { get; set; } = ""; public string NameAr { get; set; } = ""; public string NameEn { get; set; } = ""; public bool IsActive { get; set; } = true; }
+
+    private bool FilterFunc(UnitOfMeasureDto e) => string.IsNullOrWhiteSpace(searchString) || e.Code.Contains(searchString, StringComparison.OrdinalIgnoreCase) || e.NameAr.Contains(searchString, StringComparison.OrdinalIgnoreCase);
+
+    protected override async Task OnInitializedAsync() => await LoadData();
+
+    private async Task LoadData()
+    {
+        loading = true;
+        try { items = await Http.GetFromJsonAsync<List<UnitOfMeasureDto>>("api/inventory/units-of-measure"); }
+        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
+        finally { loading = false; }
+    }
+
+    private void OpenAdd() { isEdit = false; model = new(); dialogVisible = true; }
+    private void OpenEdit(UnitOfMeasureDto u) { isEdit = true; model = new() { Id = u.Id, Code = u.Code, NameAr = u.NameAr, NameEn = u.NameEn, IsActive = u.IsActive }; dialogVisible = true; }
+
+    private async Task Save()
+    {
+        saving = true;
+        try
+        {
+            HttpResponseMessage response;
+            if (isEdit) response = await Http.PutAsJsonAsync($"api/inventory/units-of-measure/{model.Id}", new UpdateUnitOfMeasureCommand { Code = model.Code, NameAr = model.NameAr, NameEn = model.NameEn, IsActive = model.IsActive });
+            else response = await Http.PostAsJsonAsync("api/inventory/units-of-measure", new CreateUnitOfMeasureCommand { Code = model.Code, NameAr = model.NameAr, NameEn = model.NameEn });
+
+            if (response.IsSuccessStatusCode) { Snackbar.Add(isEdit ? "تم التعديل" : "تمت الإضافة", Severity.Success); dialogVisible = false; await LoadData(); }
+            else { var err = await response.Content.ReadFromJsonAsync<Dictionary<string, string>>(); Snackbar.Add(err?["Error"] ?? "خطأ", Severity.Error); }
+        }
+        catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+        finally { saving = false; }
+    }
+
+    private async Task Delete(UnitOfMeasureDto u)
+    {
+        bool? confirm = await DialogService.ShowMessageBoxAsync("حذف", $"هل تريد حذف وحدة القياس {u.NameAr}؟", yesText: "حذف", cancelText: "إلغاء");
+        if (confirm == true)
+        {
+            var response = await Http.DeleteAsync($"api/inventory/units-of-measure/{u.Id}");
+            if (response.IsSuccessStatusCode) { Snackbar.Add("تم الحذف", Severity.Success); await LoadData(); }
+            else { var err = await response.Content.ReadFromJsonAsync<Dictionary<string, string>>(); Snackbar.Add(err?["Error"] ?? "فشل", Severity.Error); }
+        }
+    }
+}

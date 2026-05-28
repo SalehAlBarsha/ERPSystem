@@ -1,0 +1,93 @@
+@page "/inventory/reports/stock-balance"
+@using ERPSystem.Application.Inventory.Reports.Queries
+@using ERPSystem.Application.Inventory.Warehouses.DTOs
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h4" Class="mb-4">تقرير أرصدة المخزون</MudText>
+
+<MudPaper Elevation="2" Class="pa-4 mb-4">
+    <MudGrid>
+        <MudItem xs="12" md="4">
+            <MudSelect T="int?" @bind-Value="filterWarehouseId" Label="المستودع" Variant="Variant.Outlined" Clearable="true">
+                @foreach (var w in warehouses) { <MudSelectItem T="int?" Value="@((int?)w.Id)">@w.NameAr</MudSelectItem> }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudTextField @bind-Value="searchString" Placeholder="بحث..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Immediate="true" />
+        </MudItem>
+        <MudItem xs="12" md="4" Class="d-flex align-end">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadData" StartIcon="@Icons.Material.Filled.Refresh">تحديث</MudButton>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+@if (loading) { <MudProgressCircular Color="Color.Primary" Indeterminate="true" /> }
+else if (report == null || !report.Any()) { <MudAlert Severity="Severity.Info">لا توجد أرصدة.</MudAlert> }
+else
+{
+    <MudPaper Elevation="2" Class="pa-4 mb-4">
+        <MudGrid>
+            <MudItem xs="12" md="4"><MudText Typo="Typo.subtitle2">إجمالي الأصناف: <strong>@report.Select(r => r.ItemId).Distinct().Count()</strong></MudText></MudItem>
+            <MudItem xs="12" md="4"><MudText Typo="Typo.subtitle2">إجمالي الكمية: <strong>@report.Sum(r => r.Quantity).ToString("N2")</strong></MudText></MudItem>
+            <MudItem xs="12" md="4"><MudText Typo="Typo.subtitle2">إجمالي القيمة: <strong>@report.Sum(r => r.TotalValue).ToString("N2")</strong></MudText></MudItem>
+        </MudGrid>
+    </MudPaper>
+
+    <MudTable Items="@report" Hover="true" Striped="true" Elevation="2" Dense="true" Filter="new Func<StockBalanceReportItem, bool>(FilterFunc)">
+        <HeaderContent>
+            <MudTh>الكود</MudTh>
+            <MudTh>الصنف</MudTh>
+            <MudTh>التصنيف</MudTh>
+            <MudTh>المستودع</MudTh>
+            <MudTh>الوحدة</MudTh>
+            <MudTh Style="text-align:left">الكمية</MudTh>
+            <MudTh Style="text-align:left">المحجوز</MudTh>
+            <MudTh Style="text-align:left">المتاح</MudTh>
+            <MudTh Style="text-align:left">م. التكلفة</MudTh>
+            <MudTh Style="text-align:left">القيمة</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.ItemCode</MudTd>
+            <MudTd>@context.ItemName</MudTd>
+            <MudTd>@(context.CategoryName ?? "-")</MudTd>
+            <MudTd>@context.WarehouseName</MudTd>
+            <MudTd>@context.UOMName</MudTd>
+            <MudTd Style="text-align:left">@context.Quantity.ToString("N2")</MudTd>
+            <MudTd Style="text-align:left">@context.ReservedQuantity.ToString("N2")</MudTd>
+            <MudTd Style="text-align:left">@context.AvailableQuantity.ToString("N2")</MudTd>
+            <MudTd Style="text-align:left">@context.AverageCost.ToString("N2")</MudTd>
+            <MudTd Style="text-align:left"><strong>@context.TotalValue.ToString("N2")</strong></MudTd>
+        </RowTemplate>
+    </MudTable>
+}
+
+@code {
+    private bool loading = true;
+    private List<StockBalanceReportItem>? report;
+    private List<WarehouseDto> warehouses = new();
+    private int? filterWarehouseId;
+    private string searchString = "";
+
+    private bool FilterFunc(StockBalanceReportItem e) => string.IsNullOrWhiteSpace(searchString) || e.ItemCode.Contains(searchString, StringComparison.OrdinalIgnoreCase) || e.ItemName.Contains(searchString, StringComparison.OrdinalIgnoreCase);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses") ?? new(); } catch { }
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        loading = true;
+        try
+        {
+            var url = "api/inventory/reports/stock-balance";
+            if (filterWarehouseId.HasValue) url += $"?warehouseId={filterWarehouseId}";
+            report = await Http.GetFromJsonAsync<List<StockBalanceReportItem>>(url);
+        }
+        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
+        finally { loading = false; }
+    }
+}
