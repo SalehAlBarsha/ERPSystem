@@ -1,0 +1,148 @@
+using ERPSystem.Application.Common.Interfaces;
+using ERPSystem.Domain.Inventory.Entities;
+using ERPSystem.Domain.Inventory.Enums;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace ERPSystem.Application.Inventory.Items.Commands;
+
+public class CreateItemCommand : IRequest<int>
+{
+    public string ItemCode { get; set; } = string.Empty;
+    public string NameAr { get; set; } = string.Empty;
+    public string NameEn { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public string? Barcode { get; set; }
+    public ItemType ItemType { get; set; }
+    public int? CategoryId { get; set; }
+    public int PrimaryUOMId { get; set; }
+    public int? SecondaryUOMId { get; set; }
+    public decimal ConversionFactor { get; set; } = 1;
+    public decimal ReorderPoint { get; set; }
+    public decimal ReorderQuantity { get; set; }
+    public decimal MaxStock { get; set; }
+    public bool TrackInventory { get; set; } = true;
+}
+
+public class CreateItemCommandHandler : IRequestHandler<CreateItemCommand, int>
+{
+    private readonly IERPDbContext _context;
+    public CreateItemCommandHandler(IERPDbContext context) => _context = context;
+
+    public async Task<int> Handle(CreateItemCommand request, CancellationToken cancellationToken)
+    {
+        if (await _context.Items.AnyAsync(i => i.ItemCode == request.ItemCode, cancellationToken))
+            throw new Exception("كود الصنف موجود مسبقاً.");
+
+        if (!string.IsNullOrEmpty(request.Barcode) && await _context.Items.AnyAsync(i => i.Barcode == request.Barcode, cancellationToken))
+            throw new Exception("الباركود موجود مسبقاً.");
+
+        var entity = new Item
+        {
+            ItemCode = request.ItemCode,
+            NameAr = request.NameAr,
+            NameEn = request.NameEn,
+            Description = request.Description,
+            Barcode = request.Barcode,
+            ItemType = request.ItemType,
+            CategoryId = request.CategoryId,
+            PrimaryUOMId = request.PrimaryUOMId,
+            SecondaryUOMId = request.SecondaryUOMId,
+            ConversionFactor = request.ConversionFactor,
+            ReorderPoint = request.ReorderPoint,
+            ReorderQuantity = request.ReorderQuantity,
+            MaxStock = request.MaxStock,
+            TrackInventory = request.TrackInventory,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        _context.Items.Add(entity);
+        await _context.SaveChangesAsync(cancellationToken);
+        return entity.Id;
+    }
+}
+
+public class UpdateItemCommand : IRequest<bool>
+{
+    public int Id { get; set; }
+    public string ItemCode { get; set; } = string.Empty;
+    public string NameAr { get; set; } = string.Empty;
+    public string NameEn { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public string? Barcode { get; set; }
+    public ItemType ItemType { get; set; }
+    public int? CategoryId { get; set; }
+    public int PrimaryUOMId { get; set; }
+    public int? SecondaryUOMId { get; set; }
+    public decimal ConversionFactor { get; set; } = 1;
+    public decimal ReorderPoint { get; set; }
+    public decimal ReorderQuantity { get; set; }
+    public decimal MaxStock { get; set; }
+    public bool IsActive { get; set; }
+    public bool TrackInventory { get; set; }
+}
+
+public class UpdateItemCommandHandler : IRequestHandler<UpdateItemCommand, bool>
+{
+    private readonly IERPDbContext _context;
+    public UpdateItemCommandHandler(IERPDbContext context) => _context = context;
+
+    public async Task<bool> Handle(UpdateItemCommand request, CancellationToken cancellationToken)
+    {
+        var entity = await _context.Items.FindAsync(new object[] { request.Id }, cancellationToken)
+            ?? throw new Exception("الصنف غير موجود.");
+
+        if (await _context.Items.AnyAsync(i => i.ItemCode == request.ItemCode && i.Id != request.Id, cancellationToken))
+            throw new Exception("كود الصنف موجود مسبقاً.");
+
+        if (!string.IsNullOrEmpty(request.Barcode) && await _context.Items.AnyAsync(i => i.Barcode == request.Barcode && i.Id != request.Id, cancellationToken))
+            throw new Exception("الباركود موجود مسبقاً.");
+
+        entity.ItemCode = request.ItemCode;
+        entity.NameAr = request.NameAr;
+        entity.NameEn = request.NameEn;
+        entity.Description = request.Description;
+        entity.Barcode = request.Barcode;
+        entity.ItemType = request.ItemType;
+        entity.CategoryId = request.CategoryId;
+        entity.PrimaryUOMId = request.PrimaryUOMId;
+        entity.SecondaryUOMId = request.SecondaryUOMId;
+        entity.ConversionFactor = request.ConversionFactor;
+        entity.ReorderPoint = request.ReorderPoint;
+        entity.ReorderQuantity = request.ReorderQuantity;
+        entity.MaxStock = request.MaxStock;
+        entity.IsActive = request.IsActive;
+        entity.TrackInventory = request.TrackInventory;
+        entity.UpdatedAt = DateTime.UtcNow;
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+}
+
+public class DeleteItemCommand : IRequest<bool>
+{
+    public int Id { get; set; }
+}
+
+public class DeleteItemCommandHandler : IRequestHandler<DeleteItemCommand, bool>
+{
+    private readonly IERPDbContext _context;
+    public DeleteItemCommandHandler(IERPDbContext context) => _context = context;
+
+    public async Task<bool> Handle(DeleteItemCommand request, CancellationToken cancellationToken)
+    {
+        var entity = await _context.Items.FindAsync(new object[] { request.Id }, cancellationToken)
+            ?? throw new Exception("الصنف غير موجود.");
+
+        if (await _context.InventoryMovementLines.AnyAsync(l => l.ItemId == request.Id, cancellationToken))
+            throw new Exception("لا يمكن حذف صنف مرتبط بحركات مخزنية.");
+
+        if (await _context.ItemWarehouseBalances.AnyAsync(b => b.ItemId == request.Id && b.Quantity > 0, cancellationToken))
+            throw new Exception("لا يمكن حذف صنف يحتوي على أرصدة.");
+
+        _context.Items.Remove(entity);
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+}

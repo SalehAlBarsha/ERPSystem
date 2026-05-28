@@ -2,6 +2,7 @@ using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Accounting.Entities;
 using ERPSystem.Domain.HR.Entities;
 using ERPSystem.Domain.Identity.Entities;
+using ERPSystem.Domain.Inventory.Entities;
 using ERPSystem.Domain.System.Entities;
 using Microsoft.EntityFrameworkCore;
 using System;
@@ -66,6 +67,16 @@ public class ERPDbContext : DbContext, IERPDbContext
     public DbSet<VendorCategory> VendorCategories => Set<VendorCategory>();
     public DbSet<UserCustomerCategory> UserCustomerCategories => Set<UserCustomerCategory>();
     public DbSet<UserVendorCategory> UserVendorCategories => Set<UserVendorCategory>();
+
+    // Inventory DbSets
+    public DbSet<ItemCategory> ItemCategories => Set<ItemCategory>();
+    public DbSet<UnitOfMeasure> UnitsOfMeasure => Set<UnitOfMeasure>();
+    public DbSet<Warehouse> Warehouses => Set<Warehouse>();
+    public DbSet<Item> Items => Set<Item>();
+    public DbSet<InventoryMovement> InventoryMovements => Set<InventoryMovement>();
+    public DbSet<InventoryMovementLine> InventoryMovementLines => Set<InventoryMovementLine>();
+    public DbSet<ItemWarehouseBalance> ItemWarehouseBalances => Set<ItemWarehouseBalance>();
+    public DbSet<UserWarehouse> UserWarehouses => Set<UserWarehouse>();
 
     // Identity & System DbSets
     public DbSet<AppUser> AppUsers => Set<AppUser>();
@@ -139,6 +150,7 @@ public class ERPDbContext : DbContext, IERPDbContext
         modelBuilder.Entity<UserAccount>().HasKey(x => new { x.UserId, x.AccountId });
         modelBuilder.Entity<UserCustomer>().HasKey(x => new { x.UserId, x.CustomerId });
         modelBuilder.Entity<UserVendor>().HasKey(x => new { x.UserId, x.VendorId });
+        modelBuilder.Entity<UserWarehouse>().HasKey(x => new { x.UserId, x.WarehouseId });
 
         modelBuilder.Entity<UserRefreshToken>(entity =>
         {

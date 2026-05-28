@@ -1,6 +1,7 @@
 using ERPSystem.Domain.Accounting.Entities;
 using ERPSystem.Domain.HR.Entities;
 using ERPSystem.Domain.Identity.Entities;
+using ERPSystem.Domain.Inventory.Entities;
 using ERPSystem.Domain.System.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -58,6 +59,16 @@ public interface IERPDbContext
     DbSet<AttendanceCorrection> AttendanceCorrections { get; }
     DbSet<BiometricDevice> BiometricDevices { get; }
     DbSet<EmployeePositionHistory> EmployeePositionHistories { get; }
+    
+    // Inventory DbSets
+    DbSet<ItemCategory> ItemCategories { get; }
+    DbSet<UnitOfMeasure> UnitsOfMeasure { get; }
+    DbSet<Warehouse> Warehouses { get; }
+    DbSet<Item> Items { get; }
+    DbSet<InventoryMovement> InventoryMovements { get; }
+    DbSet<InventoryMovementLine> InventoryMovementLines { get; }
+    DbSet<ItemWarehouseBalance> ItemWarehouseBalances { get; }
+    DbSet<UserWarehouse> UserWarehouses { get; }
     
     Task<int> SaveChangesAsync(CancellationToken cancellationToken);
 }

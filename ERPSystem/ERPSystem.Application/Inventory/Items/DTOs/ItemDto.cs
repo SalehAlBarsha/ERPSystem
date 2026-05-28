@@ -1,0 +1,60 @@
+using ERPSystem.Domain.Inventory.Enums;
+
+namespace ERPSystem.Application.Inventory.Items.DTOs;
+
+public class ItemDto
+{
+    public int Id { get; set; }
+    public string ItemCode { get; set; } = string.Empty;
+    public string NameAr { get; set; } = string.Empty;
+    public string NameEn { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public string? Barcode { get; set; }
+    public ItemType ItemType { get; set; }
+    public string ItemTypeName => ItemType switch
+    {
+        ItemType.RawMaterial => "مواد خام",
+        ItemType.FinishedProduct => "منتجات تامة",
+        ItemType.SparePart => "قطع غيار",
+        ItemType.OfficeSupply => "مستلزمات مكتبية",
+        ItemType.Service => "خدمات",
+        _ => ""
+    };
+
+    public int? CategoryId { get; set; }
+    public string? CategoryName { get; set; }
+
+    public int PrimaryUOMId { get; set; }
+    public string PrimaryUOMName { get; set; } = string.Empty;
+    public int? SecondaryUOMId { get; set; }
+    public string? SecondaryUOMName { get; set; }
+    public decimal ConversionFactor { get; set; }
+
+    public decimal ReorderPoint { get; set; }
+    public decimal ReorderQuantity { get; set; }
+    public decimal MaxStock { get; set; }
+
+    public decimal CurrentCost { get; set; }
+    public decimal LastPurchaseCost { get; set; }
+
+    public bool IsActive { get; set; }
+    public bool TrackInventory { get; set; }
+
+    // Aggregated balance across all warehouses
+    public decimal TotalQuantity { get; set; }
+    public decimal TotalValue { get; set; }
+
+    // Per-warehouse balances
+    public List<ItemBalanceDto> WarehouseBalances { get; set; } = new();
+}
+
+public class ItemBalanceDto
+{
+    public int WarehouseId { get; set; }
+    public string WarehouseName { get; set; } = string.Empty;
+    public decimal Quantity { get; set; }
+    public decimal ReservedQuantity { get; set; }
+    public decimal AvailableQuantity => Quantity - ReservedQuantity;
+    public decimal AverageCost { get; set; }
+    public decimal TotalValue { get; set; }
+}

@@ -1,6 +1,7 @@
 using ERPSystem.Domain.Accounting.Entities;
 using ERPSystem.Domain.Accounting.Enums;
 using ERPSystem.Domain.Identity.Entities;
+using ERPSystem.Domain.Inventory.Entities;
 using ERPSystem.Domain.System.Entities;
 using BCrypt.Net;
 
@@ -95,6 +96,42 @@ public static class DbInitializer
             context.SaveChanges();
         }
 
+        // Seed Inventory System Settings
+        var inventorySettingKeys = new[] { "InventoryCostingMethod", "DefaultInventoryAccountId", "DefaultCOGSAccountId",
+            "InventoryLossAccountId", "InventoryGainAccountId", "OpeningBalanceAccountId", "GoodsInTransitAccountId" };
+        var existingInvSettings = context.SystemSettings.Where(s => inventorySettingKeys.Contains(s.Key)).Select(s => s.Key).ToHashSet();
+        var invSettings = new[]
+        {
+            new SystemSetting { Key = "InventoryCostingMethod", Value = "WeightedAverage", Group = "Inventory", Description = "طريقة تقييم المخزون" },
+            new SystemSetting { Key = "DefaultInventoryAccountId", Value = "", Group = "Inventory", Description = "حساب المخزون الافتراضي" },
+            new SystemSetting { Key = "DefaultCOGSAccountId", Value = "", Group = "Inventory", Description = "حساب تكلفة البضاعة المباعة" },
+            new SystemSetting { Key = "InventoryLossAccountId", Value = "", Group = "Inventory", Description = "حساب خسائر المخزون" },
+            new SystemSetting { Key = "InventoryGainAccountId", Value = "", Group = "Inventory", Description = "حساب مكاسب المخزون" },
+            new SystemSetting { Key = "OpeningBalanceAccountId", Value = "", Group = "Inventory", Description = "حساب الأرصدة الافتتاحية" },
+            new SystemSetting { Key = "GoodsInTransitAccountId", Value = "", Group = "Inventory", Description = "حساب بضاعة في الطريق" },
+        };
+        foreach (var s in invSettings)
+        {
+            if (!existingInvSettings.Contains(s.Key))
+                context.SystemSettings.Add(s);
+        }
+        context.SaveChanges();
+
+        // Seed Default Units of Measure
+        if (!context.UnitsOfMeasure.Any())
+        {
+            context.UnitsOfMeasure.AddRange(new[]
+            {
+                new UnitOfMeasure { Code = "PCS", NameAr = "حبة", NameEn = "Piece", CreatedAt = DateTime.UtcNow },
+                new UnitOfMeasure { Code = "KG",  NameAr = "كيلوجرام", NameEn = "Kilogram", CreatedAt = DateTime.UtcNow },
+                new UnitOfMeasure { Code = "BOX", NameAr = "صندوق", NameEn = "Box", CreatedAt = DateTime.UtcNow },
+                new UnitOfMeasure { Code = "M",   NameAr = "متر", NameEn = "Meter", CreatedAt = DateTime.UtcNow },
+                new UnitOfMeasure { Code = "L",   NameAr = "لتر", NameEn = "Liter", CreatedAt = DateTime.UtcNow },
+                new UnitOfMeasure { Code = "TON", NameAr = "طن", NameEn = "Ton", CreatedAt = DateTime.UtcNow },
+            });
+            context.SaveChanges();
+        }
+
         // Seed Permissions
         var permissions = new Permission[]
         {
@@ -181,7 +218,60 @@ public static class DbInitializer
             new Permission { Code = "Payroll.Post", NameAr = "اعتماد وترحيل الرواتب", Module = "HR", Group = "Payroll" },
 
             // Dashboard
-            new Permission { Code = "Dashboard.View", NameAr = "عرض لوحة التحكم", Module = "System", Group = "Dashboard" }
+            new Permission { Code = "Dashboard.View", NameAr = "عرض لوحة التحكم", Module = "System", Group = "Dashboard" },
+
+            // Inventory Module - Master Data
+            new Permission { Code = "ItemCategories.View", NameAr = "عرض تصنيفات الأصناف", Module = "Inventory", Group = "ItemCategories" },
+            new Permission { Code = "ItemCategories.Create", NameAr = "إضافة تصنيف", Module = "Inventory", Group = "ItemCategories" },
+            new Permission { Code = "ItemCategories.Edit", NameAr = "تعديل تصنيف", Module = "Inventory", Group = "ItemCategories" },
+            new Permission { Code = "ItemCategories.Delete", NameAr = "حذف تصنيف", Module = "Inventory", Group = "ItemCategories" },
+
+            new Permission { Code = "UnitsOfMeasure.View", NameAr = "عرض وحدات القياس", Module = "Inventory", Group = "UnitsOfMeasure" },
+            new Permission { Code = "UnitsOfMeasure.Create", NameAr = "إضافة وحدة قياس", Module = "Inventory", Group = "UnitsOfMeasure" },
+            new Permission { Code = "UnitsOfMeasure.Edit", NameAr = "تعديل وحدة قياس", Module = "Inventory", Group = "UnitsOfMeasure" },
+            new Permission { Code = "UnitsOfMeasure.Delete", NameAr = "حذف وحدة قياس", Module = "Inventory", Group = "UnitsOfMeasure" },
+
+            new Permission { Code = "Warehouses.View", NameAr = "عرض المستودعات", Module = "Inventory", Group = "Warehouses" },
+            new Permission { Code = "Warehouses.Create", NameAr = "إضافة مستودع", Module = "Inventory", Group = "Warehouses" },
+            new Permission { Code = "Warehouses.Edit", NameAr = "تعديل مستودع", Module = "Inventory", Group = "Warehouses" },
+            new Permission { Code = "Warehouses.Delete", NameAr = "حذف مستودع", Module = "Inventory", Group = "Warehouses" },
+
+            new Permission { Code = "Items.View", NameAr = "عرض الأصناف", Module = "Inventory", Group = "Items" },
+            new Permission { Code = "Items.Create", NameAr = "إضافة صنف", Module = "Inventory", Group = "Items" },
+            new Permission { Code = "Items.Edit", NameAr = "تعديل صنف", Module = "Inventory", Group = "Items" },
+            new Permission { Code = "Items.Delete", NameAr = "حذف صنف", Module = "Inventory", Group = "Items" },
+
+            // Inventory Module - Movements
+            new Permission { Code = "GoodsReceipt.View", NameAr = "عرض أذونات الاستلام", Module = "Inventory", Group = "GoodsReceipt" },
+            new Permission { Code = "GoodsReceipt.Create", NameAr = "إنشاء إذن استلام", Module = "Inventory", Group = "GoodsReceipt" },
+            new Permission { Code = "GoodsReceipt.Approve", NameAr = "اعتماد إذن استلام", Module = "Inventory", Group = "GoodsReceipt" },
+
+            new Permission { Code = "GoodsIssue.View", NameAr = "عرض أذونات الصرف", Module = "Inventory", Group = "GoodsIssue" },
+            new Permission { Code = "GoodsIssue.Create", NameAr = "إنشاء إذن صرف", Module = "Inventory", Group = "GoodsIssue" },
+            new Permission { Code = "GoodsIssue.Approve", NameAr = "اعتماد إذن صرف", Module = "Inventory", Group = "GoodsIssue" },
+
+            new Permission { Code = "StockTransfer.View", NameAr = "عرض التحويلات", Module = "Inventory", Group = "StockTransfer" },
+            new Permission { Code = "StockTransfer.Create", NameAr = "إنشاء تحويل", Module = "Inventory", Group = "StockTransfer" },
+            new Permission { Code = "StockTransfer.Accept", NameAr = "قبول تحويل وارد", Module = "Inventory", Group = "StockTransfer" },
+            new Permission { Code = "StockTransfer.Reject", NameAr = "رفض تحويل وارد", Module = "Inventory", Group = "StockTransfer" },
+
+            new Permission { Code = "InventoryAdjustment.View", NameAr = "عرض التسويات الجردية", Module = "Inventory", Group = "InventoryAdjustment" },
+            new Permission { Code = "InventoryAdjustment.Create", NameAr = "إنشاء تسوية جردية", Module = "Inventory", Group = "InventoryAdjustment" },
+            new Permission { Code = "InventoryAdjustment.Approve", NameAr = "اعتماد تسوية جردية", Module = "Inventory", Group = "InventoryAdjustment" },
+
+            new Permission { Code = "PurchaseReturn.View", NameAr = "عرض مرتد المشتريات", Module = "Inventory", Group = "PurchaseReturn" },
+            new Permission { Code = "PurchaseReturn.Create", NameAr = "إنشاء مرتد مشتريات", Module = "Inventory", Group = "PurchaseReturn" },
+            new Permission { Code = "PurchaseReturn.Approve", NameAr = "اعتماد مرتد مشتريات", Module = "Inventory", Group = "PurchaseReturn" },
+
+            new Permission { Code = "SalesReturn.View", NameAr = "عرض مرتد المبيعات", Module = "Inventory", Group = "SalesReturn" },
+            new Permission { Code = "SalesReturn.Create", NameAr = "إنشاء مرتد مبيعات", Module = "Inventory", Group = "SalesReturn" },
+            new Permission { Code = "SalesReturn.Approve", NameAr = "اعتماد مرتد مبيعات", Module = "Inventory", Group = "SalesReturn" },
+
+            new Permission { Code = "OpeningBalance.View", NameAr = "عرض الأرصدة الافتتاحية", Module = "Inventory", Group = "OpeningBalance" },
+            new Permission { Code = "OpeningBalance.Create", NameAr = "إنشاء رصيد افتتاحي", Module = "Inventory", Group = "OpeningBalance" },
+
+            // Inventory Module - Reports
+            new Permission { Code = "InventoryReports.View", NameAr = "عرض تقارير المخزون", Module = "Inventory", Group = "InventoryReports" },
         };
 
         var existingPermissions = context.Permissions.Select(p => p.Code).ToHashSet();
