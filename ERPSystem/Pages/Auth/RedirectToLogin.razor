@@ -4,9 +4,15 @@
     protected override void OnInitialized()
     {
         var relativePath = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+        Console.WriteLine("RedirectToLogin executed! Current path: " + relativePath);
         if (string.IsNullOrEmpty(relativePath) || !relativePath.StartsWith("login", StringComparison.OrdinalIgnoreCase))
         {
+            Console.WriteLine("Navigating to /login...");
             NavigationManager.NavigateTo("/login");
+        }
+        else
+        {
+            Console.WriteLine("Already on /login, doing nothing.");
         }
     }
 }

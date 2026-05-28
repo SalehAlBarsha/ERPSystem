@@ -1,4 +1,4 @@
-using System.Net.Http;
+﻿using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Threading;
 using System.Threading.Tasks;
@@ -47,7 +47,7 @@ public class AuthTokenHandler : DelegatingHandler
                 try
                 {
                     await _jsRuntime.InvokeVoidAsync("localStorage.removeItem", "authToken");
-                    _navigationManager.NavigateTo("/login", true);
+                    _navigationManager.NavigateTo("/login");
                 }
                 catch
                 {
@@ -59,3 +59,4 @@ public class AuthTokenHandler : DelegatingHandler
         return response;
     }
 }
+

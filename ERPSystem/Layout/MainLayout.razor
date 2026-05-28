@@ -1,4 +1,5 @@
 @inherits LayoutComponentBase
+@implements IDisposable
 @inject NavigationManager NavigationManager
 @inject IJSRuntime JS
 @inject ERPSystem.Services.AuthService AuthService
@@ -170,11 +171,7 @@
     protected override async Task OnInitializedAsync()
     {
         UpdateModule(NavigationManager.Uri);
-        NavigationManager.LocationChanged += (s, e) =>
-        {
-            UpdateModule(e.Location);
-            StateHasChanged();
-        };
+        NavigationManager.LocationChanged += OnLocationChanged;
 
         try
         {
@@ -220,6 +217,17 @@
             await customProvider.ForceRefreshStateAsync();
             Snackbar.Add("تم تحديث الصلاحيات بنجاح ✅", Severity.Success);
         }
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        UpdateModule(e.Location);
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        NavigationManager.LocationChanged -= OnLocationChanged;
     }
 
     void UpdateModule(string uri)
