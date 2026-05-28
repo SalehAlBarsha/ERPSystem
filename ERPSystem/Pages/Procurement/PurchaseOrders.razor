@@ -32,10 +32,18 @@
         <MudTd DataLabel="الإجمالي">@context.TotalAmount.ToString("N2")</MudTd>
         <MudTd DataLabel="الحالة">@context.Status</MudTd>
         <MudTd>
-            <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" OnClick="() => OpenEditDialog(context.Id)" ToolTip="تعديل" />
-            <MudIconButton Icon="@Icons.Material.Filled.Print" Color="Color.Info" OnClick="() => PrintOrder(context.Id)" ToolTip="طباعة PDF" />
-            <MudIconButton Icon="@Icons.Material.Filled.Download" Color="Color.Success" OnClick="() => ExportOrderExcel(context.Id)" ToolTip="تصدير إكسيل" />
-            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" ToolTip="حذف" />
+            <MudTooltip Text="تعديل">
+                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" OnClick="() => OpenEditDialog(context.Id)" />
+            </MudTooltip>
+            <MudTooltip Text="طباعة PDF">
+                <MudIconButton Icon="@Icons.Material.Filled.Print" Color="Color.Info" OnClick="() => PrintOrder(context.Id)" />
+            </MudTooltip>
+            <MudTooltip Text="تصدير إكسيل">
+                <MudIconButton Icon="@Icons.Material.Filled.Download" Color="Color.Success" OnClick="() => ExportOrderExcel(context.Id)" />
+            </MudTooltip>
+            <MudTooltip Text="حذف">
+                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" />
+            </MudTooltip>
         </MudTd>
     </RowTemplate>
 </MudTable>

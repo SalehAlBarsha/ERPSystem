@@ -11,7 +11,7 @@
 
 <MudDialog>
     <DialogContent>
-        <MudForm @ref="form" IsValid="@success">
+        <MudForm @ref="form" @bind-IsValid="success">
             <MudGrid>
                 <MudItem xs="12" sm="6">
                     <MudDatePicker Date="@(Model.OrderDate)" DateChanged="@((DateTime? d) => Model.OrderDate = d ?? DateTime.Today)" Label="تاريخ الأمر" Required="true" RequiredError="تاريخ الأمر مطلوب" />

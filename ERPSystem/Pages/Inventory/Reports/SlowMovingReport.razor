@@ -8,7 +8,7 @@
 
 <MudPaper Elevation="2" Class="pa-4 mb-4">
     <div class="d-flex align-center gap-3">
-        <MudNumericField T="decimal" @bind-Value="daysThreshold" Label="عدد الأيام بدون حركة" Variant="Variant.Outlined" Min="1" Style="max-width:250px;" />
+        <MudNumericField T="int" @bind-Value="daysThreshold" Label="عدد الأيام بدون حركة" Variant="Variant.Outlined" Min="1" Style="max-width:250px;" />
         <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadData" StartIcon="@Icons.Material.Filled.Search">بحث</MudButton>
     </div>
 </MudPaper>

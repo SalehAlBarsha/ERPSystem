@@ -9,7 +9,7 @@
 
 <MudDialog>
     <DialogContent>
-        <MudForm @ref="form" IsValid="@success">
+        <MudForm @ref="form" @bind-IsValid="success">
             <MudGrid>
                 <MudItem xs="12" sm="6">
                     <MudAutocomplete T="VendorDto"
