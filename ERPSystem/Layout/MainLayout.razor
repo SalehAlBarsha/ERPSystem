@@ -122,6 +122,13 @@
                     <MudIcon Icon="@Icons.Material.Filled.Inventory2" />
                 </button>
             </AuthorizeView>
+            <AuthorizeView Policy="PurchaseRequests.View">
+                <button class="erp-dock-item @(_selectedModule == "procurement" ? "active" : "")"
+                        @onclick='@(() => NavigateTo("procurement/purchase-requests"))'>
+                    <span class="erp-dock-tooltip">المشتريات</span>
+                    <MudIcon Icon="@Icons.Material.Filled.ShoppingBag" />
+                </button>
+            </AuthorizeView>
             <AuthorizeView Policy="Reports.AccountStatement">
                 <button class="erp-dock-item @(_selectedModule == "reports" ? "active" : "")"
                         @onclick="@(() => NavigateTo("reports"))">
@@ -236,6 +243,7 @@
         if (uri.Contains("/accounting")) _selectedModule = "accounting";
         else if (uri.Contains("/sales") || uri.Contains("module=sales")) _selectedModule = "sales";
         else if (uri.Contains("/inventory") || uri.Contains("module=inventory")) _selectedModule = "inventory";
+        else if (uri.Contains("/procurement") || uri.Contains("module=procurement")) _selectedModule = "procurement";
         else if (uri.Contains("/settings")) _selectedModule = "settings";
         else if (uri.Contains("/hr/attendance") || uri.Contains("/hr/leaves")) _selectedModule = "attendance";
         else if (uri.Contains("/hr/payroll")) _selectedModule = "payroll";
@@ -254,6 +262,7 @@
             "accounting" => "المحاسبة",
             "sales" => "المبيعات",
             "inventory" => "المخزون",
+            "procurement" => "المشتريات",
             "settings" => "الإعدادات",
             "employees" => "الموظفين",
             "attendance" => "الحضور والانصراف",
@@ -271,6 +280,7 @@
             "accounting" => Icons.Material.Filled.AccountBalance,
             "sales" => Icons.Material.Filled.ShoppingCart,
             "inventory" => Icons.Material.Filled.Inventory2,
+            "procurement" => Icons.Material.Filled.ShoppingBag,
             "settings" => Icons.Material.Filled.Settings,
             "employees" => Icons.Material.Filled.People,
             "attendance" => Icons.Material.Filled.Fingerprint,

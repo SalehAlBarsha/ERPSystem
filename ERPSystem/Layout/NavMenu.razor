@@ -220,6 +220,52 @@ else if (CurrentModule == "payroll")
         </a>
     </AuthorizeView>
 }
+else if (CurrentModule == "procurement")
+{
+    <div class="erp-nav-label">نظام المشتريات</div>
+    <AuthorizeView Policy="PurchaseRequests.View">
+        <a href="/procurement/purchase-requests" class="erp-nav-item @IsActive("/procurement/purchase-requests")">
+            <MudIcon Icon="@Icons.Material.Filled.RequestQuote" class="nav-icon" Size="Size.Small" />
+            <span>طلبات الشراء</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="SupplierQuotations.View">
+        <a href="/procurement/supplier-quotations" class="erp-nav-item @IsActive("/procurement/supplier-quotations")">
+            <MudIcon Icon="@Icons.Material.Filled.LocalOffer" class="nav-icon" Size="Size.Small" />
+            <span>عروض الموردين</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="PurchaseOrders.View">
+        <a href="/procurement/purchase-orders" class="erp-nav-item @IsActive("/procurement/purchase-orders")">
+            <MudIcon Icon="@Icons.Material.Filled.ShoppingCart" class="nav-icon" Size="Size.Small" />
+            <span>أوامر الشراء</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="GoodsReceipts.View">
+        <a href="/procurement/goods-receipts" class="erp-nav-item @IsActive("/procurement/goods-receipts")">
+            <MudIcon Icon="@Icons.Material.Filled.Inventory" class="nav-icon" Size="Size.Small" />
+            <span>محاضر الاستلام</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="ReceiptInspections.View">
+        <a href="/procurement/receipt-inspections" class="erp-nav-item @IsActive("/procurement/receipt-inspections")">
+            <MudIcon Icon="@Icons.Material.Filled.FactCheck" class="nav-icon" Size="Size.Small" />
+            <span>فحص الاستلام</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="SupplierFollowUps.View">
+        <a href="/procurement/supplier-followups" class="erp-nav-item @IsActive("/procurement/supplier-followups")">
+            <MudIcon Icon="@Icons.Material.Filled.SupportAgent" class="nav-icon" Size="Size.Small" />
+            <span>متابعة الموردين</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="ProcurementSettings.View">
+        <a href="/procurement/settings" class="erp-nav-item @IsActive("/procurement/settings")">
+            <MudIcon Icon="@Icons.Material.Filled.Settings" class="nav-icon" Size="Size.Small" />
+            <span>إعدادات المشتريات</span>
+        </a>
+    </AuthorizeView>
+}
 else
 {
     <div style="padding: 24px 16px; text-align: center;">
@@ -256,6 +302,7 @@ else
         else if (CurrentPath.Contains("/hr/attendance") || CurrentPath.Contains("/hr/leaves") || CurrentPath.Contains("/hr/policies")) CurrentModule = "attendance";
         else if (CurrentPath.Contains("/hr/payroll")) CurrentModule = "payroll";
         else if (CurrentPath.Contains("/hr")) CurrentModule = "employees";
+        else if (CurrentPath.Contains("/procurement") || query.Contains("module=procurement")) CurrentModule = "procurement";
         else if (query.Contains("module=finance")) CurrentModule = "finance";
         else CurrentModule = "dashboard";
     }
