@@ -3,6 +3,7 @@ using ERPSystem.Domain.HR.Entities;
 using ERPSystem.Domain.Identity.Entities;
 using ERPSystem.Domain.Inventory.Entities;
 using ERPSystem.Domain.System.Entities;
+using ERPSystem.Domain.Procurement.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERPSystem.Application.Common.Interfaces;
@@ -69,6 +70,20 @@ public interface IERPDbContext
     DbSet<InventoryMovementLine> InventoryMovementLines { get; }
     DbSet<ItemWarehouseBalance> ItemWarehouseBalances { get; }
     DbSet<UserWarehouse> UserWarehouses { get; }
+    
+    // Procurement DbSets
+    DbSet<PurchaseRequest> PurchaseRequests { get; }
+    DbSet<PurchaseRequestLine> PurchaseRequestLines { get; }
+    DbSet<SupplierQuotation> SupplierQuotations { get; }
+    DbSet<SupplierQuotationLine> SupplierQuotationLines { get; }
+    DbSet<PurchaseOrder> PurchaseOrders { get; }
+    DbSet<PurchaseOrderLine> PurchaseOrderLines { get; }
+    DbSet<SupplierFollowUp> SupplierFollowUps { get; }
+    DbSet<GoodsReceipt> GoodsReceipts { get; }
+    DbSet<GoodsReceiptLine> GoodsReceiptLines { get; }
+    DbSet<ReceiptInspection> ReceiptInspections { get; }
+    DbSet<ReceiptInspectionLine> ReceiptInspectionLines { get; }
+    DbSet<ProcurementSettings> ProcurementSettings { get; }
     
     Task<int> SaveChangesAsync(CancellationToken cancellationToken);
 }

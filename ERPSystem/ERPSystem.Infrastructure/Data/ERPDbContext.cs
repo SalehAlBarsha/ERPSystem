@@ -4,6 +4,7 @@ using ERPSystem.Domain.HR.Entities;
 using ERPSystem.Domain.Identity.Entities;
 using ERPSystem.Domain.Inventory.Entities;
 using ERPSystem.Domain.System.Entities;
+using ERPSystem.Domain.Procurement.Entities;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Linq;
@@ -77,6 +78,20 @@ public class ERPDbContext : DbContext, IERPDbContext
     public DbSet<InventoryMovementLine> InventoryMovementLines => Set<InventoryMovementLine>();
     public DbSet<ItemWarehouseBalance> ItemWarehouseBalances => Set<ItemWarehouseBalance>();
     public DbSet<UserWarehouse> UserWarehouses => Set<UserWarehouse>();
+
+    // Procurement DbSets
+    public DbSet<PurchaseRequest> PurchaseRequests => Set<PurchaseRequest>();
+    public DbSet<PurchaseRequestLine> PurchaseRequestLines => Set<PurchaseRequestLine>();
+    public DbSet<SupplierQuotation> SupplierQuotations => Set<SupplierQuotation>();
+    public DbSet<SupplierQuotationLine> SupplierQuotationLines => Set<SupplierQuotationLine>();
+    public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
+    public DbSet<PurchaseOrderLine> PurchaseOrderLines => Set<PurchaseOrderLine>();
+    public DbSet<SupplierFollowUp> SupplierFollowUps => Set<SupplierFollowUp>();
+    public DbSet<GoodsReceipt> GoodsReceipts => Set<GoodsReceipt>();
+    public DbSet<GoodsReceiptLine> GoodsReceiptLines => Set<GoodsReceiptLine>();
+    public DbSet<ReceiptInspection> ReceiptInspections => Set<ReceiptInspection>();
+    public DbSet<ReceiptInspectionLine> ReceiptInspectionLines => Set<ReceiptInspectionLine>();
+    public DbSet<ProcurementSettings> ProcurementSettings => Set<ProcurementSettings>();
 
     // Identity & System DbSets
     public DbSet<AppUser> AppUsers => Set<AppUser>();

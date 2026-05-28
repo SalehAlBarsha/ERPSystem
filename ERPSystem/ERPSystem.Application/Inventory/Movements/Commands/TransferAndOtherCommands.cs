@@ -3,6 +3,7 @@ using ERPSystem.Domain.Accounting.Entities;
 using ERPSystem.Domain.Accounting.Enums;
 using ERPSystem.Domain.Inventory.Entities;
 using ERPSystem.Domain.Inventory.Enums;
+using ERPSystem.Application.Inventory.Movements.DTOs;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
