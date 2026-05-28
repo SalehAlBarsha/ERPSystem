@@ -91,6 +91,8 @@ public class CreateInventoryMovementCommandHandler : IRequestHandler<CreateInven
         foreach (var line in request.Lines)
         {
             var unitCost = line.UnitCost;
+            var item = await _context.Items.FindAsync(new object[] { line.ItemId }, cancellationToken)
+                ?? throw new Exception("الصنف غير موجود.");
 
             if (isOutgoing || request.MovementType == MovementType.StockTransfer)
             {
@@ -102,13 +104,50 @@ public class CreateInventoryMovementCommandHandler : IRequestHandler<CreateInven
                 {
                     var available = (balance?.Quantity ?? 0) - (balance?.ReservedQuantity ?? 0);
                     if (available < line.Quantity)
-                        throw new Exception($"الرصيد المتاح غير كافٍ للصنف. المتاح: {available}، المطلوب: {line.Quantity}");
+                        throw new Exception($"الرصيد المتاح غير كافٍ للصنف {item.NameAr}. المتاح: {available}، المطلوب: {line.Quantity}");
                 }
 
                 unitCost = balance?.AverageCost ?? 0;
             }
 
-            movementLines.Add(new InventoryMovementLine
+            int? itemBatchId = null;
+            if (item.IsBatchTracked)
+            {
+                if (string.IsNullOrWhiteSpace(line.BatchNumber))
+                    throw new Exception($"يجب تحديد رقم الدفعة للصنف {item.NameAr}.");
+
+                var batchNumberTrimmed = line.BatchNumber.Trim();
+                var batch = await _context.ItemBatches
+                    .FirstOrDefaultAsync(b => b.ItemId == line.ItemId && b.BatchNumber == batchNumberTrimmed, cancellationToken);
+
+                if (batch == null)
+                {
+                    var isIncoming = request.MovementType is MovementType.GoodsReceipt or MovementType.StockAddition
+                        or MovementType.SalesReturn or MovementType.OverageAdjustment or MovementType.OpeningBalance;
+
+                    if (isIncoming)
+                    {
+                        batch = new ItemBatch
+                        {
+                            ItemId = line.ItemId,
+                            BatchNumber = batchNumberTrimmed,
+                            ManufactureDate = line.ManufactureDate,
+                            ExpiryDate = line.ExpiryDate,
+                            IsActive = true,
+                            CreatedAt = DateTime.UtcNow
+                        };
+                        _context.ItemBatches.Add(batch);
+                        await _context.SaveChangesAsync(cancellationToken);
+                    }
+                    else
+                    {
+                        throw new Exception($"الدفعة رقم {batchNumberTrimmed} غير موجودة للصنف {item.NameAr}.");
+                    }
+                }
+                itemBatchId = batch.Id;
+            }
+
+            var movLine = new InventoryMovementLine
             {
                 ItemId = line.ItemId,
                 Quantity = line.Quantity,
@@ -116,8 +155,66 @@ public class CreateInventoryMovementCommandHandler : IRequestHandler<CreateInven
                 TotalCost = line.Quantity * unitCost,
                 BinLocation = line.BinLocation,
                 LineOrder = lineOrder++,
-                Notes = line.Notes
-            });
+                Notes = line.Notes,
+                ItemBatchId = itemBatchId
+            };
+
+            if (item.IsSerialTracked)
+            {
+                if (line.SerialNumbers == null || line.SerialNumbers.Count != (int)line.Quantity)
+                    throw new Exception($"عدد الأرقام التسلسلية يجب أن يكون مساوياً للكمية ({line.Quantity}) للصنف {item.NameAr}.");
+
+                var isIncoming = request.MovementType is MovementType.GoodsReceipt or MovementType.StockAddition
+                    or MovementType.SalesReturn or MovementType.OverageAdjustment or MovementType.OpeningBalance;
+
+                foreach (var sn in line.SerialNumbers)
+                {
+                    var snTrimmed = sn.Trim();
+                    if (string.IsNullOrWhiteSpace(snTrimmed))
+                        throw new Exception("الرقم التسلسلي لا يمكن أن يكون فارغاً.");
+
+                    var serial = await _context.ItemSerials
+                        .FirstOrDefaultAsync(s => s.ItemId == line.ItemId && s.SerialNumber == snTrimmed, cancellationToken);
+
+                    if (isIncoming)
+                    {
+                        if (serial != null)
+                            throw new Exception($"الرقم التسلسلي {snTrimmed} للصنف {item.NameAr} موجود مسبقاً في النظام.");
+
+                        serial = new ItemSerial
+                        {
+                            ItemId = line.ItemId,
+                            SerialNumber = snTrimmed,
+                            Status = ItemSerialStatus.Reserved,
+                            WarehouseId = null,
+                            Cost = unitCost,
+                            ItemBatchId = itemBatchId,
+                            CreatedAt = DateTime.UtcNow
+                        };
+                        _context.ItemSerials.Add(serial);
+                        await _context.SaveChangesAsync(cancellationToken);
+                    }
+                    else
+                    {
+                        // Outgoing/Transfer
+                        if (serial == null)
+                            throw new Exception($"الرقم التسلسلي {snTrimmed} غير موجود في النظام للصنف {item.NameAr}.");
+
+                        if (serial.Status != ItemSerialStatus.Available)
+                            throw new Exception($"الرقم التسلسلي {snTrimmed} للصنف {item.NameAr} غير متاح (الحالة الحالية: {serial.Status}).");
+
+                        if (serial.WarehouseId != request.WarehouseId)
+                            throw new Exception($"الرقم التسلسلي {snTrimmed} للصنف {item.NameAr} غير موجود في المستودع المحدد للصرف.");
+                    }
+
+                    movLine.SerialLinks.Add(new InventoryMovementLineSerial
+                    {
+                        ItemSerial = serial
+                    });
+                }
+            }
+
+            movementLines.Add(movLine);
         }
 
         // Determine initial status

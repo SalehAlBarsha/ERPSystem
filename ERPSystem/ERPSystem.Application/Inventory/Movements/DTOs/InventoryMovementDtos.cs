@@ -82,6 +82,12 @@ public class InventoryMovementLineDto
     public string? BinLocation { get; set; }
     public int LineOrder { get; set; }
     public string? Notes { get; set; }
+
+    // Batch and Serial Tracking fields
+    public int? ItemBatchId { get; set; }
+    public string? BatchNumber { get; set; }
+    public DateTime? ExpiryDate { get; set; }
+    public List<string> SerialNumbers { get; set; } = new();
 }
 
 public class InventoryMovementLineInput
@@ -91,4 +97,13 @@ public class InventoryMovementLineInput
     public decimal UnitCost { get; set; }
     public string? BinLocation { get; set; }
     public string? Notes { get; set; }
+
+    // Batch details for creation
+    public string? BatchNumber { get; set; }
+    public DateTime? ExpiryDate { get; set; }
+    public DateTime? ManufactureDate { get; set; }
+
+    // Serial numbers for creation
+    public List<string> SerialNumbers { get; set; } = new();
 }
+

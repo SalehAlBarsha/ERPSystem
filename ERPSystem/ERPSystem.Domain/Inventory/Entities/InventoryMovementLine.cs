@@ -19,4 +19,11 @@ public class InventoryMovementLine : BaseEntity
 
     public int LineOrder { get; set; }
     public string? Notes { get; set; }
+
+    // Batch link
+    public int? ItemBatchId { get; set; }
+    public ItemBatch? ItemBatch { get; set; }
+
+    // Serial links
+    public ICollection<InventoryMovementLineSerial> SerialLinks { get; set; } = new List<InventoryMovementLineSerial>();
 }

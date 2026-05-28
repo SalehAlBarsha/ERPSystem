@@ -329,6 +329,18 @@ else if (CurrentModule == "inventory")
             <span>جميع الحركات</span>
         </a>
     </AuthorizeView>
+    <AuthorizeView Policy="ItemBatches.View">
+        <a href="/inventory/batches" class="erp-nav-item @IsActive("/inventory/batches")">
+            <MudIcon Icon="@Icons.Material.Filled.Layers" class="nav-icon" Size="Size.Small" />
+            <span>عرض وتتبع الدفعات</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="ItemSerials.View">
+        <a href="/inventory/serials" class="erp-nav-item @IsActive("/inventory/serials")">
+            <MudIcon Icon="@Icons.Material.Filled.QrCode" class="nav-icon" Size="Size.Small" />
+            <span>تتبع الأرقام التسلسلية</span>
+        </a>
+    </AuthorizeView>
 
     <div class="erp-nav-divider"></div>
     <div class="erp-nav-label">التقارير</div>

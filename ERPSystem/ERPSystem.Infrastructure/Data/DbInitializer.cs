@@ -1,4 +1,4 @@
-﻿using ERPSystem.Domain.Accounting.Entities;
+using ERPSystem.Domain.Accounting.Entities;
 using ERPSystem.Domain.Accounting.Enums;
 using ERPSystem.Domain.Identity.Entities;
 using ERPSystem.Domain.Inventory.Entities;
@@ -269,6 +269,8 @@ public static class DbInitializer
 
             new Permission { Code = "OpeningBalance.View", NameAr = "ط¹ط±ط¶ ط§ظ„ط£ط±طµط¯ط© ط§ظ„ط§ظپطھطھط§ط­ظٹط©", Module = "Inventory", Group = "OpeningBalance" },
             new Permission { Code = "OpeningBalance.Create", NameAr = "ط¥ظ†ط´ط§ط، ط±طµظٹط¯ ط§ظپطھطھط§ط­ظٹ", Module = "Inventory", Group = "OpeningBalance" },
+            new Permission { Code = "ItemBatches.View", NameAr = "عرض الدفعات وتواريخ الصلاحية", Module = "Inventory", Group = "Batches" },
+            new Permission { Code = "ItemSerials.View", NameAr = "عرض وتتبع الأرقام التسلسلية", Module = "Inventory", Group = "Serials" },
 
                         // Procurement Module
             new Permission { Code = "PurchaseRequests.View", NameAr = "عرض طلبات الشراء", Module = "Procurement", Group = "PurchaseRequests" },

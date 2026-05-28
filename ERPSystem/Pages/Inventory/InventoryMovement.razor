@@ -155,6 +155,7 @@ else
                     <HeaderContent>
                         <MudTh>الصنف</MudTh>
                         <MudTh>الكمية</MudTh>
+                        <MudTh>التتبع</MudTh>
                         @if (isIncomingMovement) { <MudTh>تكلفة الوحدة</MudTh> }
                         <MudTh>ملاحظات</MudTh>
                         <MudTh></MudTh>
@@ -178,6 +179,48 @@ else
                         <MudTd>
                             <MudNumericField T="decimal" @bind-Value="lineContext.Quantity" Variant="Variant.Text" Min="0.01m" 
                                              @onkeydown="@((KeyboardEventArgs e) => OnKeyDownInRow(e, lineContext))" />
+                        </MudTd>
+                        <MudTd>
+                            @{
+                                var item = allItems.FirstOrDefault(i => i.Id == lineContext.ItemId);
+                                if (item != null)
+                                {
+                                    if (item.IsBatchTracked)
+                                    {
+                                        if (isIncomingMovement)
+                                        {
+                                            <div class="d-flex align-center gap-1">
+                                                <MudTextField @bind-Value="lineContext.BatchNumber" Placeholder="رقم الدفعة" Required="true" Dense="true" Style="max-width: 120px;" />
+                                                <MudDatePicker @bind-Date="lineContext.ExpiryDate" Placeholder="الصلاحية" Dense="true" Style="max-width: 100px;" />
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            if (string.IsNullOrEmpty(lineContext.BatchNumber))
+                                            {
+                                                <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined" OnClick="@(() => OpenBatchDialog(lineContext))">اختر الدفعة</MudButton>
+                                            }
+                                            else
+                                            {
+                                                <MudButton Size="Size.Small" Color="Color.Success" Variant="Variant.Text" OnClick="@(() => OpenBatchDialog(lineContext))">@lineContext.BatchNumber</MudButton>
+                                            }
+                                        }
+                                    }
+                                    if (item.IsSerialTracked)
+                                    {
+                                        var count = lineContext.SerialNumbers?.Count ?? 0;
+                                        var req = (int)lineContext.Quantity;
+                                        var color = count == req ? Color.Success : Color.Error;
+                                        <MudButton Size="Size.Small" Color="color" Variant="Variant.Outlined" OnClick="@(() => OpenSerialsDialog(lineContext))">
+                                            السيريال (@count/@req)
+                                        </MudButton>
+                                    }
+                                    if (!item.IsBatchTracked && !item.IsSerialTracked)
+                                    {
+                                        <MudText Typo="Typo.body2" Color="Color.Secondary">-</MudText>
+                                    }
+                                }
+                            }
                         </MudTd>
                         @if (isIncomingMovement)
                         {
@@ -296,6 +339,62 @@ else
             {
                 await autocomplete.FocusAsync();
                 await autocomplete.SelectAsync();
+            }
+        }
+    }
+
+    private async Task OpenBatchDialog(InventoryMovementLineInput line)
+    {
+        var item = allItems.FirstOrDefault(i => i.Id == line.ItemId);
+        if (item == null) return;
+
+        var parameters = new DialogParameters
+        {
+            { "ItemId", line.ItemId },
+            { "WarehouseId", createModel.WarehouseId },
+            { "RequestedQuantity", line.Quantity }
+        };
+
+        var dialog = await DialogService.ShowAsync<ERPSystem.Pages.Inventory.Dialogs.SelectBatchDialog>("اختيار الدفعة", parameters);
+        var result = await dialog.Result;
+        if (!result.Canceled && result.Data != null)
+        {
+            var selected = (ERPSystem.Application.Inventory.Movements.Queries.SuggestedBatchDto)result.Data;
+            line.BatchNumber = selected.BatchNumber;
+            line.ExpiryDate = selected.ExpiryDate;
+        }
+    }
+
+    private async Task OpenSerialsDialog(InventoryMovementLineInput line)
+    {
+        var item = allItems.FirstOrDefault(i => i.Id == line.ItemId);
+        if (item == null) return;
+
+        var parameters = new DialogParameters
+        {
+            { "ItemId", line.ItemId },
+            { "ItemName", item.NameAr },
+            { "Quantity", line.Quantity },
+            { "ExistingSerials", line.SerialNumbers }
+        };
+
+        if (isIncomingMovement)
+        {
+            var dialog = await DialogService.ShowAsync<ERPSystem.Pages.Inventory.Dialogs.EnterSerialsDialog>("إدخال الأرقام التسلسلية", parameters);
+            var result = await dialog.Result;
+            if (!result.Canceled && result.Data != null)
+            {
+                line.SerialNumbers = (List<string>)result.Data;
+            }
+        }
+        else
+        {
+            parameters.Add("WarehouseId", createModel.WarehouseId);
+            var dialog = await DialogService.ShowAsync<ERPSystem.Pages.Inventory.Dialogs.SelectSerialsDialog>("اختيار الأرقام التسلسلية", parameters);
+            var result = await dialog.Result;
+            if (!result.Canceled && result.Data != null)
+            {
+                line.SerialNumbers = (List<string>)result.Data;
             }
         }
     }

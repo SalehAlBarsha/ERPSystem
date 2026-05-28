@@ -3,6 +3,7 @@ using ERPSystem.Domain.Accounting.Entities;
 using ERPSystem.Domain.Accounting.Enums;
 using ERPSystem.Domain.Inventory.Entities;
 using ERPSystem.Domain.Inventory.Enums;
+using ERPSystem.Domain.Procurement.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -23,6 +24,10 @@ public class ApproveInventoryMovementCommandHandler : IRequestHandler<ApproveInv
     {
         var movement = await _context.InventoryMovements
             .Include(m => m.Lines)
+                .ThenInclude(l => l.SerialLinks)
+                    .ThenInclude(s => s.ItemSerial)
+            .Include(m => m.Lines)
+                .ThenInclude(l => l.ItemBatch)
             .Include(m => m.Warehouse)
             .Include(m => m.DestinationWarehouse)
             .FirstOrDefaultAsync(m => m.Id == request.Id, cancellationToken)
@@ -37,6 +42,25 @@ public class ApproveInventoryMovementCommandHandler : IRequestHandler<ApproveInv
 
         // Update balances
         await UpdateBalances(movement, cancellationToken);
+
+        // Update Purchase Order received quantities if linked
+        if (movement.MovementType == MovementType.GoodsReceipt && movement.PurchaseOrderId.HasValue)
+        {
+            var po = await _context.PurchaseOrders
+                .Include(p => p.Lines)
+                .FirstOrDefaultAsync(p => p.Id == movement.PurchaseOrderId.Value, cancellationToken);
+            if (po != null)
+            {
+                foreach (var line in movement.Lines)
+                {
+                    var poLine = po.Lines.FirstOrDefault(l => l.ItemId == line.ItemId);
+                    if (poLine != null)
+                    {
+                        poLine.ReceivedQuantity += line.Quantity;
+                    }
+                }
+            }
+        }
 
         movement.Status = MovementStatus.Approved;
         movement.ApprovedAt = DateTime.UtcNow;
@@ -63,27 +87,87 @@ public class ApproveInventoryMovementCommandHandler : IRequestHandler<ApproveInv
             var isOutgoing = movement.MovementType is MovementType.GoodsIssue
                 or MovementType.PurchaseReturn or MovementType.ShortageAdjustment;
 
+            var item = await _context.Items.FindAsync(new object[] { line.ItemId }, cancellationToken)
+                ?? throw new Exception("الصنف غير موجود.");
+
             if (isIncoming)
             {
                 await AddToWarehouse(line.ItemId, movement.WarehouseId, line.Quantity, line.UnitCost, cancellationToken);
                 // Update item current cost (WAC)
-                var item = await _context.Items.FindAsync(new object[] { line.ItemId }, cancellationToken);
-                if (item != null)
+                var totalBalance = await _context.ItemWarehouseBalances
+                    .Where(b => b.ItemId == line.ItemId)
+                    .SumAsync(b => b.Quantity, cancellationToken);
+                var totalValue = await _context.ItemWarehouseBalances
+                    .Where(b => b.ItemId == line.ItemId)
+                    .SumAsync(b => b.TotalValue, cancellationToken);
+                item.CurrentCost = totalBalance > 0 ? totalValue / totalBalance : 0;
+                if (movement.MovementType == MovementType.GoodsReceipt)
+                    item.LastPurchaseCost = line.UnitCost;
+
+                // Update Batch quantity if batch-tracked
+                if (item.IsBatchTracked)
                 {
-                    var totalBalance = await _context.ItemWarehouseBalances
-                        .Where(b => b.ItemId == line.ItemId)
-                        .SumAsync(b => b.Quantity, cancellationToken);
-                    var totalValue = await _context.ItemWarehouseBalances
-                        .Where(b => b.ItemId == line.ItemId)
-                        .SumAsync(b => b.TotalValue, cancellationToken);
-                    item.CurrentCost = totalBalance > 0 ? totalValue / totalBalance : 0;
-                    if (movement.MovementType == MovementType.GoodsReceipt)
-                        item.LastPurchaseCost = line.UnitCost;
+                    if (!line.ItemBatchId.HasValue)
+                        throw new Exception($"يجب تحديد رقم الدفعة للصنف {item.NameAr}.");
+
+                    var batchBalance = await _context.ItemBatchBalances
+                        .FirstOrDefaultAsync(b => b.ItemBatchId == line.ItemBatchId.Value && b.WarehouseId == movement.WarehouseId, cancellationToken);
+
+                    if (batchBalance == null)
+                    {
+                        batchBalance = new ItemBatchBalance
+                        {
+                            ItemBatchId = line.ItemBatchId.Value,
+                            WarehouseId = movement.WarehouseId,
+                            Quantity = line.Quantity,
+                            ReservedQuantity = 0
+                        };
+                        _context.ItemBatchBalances.Add(batchBalance);
+                    }
+                    else
+                    {
+                        batchBalance.Quantity += line.Quantity;
+                    }
+                }
+
+                // Update Serial status and warehouse if serial-tracked
+                if (item.IsSerialTracked)
+                {
+                    foreach (var sl in line.SerialLinks)
+                    {
+                        sl.ItemSerial.Status = ItemSerialStatus.Available;
+                        sl.ItemSerial.WarehouseId = movement.WarehouseId;
+                    }
                 }
             }
             else if (isOutgoing)
             {
                 await DeductFromWarehouse(line.ItemId, movement.WarehouseId, line.Quantity, cancellationToken);
+
+                // Update Batch quantity if batch-tracked
+                if (item.IsBatchTracked)
+                {
+                    if (!line.ItemBatchId.HasValue)
+                        throw new Exception($"يجب تحديد رقم الدفعة للصنف {item.NameAr}.");
+
+                    var batchBalance = await _context.ItemBatchBalances
+                        .FirstOrDefaultAsync(b => b.ItemBatchId == line.ItemBatchId.Value && b.WarehouseId == movement.WarehouseId, cancellationToken);
+
+                    if (batchBalance == null || batchBalance.Quantity < line.Quantity)
+                        throw new Exception($"رصيد الدفعة غير كافٍ للصنف {item.NameAr} في المستودع المحدد.");
+
+                    batchBalance.Quantity -= line.Quantity;
+                }
+
+                // Update Serial status if serial-tracked
+                if (item.IsSerialTracked)
+                {
+                    foreach (var sl in line.SerialLinks)
+                    {
+                        sl.ItemSerial.Status = ItemSerialStatus.Issued;
+                        sl.ItemSerial.WarehouseId = null;
+                    }
+                }
             }
         }
     }

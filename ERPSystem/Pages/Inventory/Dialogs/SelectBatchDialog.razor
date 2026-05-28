@@ -1,0 +1,125 @@
+@using ERPSystem.Application.Inventory.Movements.Queries
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@Icons.Material.Filled.Layers" Class="mr-2" />
+            اختيار الدفعة
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_loading)
+        {
+            <div class="d-flex justify-center my-4">
+                <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+            </div>
+        }
+        else if (!batches.Any())
+        {
+            <MudAlert Severity="Severity.Warning">لا توجد دفعات متوفرة لهذا الصنف في المستودع المحدد.</MudAlert>
+        }
+        else
+        {
+            <div class="d-flex justify-end mb-2">
+                <MudButton Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Lightbulb" OnClick="ApplyFEFO">
+                    اقتراح FEFO (الأقرب انتهاءً)
+                </MudButton>
+            </div>
+            <MudTable T="SuggestedBatchDto" Items="batches" Hover="true" Dense="true" @bind-SelectedItem="selectedBatch" Elevation="0">
+                <HeaderContent>
+                    <MudTh>رقم الدفعة</MudTh>
+                    <MudTh>تاريخ الصلاحية</MudTh>
+                    <MudTh>الكمية المتاحة</MudTh>
+                    <MudThStyle Style="width: 50px;"></MudThStyle>
+                </HeaderContent>
+                <RowTemplate Context="batch">
+                    <MudTd>@batch.BatchNumber</MudTd>
+                    <MudTd>@(batch.ExpiryDate?.ToString("yyyy-MM-dd") ?? "غير محدد")</MudTd>
+                    <MudTd>@batch.AvailableQuantity</MudTd>
+                    <MudTd>
+                        @if (selectedBatch?.BatchId == batch.BatchId)
+                        {
+                            <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" />
+                        }
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">إلغاء</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Submit" Disabled="@(selectedBatch == null)">
+            تأكيد الاختيار
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public int ItemId { get; set; }
+    [Parameter] public int WarehouseId { get; set; }
+    [Parameter] public decimal RequestedQuantity { get; set; }
+
+    private bool _loading = true;
+    private List<SuggestedBatchDto> batches = new();
+    private SuggestedBatchDto? selectedBatch;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadBatches();
+    }
+
+    private async Task LoadBatches()
+    {
+        _loading = true;
+        try
+        {
+            // We use the suggestion query endpoint to get all batches with positive balances in this warehouse
+            var response = await Http.GetFromJsonAsync<List<SuggestedBatchDto>>($"api/inventory/movements/suggested-batches?itemId={ItemId}&warehouseId={WarehouseId}&quantity={RequestedQuantity}");
+            batches = response ?? new();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في تحميل الدفعات: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void OnBatchSelected(SuggestedBatchDto batch)
+    {
+        selectedBatch = batch;
+    }
+
+    private void ApplyFEFO()
+    {
+        if (batches.Any())
+        {
+            // FEFO sorting: nearest expiry date first
+            selectedBatch = batches
+                .OrderBy(b => b.ExpiryDate == null)
+                .ThenBy(b => b.ExpiryDate)
+                .FirstOrDefault();
+            
+            if (selectedBatch != null)
+            {
+                Snackbar.Add($"تم اقتراح الدفعة {selectedBatch.BatchNumber} بناءً على تاريخ الصلاحية الأقرب.", Severity.Info);
+            }
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private void Submit()
+    {
+        if (selectedBatch != null)
+        {
+            MudDialog.Close(DialogResult.Ok(selectedBatch));
+        }
+    }
+}

@@ -35,4 +35,7 @@ public class Item : AuditableEntity
 
     public bool IsActive { get; set; } = true;
     public bool TrackInventory { get; set; } = true;
+    public bool IsBatchTracked { get; set; } = false;
+    public bool IsSerialTracked { get; set; } = false;
+    public ICollection<ItemBarcode> Barcodes { get; set; } = new List<ItemBarcode>();
 }

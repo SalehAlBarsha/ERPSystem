@@ -39,13 +39,27 @@ public class ItemDto
 
     public bool IsActive { get; set; }
     public bool TrackInventory { get; set; }
+    public bool IsBatchTracked { get; set; }
+    public bool IsSerialTracked { get; set; }
 
     // Aggregated balance across all warehouses
     public decimal TotalQuantity { get; set; }
     public decimal TotalValue { get; set; }
 
+    // Multiple barcodes
+    public List<ItemBarcodeDto> Barcodes { get; set; } = new();
+
     // Per-warehouse balances
     public List<ItemBalanceDto> WarehouseBalances { get; set; } = new();
+}
+
+public class ItemBarcodeDto
+{
+    public int Id { get; set; }
+    public string Barcode { get; set; } = string.Empty;
+    public int? UnitOfMeasureId { get; set; }
+    public string? UnitOfMeasureName { get; set; }
+    public string? Description { get; set; }
 }
 
 public class ItemBalanceDto
@@ -68,3 +82,4 @@ public class ParsedLineDto
     public decimal UnitPrice { get; set; }
     public string Notes { get; set; } = string.Empty;
 }
+

@@ -149,5 +149,64 @@ public class ItemsController : ControllerBase
             return BadRequest(new { Error = ex.Message });
         }
     }
+
+    [HttpPost("parse-serial-excel")]
+    [Authorize]
+    public async Task<IActionResult> ParseSerialExcel(IFormFile file)
+    {
+        if (file == null || file.Length == 0)
+            return BadRequest("الملف فارغ أو غير صالح.");
+
+        try
+        {
+            using var stream = new MemoryStream();
+            await file.CopyToAsync(stream);
+            stream.Position = 0;
+
+            using var workbook = new ClosedXML.Excel.XLWorkbook(stream);
+            var worksheet = workbook.Worksheets.FirstOrDefault();
+            if (worksheet == null)
+                return BadRequest("لا توجد أوراق عمل في ملف الإكسيل.");
+
+            var rows = worksheet.RangeUsed().RowsUsed();
+            var serials = new System.Collections.Generic.List<string>();
+
+            foreach (var row in rows)
+            {
+                var val = row.Cell(1).GetString().Trim();
+                if (!string.IsNullOrEmpty(val))
+                {
+                    serials.Add(val);
+                }
+            }
+
+            return Ok(serials);
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
+    }
+
+    [HttpGet("{id}/available-serials")]
+    [Authorize]
+    public async Task<IActionResult> GetAvailableSerials(int id, [FromQuery] int warehouseId)
+    {
+        return Ok(await _mediator.Send(new GetAvailableSerialsQuery { ItemId = id, WarehouseId = warehouseId }));
+    }
+
+    [HttpGet("batches")]
+    [Authorize]
+    public async Task<IActionResult> GetBatches([FromQuery] int? warehouseId, [FromQuery] int? itemId)
+    {
+        return Ok(await _mediator.Send(new GetItemBatchesQuery { WarehouseId = warehouseId, ItemId = itemId }));
+    }
+
+    [HttpGet("serials")]
+    [Authorize]
+    public async Task<IActionResult> GetSerials([FromQuery] int? warehouseId, [FromQuery] int? itemId, [FromQuery] string? search)
+    {
+        return Ok(await _mediator.Send(new GetItemSerialsQuery { WarehouseId = warehouseId, ItemId = itemId, Search = search }));
+    }
 }
 

@@ -25,6 +25,8 @@ public class GetItemsQueryHandler : IRequestHandler<GetItemsQuery, List<ItemDto>
             .Include(i => i.Category)
             .Include(i => i.PrimaryUOM)
             .Include(i => i.SecondaryUOM)
+            .Include(i => i.Barcodes)
+                .ThenInclude(b => b.UnitOfMeasure)
             .AsQueryable();
 
         if (request.CategoryId.HasValue)
@@ -37,7 +39,8 @@ public class GetItemsQueryHandler : IRequestHandler<GetItemsQuery, List<ItemDto>
             query = query.Where(i => i.ItemCode.Contains(request.Search) ||
                                      i.NameAr.Contains(request.Search) ||
                                      i.NameEn.Contains(request.Search) ||
-                                     (i.Barcode != null && i.Barcode.Contains(request.Search)));
+                                     (i.Barcode != null && i.Barcode.Contains(request.Search)) ||
+                                     i.Barcodes.Any(b => b.Barcode.Contains(request.Search)));
 
         var items = await query.OrderBy(i => i.ItemCode).ToListAsync(cancellationToken);
         var itemIds = items.Select(i => i.Id).ToList();
@@ -77,6 +80,16 @@ public class GetItemsQueryHandler : IRequestHandler<GetItemsQuery, List<ItemDto>
                 LastPurchaseCost = i.LastPurchaseCost,
                 IsActive = i.IsActive,
                 TrackInventory = i.TrackInventory,
+                IsBatchTracked = i.IsBatchTracked,
+                IsSerialTracked = i.IsSerialTracked,
+                Barcodes = i.Barcodes.Select(b => new ItemBarcodeDto
+                {
+                    Id = b.Id,
+                    Barcode = b.Barcode,
+                    UnitOfMeasureId = b.UnitOfMeasureId,
+                    UnitOfMeasureName = b.UnitOfMeasure != null ? b.UnitOfMeasure.NameAr : null,
+                    Description = b.Description
+                }).ToList(),
                 TotalQuantity = bal?.TotalQty ?? 0,
                 TotalValue = bal?.TotalVal ?? 0
             };
@@ -101,6 +114,8 @@ public class GetItemByIdQueryHandler : IRequestHandler<GetItemByIdQuery, ItemDto
             .Include(i => i.Category)
             .Include(i => i.PrimaryUOM)
             .Include(i => i.SecondaryUOM)
+            .Include(i => i.Barcodes)
+                .ThenInclude(b => b.UnitOfMeasure)
             .FirstOrDefaultAsync(i => i.Id == request.Id, cancellationToken);
 
         if (item == null) return null;
@@ -134,6 +149,16 @@ public class GetItemByIdQueryHandler : IRequestHandler<GetItemByIdQuery, ItemDto
             LastPurchaseCost = item.LastPurchaseCost,
             IsActive = item.IsActive,
             TrackInventory = item.TrackInventory,
+            IsBatchTracked = item.IsBatchTracked,
+            IsSerialTracked = item.IsSerialTracked,
+            Barcodes = item.Barcodes.Select(b => new ItemBarcodeDto
+            {
+                Id = b.Id,
+                Barcode = b.Barcode,
+                UnitOfMeasureId = b.UnitOfMeasureId,
+                UnitOfMeasureName = b.UnitOfMeasure != null ? b.UnitOfMeasure.NameAr : null,
+                Description = b.Description
+            }).ToList(),
             TotalQuantity = balances.Sum(b => b.Quantity),
             TotalValue = balances.Sum(b => b.TotalValue),
             WarehouseBalances = balances.Select(b => new ItemBalanceDto
@@ -146,5 +171,147 @@ public class GetItemByIdQueryHandler : IRequestHandler<GetItemByIdQuery, ItemDto
                 TotalValue = b.TotalValue
             }).ToList()
         };
+    }
+}
+
+public class GetAvailableSerialsQuery : IRequest<List<string>>
+{
+    public int ItemId { get; set; }
+    public int WarehouseId { get; set; }
+}
+
+public class GetAvailableSerialsQueryHandler : IRequestHandler<GetAvailableSerialsQuery, List<string>>
+{
+    private readonly IERPDbContext _context;
+    public GetAvailableSerialsQueryHandler(IERPDbContext context) => _context = context;
+
+    public async Task<List<string>> Handle(GetAvailableSerialsQuery request, CancellationToken cancellationToken)
+    {
+        return await _context.ItemSerials
+            .AsNoTracking()
+            .Where(s => s.ItemId == request.ItemId && s.WarehouseId == request.WarehouseId && s.Status == ItemSerialStatus.Available)
+            .Select(s => s.SerialNumber)
+            .ToListAsync(cancellationToken);
+    }
+}
+
+public class ItemBatchDetailDto
+{
+    public int Id { get; set; }
+    public string BatchNumber { get; set; } = string.Empty;
+    public int ItemId { get; set; }
+    public string ItemCode { get; set; } = string.Empty;
+    public string ItemName { get; set; } = string.Empty;
+    public string WarehouseName { get; set; } = string.Empty;
+    public decimal Quantity { get; set; }
+    public DateTime? ManufactureDate { get; set; }
+    public DateTime? ExpiryDate { get; set; }
+    public bool IsActive { get; set; }
+}
+
+public class GetItemBatchesQuery : IRequest<List<ItemBatchDetailDto>>
+{
+    public int? WarehouseId { get; set; }
+    public int? ItemId { get; set; }
+}
+
+public class GetItemBatchesQueryHandler : IRequestHandler<GetItemBatchesQuery, List<ItemBatchDetailDto>>
+{
+    private readonly IERPDbContext _context;
+    public GetItemBatchesQueryHandler(IERPDbContext context) => _context = context;
+
+    public async Task<List<ItemBatchDetailDto>> Handle(GetItemBatchesQuery request, CancellationToken cancellationToken)
+    {
+        var query = _context.ItemBatchBalances
+            .AsNoTracking()
+            .Include(b => b.ItemBatch).ThenInclude(b => b.Item)
+            .Include(b => b.Warehouse)
+            .AsQueryable();
+
+        if (request.WarehouseId.HasValue)
+            query = query.Where(b => b.WarehouseId == request.WarehouseId);
+
+        if (request.ItemId.HasValue)
+            query = query.Where(b => b.ItemBatch.ItemId == request.ItemId);
+
+        return await query
+            .OrderBy(b => b.ItemBatch.ExpiryDate)
+            .Select(b => new ItemBatchDetailDto
+            {
+                Id = b.ItemBatch.Id,
+                BatchNumber = b.ItemBatch.BatchNumber,
+                ItemId = b.ItemBatch.ItemId,
+                ItemCode = b.ItemBatch.Item.ItemCode,
+                ItemName = b.ItemBatch.Item.NameAr,
+                WarehouseName = b.Warehouse.NameAr,
+                Quantity = b.Quantity,
+                ManufactureDate = b.ItemBatch.ManufactureDate,
+                ExpiryDate = b.ItemBatch.ExpiryDate,
+                IsActive = b.ItemBatch.IsActive
+            })
+            .ToListAsync(cancellationToken);
+    }
+}
+
+public class ItemSerialDetailDto
+{
+    public int Id { get; set; }
+    public string SerialNumber { get; set; } = string.Empty;
+    public int ItemId { get; set; }
+    public string ItemCode { get; set; } = string.Empty;
+    public string ItemName { get; set; } = string.Empty;
+    public int? WarehouseId { get; set; }
+    public string? WarehouseName { get; set; }
+    public string Status { get; set; } = string.Empty;
+    public decimal Cost { get; set; }
+    public string? BatchNumber { get; set; }
+}
+
+public class GetItemSerialsQuery : IRequest<List<ItemSerialDetailDto>>
+{
+    public int? WarehouseId { get; set; }
+    public int? ItemId { get; set; }
+    public string? Search { get; set; }
+}
+
+public class GetItemSerialsQueryHandler : IRequestHandler<GetItemSerialsQuery, List<ItemSerialDetailDto>>
+{
+    private readonly IERPDbContext _context;
+    public GetItemSerialsQueryHandler(IERPDbContext context) => _context = context;
+
+    public async Task<List<ItemSerialDetailDto>> Handle(GetItemSerialsQuery request, CancellationToken cancellationToken)
+    {
+        var query = _context.ItemSerials
+            .AsNoTracking()
+            .Include(s => s.Item)
+            .Include(s => s.Warehouse)
+            .Include(s => s.ItemBatch)
+            .AsQueryable();
+
+        if (request.WarehouseId.HasValue)
+            query = query.Where(s => s.WarehouseId == request.WarehouseId);
+
+        if (request.ItemId.HasValue)
+            query = query.Where(s => s.ItemId == request.ItemId);
+
+        if (!string.IsNullOrWhiteSpace(request.Search))
+            query = query.Where(s => s.SerialNumber.Contains(request.Search) || s.Item.ItemCode.Contains(request.Search) || s.Item.NameAr.Contains(request.Search));
+
+        return await query
+            .OrderBy(s => s.SerialNumber)
+            .Select(s => new ItemSerialDetailDto
+            {
+                Id = s.Id,
+                SerialNumber = s.SerialNumber,
+                ItemId = s.ItemId,
+                ItemCode = s.Item.ItemCode,
+                ItemName = s.Item.NameAr,
+                WarehouseId = s.WarehouseId,
+                WarehouseName = s.Warehouse != null ? s.Warehouse.NameAr : null,
+                Status = s.Status.ToString(),
+                Cost = s.Cost,
+                BatchNumber = s.ItemBatch != null ? s.ItemBatch.BatchNumber : null
+            })
+            .ToListAsync(cancellationToken);
     }
 }

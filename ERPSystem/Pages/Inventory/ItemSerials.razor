@@ -1,0 +1,166 @@
+@page "/inventory/serials"
+@using ERPSystem.Application.Inventory.Items.Queries
+@using ERPSystem.Application.Inventory.Items.DTOs
+@using ERPSystem.Application.Inventory.Warehouses.DTOs
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h4" Class="mb-4">تتبع الأرقام التسلسلية (Serial Numbers)</MudText>
+
+<MudPaper Elevation="2" Class="pa-4 mb-4">
+    <MudGrid>
+        <MudItem xs="12" sm="3">
+            <MudSelect T="int?" @bind-Value="filterWarehouseId" Label="المستودع" Clearable="true" Variant="Variant.Outlined" Dense="true" SelectedValuesChanged="LoadData">
+                <MudSelectItem T="int?" Value="null">الكل</MudSelectItem>
+                @foreach (var wh in warehouses)
+                {
+                    <MudSelectItem T="int?" Value="@((int?)wh.Id)">@wh.NameAr</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="3">
+            <MudAutocomplete T="ItemDto"
+                             Value="selectedItem"
+                             ValueChanged="OnItemChanged"
+                             SearchFunc="SearchItems"
+                             ToStringFunc="@(i => i == null ? string.Empty : $"{i.ItemCode} - {i.NameAr}")"
+                             Label="الصنف"
+                             Variant="Variant.Outlined"
+                             Dense="true"
+                             ResetValueOnEmptyText="true"
+                             CoerceText="true"
+                             CoerceValue="true" />
+        </MudItem>
+        <MudItem xs="12" sm="4">
+            <MudTextField @bind-Value="searchQuery" Label="رقم السيريال..." Variant="Variant.Outlined" Dense="true" Clearable="true" OnKeyDown="OnSearch" Placeholder="أدخل رقم السيريال واضغط Enter" />
+        </MudItem>
+        <MudItem xs="12" sm="2" Class="d-flex align-end justify-end">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadData" StartIcon="@Icons.Material.Filled.Refresh" FullWidth="true" Style="height:40px;">تحديث</MudButton>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+@if (loading)
+{
+    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+}
+else if (serials == null || !serials.Any())
+{
+    <MudAlert Severity="Severity.Info">لا توجد أرقام تسلسلية مطابقة للفلاتر المحددة.</MudAlert>
+}
+else
+{
+    <MudTable Items="serials" Hover="true" Striped="true" Elevation="2" Dense="true">
+        <HeaderContent>
+            <MudTh>رمز الصنف</MudTh>
+            <MudTh>اسم الصنف</MudTh>
+            <MudTh>الرقم التسلسلي</MudTh>
+            <MudTh>المستودع الحالي</MudTh>
+            <MudTh>الدفعة المرتبطة</MudTh>
+            <MudTh Style="text-align:left">التكلفة الفعلية</MudTh>
+            <MudTh>الحالة</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.ItemCode</MudTd>
+            <MudTd>@context.ItemName</MudTd>
+            <MudTd><MudChip T="string" Color="Color.Primary" Variant="Variant.Text" Size="Size.Small" Icon="@Icons.Material.Filled.QrCode">@context.SerialNumber</MudChip></MudTd>
+            <MudTd>@(context.WarehouseName ?? "غير متوفر بالمخازن")</MudTd>
+            <MudTd>
+                @if (!string.IsNullOrEmpty(context.BatchNumber))
+                {
+                    <MudChip T="string" Color="Color.Info" Size="Size.Small" Variant="Variant.Outlined">@context.BatchNumber</MudChip>
+                }
+                else
+                {
+                    <span>-</span>
+                }
+            </MudTd>
+            <MudTd Style="text-align:left">@context.Cost.ToString("N2")</MudTd>
+            <MudTd><MudChip T="string" Color="@GetStatusColor(context.Status)" Size="Size.Small">@GetStatusAr(context.Status)</MudChip></MudTd>
+        </RowTemplate>
+    </MudTable>
+}
+
+@code {
+    private bool loading = true;
+    private List<ItemSerialDetailDto>? serials;
+    private List<WarehouseDto> warehouses = new();
+    private List<ItemDto> items = new();
+
+    private int? filterWarehouseId;
+    private ItemDto? selectedItem;
+    private string searchQuery = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses") ?? new();
+            items = await Http.GetFromJsonAsync<List<ItemDto>>("api/inventory/items") ?? new();
+        }
+        catch { }
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        loading = true;
+        try
+        {
+            var url = "api/inventory/items/serials";
+            var qp = new List<string>();
+            if (filterWarehouseId.HasValue) qp.Add($"warehouseId={filterWarehouseId}");
+            if (selectedItem != null) qp.Add($"itemId={selectedItem.Id}");
+            if (!string.IsNullOrWhiteSpace(searchQuery)) qp.Add($"search={Uri.EscapeDataString(searchQuery)}");
+            if (qp.Any()) url += "?" + string.Join("&", qp);
+
+            serials = await Http.GetFromJsonAsync<List<ItemSerialDetailDto>>(url);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task OnItemChanged(ItemDto? item)
+    {
+        selectedItem = item;
+        await LoadData();
+    }
+
+    private async Task OnSearch(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await LoadData();
+        }
+    }
+
+    private Task<IEnumerable<ItemDto>> SearchItems(string value, CancellationToken token)
+    {
+        if (string.IsNullOrEmpty(value)) return Task.FromResult(items.AsEnumerable());
+        return Task.FromResult(items.Where(i => i.ItemCode.Contains(value, StringComparison.OrdinalIgnoreCase) || i.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private string GetStatusAr(string status) => status switch
+    {
+        "Available" => "متوفر",
+        "Issued" => "منصرف",
+        "Damaged" => "تالف",
+        "Reserved" => "محجوز",
+        _ => status
+    };
+
+    private Color GetStatusColor(string status) => status switch
+    {
+        "Available" => Color.Success,
+        "Issued" => Color.Dark,
+        "Damaged" => Color.Error,
+        "Reserved" => Color.Warning,
+        _ => Color.Default
+    };
+}

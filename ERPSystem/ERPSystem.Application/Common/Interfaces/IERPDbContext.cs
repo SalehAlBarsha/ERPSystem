@@ -70,6 +70,11 @@ public interface IERPDbContext
     DbSet<InventoryMovementLine> InventoryMovementLines { get; }
     DbSet<ItemWarehouseBalance> ItemWarehouseBalances { get; }
     DbSet<UserWarehouse> UserWarehouses { get; }
+    DbSet<ItemBarcode> ItemBarcodes { get; }
+    DbSet<ItemBatch> ItemBatches { get; }
+    DbSet<ItemBatchBalance> ItemBatchBalances { get; }
+    DbSet<ItemSerial> ItemSerials { get; }
+    DbSet<InventoryMovementLineSerial> InventoryMovementLineSerials { get; }
     
     // Procurement DbSets
     DbSet<PurchaseRequest> PurchaseRequests { get; }

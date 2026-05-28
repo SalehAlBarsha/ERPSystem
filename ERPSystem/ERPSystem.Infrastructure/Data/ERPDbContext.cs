@@ -78,6 +78,11 @@ public class ERPDbContext : DbContext, IERPDbContext
     public DbSet<InventoryMovementLine> InventoryMovementLines => Set<InventoryMovementLine>();
     public DbSet<ItemWarehouseBalance> ItemWarehouseBalances => Set<ItemWarehouseBalance>();
     public DbSet<UserWarehouse> UserWarehouses => Set<UserWarehouse>();
+    public DbSet<ItemBarcode> ItemBarcodes => Set<ItemBarcode>();
+    public DbSet<ItemBatch> ItemBatches => Set<ItemBatch>();
+    public DbSet<ItemBatchBalance> ItemBatchBalances => Set<ItemBatchBalance>();
+    public DbSet<ItemSerial> ItemSerials => Set<ItemSerial>();
+    public DbSet<InventoryMovementLineSerial> InventoryMovementLineSerials => Set<InventoryMovementLineSerial>();
 
     // Procurement DbSets
     public DbSet<PurchaseRequest> PurchaseRequests => Set<PurchaseRequest>();

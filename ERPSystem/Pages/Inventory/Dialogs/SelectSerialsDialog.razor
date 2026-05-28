@@ -1,0 +1,137 @@
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@Icons.Material.Filled.CheckBox" Class="mr-2" />
+            اختيار الأرقام التسلسلية - @ItemName
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudText Typo="Typo.subtitle1" Color="Color.Primary" Class="mb-3">
+            المطلوب اختيار: @((int)Quantity) | المختار حالياً: @selectedSerials.Count
+        </MudText>
+
+        @if (_loading)
+        {
+            <div class="d-flex justify-center my-4">
+                <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+            </div>
+        }
+        else if (!availableSerials.Any())
+        {
+            <MudAlert Severity="Severity.Warning">لا توجد أرقام تسلسلية متوفرة لهذا الصنف في هذا المستودع.</MudAlert>
+        }
+        else
+        {
+            <MudTextField @bind-Value="searchQuery" Label="البحث عن رقم تسلسلي..." Adornment="Adornment.Start" 
+                          AdornmentIcon="@Icons.Material.Filled.Search" Class="mb-3" Clearable="true" Immediate="true" />
+
+            <div style="max-height: 250px; overflow-y: auto;" class="border rounded p-2">
+                <MudGrid Spacing="1">
+                    @foreach (var sn in FilteredSerials)
+                    {
+                        var isChecked = selectedSerials.Contains(sn);
+                        <MudItem xs="12" sm="4">
+                            <MudCheckBox T="bool" Value="@isChecked" ValueChanged="@((bool val) => ToggleSerial(sn, val))" 
+                                         Label="@sn" Color="Color.Primary" Dense="true" />
+                        </MudItem>
+                    }
+                </MudGrid>
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">إلغاء</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Submit" Disabled="@(selectedSerials.Count != (int)Quantity)">
+            حفظ الاختيار (@selectedSerials.Count / @((int)Quantity))
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public int ItemId { get; set; }
+    [Parameter] public string ItemName { get; set; } = string.Empty;
+    [Parameter] public int WarehouseId { get; set; }
+    [Parameter] public decimal Quantity { get; set; }
+    [Parameter] public List<string> ExistingSerials { get; set; } = new();
+
+    private bool _loading = true;
+    private List<string> availableSerials = new();
+    private HashSet<string> selectedSerials = new();
+    private string searchQuery = string.Empty;
+
+    private IEnumerable<string> FilteredSerials => string.IsNullOrWhiteSpace(searchQuery)
+        ? availableSerials
+        : availableSerials.Where(s => s.Contains(searchQuery, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (ExistingSerials != null)
+        {
+            selectedSerials = new HashSet<string>(ExistingSerials);
+        }
+        await LoadAvailableSerials();
+    }
+
+    private async Task LoadAvailableSerials()
+    {
+        _loading = true;
+        try
+        {
+            var response = await Http.GetFromJsonAsync<List<string>>($"api/Items/{ItemId}/available-serials?warehouseId={WarehouseId}");
+            availableSerials = response ?? new();
+            
+            // Also add already selected serials to the available list if they aren't there (so they display and remain selected)
+            foreach (var ex in selectedSerials)
+            {
+                if (!availableSerials.Contains(ex))
+                {
+                    availableSerials.Add(ex);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في تحميل الأرقام التسلسلية المتاحة: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void ToggleSerial(string sn, bool isChecked)
+    {
+        if (isChecked)
+        {
+            if (selectedSerials.Count >= (int)Quantity)
+            {
+                Snackbar.Add($"لقد اخترت بالفعل العدد المطلوب وهو {(int)Quantity} أرقام تسلسلية.", Severity.Warning);
+                return;
+            }
+            selectedSerials.Add(sn);
+        }
+        else
+        {
+            selectedSerials.Remove(sn);
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private void Submit()
+    {
+        if (selectedSerials.Count == (int)Quantity)
+        {
+            MudDialog.Close(DialogResult.Ok(selectedSerials.ToList()));
+        }
+        else
+        {
+            Snackbar.Add($"يجب اختيار بالضبط {(int)Quantity} أرقام تسلسلية.", Severity.Error);
+        }
+    }
+}

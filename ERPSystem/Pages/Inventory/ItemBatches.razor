@@ -1,0 +1,148 @@
+@page "/inventory/batches"
+@using ERPSystem.Application.Inventory.Items.Queries
+@using ERPSystem.Application.Inventory.Items.DTOs
+@using ERPSystem.Application.Inventory.Warehouses.DTOs
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h4" Class="mb-4">الدفعات وتواريخ الصلاحية</MudText>
+
+<MudPaper Elevation="2" Class="pa-4 mb-4">
+    <MudGrid>
+        <MudItem xs="12" sm="4">
+            <MudSelect T="int?" @bind-Value="filterWarehouseId" Label="المستودع" Clearable="true" Variant="Variant.Outlined" Dense="true" SelectedValuesChanged="LoadData">
+                @foreach (var wh in warehouses)
+                {
+                    <MudSelectItem T="int?" Value="@((int?)wh.Id)">@wh.NameAr</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="4">
+            <MudAutocomplete T="ItemDto"
+                             Value="selectedItem"
+                             ValueChanged="OnItemChanged"
+                             SearchFunc="SearchItems"
+                             ToStringFunc="@(i => i == null ? string.Empty : $"{i.ItemCode} - {i.NameAr}")"
+                             Label="الصنف"
+                             Variant="Variant.Outlined"
+                             Dense="true"
+                             ResetValueOnEmptyText="true"
+                             CoerceText="true"
+                             CoerceValue="true" />
+        </MudItem>
+        <MudItem xs="12" sm="4" Class="d-flex align-end justify-end">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadData" StartIcon="@Icons.Material.Filled.Refresh">تحديث</MudButton>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+@if (loading)
+{
+    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+}
+else if (batches == null || !batches.Any())
+{
+    <MudAlert Severity="Severity.Info">لا توجد دفعات مطابقة للفلاتر المحددة.</MudAlert>
+}
+else
+{
+    <MudTable Items="batches" Hover="true" Striped="true" Elevation="2" Dense="true">
+        <HeaderContent>
+            <MudTh>رمز الصنف</MudTh>
+            <MudTh>اسم الصنف</MudTh>
+            <MudTh>رقم الدفعة</MudTh>
+            <MudTh>المستودع</MudTh>
+            <MudTh>تاريخ الإنتاج</MudTh>
+            <MudTh>تاريخ الانتهاء</MudTh>
+            <MudTh Style="text-align:left">الكمية</MudTh>
+            <MudTh>الحالة</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.ItemCode</MudTd>
+            <MudTd>@context.ItemName</MudTd>
+            <MudTd><MudChip T="string" Color="Color.Info" Size="Size.Small">@context.BatchNumber</MudChip></MudTd>
+            <MudTd>@context.WarehouseName</MudTd>
+            <MudTd>@(context.ManufactureDate?.ToString("yyyy-MM-dd") ?? "-")</MudTd>
+            <MudTd>@(context.ExpiryDate?.ToString("yyyy-MM-dd") ?? "-")</MudTd>
+            <MudTd Style="text-align:left; font-weight: bold;">@context.Quantity.ToString("N2")</MudTd>
+            <MudTd>
+                @if (context.ExpiryDate.HasValue)
+                {
+                    var daysLeft = (context.ExpiryDate.Value - DateTime.Today).TotalDays;
+                    if (daysLeft < 0)
+                    {
+                        <MudChip T="string" Color="Color.Error" Size="Size.Small">منتهية الصلاحية</MudChip>
+                    }
+                    else if (daysLeft <= 30)
+                    {
+                        <MudChip T="string" Color="Color.Warning" Size="Size.Small">تنتهي قريباً (@((int)daysLeft) يوم)</MudChip>
+                    }
+                    else
+                    {
+                        <MudChip T="string" Color="Color.Success" Size="Size.Small">صالحة</MudChip>
+                    }
+                }
+                else
+                {
+                    <MudChip T="string" Color="Color.Default" Size="Size.Small">-</MudChip>
+                }
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+}
+
+@code {
+    private bool loading = true;
+    private List<ItemBatchDetailDto>? batches;
+    private List<WarehouseDto> warehouses = new();
+    private List<ItemDto> items = new();
+
+    private int? filterWarehouseId;
+    private ItemDto? selectedItem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses") ?? new();
+            items = await Http.GetFromJsonAsync<List<ItemDto>>("api/inventory/items") ?? new();
+        }
+        catch { }
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        loading = true;
+        try
+        {
+            var url = "api/inventory/items/batches";
+            var qp = new List<string>();
+            if (filterWarehouseId.HasValue) qp.Add($"warehouseId={filterWarehouseId}");
+            if (selectedItem != null) qp.Add($"itemId={selectedItem.Id}");
+            if (qp.Any()) url += "?" + string.Join("&", qp);
+
+            batches = await Http.GetFromJsonAsync<List<ItemBatchDetailDto>>(url);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task OnItemChanged(ItemDto? item)
+    {
+        selectedItem = item;
+        await LoadData();
+    }
+
+    private Task<IEnumerable<ItemDto>> SearchItems(string value, CancellationToken token)
+    {
+        if (string.IsNullOrEmpty(value)) return Task.FromResult(items.AsEnumerable());
+        return Task.FromResult(items.Where(i => i.ItemCode.Contains(value, StringComparison.OrdinalIgnoreCase) || i.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+}

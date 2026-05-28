@@ -1,0 +1,260 @@
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@Icons.Material.Filled.QrCode" Class="mr-2" />
+            إدخال الأرقام التسلسلية - @ItemName
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudText Typo="Typo.subtitle1" Color="Color.Primary" Class="mb-3">
+            الكمية المطلوبة: @((int)Quantity) | المدخل حالياً: @serialList.Count
+        </MudText>
+
+        <MudTabs Outlined="true" Position="Position.Top" Rounded="true" Border="true" ApplyEffectsToInnerViews="true" Class="mt-2">
+            <!-- Tab 1: Manual Entry & Paste -->
+            <MudTabPanel Text="إدخال يدوي / لصق متعدد" Icon="@Icons.Material.Filled.Keyboard">
+                <MudTextField T="string" @bind-Value="rawSerialsInput" Label="أدخل الأرقام التسلسلية (رقم في كل سطر أو مفصولة بفاصلة)" 
+                              Lines="6" Variant="Variant.Outlined" Class="mt-3" Placeholder="SN-10001&#10;SN-10002&#10;SN-10003" HelperText="سيتم تنظيف المدخلات وتوزيعها تلقائياً." />
+                <div class="d-flex justify-end mt-2">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ParseRawInput">تطبيق المدخلات</MudButton>
+                </div>
+            </MudTabPanel>
+
+            <!-- Tab 2: Auto Generate -->
+            <MudTabPanel Text="توليد تلقائي" Icon="@Icons.Material.Filled.AutoMode">
+                <div class="mt-3">
+                    <MudGrid>
+                        <MudItem xs="12" sm="4">
+                            <MudTextField @bind-Value="genPrefix" Label="البادئة (Prefix)" Placeholder="SN-" />
+                        </MudItem>
+                        <MudItem xs="12" sm="4">
+                            <MudNumericField @bind-Value="genStart" Label="رقم البداية" Min="1" />
+                        </MudItem>
+                        <MudItem xs="12" sm="4">
+                            <MudNumericField @bind-Value="genLength" Label="طول الرقم (Pad)" Min="1" Max="10" HelperText="مثال: 5 لتصبح 00001" />
+                        </MudItem>
+                    </MudGrid>
+                    <div class="d-flex justify-end mt-3">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="GenerateSerials">توليد الأرقام</MudButton>
+                    </div>
+                </div>
+            </MudTabPanel>
+
+            <!-- Tab 3: Excel Upload -->
+            <MudTabPanel Text="رفع ملف Excel" Icon="@Icons.Material.Filled.UploadFile">
+                <div class="mt-4 d-flex flex-column align-center justify-center p-4 border-2 border-dashed rounded-lg">
+                    <MudText Typo="Typo.body2" Class="mb-3 text-center">
+                        ارفع ملف Excel يحتوي على عمود الأرقام التسلسلية في أول ورقة عمل (العمود الأول).
+                    </MudText>
+                    <MudFileUpload T="IBrowserFile" FilesChanged="UploadExcel" Accept=".xlsx" Class="w-100">
+                        <ActivatorContent>
+                            <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.CloudUpload" FullWidth="true" Disabled="@_uploading">
+                                @if (_uploading)
+                                {
+                                    <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" />
+                                    <span class="ms-2">جاري الرفع والقراءة...</span>
+                                }
+                                else
+                                {
+                                    <span>اختر ملف Excel (.xlsx)</span>
+                                }
+                            </MudButton>
+                        </ActivatorContent>
+                    </MudFileUpload>
+                </div>
+            </MudTabPanel>
+        </MudTabs>
+
+        <!-- Current Serials List Preview -->
+        <div class="mt-4">
+            <div class="d-flex justify-between align-center mb-1">
+                <MudText Typo="Typo.subtitle2">قائمة الأرقام التسلسلية المدخلة:</MudText>
+                <MudButton Variant="Variant.Text" Color="Color.Error" Size="Size.Small" OnClick="ClearList">مسح الكل</MudButton>
+            </div>
+            <div style="max-height: 180px; overflow-y: auto;" class="border rounded p-2">
+                @if (!serialList.Any())
+                {
+                    <MudText Typo="Typo.body2" Align="Align.Center" Color="Color.Secondary">لا توجد أرقام تسلسلية مضافة حالياً.</MudText>
+                }
+                else
+                {
+                    <div class="d-flex flex-wrap gap-1">
+                        @foreach (var sn in serialList)
+                        {
+                            <MudChip T="string" Color="Color.Info" Size="Size.Small" OnClose="@(() => RemoveSerial(sn))">@sn</MudChip>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">إلغاء</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Submit" Disabled="@(serialList.Count != (int)Quantity)">
+            حفظ الأرقام (@serialList.Count / @((int)Quantity))
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public int ItemId { get; set; }
+    [Parameter] public string ItemName { get; set; } = string.Empty;
+    [Parameter] public decimal Quantity { get; set; }
+    [Parameter] public List<string> ExistingSerials { get; set; } = new();
+
+    private List<string> serialList = new();
+    private string rawSerialsInput = string.Empty;
+
+    // Auto-generate fields
+    private string genPrefix = "SN-";
+    private int genStart = 1;
+    private int genLength = 5;
+
+    private bool _uploading = false;
+
+    protected override void OnInitialized()
+    {
+        if (ExistingSerials != null && ExistingSerials.Any())
+        {
+            serialList = new List<string>(ExistingSerials);
+        }
+    }
+
+    private void ParseRawInput()
+    {
+        if (string.IsNullOrWhiteSpace(rawSerialsInput)) return;
+
+        var separators = new[] { '\r', '\n', ',', ';' };
+        var entries = rawSerialsInput.Split(separators, StringSplitOptions.RemoveEmptyEntries);
+
+        foreach (var entry in entries)
+        {
+            var trimmed = entry.Trim();
+            if (!string.IsNullOrEmpty(trimmed) && !serialList.Contains(trimmed))
+            {
+                if (serialList.Count >= (int)Quantity)
+                {
+                    Snackbar.Add("تم الوصول للكمية المطلوبة، وتخطي باقي الأرقام.", Severity.Warning);
+                    break;
+                }
+                serialList.Add(trimmed);
+            }
+        }
+
+        rawSerialsInput = string.Empty;
+        StateHasChanged();
+    }
+
+    private void GenerateSerials()
+    {
+        int needed = (int)Quantity - serialList.Count;
+        if (needed <= 0)
+        {
+            Snackbar.Add("تم إدخال الكمية المطلوبة بالكامل مسبقاً.", Severity.Info);
+            return;
+        }
+
+        int currentNum = genStart;
+        for (int i = 0; i < needed; i++)
+        {
+            string numberPart = currentNum.ToString().PadLeft(genLength, '0');
+            string generated = $"{genPrefix}{numberPart}";
+
+            // Ensure uniqueness in the generated set
+            while (serialList.Contains(generated))
+            {
+                currentNum++;
+                numberPart = currentNum.ToString().PadLeft(genLength, '0');
+                generated = $"{genPrefix}{numberPart}";
+            }
+
+            serialList.Add(generated);
+            currentNum++;
+        }
+
+        Snackbar.Add($"تم توليد {needed} أرقام تسلسلية بنجاح.", Severity.Success);
+        StateHasChanged();
+    }
+
+    private async Task UploadExcel(IBrowserFile file)
+    {
+        if (file == null) return;
+        _uploading = true;
+        try
+        {
+            using var content = new MultipartFormDataContent();
+            using var stream = file.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024);
+            using var streamContent = new StreamContent(stream);
+            streamContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(file.ContentType ?? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            content.Add(streamContent, "file", file.Name);
+
+            var response = await Http.PostAsync("api/Items/parse-serial-excel", content);
+            if (response.IsSuccessStatusCode)
+            {
+                var parsedSerials = await response.Content.ReadFromJsonAsync<List<string>>();
+                if (parsedSerials != null && parsedSerials.Any())
+                {
+                    int addedCount = 0;
+                    foreach (var sn in parsedSerials)
+                    {
+                        var trimmed = sn.Trim();
+                        if (!string.IsNullOrEmpty(trimmed) && !serialList.Contains(trimmed))
+                        {
+                            if (serialList.Count >= (int)Quantity)
+                            {
+                                Snackbar.Add("تم الوصول للكمية المطلوبة أثناء قراءة ملف الإكسل وتخطي باقي الأرقام.", Severity.Warning);
+                                break;
+                            }
+                            serialList.Add(trimmed);
+                            addedCount++;
+                        }
+                    }
+                    Snackbar.Add($"تم قراءة {addedCount} أرقام تسلسلية جديدة من ملف Excel بنجاح.", Severity.Success);
+                    StateHasChanged();
+                }
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                Snackbar.Add($"خطأ في قراءة ملف الإكسل: {error}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"حدث خطأ أثناء رفع وقراءة الملف: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _uploading = false;
+        }
+    }
+
+    private void RemoveSerial(string sn)
+    {
+        serialList.Remove(sn);
+    }
+
+    private void ClearList()
+    {
+        serialList.Clear();
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private void Submit()
+    {
+        if (serialList.Count == (int)Quantity)
+        {
+            MudDialog.Close(DialogResult.Ok(serialList));
+        }
+        else
+        {
+            Snackbar.Add($"يجب إدخال بالضبط {(int)Quantity} أرقام تسلسلية.", Severity.Error);
+        }
+    }
+}

@@ -1,4 +1,5 @@
 using ERPSystem.Application.Common.Interfaces;
+using ERPSystem.Application.Inventory.Items.DTOs;
 using ERPSystem.Domain.Inventory.Entities;
 using ERPSystem.Domain.Inventory.Enums;
 using MediatR;
@@ -22,6 +23,9 @@ public class CreateItemCommand : IRequest<int>
     public decimal ReorderQuantity { get; set; }
     public decimal MaxStock { get; set; }
     public bool TrackInventory { get; set; } = true;
+    public bool IsBatchTracked { get; set; }
+    public bool IsSerialTracked { get; set; }
+    public List<ItemBarcodeDto> Barcodes { get; set; } = new();
 }
 
 public class CreateItemCommandHandler : IRequestHandler<CreateItemCommand, int>
@@ -53,8 +57,38 @@ public class CreateItemCommandHandler : IRequestHandler<CreateItemCommand, int>
             ReorderQuantity = request.ReorderQuantity,
             MaxStock = request.MaxStock,
             TrackInventory = request.TrackInventory,
+            IsBatchTracked = request.IsBatchTracked,
+            IsSerialTracked = request.IsSerialTracked,
             CreatedAt = DateTime.UtcNow
         };
+
+        if (request.Barcodes != null)
+        {
+            var barcodeStrings = request.Barcodes.Where(b => !string.IsNullOrWhiteSpace(b.Barcode)).Select(b => b.Barcode.Trim()).ToList();
+            if (barcodeStrings.Count != barcodeStrings.Distinct().Count())
+                throw new Exception("توجد باركودات متكررة في القائمة المدخلة.");
+
+            foreach (var b in request.Barcodes)
+            {
+                if (!string.IsNullOrWhiteSpace(b.Barcode))
+                {
+                    var barcodeTrimmed = b.Barcode.Trim();
+                    if (await _context.ItemBarcodes.AnyAsync(bc => bc.Barcode == barcodeTrimmed, cancellationToken) || 
+                        await _context.Items.AnyAsync(i => i.Barcode == barcodeTrimmed, cancellationToken) ||
+                        barcodeTrimmed == request.Barcode)
+                    {
+                        throw new Exception($"الباركود {barcodeTrimmed} موجود مسبقاً.");
+                    }
+
+                    entity.Barcodes.Add(new ItemBarcode
+                    {
+                        Barcode = barcodeTrimmed,
+                        UnitOfMeasureId = b.UnitOfMeasureId,
+                        Description = b.Description
+                    });
+                }
+            }
+        }
 
         _context.Items.Add(entity);
         await _context.SaveChangesAsync(cancellationToken);
@@ -80,6 +114,9 @@ public class UpdateItemCommand : IRequest<bool>
     public decimal MaxStock { get; set; }
     public bool IsActive { get; set; }
     public bool TrackInventory { get; set; }
+    public bool IsBatchTracked { get; set; }
+    public bool IsSerialTracked { get; set; }
+    public List<ItemBarcodeDto> Barcodes { get; set; } = new();
 }
 
 public class UpdateItemCommandHandler : IRequestHandler<UpdateItemCommand, bool>
@@ -113,7 +150,43 @@ public class UpdateItemCommandHandler : IRequestHandler<UpdateItemCommand, bool>
         entity.MaxStock = request.MaxStock;
         entity.IsActive = request.IsActive;
         entity.TrackInventory = request.TrackInventory;
+        entity.IsBatchTracked = request.IsBatchTracked;
+        entity.IsSerialTracked = request.IsSerialTracked;
         entity.UpdatedAt = DateTime.UtcNow;
+
+        // Update barcodes
+        // 1. Remove old ones
+        var existingBarcodes = await _context.ItemBarcodes.Where(b => b.ItemId == entity.Id).ToListAsync(cancellationToken);
+        _context.ItemBarcodes.RemoveRange(existingBarcodes);
+
+        // 2. Add new ones
+        if (request.Barcodes != null)
+        {
+            var barcodeStrings = request.Barcodes.Where(b => !string.IsNullOrWhiteSpace(b.Barcode)).Select(b => b.Barcode.Trim()).ToList();
+            if (barcodeStrings.Count != barcodeStrings.Distinct().Count())
+                throw new Exception("توجد باركودات متكررة في القائمة المدخلة.");
+
+            foreach (var b in request.Barcodes)
+            {
+                if (!string.IsNullOrWhiteSpace(b.Barcode))
+                {
+                    var barcodeTrimmed = b.Barcode.Trim();
+                    if (await _context.ItemBarcodes.AnyAsync(bc => bc.Barcode == barcodeTrimmed && bc.ItemId != entity.Id, cancellationToken) ||
+                        await _context.Items.AnyAsync(i => i.Barcode == barcodeTrimmed && i.Id != entity.Id, cancellationToken) ||
+                        barcodeTrimmed == request.Barcode)
+                    {
+                        throw new Exception($"الباركود {barcodeTrimmed} موجود مسبقاً.");
+                    }
+
+                    entity.Barcodes.Add(new ItemBarcode
+                    {
+                        Barcode = barcodeTrimmed,
+                        UnitOfMeasureId = b.UnitOfMeasureId,
+                        Description = b.Description
+                    });
+                }
+            }
+        }
 
         await _context.SaveChangesAsync(cancellationToken);
         return true;

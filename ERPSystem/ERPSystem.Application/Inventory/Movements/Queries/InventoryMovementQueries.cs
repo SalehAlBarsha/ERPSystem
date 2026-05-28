@@ -104,6 +104,8 @@ public class GetInventoryMovementByIdQueryHandler : IRequestHandler<GetInventory
             .Include(m => m.Customer)
             .Include(m => m.JournalEntry)
             .Include(m => m.Lines).ThenInclude(l => l.Item).ThenInclude(i => i.PrimaryUOM)
+            .Include(m => m.Lines).ThenInclude(l => l.ItemBatch)
+            .Include(m => m.Lines).ThenInclude(l => l.SerialLinks).ThenInclude(s => s.ItemSerial)
             .FirstOrDefaultAsync(m => m.Id == request.Id, cancellationToken);
 
         if (m == null) return null;
@@ -151,11 +153,79 @@ public class GetInventoryMovementByIdQueryHandler : IRequestHandler<GetInventory
                 TotalCost = l.TotalCost,
                 BinLocation = l.BinLocation,
                 LineOrder = l.LineOrder,
-                Notes = l.Notes
+                Notes = l.Notes,
+                ItemBatchId = l.ItemBatchId,
+                BatchNumber = l.ItemBatch?.BatchNumber,
+                ExpiryDate = l.ItemBatch?.ExpiryDate,
+                SerialNumbers = l.SerialLinks.Select(s => s.ItemSerial.SerialNumber).ToList()
             }).ToList()
         };
     }
 }
+
+public class GetSuggestedBatchesQuery : IRequest<List<SuggestedBatchDto>>
+{
+    public int ItemId { get; set; }
+    public int WarehouseId { get; set; }
+    public decimal Quantity { get; set; }
+}
+
+public class SuggestedBatchDto
+{
+    public int BatchId { get; set; }
+    public string BatchNumber { get; set; } = string.Empty;
+    public DateTime? ExpiryDate { get; set; }
+    public decimal AvailableQuantity { get; set; }
+    public decimal SuggestedQuantity { get; set; }
+}
+
+public class GetSuggestedBatchesQueryHandler : IRequestHandler<GetSuggestedBatchesQuery, List<SuggestedBatchDto>>
+{
+    private readonly IERPDbContext _context;
+    public GetSuggestedBatchesQueryHandler(IERPDbContext context) => _context = context;
+
+    public async Task<List<SuggestedBatchDto>> Handle(GetSuggestedBatchesQuery request, CancellationToken cancellationToken)
+    {
+        var balances = await _context.ItemBatchBalances
+            .Include(b => b.ItemBatch)
+            .Where(b => b.ItemBatch.ItemId == request.ItemId && b.WarehouseId == request.WarehouseId && b.Quantity > 0)
+            .ToListAsync(cancellationToken);
+
+        var sortedBalances = balances
+            .OrderBy(b => b.ItemBatch.ExpiryDate == null)
+            .ThenBy(b => b.ItemBatch.ExpiryDate)
+            .ThenBy(b => b.ItemBatch.Id)
+            .ToList();
+
+        var suggestions = new List<SuggestedBatchDto>();
+        decimal remainingQty = request.Quantity;
+
+        foreach (var bal in sortedBalances)
+        {
+            if (remainingQty <= 0)
+                break;
+
+            decimal available = bal.Quantity - bal.ReservedQuantity;
+            if (available <= 0)
+                continue;
+
+            decimal take = Math.Min(available, remainingQty);
+            suggestions.Add(new SuggestedBatchDto
+            {
+                BatchId = bal.ItemBatchId,
+                BatchNumber = bal.ItemBatch.BatchNumber,
+                ExpiryDate = bal.ItemBatch.ExpiryDate,
+                AvailableQuantity = available,
+                SuggestedQuantity = take
+            });
+
+            remainingQty -= take;
+        }
+
+        return suggestions;
+    }
+}
+
 
 public class GetPendingTransfersQuery : IRequest<List<InventoryMovementDto>> { }
 
