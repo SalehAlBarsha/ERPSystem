@@ -106,15 +106,32 @@ public class AcceptTransferCommandHandler : IRequestHandler<AcceptTransferComman
 
         var baseCurrency = await _context.Currencies.FirstOrDefaultAsync(c => c.IsBaseCurrency, cancellationToken)
             ?? throw new Exception("لا توجد عملة أساسية.");
-        var fiscalPeriod = await _context.FiscalPeriods.FirstOrDefaultAsync(cancellationToken)
-            ?? throw new Exception("لا توجد فترة مالية.");
+        var fiscalPeriod = await _context.FiscalPeriods
+            .Where(fp => !fp.IsClosed)
+            .OrderByDescending(fp => fp.StartDate)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new Exception("لا توجد فترة مالية مفتوحة في النظام.");
 
         var totalCost = movement.Lines.Sum(l => l.TotalCost);
-        var jeCount = await _context.JournalEntries.CountAsync(cancellationToken);
+        
+        var lastJeForToday = await _context.JournalEntries
+            .Where(je => je.EntryNumber.StartsWith($"JE-{DateTime.Now:yyyyMMdd}-"))
+            .OrderByDescending(je => je.EntryNumber)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        int nextSeq = 1;
+        if (lastJeForToday != null)
+        {
+            var parts = lastJeForToday.EntryNumber.Split('-');
+            if (parts.Length == 3 && int.TryParse(parts[2], out var lastSeq))
+            {
+                nextSeq = lastSeq + 1;
+            }
+        }
 
         var journalEntry = new JournalEntry
         {
-            EntryNumber = $"JE-{DateTime.Now:yyyyMMdd}-{(jeCount + 1):D4}",
+            EntryNumber = $"JE-{DateTime.Now:yyyyMMdd}-{nextSeq:D4}",
             EntryDate = movement.MovementDate,
             Description = $"تحويل مخزني {movement.MovementNumber}",
             Status = JournalEntryStatus.Posted,
@@ -180,16 +197,17 @@ public class PostMovementJournalEntryCommand : IRequest<bool>
 public class PostMovementJournalEntryCommandHandler : IRequestHandler<PostMovementJournalEntryCommand, bool>
 {
     private readonly IERPDbContext _context;
-    private readonly IMediator _mediator;
-    public PostMovementJournalEntryCommandHandler(IERPDbContext context, IMediator mediator)
+    public PostMovementJournalEntryCommandHandler(IERPDbContext context)
     {
         _context = context;
-        _mediator = mediator;
     }
 
     public async Task<bool> Handle(PostMovementJournalEntryCommand request, CancellationToken cancellationToken)
     {
         var movement = await _context.InventoryMovements
+            .Include(m => m.Lines)
+            .Include(m => m.Warehouse)
+            .Include(m => m.DestinationWarehouse)
             .FirstOrDefaultAsync(m => m.Id == request.Id, cancellationToken)
             ?? throw new Exception("الحركة غير موجودة.");
 
@@ -199,10 +217,8 @@ public class PostMovementJournalEntryCommandHandler : IRequestHandler<PostMoveme
         if (movement.JournalEntryId.HasValue)
             throw new Exception("تم ترحيل القيد مسبقاً.");
 
-        // Re-use the approve mechanism for journal entry creation
-        var approveCmd = new ApproveInventoryMovementCommand { Id = request.Id, PostJournalEntry = true };
-        // Direct journal entry creation without re-approving
-        // This is handled by changing status from Approved to Posted
+        // Create the journal entry using shared logic helper
+        await InventoryJournalEntryHelper.CreateJournalEntry(_context, movement, cancellationToken);
         movement.Status = MovementStatus.Posted;
         await _context.SaveChangesAsync(cancellationToken);
         return true;

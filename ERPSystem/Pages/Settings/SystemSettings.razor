@@ -92,6 +92,88 @@
                     </MudItem>
                 </MudGrid>
             </MudTabPanel>
+            <MudTabPanel Text="المخازن" PanelClass="pa-6">
+                <MudText Typo="Typo.subtitle1" Color="Color.Primary" Class="mb-3">إعدادات المخزون</MudText>
+                <MudGrid>
+                    <MudItem xs="12" md="6">
+                        <MudSelect T="string" @bind-Value="settingsModel.InventoryCostingMethod" Label="طريقة التقييم" Variant="Variant.Outlined" HelperText="طريقة احتساب تكلفة المخزون">
+                            <MudSelectItem Value="@("WAC")">المتوسط المرجح (WAC)</MudSelectItem>
+                            <MudSelectItem Value="@("FIFO")">الوارد أولاً صادر أولاً (FIFO)</MudSelectItem>
+                            <MudSelectItem Value="@("LIFO")">الوارد أخيراً صادر أولاً (LIFO)</MudSelectItem>
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudSwitch @bind-Value="settingsModel.InventoryAutoPostJournal" Label="ترحيل القيود تلقائياً عند الاعتماد" Color="Color.Primary" />
+                    </MudItem>
+                </MudGrid>
+                <MudDivider Class="my-4" />
+                <MudText Typo="Typo.subtitle1" Color="Color.Primary" Class="mb-3">الحسابات المحاسبية الافتراضية</MudText>
+                <MudGrid>
+                    <MudItem xs="12" md="6">
+                        <MudSelect T="string" @bind-Value="settingsModel.InventoryAccountId" Label="حساب المخزون الافتراضي" Variant="Variant.Outlined" Clearable="true">
+                            <MudSelectItem Value="@("")">اختر حساب...</MudSelectItem>
+                            @foreach (var acc in accounts.Where(a => !a.IsSummary))
+                            {
+                                <MudSelectItem Value="@(acc.Id.ToString())">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudSelect T="string" @bind-Value="settingsModel.COGSAccountId" Label="حساب تكلفة البضاعة المباعة" Variant="Variant.Outlined" Clearable="true">
+                            <MudSelectItem Value="@("")">اختر حساب...</MudSelectItem>
+                            @foreach (var acc in accounts.Where(a => !a.IsSummary))
+                            {
+                                <MudSelectItem Value="@(acc.Id.ToString())">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudSelect T="string" @bind-Value="settingsModel.InventoryAdjustmentAccountId" Label="حساب تسوية المخزون" Variant="Variant.Outlined" Clearable="true" HelperText="للعجز والفائض الجردي">
+                            <MudSelectItem Value="@("")">اختر حساب...</MudSelectItem>
+                            @foreach (var acc in accounts.Where(a => !a.IsSummary))
+                            {
+                                <MudSelectItem Value="@(acc.Id.ToString())">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudSelect T="string" @bind-Value="settingsModel.GoodsInTransitAccountId" Label="حساب بضاعة بالطريق" Variant="Variant.Outlined" Clearable="true" HelperText="للتحويلات بين المستودعات">
+                            <MudSelectItem Value="@("")">اختر حساب...</MudSelectItem>
+                            @foreach (var acc in accounts.Where(a => !a.IsSummary))
+                            {
+                                <MudSelectItem Value="@(acc.Id.ToString())">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudSelect T="string" @bind-Value="settingsModel.PurchaseReturnAccountId" Label="حساب مرتجعات المشتريات" Variant="Variant.Outlined" Clearable="true">
+                            <MudSelectItem Value="@("")">اختر حساب...</MudSelectItem>
+                            @foreach (var acc in accounts.Where(a => !a.IsSummary))
+                            {
+                                <MudSelectItem Value="@(acc.Id.ToString())">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudSelect T="string" @bind-Value="settingsModel.SalesReturnAccountId" Label="حساب مرتجعات المبيعات" Variant="Variant.Outlined" Clearable="true">
+                            <MudSelectItem Value="@("")">اختر حساب...</MudSelectItem>
+                            @foreach (var acc in accounts.Where(a => !a.IsSummary))
+                            {
+                                <MudSelectItem Value="@(acc.Id.ToString())">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudSelect T="string" @bind-Value="settingsModel.OpeningBalanceEquityAccountId" Label="حساب رأس المال الافتتاحي" Variant="Variant.Outlined" Clearable="true" HelperText="للأرصدة الافتتاحية">
+                            <MudSelectItem Value="@("")">اختر حساب...</MudSelectItem>
+                            @foreach (var acc in accounts.Where(a => !a.IsSummary))
+                            {
+                                <MudSelectItem Value="@(acc.Id.ToString())">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                </MudGrid>
+            </MudTabPanel>
         </MudTabs>
 
         <div class="mt-4 d-flex justify-end">
@@ -133,6 +215,16 @@
         public string PayrollPayableAccountId { get; set; } = string.Empty;
         public decimal HRAbsenceDeductionRate { get; set; } = 1.0m;
         public int HRGracePeriodMinutes { get; set; } = 15;
+        // Inventory Settings
+        public string InventoryCostingMethod { get; set; } = "WAC";
+        public bool InventoryAutoPostJournal { get; set; } = true;
+        public string InventoryAccountId { get; set; } = string.Empty;
+        public string COGSAccountId { get; set; } = string.Empty;
+        public string InventoryAdjustmentAccountId { get; set; } = string.Empty;
+        public string GoodsInTransitAccountId { get; set; } = string.Empty;
+        public string PurchaseReturnAccountId { get; set; } = string.Empty;
+        public string SalesReturnAccountId { get; set; } = string.Empty;
+        public string OpeningBalanceEquityAccountId { get; set; } = string.Empty;
     }
 
     protected override async Task OnInitializedAsync()
@@ -181,6 +273,17 @@
                     settingsModel.HRGracePeriodMinutes = gracePeriod;
                 else
                     settingsModel.HRGracePeriodMinutes = 15;
+
+                // Inventory Settings
+                settingsModel.InventoryCostingMethod = dict.GetValueOrDefault("InventoryCostingMethod", "WAC");
+                settingsModel.InventoryAutoPostJournal = dict.GetValueOrDefault("InventoryAutoPostJournal", "true") == "true";
+                settingsModel.InventoryAccountId = dict.GetValueOrDefault("InventoryAccountId", "");
+                settingsModel.COGSAccountId = dict.GetValueOrDefault("COGSAccountId", "");
+                settingsModel.InventoryAdjustmentAccountId = dict.GetValueOrDefault("InventoryAdjustmentAccountId", "");
+                settingsModel.GoodsInTransitAccountId = dict.GetValueOrDefault("GoodsInTransitAccountId", "");
+                settingsModel.PurchaseReturnAccountId = dict.GetValueOrDefault("PurchaseReturnAccountId", "");
+                settingsModel.SalesReturnAccountId = dict.GetValueOrDefault("SalesReturnAccountId", "");
+                settingsModel.OpeningBalanceEquityAccountId = dict.GetValueOrDefault("OpeningBalanceEquityAccountId", "");
             }
         }
         catch (Exception)
@@ -212,7 +315,17 @@
                 { "PayrollExpenseAccountId", settingsModel.PayrollExpenseAccountId ?? string.Empty },
                 { "PayrollPayableAccountId", settingsModel.PayrollPayableAccountId ?? string.Empty },
                 { "HRAbsenceDeductionRate", settingsModel.HRAbsenceDeductionRate.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) },
-                { "HRGracePeriodMinutes", settingsModel.HRGracePeriodMinutes.ToString() }
+                { "HRGracePeriodMinutes", settingsModel.HRGracePeriodMinutes.ToString() },
+                // Inventory Settings
+                { "InventoryCostingMethod", settingsModel.InventoryCostingMethod },
+                { "InventoryAutoPostJournal", settingsModel.InventoryAutoPostJournal ? "true" : "false" },
+                { "InventoryAccountId", settingsModel.InventoryAccountId ?? string.Empty },
+                { "COGSAccountId", settingsModel.COGSAccountId ?? string.Empty },
+                { "InventoryAdjustmentAccountId", settingsModel.InventoryAdjustmentAccountId ?? string.Empty },
+                { "GoodsInTransitAccountId", settingsModel.GoodsInTransitAccountId ?? string.Empty },
+                { "PurchaseReturnAccountId", settingsModel.PurchaseReturnAccountId ?? string.Empty },
+                { "SalesReturnAccountId", settingsModel.SalesReturnAccountId ?? string.Empty },
+                { "OpeningBalanceEquityAccountId", settingsModel.OpeningBalanceEquityAccountId ?? string.Empty }
             };
             
             var command = new UpdateSystemSettingsCommand { Settings = dict };

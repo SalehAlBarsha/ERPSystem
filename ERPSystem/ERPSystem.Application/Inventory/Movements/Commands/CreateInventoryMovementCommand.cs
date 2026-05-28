@@ -65,9 +65,22 @@ public class CreateInventoryMovementCommandHandler : IRequestHandler<CreateInven
             MovementType.OpeningBalance => "OB",
             _ => "INV"
         };
-        var count = await _context.InventoryMovements
-            .CountAsync(m => m.MovementType == request.MovementType, cancellationToken);
-        var movementNumber = $"{prefix}-{DateTime.Now:yyyyMMdd}-{(count + 1):D4}";
+        var lastMovement = await _context.InventoryMovements
+            .Where(m => m.MovementNumber.StartsWith($"{prefix}-{DateTime.Now:yyyyMMdd}-"))
+            .OrderByDescending(m => m.MovementNumber)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        int nextSeq = 1;
+        if (lastMovement != null)
+        {
+            var parts = lastMovement.MovementNumber.Split('-');
+            var seqStr = parts[^1];
+            if (int.TryParse(seqStr, out var lastSeq))
+            {
+                nextSeq = lastSeq + 1;
+            }
+        }
+        var movementNumber = $"{prefix}-{DateTime.Now:yyyyMMdd}-{nextSeq:D4}";
 
         // For outgoing movements (issue, shortage, purchase return): auto-fill UnitCost with current WAC
         var isOutgoing = request.MovementType is MovementType.GoodsIssue or MovementType.ShortageAdjustment or MovementType.PurchaseReturn;

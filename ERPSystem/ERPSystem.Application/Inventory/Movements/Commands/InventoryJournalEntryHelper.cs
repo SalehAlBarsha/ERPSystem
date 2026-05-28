@@ -1,0 +1,151 @@
+using ERPSystem.Application.Common.Interfaces;
+using ERPSystem.Domain.Accounting.Entities;
+using ERPSystem.Domain.Accounting.Enums;
+using ERPSystem.Domain.Inventory.Entities;
+using ERPSystem.Domain.Inventory.Enums;
+using Microsoft.EntityFrameworkCore;
+
+namespace ERPSystem.Application.Inventory.Movements.Commands;
+
+public static class InventoryJournalEntryHelper
+{
+    public static async Task CreateJournalEntry(IERPDbContext context, InventoryMovement movement, CancellationToken cancellationToken)
+    {
+        // Load settings for account IDs
+        var settings = await context.SystemSettings
+            .Where(s => s.Group == "Inventory")
+            .ToListAsync(cancellationToken);
+        var settingsDict = settings.ToDictionary(s => s.Key, s => s.Value);
+
+        int GetAccountId(string key)
+        {
+            if (settingsDict.TryGetValue(key, out var val) && int.TryParse(val, out var id) && id > 0)
+                return id;
+            throw new Exception($"يجب تحديد {key} في إعدادات المخزون قبل ترحيل القيد.");
+        }
+
+        // Get warehouse-specific or default inventory account
+        int GetInventoryAccountId(int warehouseId)
+        {
+            var warehouse = warehouseId == movement.WarehouseId ? movement.Warehouse :
+                            movement.DestinationWarehouse;
+            return warehouse?.InventoryAccountId ?? GetAccountId("InventoryAccountId");
+        }
+
+        var baseCurrency = await context.Currencies.FirstOrDefaultAsync(c => c.IsBaseCurrency, cancellationToken)
+            ?? throw new Exception("لا توجد عملة أساسية معرفة في النظام.");
+
+        var fiscalPeriod = await context.FiscalPeriods
+            .Where(fp => !fp.IsClosed)
+            .OrderByDescending(fp => fp.StartDate)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new Exception("لا توجد فترة مالية مفتوحة في النظام.");
+
+        var totalCost = movement.Lines.Sum(l => l.TotalCost);
+        var lastJeForToday = await context.JournalEntries
+            .Where(je => je.EntryNumber.StartsWith($"JE-{DateTime.Now:yyyyMMdd}-"))
+            .OrderByDescending(je => je.EntryNumber)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        int nextSeq = 1;
+        if (lastJeForToday != null)
+        {
+            var parts = lastJeForToday.EntryNumber.Split('-');
+            if (parts.Length == 3 && int.TryParse(parts[2], out var lastSeq))
+            {
+                nextSeq = lastSeq + 1;
+            }
+        }
+
+        var journalEntry = new JournalEntry
+        {
+            EntryNumber = $"JE-{DateTime.Now:yyyyMMdd}-{nextSeq:D4}",
+            EntryDate = movement.MovementDate,
+            Description = $"{movement.MovementNumber} - {movement.Description}",
+            Status = JournalEntryStatus.Posted,
+            PostedAt = DateTime.UtcNow,
+            PostedBy = "System",
+            CreatedAt = DateTime.UtcNow,
+            CurrencyId = baseCurrency.Id,
+            FiscalPeriodId = fiscalPeriod.Id,
+            ExchangeRate = 1,
+            Lines = new List<JournalEntryLine>()
+        };
+
+        int lineOrder = 1;
+
+        switch (movement.MovementType)
+        {
+            case MovementType.GoodsReceipt:
+                // Dr: Inventory, Cr: Vendor Payable (or temporary clearing account)
+                journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), totalCost, 0, movement.Description ?? "", lineOrder++));
+                if (movement.VendorId.HasValue)
+                {
+                    var vendor = await context.Vendors.FindAsync(new object[] { movement.VendorId.Value }, cancellationToken);
+                    if (vendor?.AccountId > 0)
+                        journalEntry.Lines.Add(CreateJELine(vendor.AccountId.Value, 0, totalCost, movement.Description ?? "", lineOrder++));
+                    else
+                        journalEntry.Lines.Add(CreateJELine(GetAccountId("GoodsInTransitAccountId"), 0, totalCost, movement.Description ?? "", lineOrder++));
+                }
+                else
+                    journalEntry.Lines.Add(CreateJELine(GetAccountId("GoodsInTransitAccountId"), 0, totalCost, movement.Description ?? "", lineOrder++));
+                break;
+            case MovementType.StockAddition:
+                // Dr: Inventory, Cr: Gain
+                journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), totalCost, 0, movement.Description ?? "", lineOrder++));
+                journalEntry.Lines.Add(CreateJELine(GetAccountId("InventoryAdjustmentAccountId"), 0, totalCost, movement.Description ?? "", lineOrder++));
+                break;
+            case MovementType.GoodsIssue:
+                // Dr: COGS/Expense, Cr: Inventory
+                journalEntry.Lines.Add(CreateJELine(GetAccountId("COGSAccountId"), totalCost, 0, movement.Description ?? "", lineOrder++));
+                journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), 0, totalCost, movement.Description ?? "", lineOrder++));
+                break;
+            case MovementType.StockTransfer:
+                // Transfers use AcceptTransferCommand for JE creation
+                break;
+            case MovementType.ShortageAdjustment:
+                // Dr: Loss, Cr: Inventory
+                journalEntry.Lines.Add(CreateJELine(GetAccountId("InventoryAdjustmentAccountId"), totalCost, 0, movement.Description ?? "", lineOrder++));
+                journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), 0, totalCost, movement.Description ?? "", lineOrder++));
+                break;
+            case MovementType.OverageAdjustment:
+                // Dr: Inventory, Cr: Gain
+                journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), totalCost, 0, movement.Description ?? "", lineOrder++));
+                journalEntry.Lines.Add(CreateJELine(GetAccountId("InventoryAdjustmentAccountId"), 0, totalCost, movement.Description ?? "", lineOrder++));
+                break;
+            case MovementType.OpeningBalance:
+                // Dr: Inventory, Cr: Opening Balance equity
+                journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), totalCost, 0, movement.Description ?? "", lineOrder++));
+                journalEntry.Lines.Add(CreateJELine(GetAccountId("OpeningBalanceEquityAccountId"), 0, totalCost, movement.Description ?? "", lineOrder++));
+                break;
+            case MovementType.PurchaseReturn:
+                // Dr: Vendor/Payable, Cr: Inventory
+                journalEntry.Lines.Add(CreateJELine(GetAccountId("PurchaseReturnAccountId"), totalCost, 0, movement.Description ?? "", lineOrder++));
+                journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), 0, totalCost, movement.Description ?? "", lineOrder++));
+                break;
+            case MovementType.SalesReturn:
+                // Dr: Inventory, Cr: COGS
+                journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), totalCost, 0, movement.Description ?? "", lineOrder++));
+                journalEntry.Lines.Add(CreateJELine(GetAccountId("SalesReturnAccountId"), 0, totalCost, movement.Description ?? "", lineOrder++));
+                break;
+        }
+
+        context.JournalEntries.Add(journalEntry);
+        await context.SaveChangesAsync(cancellationToken);
+        movement.JournalEntryId = journalEntry.Id;
+    }
+
+    private static JournalEntryLine CreateJELine(int accountId, decimal debit, decimal credit, string description, int lineOrder)
+    {
+        return new JournalEntryLine
+        {
+            AccountId = accountId,
+            DebitAmount = debit,
+            CreditAmount = credit,
+            BaseDebitAmount = debit,
+            BaseCreditAmount = credit,
+            Description = description,
+            LineOrder = lineOrder
+        };
+    }
+}
