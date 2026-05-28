@@ -1,0 +1,60 @@
+@page "/procurement/supplier-followups"
+@using ERPSystem.Application.Procurement.FollowUps.DTOs
+@using ERPSystem.Services.Procurement
+@using ERPSystem.Pages.Procurement.Dialogs
+@inject IProcurementService ProcurementService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<MudText Typo="Typo.h4" Class="mb-4">متابعة الموردين</MudText>
+
+<MudTable Items="@FollowUps" Dense="true" Hover="true" Loading="@_loading">
+    <ToolBarContent>
+        <MudSpacer />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OpenCreateDialog">إضافة متابعة جديدة</MudButton>
+    </ToolBarContent>
+    <HeaderContent>
+        <MudTh>الرقم</MudTh>
+        <MudTh>اسم المورد</MudTh>
+        <MudTh>أمر الشراء</MudTh>
+        <MudTh>تاريخ المتابعة</MudTh>
+        <MudTh>ملاحظات</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="الرقم">@context.Id</MudTd>
+        <MudTd DataLabel="اسم المورد">@context.VendorName</MudTd>
+        <MudTd DataLabel="أمر الشراء">@context.PurchaseOrderNumber</MudTd>
+        <MudTd DataLabel="تاريخ المتابعة">@context.FollowUpDate.ToShortDateString()</MudTd>
+        <MudTd DataLabel="ملاحظات">@context.Notes</MudTd>
+    </RowTemplate>
+</MudTable>
+
+@code {
+    private List<SupplierFollowUpDto> FollowUps = new();
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        _loading = true;
+        try { FollowUps = await ProcurementService.GetSupplierFollowUpsAsync(); }
+        catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+        finally { _loading = false; }
+    }
+
+    private async Task OpenCreateDialog()
+    {
+        var options = new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<SupplierFollowUpDialog>("إضافة متابعة جديدة", options);
+        var result = await dialog.Result;
+
+        if (!result.Canceled)
+        {
+            await LoadData();
+        }
+    }
+}

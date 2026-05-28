@@ -1,0 +1,79 @@
+@page "/procurement/purchase-orders"
+@using ERPSystem.Application.Procurement.PurchaseOrders.DTOs
+@using ERPSystem.Domain.Procurement.Enums
+@using ERPSystem.Services.Procurement
+@using ERPSystem.Pages.Procurement.Dialogs
+@inject IProcurementService ProcurementService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<MudText Typo="Typo.h4" Class="mb-4">أوامر الشراء</MudText>
+
+<MudTable Items="@Orders" Dense="true" Hover="true" Loading="@_loading">
+    <ToolBarContent>
+        <MudSpacer />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OpenCreateDialog">إضافة أمر شراء</MudButton>
+    </ToolBarContent>
+    <HeaderContent>
+        <MudTh>رقم الأمر</MudTh>
+        <MudTh>رقم المورد</MudTh>
+        <MudTh>تاريخ الأمر</MudTh>
+        <MudTh>الإجمالي</MudTh>
+        <MudTh>الحالة</MudTh>
+        <MudTh>الإجراءات</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="رقم الأمر">@context.Id</MudTd>
+        <MudTd DataLabel="رقم المورد">@context.VendorId</MudTd>
+        <MudTd DataLabel="تاريخ الأمر">@context.OrderDate.ToShortDateString()</MudTd>
+        <MudTd DataLabel="الإجمالي">@context.TotalAmount</MudTd>
+        <MudTd DataLabel="الحالة">@context.Status</MudTd>
+        <MudTd>
+            <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" OnClick="() => OpenEditDialog(context.Id)" />
+            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" />
+        </MudTd>
+    </RowTemplate>
+</MudTable>
+
+@code {
+    private List<PurchaseOrderDto> Orders = new();
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        _loading = true;
+        try { Orders = await ProcurementService.GetPurchaseOrdersAsync(); }
+        catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+        finally { _loading = false; }
+    }
+
+    private async Task OpenCreateDialog()
+    {
+        var options = new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<PurchaseOrderDialog>("إضافة أمر شراء", options);
+        var result = await dialog.Result;
+
+        if (!result.Canceled)
+        {
+            await LoadData();
+        }
+    }
+
+    private async Task OpenEditDialog(int id)
+    {
+        var parameters = new DialogParameters { ["Id"] = id };
+        var options = new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<PurchaseOrderDialog>("تعديل أمر الشراء", parameters, options);
+        var result = await dialog.Result;
+
+        if (!result.Canceled)
+        {
+            await LoadData();
+        }
+    }
+}

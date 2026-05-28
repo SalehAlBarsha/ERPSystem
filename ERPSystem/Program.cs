@@ -20,6 +20,7 @@ builder.Services.AddScoped(sp => sp.GetRequiredService<IHttpClientFactory>().Cre
 
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<AuthenticationStateProvider, CustomAuthStateProvider>();
+builder.Services.AddScoped<ERPSystem.Services.Procurement.IProcurementService, ERPSystem.Services.Procurement.ProcurementService>();
 builder.Services.AddAuthorizationCore();
 
 // Register Custom Authorization Providers

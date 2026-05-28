@@ -1,0 +1,104 @@
+﻿@using ERPSystem.Application.Procurement.FollowUps.Commands
+@using ERPSystem.Application.Procurement.FollowUps.DTOs
+@using ERPSystem.Services.Procurement
+@inject IProcurementService ProcurementService
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <MudForm @ref="form" IsValid="@success">
+            <MudGrid>
+                <MudItem xs="12" sm="6">
+                    <MudNumericField @bind-Value="Model.VendorId" Label="المورد" Required="true" RequiredError="المورد مطلوب" HideSpinButtons="true" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudNumericField @bind-Value="Model.PurchaseOrderId" Label="رقم أمر الشراء المرتبط" HideSpinButtons="true" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudDatePicker Date="@(Model.FollowUpDate)" DateChanged="@((DateTime? d) => Model.FollowUpDate = d ?? DateTime.Today)" Label="تاريخ المتابعة" Required="true" RequiredError="التاريخ مطلوب" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="Model.Notes" Label="ملاحظات المتابعة" Lines="3" />
+                </MudItem>
+            </MudGrid>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">إلغاء</MudButton>
+        <MudButton Color="Color.Primary" OnClick="Submit" Disabled="@_processing">
+            @if (_processing) { <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" /> }
+            حفظ
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+    
+    [Parameter] public int? Id { get; set; }
+
+    private MudForm form = default!;
+    private bool success;
+    private bool _processing = false;
+
+    private CreateSupplierFollowUpCommand Model = new() 
+    { 
+        FollowUpDate = DateTime.Today
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Id.HasValue)
+        {
+            try
+            {
+                var dto = await ProcurementService.GetSupplierFollowUpByIdAsync(Id.Value);
+                Model = new CreateSupplierFollowUpCommand
+                {
+                    VendorId = dto.VendorId,
+                    PurchaseOrderId = dto.PurchaseOrderId,
+                    FollowUpDate = dto.FollowUpDate,
+                    Notes = dto.Notes
+                };
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add(ex.Message, Severity.Error);
+                MudDialog.Cancel();
+            }
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task Submit()
+    {
+        await form.Validate();
+        if (form.IsValid)
+        {
+            _processing = true;
+            try
+            {
+                if (Id.HasValue)
+                {
+                    Snackbar.Add("تعديل المتابعة غير مدعوم حالياً", Severity.Warning);
+                }
+                else
+                {
+                    await ProcurementService.CreateSupplierFollowUpAsync(Model);
+                    Snackbar.Add("تم إضافة المتابعة بنجاح", Severity.Success);
+                    MudDialog.Close(DialogResult.Ok(true));
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add(ex.Message, Severity.Error);
+            }
+            finally
+            {
+                _processing = false;
+            }
+        }
+    }
+}
+

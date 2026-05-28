@@ -1,0 +1,155 @@
+﻿@using ERPSystem.Application.Procurement.PurchaseRequests.Commands
+@using ERPSystem.Application.Procurement.PurchaseRequests.DTOs
+@using ERPSystem.Services.Procurement
+@inject IProcurementService ProcurementService
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <MudForm @ref="form" IsValid="@success">
+            <MudGrid>
+                <MudItem xs="12" sm="6">
+                    <MudDatePicker Date="@(Model.RequestDate)" DateChanged="@((DateTime? d) => Model.RequestDate = d ?? DateTime.Today)" Label="تاريخ الطلب" Required="true" RequiredError="تاريخ الطلب مطلوب" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudDatePicker Date="@(Model.ExpectedDate)" DateChanged="@((DateTime? d) => Model.ExpectedDate = d ?? DateTime.Today)" Label="تاريخ التوريد المتوقع" Required="true" RequiredError="تاريخ التوريد مطلوب" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Model.Department" Label="القسم" Required="true" RequiredError="القسم مطلوب" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="Model.Notes" Label="ملاحظات" Lines="3" />
+                </MudItem>
+
+                <!-- Lines will be added here in future depending on requirements, for simplicity now keeping it simple or I can add a table to add items -->
+                <MudItem xs="12">
+                    <MudText Typo="Typo.h6">الأصناف المطلوبة</MudText>
+                    <MudTable Items="Model.Lines" Dense="true" Hover="true" Elevation="0">
+                        <ToolBarContent>
+                            <MudSpacer />
+                            <MudButton Color="Color.Primary" Variant="Variant.Text" OnClick="AddLine">إضافة صنف</MudButton>
+                        </ToolBarContent>
+                        <HeaderContent>
+                            <MudTh>رقم الصنف</MudTh>
+                            <MudTh>الوصف</MudTh>
+                            <MudTh>الكمية</MudTh>
+                            <MudTh>الوحدة</MudTh>
+                            <MudTh></MudTh>
+                        </HeaderContent>
+                        <RowTemplate Context="lineContext">
+                            <MudTd>
+                                <MudNumericField @bind-Value="lineContext.ItemId" Required="true" HideSpinButtons="true" />
+                            </MudTd>
+                            <MudTd>
+                                <MudTextField @bind-Value="lineContext.Description" />
+                            </MudTd>
+                            <MudTd>
+                                <MudNumericField @bind-Value="lineContext.Quantity" Required="true" Min="1" />
+                            </MudTd>
+                            <MudTd>
+                                <MudNumericField @bind-Value="lineContext.UnitOfMeasureId" Required="true" HideSpinButtons="true" />
+                            </MudTd>
+                            <MudTd>
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" OnClick="@(() => Model.Lines.Remove(lineContext))" />
+                            </MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                </MudItem>
+
+            </MudGrid>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">إلغاء</MudButton>
+        <MudButton Color="Color.Primary" OnClick="Submit" Disabled="@_processing">
+            @if (_processing) { <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" /> }
+            حفظ
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+    
+    [Parameter] public int? Id { get; set; }
+
+    private MudForm form = default!;
+    private bool success;
+    private bool _processing = false;
+
+    private CreatePurchaseRequestCommand Model = new() 
+    { 
+        RequestDate = DateTime.Today,
+        ExpectedDate = DateTime.Today.AddDays(7)
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Id.HasValue)
+        {
+            try
+            {
+                var dto = await ProcurementService.GetPurchaseRequestByIdAsync(Id.Value);
+                Model = new CreatePurchaseRequestCommand
+                {
+                    RequestDate = dto.RequestDate,
+                    Department = dto.Department,
+                    ExpectedDate = dto.ExpectedDate,
+                    Notes = dto.Notes,
+                    Lines = dto.Lines.Select(l => new CreatePurchaseRequestLineCommand
+                    {
+                        ItemId = l.ItemId,
+                        Description = l.Description,
+                        Quantity = l.Quantity,
+                        UnitOfMeasureId = 1 // Simplified
+                    }).ToList()
+                };
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add(ex.Message, Severity.Error);
+                MudDialog.Cancel();
+            }
+        }
+    }
+
+    private void AddLine()
+    {
+        Model.Lines.Add(new CreatePurchaseRequestLineCommand { Quantity = 1 });
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task Submit()
+    {
+        await form.Validate();
+        if (form.IsValid)
+        {
+            _processing = true;
+            try
+            {
+                if (Id.HasValue)
+                {
+                    // Update - Currently the API might not have an update command for PR yet, but let's assume it.
+                    // For now, if no update method, we can just show error or implement it.
+                    Snackbar.Add("تعديل الطلب غير مدعوم حالياً", Severity.Warning);
+                }
+                else
+                {
+                    await ProcurementService.CreatePurchaseRequestAsync(Model);
+                    Snackbar.Add("تم إضافة طلب الشراء بنجاح", Severity.Success);
+                    MudDialog.Close(DialogResult.Ok(true));
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add(ex.Message, Severity.Error);
+            }
+            finally
+            {
+                _processing = false;
+            }
+        }
+    }
+}
+

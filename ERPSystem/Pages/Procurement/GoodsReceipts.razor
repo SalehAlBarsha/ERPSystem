@@ -1,0 +1,78 @@
+@page "/procurement/goods-receipts"
+@using ERPSystem.Application.Procurement.GoodsReceipts.DTOs
+@using ERPSystem.Domain.Procurement.Enums
+@using ERPSystem.Services.Procurement
+@using ERPSystem.Pages.Procurement.Dialogs
+@inject IProcurementService ProcurementService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<MudText Typo="Typo.h4" Class="mb-4">محاضر الاستلام</MudText>
+
+<MudTable Items="@Receipts" Dense="true" Hover="true" Loading="@_loading">
+    <ToolBarContent>
+        <MudSpacer />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OpenCreateDialog">إضافة محضر استلام</MudButton>
+    </ToolBarContent>
+    <HeaderContent>
+        <MudTh>رقم المحضر</MudTh>
+        <MudTh>أمر الشراء</MudTh>
+        <MudTh>المورد</MudTh>
+        <MudTh>تاريخ الاستلام</MudTh>
+        <MudTh>الحالة</MudTh>
+        <MudTh>الإجراءات</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="رقم المحضر">@context.Id</MudTd>
+        <MudTd DataLabel="أمر الشراء">@context.PurchaseOrderId</MudTd>
+        <MudTd DataLabel="المورد">@context.VendorId</MudTd>
+        <MudTd DataLabel="تاريخ الاستلام">@context.ReceiptDate.ToShortDateString()</MudTd>
+        <MudTd DataLabel="الحالة">@context.Status</MudTd>
+        <MudTd>
+            <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" OnClick="() => OpenEditDialog(context.Id)" />
+        </MudTd>
+    </RowTemplate>
+</MudTable>
+
+@code {
+    private List<GoodsReceiptDto> Receipts = new();
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        _loading = true;
+        try { Receipts = await ProcurementService.GetGoodsReceiptsAsync(); }
+        catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+        finally { _loading = false; }
+    }
+
+    private async Task OpenCreateDialog()
+    {
+        var options = new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<GoodsReceiptDialog>("إضافة محضر استلام", options);
+        var result = await dialog.Result;
+
+        if (!result.Canceled)
+        {
+            await LoadData();
+        }
+    }
+
+    private async Task OpenEditDialog(int id)
+    {
+        var parameters = new DialogParameters { ["Id"] = id };
+        var options = new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<GoodsReceiptDialog>("تعديل محضر الاستلام", parameters, options);
+        var result = await dialog.Result;
+
+        if (!result.Canceled)
+        {
+            await LoadData();
+        }
+    }
+}

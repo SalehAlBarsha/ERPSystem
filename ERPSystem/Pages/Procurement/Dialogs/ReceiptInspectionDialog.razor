@@ -1,0 +1,163 @@
+﻿@using ERPSystem.Application.Procurement.ReceiptInspections.Commands
+@using ERPSystem.Application.Procurement.ReceiptInspections.DTOs
+@using ERPSystem.Domain.Procurement.Enums
+@using ERPSystem.Services.Procurement
+@inject IProcurementService ProcurementService
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <MudForm @ref="form" IsValid="@success">
+            <MudGrid>
+                <MudItem xs="12" sm="6">
+                    <MudDatePicker Date="@(Model.InspectionDate)" DateChanged="@((DateTime? d) => Model.InspectionDate = d ?? DateTime.Today)" Label="تاريخ الفحص" Required="true" RequiredError="التاريخ مطلوب" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudNumericField @bind-Value="Model.GoodsReceiptId" Label="رقم محضر الاستلام" Required="true" RequiredError="رقم المحضر مطلوب" HideSpinButtons="true" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Model.InspectorName" Label="اسم الفاحص" Required="true" RequiredError="اسم الفاحص مطلوب" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudSelect @bind-Value="Model.OverallResult" Label="النتيجة النهائية" Required="true">
+                        @foreach (ReceiptInspectionStatus status in Enum.GetValues(typeof(ReceiptInspectionStatus)))
+                        {
+                            <MudSelectItem Value="@status">@status</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="Model.Notes" Label="ملاحظات" Lines="2" />
+                </MudItem>
+
+                <MudItem xs="12">
+                    <MudText Typo="Typo.h6">نتائج فحص الأصناف</MudText>
+                    <MudTable Items="Model.Lines" Dense="true" Hover="true" Elevation="0">
+                        <ToolBarContent>
+                            <MudSpacer />
+                            <MudButton Color="Color.Primary" Variant="Variant.Text" OnClick="AddLine">إضافة صنف</MudButton>
+                        </ToolBarContent>
+                        <HeaderContent>
+                            <MudTh>رقم الصنف</MudTh>
+                            <MudTh>الكمية المفحوصة</MudTh>
+                            <MudTh>الكمية المقبولة</MudTh>
+                            <MudTh>سبب الرفض</MudTh>
+                            <MudTh></MudTh>
+                        </HeaderContent>
+                        <RowTemplate Context="lineContext">
+                            <MudTd>
+                                <MudNumericField @bind-Value="lineContext.ItemId" Required="true" HideSpinButtons="true" />
+                            </MudTd>
+                            <MudTd>
+                                <MudNumericField @bind-Value="lineContext.InspectedQuantity" Required="true" Min="1M" />
+                            </MudTd>
+                            <MudTd>
+                                <MudNumericField @bind-Value="lineContext.AcceptedQuantity" Required="true" Min="0M" Max="lineContext.InspectedQuantity" />
+                            </MudTd>
+                            <MudTd>
+                                <MudTextField @bind-Value="lineContext.RejectionReason" Disabled="@(lineContext.AcceptedQuantity == lineContext.InspectedQuantity)" />
+                            </MudTd>
+                            <MudTd>
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" OnClick="@(() => Model.Lines.Remove(lineContext))" />
+                            </MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                </MudItem>
+
+            </MudGrid>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">إلغاء</MudButton>
+        <MudButton Color="Color.Primary" OnClick="Submit" Disabled="@_processing">
+            @if (_processing) { <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" /> }
+            حفظ
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+    
+    [Parameter] public int? Id { get; set; }
+
+    private MudForm form = default!;
+    private bool success;
+    private bool _processing = false;
+
+    private CreateReceiptInspectionCommand Model = new() 
+    { 
+        InspectionDate = DateTime.Today,
+        OverallResult = ReceiptInspectionStatus.FullyAccepted
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Id.HasValue)
+        {
+            try
+            {
+                var dto = await ProcurementService.GetReceiptInspectionByIdAsync(Id.Value);
+                Model = new CreateReceiptInspectionCommand
+                {
+                    InspectionDate = dto.InspectionDate,
+                    GoodsReceiptId = dto.GoodsReceiptId,
+                    InspectorName = dto.InspectorName,
+                    OverallResult = dto.OverallResult,
+                    Notes = dto.Notes,
+                    Lines = dto.Lines.Select(l => new CreateReceiptInspectionLineCommand
+                    {
+                        ItemId = l.ItemId,
+                        InspectedQuantity = l.InspectedQuantity,
+                        AcceptedQuantity = l.AcceptedQuantity,
+                        RejectionReason = l.RejectionReason
+                    }).ToList()
+                };
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add(ex.Message, Severity.Error);
+                MudDialog.Cancel();
+            }
+        }
+    }
+
+    private void AddLine()
+    {
+        Model.Lines.Add(new CreateReceiptInspectionLineCommand { InspectedQuantity = 1, AcceptedQuantity = 1 });
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task Submit()
+    {
+        await form.Validate();
+        if (form.IsValid)
+        {
+            _processing = true;
+            try
+            {
+                if (Id.HasValue)
+                {
+                    Snackbar.Add("تعديل تقرير الفحص غير مدعوم حالياً", Severity.Warning);
+                }
+                else
+                {
+                    await ProcurementService.CreateReceiptInspectionAsync(Model);
+                    Snackbar.Add("تم إضافة تقرير الفحص بنجاح", Severity.Success);
+                    MudDialog.Close(DialogResult.Ok(true));
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add(ex.Message, Severity.Error);
+            }
+            finally
+            {
+                _processing = false;
+            }
+        }
+    }
+}
+
+

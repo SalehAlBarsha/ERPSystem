@@ -1,0 +1,167 @@
+﻿@using ERPSystem.Application.Procurement.PurchaseOrders.Commands
+@using ERPSystem.Application.Procurement.PurchaseOrders.DTOs
+@using ERPSystem.Services.Procurement
+@inject IProcurementService ProcurementService
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <MudForm @ref="form" IsValid="@success">
+            <MudGrid>
+                <MudItem xs="12" sm="6">
+                    <MudDatePicker Date="@(Model.OrderDate)" DateChanged="@((DateTime? d) => Model.OrderDate = d ?? DateTime.Today)" Label="تاريخ الأمر" Required="true" RequiredError="تاريخ الأمر مطلوب" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudDatePicker Date="@(Model.ExpectedDeliveryDate)" DateChanged="@((DateTime? d) => Model.ExpectedDeliveryDate = d ?? DateTime.Today)" Label="تاريخ التوريد المتوقع" Required="true" RequiredError="تاريخ التوريد مطلوب" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudNumericField @bind-Value="Model.VendorId" Label="المورد" Required="true" RequiredError="المورد مطلوب" HideSpinButtons="true" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudNumericField @bind-Value="Model.PurchaseRequestId" Label="رقم طلب الشراء المرتبط" HideSpinButtons="true" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudNumericField @bind-Value="Model.SupplierQuotationId" Label="رقم عرض السعر المرتبط" HideSpinButtons="true" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudNumericField @bind-Value="Model.TaxAmount" Label="قيمة الضريبة" HideSpinButtons="true" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="Model.PaymentTerms" Label="شروط الدفع" Lines="2" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="Model.Notes" Label="ملاحظات" Lines="2" />
+                </MudItem>
+
+                <MudItem xs="12">
+                    <MudText Typo="Typo.h6">الأصناف</MudText>
+                    <MudTable Items="Model.Lines" Dense="true" Hover="true" Elevation="0">
+                        <ToolBarContent>
+                            <MudSpacer />
+                            <MudButton Color="Color.Primary" Variant="Variant.Text" OnClick="AddLine">إضافة صنف</MudButton>
+                        </ToolBarContent>
+                        <HeaderContent>
+                            <MudTh>رقم الصنف</MudTh>
+                            <MudTh>الكمية</MudTh>
+                            <MudTh>سعر الوحدة</MudTh>
+                            <MudTh>الإجمالي</MudTh>
+                            <MudTh></MudTh>
+                        </HeaderContent>
+                        <RowTemplate Context="lineContext">
+                            <MudTd>
+                                <MudNumericField @bind-Value="lineContext.ItemId" Required="true" HideSpinButtons="true" />
+                            </MudTd>
+                            <MudTd>
+                                <MudNumericField @bind-Value="lineContext.Quantity" Required="true" Min="1" />
+                            </MudTd>
+                            <MudTd>
+                                <MudNumericField @bind-Value="lineContext.UnitPrice" Required="true" Min="0" />
+                            </MudTd>
+                            <MudTd>
+                                @((lineContext.Quantity * lineContext.UnitPrice).ToString("C"))
+                            </MudTd>
+                            <MudTd>
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" OnClick="@(() => Model.Lines.Remove(lineContext))" />
+                            </MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                </MudItem>
+
+            </MudGrid>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">إلغاء</MudButton>
+        <MudButton Color="Color.Primary" OnClick="Submit" Disabled="@_processing">
+            @if (_processing) { <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" /> }
+            حفظ
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+    
+    [Parameter] public int? Id { get; set; }
+
+    private MudForm form = default!;
+    private bool success;
+    private bool _processing = false;
+
+    private CreatePurchaseOrderCommand Model = new() 
+    { 
+        OrderDate = DateTime.Today,
+        ExpectedDeliveryDate = DateTime.Today.AddDays(7)
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Id.HasValue)
+        {
+            try
+            {
+                var dto = await ProcurementService.GetPurchaseOrderByIdAsync(Id.Value);
+                Model = new CreatePurchaseOrderCommand
+                {
+                    OrderDate = dto.OrderDate,
+                    ExpectedDeliveryDate = dto.ExpectedDeliveryDate,
+                    VendorId = dto.VendorId,
+                    PurchaseRequestId = dto.PurchaseRequestId,
+                    SupplierQuotationId = dto.SupplierQuotationId,
+                    TaxAmount = dto.TaxAmount,
+                    PaymentTerms = dto.PaymentTerms,
+                    Notes = dto.Notes,
+                    Lines = dto.Lines.Select(l => new CreatePurchaseOrderLineCommand
+                    {
+                        ItemId = l.ItemId,
+                        Quantity = l.Quantity,
+                        UnitPrice = l.UnitPrice
+                    }).ToList()
+                };
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add(ex.Message, Severity.Error);
+                MudDialog.Cancel();
+            }
+        }
+    }
+
+    private void AddLine()
+    {
+        Model.Lines.Add(new CreatePurchaseOrderLineCommand { Quantity = 1, UnitPrice = 0 });
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task Submit()
+    {
+        await form.Validate();
+        if (form.IsValid)
+        {
+            _processing = true;
+            try
+            {
+                if (Id.HasValue)
+                {
+                    Snackbar.Add("تعديل أمر الشراء غير مدعوم حالياً", Severity.Warning);
+                }
+                else
+                {
+                    await ProcurementService.CreatePurchaseOrderAsync(Model);
+                    Snackbar.Add("تم إضافة أمر الشراء بنجاح", Severity.Success);
+                    MudDialog.Close(DialogResult.Ok(true));
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add(ex.Message, Severity.Error);
+            }
+            finally
+            {
+                _processing = false;
+            }
+        }
+    }
+}
+
