@@ -1,7 +1,9 @@
-﻿using ERPSystem.Application.Common.Interfaces;
+using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Application.Procurement.PurchaseOrders.DTOs;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using ClosedXML.Excel;
+using System.IO;
 
 namespace ERPSystem.Application.Procurement.PurchaseOrders.Queries;
 
@@ -90,3 +92,99 @@ public class GetPurchaseOrderByIdQueryHandler : IRequestHandler<GetPurchaseOrder
         };
     }
 }
+
+public class ExportPurchaseOrderExcelQuery : IRequest<byte[]>
+{
+    public int Id { get; set; }
+}
+
+public class ExportPurchaseOrderExcelQueryHandler : IRequestHandler<ExportPurchaseOrderExcelQuery, byte[]>
+{
+    private readonly IERPDbContext _context;
+    public ExportPurchaseOrderExcelQueryHandler(IERPDbContext context) => _context = context;
+
+    public async Task<byte[]> Handle(ExportPurchaseOrderExcelQuery request, CancellationToken cancellationToken)
+    {
+        var po = await _context.PurchaseOrders
+            .AsNoTracking()
+            .Include(p => p.Vendor)
+            .Include(p => p.Lines)
+                .ThenInclude(l => l.Item)
+            .FirstOrDefaultAsync(p => p.Id == request.Id, cancellationToken)
+            ?? throw new Exception("أمر الشراء غير موجود.");
+
+        using var workbook = new ClosedXML.Excel.XLWorkbook();
+        var worksheet = workbook.Worksheets.Add("أمر الشراء");
+
+        // Header
+        worksheet.Cell(1, 1).Value = "أمر شراء رقم:";
+        worksheet.Cell(1, 2).Value = po.Id;
+        worksheet.Cell(2, 1).Value = "رمز الأمر:";
+        worksheet.Cell(2, 2).Value = po.OrderNumber;
+        worksheet.Cell(3, 1).Value = "المورد:";
+        worksheet.Cell(3, 2).Value = po.Vendor.NameAr;
+        worksheet.Cell(4, 1).Value = "التاريخ:";
+        worksheet.Cell(4, 2).Value = po.OrderDate.ToString("yyyy-MM-dd");
+        worksheet.Cell(5, 1).Value = "تاريخ التوريد المتوقع:";
+        worksheet.Cell(5, 2).Value = po.ExpectedDeliveryDate.ToString("yyyy-MM-dd");
+
+        // Styles for header labels
+        for (int r = 1; r <= 5; r++)
+        {
+            worksheet.Cell(r, 1).Style.Font.Bold = true;
+            worksheet.Cell(r, 1).Style.Fill.BackgroundColor = XLColor.LightGray;
+        }
+
+        // Table Header
+        int tableStartRow = 7;
+        worksheet.Cell(tableStartRow, 1).Value = "كود الصنف";
+        worksheet.Cell(tableStartRow, 2).Value = "اسم الصنف";
+        worksheet.Cell(tableStartRow, 3).Value = "الكمية المطلوبة";
+        worksheet.Cell(tableStartRow, 4).Value = "سعر الوحدة";
+        worksheet.Cell(tableStartRow, 5).Value = "الإجمالي";
+
+        var tableHeaderRow = worksheet.Row(tableStartRow);
+        tableHeaderRow.Style.Font.Bold = true;
+        tableHeaderRow.Style.Fill.BackgroundColor = XLColor.CornflowerBlue;
+
+        // Table Data
+        int currentRow = tableStartRow + 1;
+        foreach (var line in po.Lines)
+        {
+            worksheet.Cell(currentRow, 1).Value = line.Item.ItemCode;
+            worksheet.Cell(currentRow, 2).Value = line.Item.NameAr;
+            worksheet.Cell(currentRow, 3).Value = line.Quantity;
+            worksheet.Cell(currentRow, 4).Value = line.UnitPrice;
+            worksheet.Cell(currentRow, 5).Value = line.Quantity * line.UnitPrice;
+            currentRow++;
+        }
+
+        // Total
+        worksheet.Cell(currentRow, 4).Value = "الإجمالي:";
+        worksheet.Cell(currentRow, 4).Style.Font.Bold = true;
+        worksheet.Cell(currentRow, 5).Value = po.TotalAmount;
+        worksheet.Cell(currentRow, 5).Style.Font.Bold = true;
+        currentRow++;
+
+        worksheet.Cell(currentRow, 4).Value = "قيمة الضريبة:";
+        worksheet.Cell(currentRow, 4).Style.Font.Bold = true;
+        worksheet.Cell(currentRow, 5).Value = po.TaxAmount;
+        worksheet.Cell(currentRow, 5).Style.Font.Bold = true;
+        currentRow++;
+
+        worksheet.Cell(currentRow, 4).Value = "الصافي:";
+        worksheet.Cell(currentRow, 4).Style.Font.Bold = true;
+        worksheet.Cell(currentRow, 4).Style.Fill.BackgroundColor = XLColor.LightGreen;
+        worksheet.Cell(currentRow, 5).Value = po.TotalAmount + po.TaxAmount;
+        worksheet.Cell(currentRow, 5).Style.Font.Bold = true;
+        worksheet.Cell(currentRow, 5).Style.Fill.BackgroundColor = XLColor.LightGreen;
+
+        worksheet.Columns().AdjustToContents();
+        worksheet.RightToLeft = true;
+
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+        return stream.ToArray();
+    }
+}
+

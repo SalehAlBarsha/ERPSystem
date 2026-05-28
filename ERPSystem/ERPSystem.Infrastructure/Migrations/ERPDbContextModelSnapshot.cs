@@ -2546,7 +2546,7 @@ namespace ERPSystem.Infrastructure.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
-                    b.Property<int>("PurchaseOrderId")
+                    b.Property<int?>("PurchaseOrderId")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("ReceiptDate")
@@ -2573,6 +2573,9 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Property<int>("VendorId")
                         .HasColumnType("int");
 
+                    b.Property<int>("WarehouseId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("PurchaseOrderId");
@@ -2581,6 +2584,8 @@ namespace ERPSystem.Infrastructure.Migrations
                         .IsUnique();
 
                     b.HasIndex("VendorId");
+
+                    b.HasIndex("WarehouseId");
 
                     b.ToTable("GoodsReceipts");
                 });
@@ -3016,7 +3021,7 @@ namespace ERPSystem.Infrastructure.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
-                    b.Property<int>("PurchaseRequestId")
+                    b.Property<int?>("PurchaseRequestId")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("QuotationDate")
@@ -3801,8 +3806,7 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.HasOne("ERPSystem.Domain.Procurement.Entities.PurchaseOrder", "PurchaseOrder")
                         .WithMany("GoodsReceipts")
                         .HasForeignKey("PurchaseOrderId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("ERPSystem.Domain.Accounting.Entities.Vendor", "Vendor")
                         .WithMany()
@@ -3810,9 +3814,17 @@ namespace ERPSystem.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ERPSystem.Domain.Inventory.Entities.Warehouse", "Warehouse")
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("PurchaseOrder");
 
                     b.Navigation("Vendor");
+
+                    b.Navigation("Warehouse");
                 });
 
             modelBuilder.Entity("ERPSystem.Domain.Procurement.Entities.GoodsReceiptLine", b =>
@@ -3958,8 +3970,7 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.HasOne("ERPSystem.Domain.Procurement.Entities.PurchaseRequest", "PurchaseRequest")
                         .WithMany("Quotations")
                         .HasForeignKey("PurchaseRequestId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("ERPSystem.Domain.Accounting.Entities.Vendor", "Vendor")
                         .WithMany()

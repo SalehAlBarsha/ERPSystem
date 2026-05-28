@@ -1,7 +1,11 @@
-﻿@using ERPSystem.Application.Procurement.SupplierQuotations.Commands
+@using ERPSystem.Application.Procurement.SupplierQuotations.Commands
 @using ERPSystem.Application.Procurement.SupplierQuotations.DTOs
+@using ERPSystem.Application.Inventory.Items.DTOs
+@using ERPSystem.Application.Accounting.Vendors
+@using ERPSystem.Application.Procurement.PurchaseRequests.DTOs
 @using ERPSystem.Services.Procurement
 @inject IProcurementService ProcurementService
+@inject HttpClient Http
 @inject ISnackbar Snackbar
 
 <MudDialog>
@@ -18,41 +22,81 @@
                     <MudDatePicker Date="@(Model.ValidUntil)" DateChanged="@((DateTime? d) => Model.ValidUntil = d ?? DateTime.Today)" Label="صالح حتى" Required="true" RequiredError="تاريخ الصلاحية مطلوب" />
                 </MudItem>
                 <MudItem xs="12" sm="6">
-                    <MudNumericField @bind-Value="Model.VendorId" Label="المورد" Required="true" RequiredError="المورد مطلوب" HideSpinButtons="true" />
+                    <MudAutocomplete T="VendorDto"
+                                     Value="@(vendors.FirstOrDefault(v => v.Id == Model.VendorId))"
+                                     ValueChanged="@(v => Model.VendorId = v?.Id ?? 0)"
+                                     SearchFunc="@SearchVendors"
+                                     ToStringFunc="@(v => v == null ? string.Empty : $"{v.Code} - {v.NameAr}")"
+                                     Label="المورد"
+                                     Required="true"
+                                     RequiredError="المورد مطلوب"
+                                     ResetValueOnEmptyText="true"
+                                     CoerceText="true"
+                                     CoerceValue="true" />
                 </MudItem>
                 <MudItem xs="12" sm="6">
-                    <MudNumericField @bind-Value="Model.PurchaseRequestId" Label="رقم طلب الشراء المرتبط" HideSpinButtons="true" />
+                    <MudAutocomplete T="PurchaseRequestDto"
+                                     Value="@(purchaseRequests.FirstOrDefault(pr => pr.Id == Model.PurchaseRequestId))"
+                                     ValueChanged="OnPurchaseRequestSelected"
+                                     SearchFunc="@SearchPurchaseRequests"
+                                     ToStringFunc="@(pr => pr == null ? string.Empty : $"طلب شراء رقم {pr.Id} - {pr.Department}")"
+                                     Label="رقم طلب الشراء المرتبط"
+                                     ResetValueOnEmptyText="true"
+                                     CoerceText="true"
+                                     CoerceValue="true" />
+                </MudItem>
+                <MudItem xs="12" sm="6" Class="d-flex align-end">
+                    <MudFileUpload T="IBrowserFile" FilesChanged="ImportExcelItems" Accept=".xlsx" Class="mt-0 w-100">
+                        <ActivatorContent>
+                            <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.UploadFile" FullWidth="true">
+                                استيراد البنود من ملف Excel
+                            </MudButton>
+                        </ActivatorContent>
+                    </MudFileUpload>
                 </MudItem>
                 <MudItem xs="12">
                     <MudTextField @bind-Value="Model.Notes" Label="ملاحظات" Lines="3" />
                 </MudItem>
 
                 <MudItem xs="12">
-                    <MudText Typo="Typo.h6">الأصناف</MudText>
+                    <div class="d-flex justify-between align-center mb-2">
+                        <MudText Typo="Typo.h6">الأصناف</MudText>
+                        <MudButton Color="Color.Primary" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Add" OnClick="AddLine">إضافة صنف</MudButton>
+                    </div>
                     <MudTable Items="Model.Lines" Dense="true" Hover="true" Elevation="0">
-                        <ToolBarContent>
-                            <MudSpacer />
-                            <MudButton Color="Color.Primary" Variant="Variant.Text" OnClick="AddLine">إضافة صنف</MudButton>
-                        </ToolBarContent>
                         <HeaderContent>
-                            <MudTh>رقم الصنف</MudTh>
+                            <MudTh>الصنف</MudTh>
                             <MudTh>الكمية</MudTh>
                             <MudTh>سعر الوحدة</MudTh>
                             <MudTh>الإجمالي</MudTh>
-                            <MudTh></MudTh>
+                            <MudTh Style="width: 50px;"></MudTh>
                         </HeaderContent>
                         <RowTemplate Context="lineContext">
                             <MudTd>
-                                <MudNumericField @bind-Value="lineContext.ItemId" Required="true" HideSpinButtons="true" />
+                                <MudAutocomplete T="ItemDto"
+                                                 Value="@(items.FirstOrDefault(i => i.Id == lineContext.ItemId))"
+                                                 ValueChanged="@(i => { lineContext.ItemId = i?.Id ?? 0; })"
+                                                 SearchFunc="@SearchItems"
+                                                 ToStringFunc="@(i => i == null ? string.Empty : $"{i.ItemCode} - {i.NameAr}")"
+                                                 @ref="this[lineContext]"
+                                                 Required="true"
+                                                 RequiredError="الصنف مطلوب"
+                                                 ResetValueOnEmptyText="true"
+                                                 CoerceText="true"
+                                                 CoerceValue="true"
+                                                 Dense="true" />
                             </MudTd>
                             <MudTd>
                                 <MudNumericField @bind-Value="lineContext.Quantity" Required="true" Min="1" />
                             </MudTd>
                             <MudTd>
-                                <MudNumericField @bind-Value="lineContext.UnitPrice" Required="true" Min="0" />
+                                <MudNumericField @bind-Value="lineContext.UnitPrice" 
+                                                 Required="true" 
+                                                 Min="0"
+                                                 @onkeydown="@((KeyboardEventArgs e) => OnKeyDownInRow(e, lineContext))" />
                             </MudTd>
                             <MudTd>
-                                @((lineContext.Quantity * lineContext.UnitPrice).ToString("C"))
+                                @((lineContext.Quantity * lineContext.UnitPrice).ToString("N2"))
                             </MudTd>
                             <MudTd>
                                 <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" OnClick="@(() => Model.Lines.Remove(lineContext))" />
@@ -60,7 +104,6 @@
                         </RowTemplate>
                     </MudTable>
                 </MudItem>
-
             </MudGrid>
         </MudForm>
     </DialogContent>
@@ -88,8 +131,34 @@
         ValidUntil = DateTime.Today.AddDays(30)
     };
 
+    private List<VendorDto> vendors = new();
+    private List<ItemDto> items = new();
+    private List<PurchaseRequestDto> purchaseRequests = new();
+    private Dictionary<object, MudAutocomplete<ItemDto>> _itemAutocompletes = new();
+    public MudAutocomplete<ItemDto> this[object line]
+    {
+        get => _itemAutocompletes.TryGetValue(line, out var comp) ? comp : null!;
+        set
+        {
+            if (value != null)
+            {
+                _itemAutocompletes[line] = value;
+            }
+        }
+    }
     protected override async Task OnInitializedAsync()
     {
+        try
+        {
+            vendors = await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors") ?? new();
+            items = await Http.GetFromJsonAsync<List<ItemDto>>("api/Items") ?? new();
+            purchaseRequests = await ProcurementService.GetPurchaseRequestsAsync() ?? new();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في تحميل البيانات الأساسية: {ex.Message}", Severity.Error);
+        }
+
         if (Id.HasValue)
         {
             try
@@ -115,6 +184,121 @@
             {
                 Snackbar.Add(ex.Message, Severity.Error);
                 MudDialog.Cancel();
+            }
+        }
+    }
+
+    private Task<IEnumerable<VendorDto>> SearchVendors(string value, CancellationToken token)
+    {
+        if (string.IsNullOrEmpty(value)) return Task.FromResult(vendors.AsEnumerable());
+        return Task.FromResult(vendors.Where(v => v.Code.Contains(value, StringComparison.OrdinalIgnoreCase) || v.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private Task<IEnumerable<ItemDto>> SearchItems(string value, CancellationToken token)
+    {
+        if (string.IsNullOrEmpty(value)) return Task.FromResult(items.AsEnumerable());
+        return Task.FromResult(items.Where(i => i.ItemCode.Contains(value, StringComparison.OrdinalIgnoreCase) || i.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private Task<IEnumerable<PurchaseRequestDto>> SearchPurchaseRequests(string value, CancellationToken token)
+    {
+        if (string.IsNullOrEmpty(value)) return Task.FromResult(purchaseRequests.AsEnumerable());
+        return Task.FromResult(purchaseRequests.Where(pr => pr.Id.ToString().Contains(value) || pr.Department.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private async Task OnPurchaseRequestSelected(PurchaseRequestDto pr)
+    {
+        if (pr == null)
+        {
+            Model.PurchaseRequestId = null;
+            return;
+        }
+        Model.PurchaseRequestId = pr.Id;
+        
+        try
+        {
+            var fullPr = await ProcurementService.GetPurchaseRequestByIdAsync(pr.Id);
+            if (fullPr != null)
+            {
+                Model.Lines.Clear();
+                foreach (var line in fullPr.Lines)
+                {
+                    Model.Lines.Add(new CreateSupplierQuotationLineCommand
+                    {
+                        ItemId = line.ItemId,
+                        Quantity = line.Quantity,
+                        UnitPrice = 0
+                    });
+                }
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في تحميل تفاصيل طلب الشراء: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task ImportExcelItems(IBrowserFile file)
+    {
+        if (file == null) return;
+        try
+        {
+            using var content = new MultipartFormDataContent();
+            using var stream = file.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024);
+            using var streamContent = new StreamContent(stream);
+            streamContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(file.ContentType ?? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            content.Add(streamContent, "file", file.Name);
+
+            var response = await Http.PostAsync("api/Items/parse-excel-lines", content);
+            if (response.IsSuccessStatusCode)
+            {
+                var parsedLines = await response.Content.ReadFromJsonAsync<List<ParsedLineDto>>();
+                if (parsedLines != null && parsedLines.Any())
+                {
+                    foreach (var line in parsedLines)
+                    {
+                        if (line.ItemId > 0)
+                        {
+                            Model.Lines.Add(new CreateSupplierQuotationLineCommand
+                            {
+                                ItemId = line.ItemId,
+                                Quantity = line.Quantity,
+                                UnitPrice = line.UnitPrice
+                            });
+                        }
+                        else
+                        {
+                            Snackbar.Add($"الصنف ذو الرمز '{line.ItemCode}' غير موجود بالنظام وسيتم تخطيه.", Severity.Warning);
+                        }
+                    }
+                    Snackbar.Add($"تم استيراد {parsedLines.Count(l => l.ItemId > 0)} سطر من الملف بنجاح.", Severity.Success);
+                    StateHasChanged();
+                }
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                Snackbar.Add($"خطأ في قراءة ملف الإكسل: {error}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task OnKeyDownInRow(KeyboardEventArgs e, CreateSupplierQuotationLineCommand currentLine)
+    {
+        if (e.Key == "Enter")
+        {
+            AddLine();
+            await Task.Delay(50);
+            var lastLine = Model.Lines.LastOrDefault();
+            if (lastLine != null && _itemAutocompletes.TryGetValue(lastLine, out var autocomplete))
+            {
+                await autocomplete.FocusAsync();
+                await autocomplete.SelectAsync();
             }
         }
     }
@@ -156,4 +340,3 @@
         }
     }
 }
-

@@ -1,7 +1,10 @@
-﻿@using ERPSystem.Application.Procurement.FollowUps.Commands
+@using ERPSystem.Application.Procurement.FollowUps.Commands
 @using ERPSystem.Application.Procurement.FollowUps.DTOs
+@using ERPSystem.Application.Procurement.PurchaseOrders.DTOs
+@using ERPSystem.Application.Accounting.Vendors
 @using ERPSystem.Services.Procurement
 @inject IProcurementService ProcurementService
+@inject HttpClient Http
 @inject ISnackbar Snackbar
 
 <MudDialog>
@@ -9,10 +12,28 @@
         <MudForm @ref="form" IsValid="@success">
             <MudGrid>
                 <MudItem xs="12" sm="6">
-                    <MudNumericField @bind-Value="Model.VendorId" Label="المورد" Required="true" RequiredError="المورد مطلوب" HideSpinButtons="true" />
+                    <MudAutocomplete T="VendorDto"
+                                     Value="@(vendors.FirstOrDefault(v => v.Id == Model.VendorId))"
+                                     ValueChanged="@(v => Model.VendorId = v?.Id ?? 0)"
+                                     SearchFunc="@SearchVendors"
+                                     ToStringFunc="@(v => v == null ? string.Empty : $"{v.Code} - {v.NameAr}")"
+                                     Label="المورد"
+                                     Required="true"
+                                     RequiredError="المورد مطلوب"
+                                     ResetValueOnEmptyText="true"
+                                     CoerceText="true"
+                                     CoerceValue="true" />
                 </MudItem>
                 <MudItem xs="12" sm="6">
-                    <MudNumericField @bind-Value="Model.PurchaseOrderId" Label="رقم أمر الشراء المرتبط" HideSpinButtons="true" />
+                    <MudAutocomplete T="PurchaseOrderDto"
+                                     Value="@(purchaseOrders.FirstOrDefault(po => po.Id == Model.PurchaseOrderId))"
+                                     ValueChanged="@(po => Model.PurchaseOrderId = po?.Id)"
+                                     SearchFunc="@SearchPurchaseOrders"
+                                     ToStringFunc="@(po => po == null ? string.Empty : $"أمر شراء رقم {po.Id} - {po.VendorName}")"
+                                     Label="رقم أمر الشراء المرتبط"
+                                     ResetValueOnEmptyText="true"
+                                     CoerceText="true"
+                                     CoerceValue="true" />
                 </MudItem>
                 <MudItem xs="12" sm="6">
                     <MudDatePicker Date="@(Model.FollowUpDate)" DateChanged="@((DateTime? d) => Model.FollowUpDate = d ?? DateTime.Today)" Label="تاريخ المتابعة" Required="true" RequiredError="التاريخ مطلوب" />
@@ -46,8 +67,21 @@
         FollowUpDate = DateTime.Today
     };
 
+    private List<VendorDto> vendors = new();
+    private List<PurchaseOrderDto> purchaseOrders = new();
+
     protected override async Task OnInitializedAsync()
     {
+        try
+        {
+            vendors = await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors") ?? new();
+            purchaseOrders = await ProcurementService.GetPurchaseOrdersAsync() ?? new();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في تحميل البيانات الأساسية: {ex.Message}", Severity.Error);
+        }
+
         if (Id.HasValue)
         {
             try
@@ -67,6 +101,18 @@
                 MudDialog.Cancel();
             }
         }
+    }
+
+    private Task<IEnumerable<VendorDto>> SearchVendors(string value, CancellationToken token)
+    {
+        if (string.IsNullOrEmpty(value)) return Task.FromResult(vendors.AsEnumerable());
+        return Task.FromResult(vendors.Where(v => v.Code.Contains(value, StringComparison.OrdinalIgnoreCase) || v.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private Task<IEnumerable<PurchaseOrderDto>> SearchPurchaseOrders(string value, CancellationToken token)
+    {
+        if (string.IsNullOrEmpty(value)) return Task.FromResult(purchaseOrders.AsEnumerable());
+        return Task.FromResult(purchaseOrders.Where(po => po.OrderNumber.Contains(value, StringComparison.OrdinalIgnoreCase) || po.Id.ToString().Contains(value)));
     }
 
     private void Cancel() => MudDialog.Cancel();
@@ -101,4 +147,3 @@
         }
     }
 }
-

@@ -1,4 +1,4 @@
-﻿using ERPSystem.Domain.Procurement.Enums;
+using ERPSystem.Domain.Procurement.Enums;
 
 namespace ERPSystem.Application.Procurement.GoodsReceipts.DTOs;
 
@@ -9,6 +9,8 @@ public class GoodsReceiptDto
     public DateTime ReceiptDate { get; set; }
     public int VendorId { get; set; }
     public string VendorName { get; set; } = string.Empty;
+    public int WarehouseId { get; set; }
+    public string WarehouseName { get; set; } = string.Empty;
     public int? PurchaseOrderId { get; set; }
     public string? ReceivedBy { get; set; }
     public GoodsReceiptStatus Status { get; set; }

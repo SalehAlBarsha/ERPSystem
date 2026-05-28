@@ -58,3 +58,13 @@ public class ItemBalanceDto
     public decimal AverageCost { get; set; }
     public decimal TotalValue { get; set; }
 }
+
+public class ParsedLineDto
+{
+    public int ItemId { get; set; }
+    public string ItemCode { get; set; } = string.Empty;
+    public string ItemName { get; set; } = string.Empty;
+    public decimal Quantity { get; set; }
+    public decimal UnitPrice { get; set; }
+    public string Notes { get; set; } = string.Empty;
+}

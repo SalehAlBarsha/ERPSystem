@@ -1,4 +1,4 @@
-﻿using ERPSystem.Application.Procurement.PurchaseOrders.Commands;
+using ERPSystem.Application.Procurement.PurchaseOrders.Commands;
 using ERPSystem.Application.Procurement.PurchaseOrders.Queries;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -73,5 +73,20 @@ public class PurchaseOrdersController : ControllerBase
             return NoContent();
         }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
+
+    [HttpGet("{id}/export")]
+    [Authorize(Policy = "PurchaseOrders.View")]
+    public async Task<IActionResult> ExportExcel(int id)
+    {
+        try
+        {
+            var fileBytes = await _mediator.Send(new ExportPurchaseOrderExcelQuery { Id = id });
+            return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"PurchaseOrder_{id}.xlsx");
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
     }
 }

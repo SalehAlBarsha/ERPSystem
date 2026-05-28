@@ -4,6 +4,9 @@
 @using ERPSystem.Services.Procurement
 @using ERPSystem.Pages.Procurement.Dialogs
 @inject IProcurementService ProcurementService
+@inject HttpClient Http
+@inject IJSRuntime JS
+@inject NavigationManager NavigationManager
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
 
@@ -16,7 +19,7 @@
     </ToolBarContent>
     <HeaderContent>
         <MudTh>رقم الأمر</MudTh>
-        <MudTh>رقم المورد</MudTh>
+        <MudTh>المورد</MudTh>
         <MudTh>تاريخ الأمر</MudTh>
         <MudTh>الإجمالي</MudTh>
         <MudTh>الحالة</MudTh>
@@ -24,13 +27,15 @@
     </HeaderContent>
     <RowTemplate>
         <MudTd DataLabel="رقم الأمر">@context.Id</MudTd>
-        <MudTd DataLabel="رقم المورد">@context.VendorId</MudTd>
+        <MudTd DataLabel="المورد">@context.VendorName</MudTd>
         <MudTd DataLabel="تاريخ الأمر">@context.OrderDate.ToShortDateString()</MudTd>
-        <MudTd DataLabel="الإجمالي">@context.TotalAmount</MudTd>
+        <MudTd DataLabel="الإجمالي">@context.TotalAmount.ToString("N2")</MudTd>
         <MudTd DataLabel="الحالة">@context.Status</MudTd>
         <MudTd>
-            <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" OnClick="() => OpenEditDialog(context.Id)" />
-            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" />
+            <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" OnClick="() => OpenEditDialog(context.Id)" ToolTip="تعديل" />
+            <MudIconButton Icon="@Icons.Material.Filled.Print" Color="Color.Info" OnClick="() => PrintOrder(context.Id)" ToolTip="طباعة PDF" />
+            <MudIconButton Icon="@Icons.Material.Filled.Download" Color="Color.Success" OnClick="() => ExportOrderExcel(context.Id)" ToolTip="تصدير إكسيل" />
+            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" ToolTip="حذف" />
         </MudTd>
     </RowTemplate>
 </MudTable>
@@ -50,6 +55,33 @@
         try { Orders = await ProcurementService.GetPurchaseOrdersAsync(); }
         catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
         finally { _loading = false; }
+    }
+
+    private void PrintOrder(int id)
+    {
+        NavigationManager.NavigateTo($"/procurement/purchase-orders/{id}/print");
+    }
+
+    private async Task ExportOrderExcel(int id)
+    {
+        try
+        {
+            var response = await Http.GetAsync($"api/PurchaseOrders/{id}/export");
+            if (response.IsSuccessStatusCode)
+            {
+                var fileBytes = await response.Content.ReadAsByteArrayAsync();
+                await JS.InvokeVoidAsync("downloadFileFromByteArray", $"PurchaseOrder_{id}.xlsx", fileBytes);
+                Snackbar.Add("تم تحميل ملف أمر الشراء بنجاح", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add("فشل في تصدير أمر الشراء إلى Excel", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
     }
 
     private async Task OpenCreateDialog()

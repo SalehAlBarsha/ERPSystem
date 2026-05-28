@@ -1,4 +1,4 @@
-﻿using ERPSystem.Application.Common.Interfaces;
+using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Application.Procurement.GoodsReceipts.DTOs;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -19,6 +19,7 @@ public class GetGoodsReceiptsQueryHandler : IRequestHandler<GetGoodsReceiptsQuer
         return await _context.GoodsReceipts
             .AsNoTracking()
             .Include(g => g.Vendor)
+            .Include(g => g.Warehouse)
             .OrderByDescending(g => g.ReceiptDate)
             .Select(g => new GoodsReceiptDto
             {
@@ -27,6 +28,8 @@ public class GetGoodsReceiptsQueryHandler : IRequestHandler<GetGoodsReceiptsQuer
                 ReceiptDate = g.ReceiptDate,
                 VendorId = g.VendorId,
                 VendorName = g.Vendor.NameAr,
+                WarehouseId = g.WarehouseId,
+                WarehouseName = g.Warehouse.NameAr,
                 PurchaseOrderId = g.PurchaseOrderId,
                 ReceivedBy = g.ReceivedBy,
                 Status = g.Status,
@@ -51,6 +54,7 @@ public class GetGoodsReceiptByIdQueryHandler : IRequestHandler<GetGoodsReceiptBy
         var gr = await _context.GoodsReceipts
             .AsNoTracking()
             .Include(g => g.Vendor)
+            .Include(g => g.Warehouse)
             .Include(g => g.Lines)
                 .ThenInclude(l => l.Item)
             .FirstOrDefaultAsync(g => g.Id == request.Id, cancellationToken)
@@ -63,6 +67,8 @@ public class GetGoodsReceiptByIdQueryHandler : IRequestHandler<GetGoodsReceiptBy
             ReceiptDate = gr.ReceiptDate,
             VendorId = gr.VendorId,
             VendorName = gr.Vendor.NameAr,
+            WarehouseId = gr.WarehouseId,
+            WarehouseName = gr.Warehouse.NameAr,
             PurchaseOrderId = gr.PurchaseOrderId,
             ReceivedBy = gr.ReceivedBy,
             Status = gr.Status,

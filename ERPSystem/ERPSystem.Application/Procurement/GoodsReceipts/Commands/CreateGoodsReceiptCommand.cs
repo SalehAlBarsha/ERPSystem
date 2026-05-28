@@ -1,4 +1,4 @@
-﻿using ERPSystem.Application.Common.Interfaces;
+using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Procurement.Entities;
 using ERPSystem.Domain.Procurement.Enums;
 using MediatR;
@@ -10,6 +10,7 @@ public class CreateGoodsReceiptCommand : IRequest<int>
 {
     public DateTime ReceiptDate { get; set; }
     public int VendorId { get; set; }
+    public int WarehouseId { get; set; }
     public int? PurchaseOrderId { get; set; }
     public string? ReceivedBy { get; set; }
     public string? Notes { get; set; }
@@ -42,6 +43,7 @@ public class CreateGoodsReceiptCommandHandler : IRequestHandler<CreateGoodsRecei
             ReceiptNumber = newNumber,
             ReceiptDate = request.ReceiptDate,
             VendorId = request.VendorId,
+            WarehouseId = request.WarehouseId,
             PurchaseOrderId = request.PurchaseOrderId,
             ReceivedBy = request.ReceivedBy,
             Status = GoodsReceiptStatus.Draft,

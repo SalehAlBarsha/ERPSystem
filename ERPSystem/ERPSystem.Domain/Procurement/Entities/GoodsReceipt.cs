@@ -1,6 +1,7 @@
 using ERPSystem.Domain.Common;
 using ERPSystem.Domain.Accounting.Entities;
 using ERPSystem.Domain.Procurement.Enums;
+using ERPSystem.Domain.Inventory.Entities;
 
 namespace ERPSystem.Domain.Procurement.Entities;
 
@@ -15,6 +16,9 @@ public class GoodsReceipt : AuditableEntity
 
     public int VendorId { get; set; }
     public Vendor Vendor { get; set; } = null!;
+
+    public int WarehouseId { get; set; }
+    public Warehouse Warehouse { get; set; } = null!;
 
     public int? PurchaseOrderId { get; set; }
     public PurchaseOrder? PurchaseOrder { get; set; }
