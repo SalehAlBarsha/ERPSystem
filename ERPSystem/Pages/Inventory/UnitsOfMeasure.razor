@@ -107,7 +107,7 @@ else
             else response = await Http.PostAsJsonAsync("api/inventory/units-of-measure", new CreateUnitOfMeasureCommand { Code = model.Code, NameAr = model.NameAr, NameEn = model.NameEn });
 
             if (response.IsSuccessStatusCode) { Snackbar.Add(isEdit ? "تم التعديل" : "تمت الإضافة", Severity.Success); dialogVisible = false; await LoadData(); }
-            else { var err = await response.Content.ReadFromJsonAsync<Dictionary<string, string>>(); Snackbar.Add(err?["Error"] ?? "خطأ", Severity.Error); }
+            else { var errorMsg = await response.GetErrorMessageAsync(); Snackbar.Add(errorMsg, Severity.Error); }
         }
         catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
         finally { saving = false; }
@@ -120,7 +120,7 @@ else
         {
             var response = await Http.DeleteAsync($"api/inventory/units-of-measure/{u.Id}");
             if (response.IsSuccessStatusCode) { Snackbar.Add("تم الحذف", Severity.Success); await LoadData(); }
-            else { var err = await response.Content.ReadFromJsonAsync<Dictionary<string, string>>(); Snackbar.Add(err?["Error"] ?? "فشل", Severity.Error); }
+            else { var errorMsg = await response.GetErrorMessageAsync(); Snackbar.Add(errorMsg, Severity.Error); }
         }
     }
 }

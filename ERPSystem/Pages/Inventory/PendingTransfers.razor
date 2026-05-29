@@ -65,7 +65,7 @@ else
         {
             var response = await Http.PostAsJsonAsync($"api/inventory/movements/{m.Id}/accept", new AcceptTransferCommand { PostJournalEntry = true });
             if (response.IsSuccessStatusCode) { Snackbar.Add("تم قبول التحويل", Severity.Success); await LoadData(); }
-            else { var err = await response.Content.ReadFromJsonAsync<Dictionary<string, string>>(); Snackbar.Add(err?["Error"] ?? "خطأ", Severity.Error); }
+            else { var errorMsg = await response.GetErrorMessageAsync(); Snackbar.Add(errorMsg, Severity.Error); }
         }
     }
 
@@ -76,7 +76,7 @@ else
         {
             var response = await Http.PostAsJsonAsync($"api/inventory/movements/{m.Id}/reject", new RejectTransferCommand { RejectionReason = "رفض من المستودع الوجهة" });
             if (response.IsSuccessStatusCode) { Snackbar.Add("تم رفض التحويل", Severity.Warning); await LoadData(); }
-            else { var err = await response.Content.ReadFromJsonAsync<Dictionary<string, string>>(); Snackbar.Add(err?["Error"] ?? "خطأ", Severity.Error); }
+            else { var errorMsg = await response.GetErrorMessageAsync(); Snackbar.Add(errorMsg, Severity.Error); }
         }
     }
 }

@@ -145,7 +145,7 @@ else
                 response = await Http.PostAsJsonAsync("api/inventory/warehouses", new CreateWarehouseCommand { Code = model.Code, NameAr = model.NameAr, NameEn = model.NameEn, Address = model.Address, InventoryAccountId = model.InventoryAccountId });
 
             if (response.IsSuccessStatusCode) { Snackbar.Add(isEdit ? "تم التعديل بنجاح" : "تمت الإضافة بنجاح", Severity.Success); dialogVisible = false; await LoadData(); }
-            else { var err = await response.Content.ReadFromJsonAsync<Dictionary<string, string>>(); Snackbar.Add(err?["Error"] ?? "حدث خطأ", Severity.Error); }
+            else { var errorMsg = await response.GetErrorMessageAsync(); Snackbar.Add(errorMsg, Severity.Error); }
         }
         catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
         finally { saving = false; }
@@ -158,7 +158,7 @@ else
         {
             var response = await Http.DeleteAsync($"api/inventory/warehouses/{w.Id}");
             if (response.IsSuccessStatusCode) { Snackbar.Add("تم الحذف بنجاح", Severity.Success); await LoadData(); }
-            else { var err = await response.Content.ReadFromJsonAsync<Dictionary<string, string>>(); Snackbar.Add(err?["Error"] ?? "فشل الحذف", Severity.Error); }
+            else { var errorMsg = await response.GetErrorMessageAsync(); Snackbar.Add(errorMsg, Severity.Error); }
         }
     }
 }

@@ -475,7 +475,7 @@ else
 
             var response = await Http.PostAsJsonAsync("api/inventory/movements", cmd);
             if (response.IsSuccessStatusCode) { Snackbar.Add("تم الإنشاء بنجاح", Severity.Success); createDialogVisible = false; await LoadData(); }
-            else { var err = await response.Content.ReadFromJsonAsync<Dictionary<string, string>>(); Snackbar.Add(err?["Error"] ?? "خطأ", Severity.Error); }
+            else { var errorMsg = await response.GetErrorMessageAsync(); Snackbar.Add(errorMsg, Severity.Error); }
         }
         catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
         finally { saving = false; }
@@ -488,7 +488,7 @@ else
         {
             var response = await Http.PostAsJsonAsync($"api/inventory/movements/{m.Id}/approve", new { PostJournalEntry = true });
             if (response.IsSuccessStatusCode) { Snackbar.Add("تم الاعتماد والترحيل", Severity.Success); await LoadData(); }
-            else { var err = await response.Content.ReadFromJsonAsync<Dictionary<string, string>>(); Snackbar.Add(err?["Error"] ?? "خطأ", Severity.Error); }
+            else { var errorMsg = await response.GetErrorMessageAsync(); Snackbar.Add(errorMsg, Severity.Error); }
         }
     }
 
@@ -499,7 +499,7 @@ else
         {
             var response = await Http.PostAsJsonAsync($"api/inventory/movements/{m.Id}/cancel", new { });
             if (response.IsSuccessStatusCode) { Snackbar.Add("تم الإلغاء", Severity.Success); await LoadData(); }
-            else { var err = await response.Content.ReadFromJsonAsync<Dictionary<string, string>>(); Snackbar.Add(err?["Error"] ?? "خطأ", Severity.Error); }
+            else { var errorMsg = await response.GetErrorMessageAsync(); Snackbar.Add(errorMsg, Severity.Error); }
         }
     }
 
@@ -507,7 +507,7 @@ else
     {
         var response = await Http.PostAsJsonAsync($"api/inventory/movements/{m.Id}/post", new { });
         if (response.IsSuccessStatusCode) { Snackbar.Add("تم ترحيل القيد", Severity.Success); await LoadData(); }
-        else { var err = await response.Content.ReadFromJsonAsync<Dictionary<string, string>>(); Snackbar.Add(err?["Error"] ?? "خطأ", Severity.Error); }
+        else { var errorMsg = await response.GetErrorMessageAsync(); Snackbar.Add(errorMsg, Severity.Error); }
     }
 
     private Color GetStatusColor(MovementStatus status) => status switch
