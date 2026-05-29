@@ -10,6 +10,7 @@
 @using ERPSystem.Application.Inventory.Items.DTOs
 @using ERPSystem.Application.Inventory.Warehouses.DTOs
 @using ERPSystem.Domain.Inventory.Enums
+@using ERPSystem.Application.Common.Models
 @using System.Net.Http.Json
 @inject HttpClient Http
 @inject NavigationManager Nav
@@ -165,8 +166,8 @@ else
                     <RowTemplate Context="lineContext">
                         <MudTd>
                             <MudAutocomplete T="ItemDto"
-                                             Value="@(allItems.FirstOrDefault(i => i.Id == lineContext.ItemId))"
-                                             ValueChanged="@(i => { lineContext.ItemId = i?.Id ?? 0; })"
+                                             Value="@GetCachedItem(lineContext.ItemId)"
+                                             ValueChanged="@(i => { lineContext.ItemId = i?.Id ?? 0; if (i != null) _itemCache[i.Id] = i; })"
                                              SearchFunc="@SearchItems"
                                              ToStringFunc="@(i => i == null ? string.Empty : $"{i.ItemCode} - {i.NameAr}")"
                                              @ref="this[lineContext]"
@@ -185,7 +186,7 @@ else
                         </MudTd>
                         <MudTd>
                             @{
-                                var item = allItems.FirstOrDefault(i => i.Id == lineContext.ItemId);
+                                var item = GetCachedItem(lineContext.ItemId);
                                 if (item != null)
                                 {
                                     if (item.IsBatchTracked)
@@ -250,12 +251,18 @@ else
     private string pageTitle = "";
     private bool loading = true, createDialogVisible = false, saving = false;
     private List<InventoryMovementDto>? movements;
-    private List<WarehouseDto> warehouses = new();
-    private List<ItemDto> allItems = new();
+     private List<WarehouseDto> warehouses = new();
+    private Dictionary<int, ItemDto> _itemCache = new();
     private List<VendorDto> vendors = new();
     private List<CustomerDto> customers = new();
     private CreateModel createModel = new();
     private DialogOptions createDialogOptions = new() { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Large, FullWidth = true };
+
+    private ItemDto? GetCachedItem(int id)
+    {
+        if (id == 0) return null;
+        return _itemCache.TryGetValue(id, out var item) ? item : null;
+    }
 
     private Dictionary<object, MudAutocomplete<ItemDto>> _itemAutocompletes = new();
     public MudAutocomplete<ItemDto> this[object line]
@@ -301,7 +308,6 @@ else
         try
         {
             warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses") ?? new();
-            allItems = await Http.GetFromJsonAsync<List<ItemDto>>("api/inventory/items") ?? new();
             if (movementType is MovementType.PurchaseReturn or MovementType.GoodsReceipt)
                 vendors = await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors") ?? new();
             if (movementType == MovementType.SalesReturn)
@@ -349,7 +355,7 @@ else
 
     private async Task OpenBatchDialog(InventoryMovementLineInput line)
     {
-        var item = allItems.FirstOrDefault(i => i.Id == line.ItemId);
+        var item = GetCachedItem(line.ItemId);
         if (item == null) return;
 
         var parameters = new DialogParameters
@@ -371,7 +377,7 @@ else
 
     private async Task OpenSerialsDialog(InventoryMovementLineInput line)
     {
-        var item = allItems.FirstOrDefault(i => i.Id == line.ItemId);
+        var item = GetCachedItem(line.ItemId);
         if (item == null) return;
 
         var parameters = new DialogParameters
@@ -419,6 +425,17 @@ else
 
             foreach (var line in lines)
             {
+                if (line.ItemId > 0 && !_itemCache.ContainsKey(line.ItemId))
+                {
+                    _itemCache[line.ItemId] = new ItemDto
+                    {
+                        Id = line.ItemId,
+                        ItemCode = line.ItemCode,
+                        NameAr = line.ItemName,
+                        IsBatchTracked = line.IsBatchTracked,
+                        IsSerialTracked = line.IsSerialTracked
+                    };
+                }
                 createModel.Lines.Add(new InventoryMovementLineInput
                 {
                     ItemId = line.ItemId,
@@ -444,10 +461,28 @@ else
         return Task.FromResult(customers.Where(c => c.Code.Contains(value, StringComparison.OrdinalIgnoreCase) || c.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
     }
 
-    private Task<IEnumerable<ItemDto>> SearchItems(string value, CancellationToken token)
+    private async Task<IEnumerable<ItemDto>> SearchItems(string value, CancellationToken token)
     {
-        if (string.IsNullOrEmpty(value)) return Task.FromResult(allItems.AsEnumerable());
-        return Task.FromResult(allItems.Where(i => i.ItemCode.Contains(value, StringComparison.OrdinalIgnoreCase) || i.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+        try
+        {
+            var url = string.IsNullOrEmpty(value) 
+                ? "api/inventory/items?pageSize=20" 
+                : $"api/inventory/items?search={Uri.EscapeDataString(value)}&pageSize=20";
+            var result = await Http.GetFromJsonAsync<PagedResult<ItemDto>>(url, token);
+            if (result?.Items != null)
+            {
+                foreach (var item in result.Items)
+                {
+                    _itemCache[item.Id] = item;
+                }
+                return result.Items;
+            }
+            return new List<ItemDto>();
+        }
+        catch
+        {
+            return new List<ItemDto>();
+        }
     }
 
     private async Task SaveMovement()
