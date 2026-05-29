@@ -1,0 +1,239 @@
+@using ERPSystem.Application.HR.Employees.DTOs
+@using ERPSystem.Application.HR.Employees.Commands
+@using System.IO
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudDialog MaxWidth="MaxWidth.Large" FullWidth="true">
+    <TitleContent>
+        <div class="d-flex align-center">
+            <MudIcon Icon="@Icons.Material.Filled.People" Class="mr-2 text-primary" Size="Size.Large" />
+            <MudText Typo="Typo.h5" Class="font-weight-bold" Style="margin-right: 8px;">معاينة واستيراد الموظفين من ملف Excel</MudText>
+        </div>
+    </TitleContent>
+    <DialogContent>
+        @if (_isUploading)
+        {
+            <div class="d-flex flex-column align-center justify-center my-8">
+                <MudProgressCircular Color="Color.Primary" Size="Size.Large" Indeterminate="true" Class="mb-3" />
+                <MudText Typo="Typo.body1" Class="text-secondary font-weight-bold">جاري تحميل وتحليل الملف...</MudText>
+            </div>
+        }
+        else if (_parsedEmployees == null)
+        {
+            <div class="d-flex flex-column align-center justify-center my-8 p-6" style="border: 2px dashed var(--mud-palette-divider); border-radius: 12px; background-color: var(--mud-palette-background-grey);">
+                <MudIcon Icon="@Icons.Material.Filled.CloudUpload" Size="Size.Large" Color="Color.Info" Class="mb-4" Style="font-size: 3rem;" />
+                <MudText Typo="Typo.h6" Class="mb-2 font-weight-bold">قم باختيار ملف إكسيل للبدء</MudText>
+                <MudText Typo="Typo.body2" Class="text-secondary mb-4">يجب أن يحتوي الملف على البيانات المطلوبة للموظفين.</MudText>
+                <MudFileUpload T="IBrowserFile" FilesChanged="OnFileUploaded" Accept=".xlsx">
+                    <ActivatorContent>
+                        <MudButton Variant="Variant.Filled" Color="Color.Info" StartIcon="@Icons.Material.Filled.AttachFile">
+                            اختر الملف (.xlsx)
+                        </MudButton>
+                    </ActivatorContent>
+                </MudFileUpload>
+            </div>
+        }
+        else
+        {
+            <!-- Statistics Banner -->
+            <div class="d-flex justify-space-between align-center mb-4 p-4" style="background-color: var(--mud-palette-background-grey); border-radius: 8px; border-right: 4px solid var(--mud-palette-info);">
+                <div class="d-flex gap-4">
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Label="true">إجمالي الأسطر: @_parsedEmployees.Count</MudChip>
+                    <MudChip T="string" Color="Color.Success" Variant="Variant.Filled" Icon="@Icons.Material.Filled.Check" Label="true">صالحة للاستيراد: @ValidCount</MudChip>
+                    <MudChip T="string" Color="Color.Error" Variant="Variant.Filled" Icon="@Icons.Material.Filled.Error" Label="true">تحتوي على أخطاء: @InvalidCount</MudChip>
+                </div>
+                <div>
+                    <MudFileUpload T="IBrowserFile" FilesChanged="OnFileUploaded" Accept=".xlsx">
+                        <ActivatorContent>
+                            <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Refresh">
+                                رفع ملف آخر
+                            </MudButton>
+                        </ActivatorContent>
+                    </MudFileUpload>
+                </div>
+            </div>
+
+            @if (InvalidCount > 0)
+            {
+                <MudAlert Severity="Severity.Error" Variant="Variant.Filled" Class="mb-4" Style="border-radius: 8px;">
+                    الملف يحتوي على بيانات غير صحيحة للموظفين. يرجى تصحيح الأخطاء الموضحة باللون الأحمر في الجدول أدناه وإعادة رفع الملف. زر الاستيراد معطل حتى يتم تصحيح كافة البيانات.
+                </MudAlert>
+            }
+            else
+            {
+                <MudAlert Severity="Severity.Success" Variant="Variant.Filled" Class="mb-4" Style="border-radius: 8px;">
+                    تم التحقق من جميع البيانات بنجاح وهي جاهزة للاستيراد الآمن. اضغط على زر تأكيد للاستيراد.
+                </MudAlert>
+            }
+
+            <div style="max-height: 450px; overflow-y: auto;">
+                <MudTable Items="_parsedEmployees" Hover="true" Dense="true" Bordered="true" Striped="false" Elevation="0">
+                    <HeaderContent>
+                        <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">الحالة</MudTh>
+                        <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">الرقم الوظيفي</MudTh>
+                        <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">الاسم الأول (عربي)</MudTh>
+                        <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">اسم العائلة (عربي)</MudTh>
+                        <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">الاسم الأول (انجليزي)</MudTh>
+                        <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">اسم العائلة (انجليزي)</MudTh>
+                        <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">القسم</MudTh>
+                        <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">المسمى الوظيفي</MudTh>
+                        <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">تاريخ التعيين</MudTh>
+                        <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">الراتب الأساسي</MudTh>
+                        <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">تفاصيل الخطأ</MudTh>
+                    </HeaderContent>
+                    <RowTemplate Context="emp">
+                        <tr style="@(emp.IsValid ? "" : "background-color: rgba(244, 67, 54, 0.1);")">
+                            <MudTd>
+                                @if (emp.IsValid)
+                                {
+                                    <MudChip T="string" Color="Color.Success" Size="Size.Small" Variant="Variant.Filled">صحيح</MudChip>
+                                }
+                                else
+                                {
+                                    <MudChip T="string" Color="Color.Error" Size="Size.Small" Variant="Variant.Filled">خطأ</MudChip>
+                                }
+                            </MudTd>
+                            <MudTd Class="font-weight-bold">@emp.EmployeeNumber</MudTd>
+                            <MudTd>@emp.FirstNameAr</MudTd>
+                            <MudTd>@emp.LastNameAr</MudTd>
+                            <MudTd>@emp.FirstNameEn</MudTd>
+                            <MudTd>@emp.LastNameEn</MudTd>
+                            <MudTd>@emp.DepartmentName</MudTd>
+                            <MudTd>@emp.PositionName</MudTd>
+                            <MudTd>@emp.HireDateStr</MudTd>
+                            <MudTd>@emp.BasicSalaryStr</MudTd>
+                            <MudTd>
+                                @if (emp.ValidationErrors.Any())
+                                {
+                                    <div class="d-flex flex-column gap-1">
+                                        @foreach (var err in emp.ValidationErrors)
+                                        {
+                                            @if (err.StartsWith("تنبيه:"))
+                                            {
+                                                <span style="color: var(--mud-palette-warning-darker); font-size: 0.8rem; font-weight: bold;">⚠️ @err</span>
+                                            }
+                                            else
+                                            {
+                                                <span style="color: var(--mud-palette-error); font-size: 0.8rem; font-weight: bold;">❌ @err</span>
+                                            }
+                                        }
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span style="color: var(--mud-palette-success);">لا يوجد أخطاء</span>
+                                }
+                            </MudTd>
+                        </tr>
+                    </RowTemplate>
+                </MudTable>
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Variant="Variant.Text">إلغاء</MudButton>
+        <MudButton Color="Color.Info" Variant="Variant.Filled" OnClick="ImportEmployees" Disabled="@(_parsedEmployees == null || InvalidCount > 0 || _isImporting)">
+            @if (_isImporting)
+            {
+                <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" />
+                <span class="ms-2">جاري الاستيراد...</span>
+            }
+            else
+            {
+                <span>تأكيد واستيراد الموظفين</span>
+            }
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+
+    private bool _isUploading = false;
+    private bool _isImporting = false;
+    private List<ParsedEmployeeDto>? _parsedEmployees;
+
+    private int ValidCount => _parsedEmployees?.Count(e => e.IsValid) ?? 0;
+    private int InvalidCount => _parsedEmployees?.Count(e => !e.IsValid) ?? 0;
+
+    private async Task OnFileUploaded(IBrowserFile file)
+    {
+        if (file == null) return;
+        _isUploading = true;
+        _parsedEmployees = null;
+
+        try
+        {
+            using var content = new MultipartFormDataContent();
+            using var stream = file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024); // 10MB
+            using var streamContent = new StreamContent(stream);
+            streamContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(file.ContentType ?? "application/octet-stream");
+            content.Add(streamContent, "file", file.Name);
+
+            var response = await Http.PostAsync("api/Employees/parse-excel", content);
+            if (response.IsSuccessStatusCode)
+            {
+                _parsedEmployees = await response.Content.ReadFromJsonAsync<List<ParsedEmployeeDto>>();
+                Snackbar.Add("تم تحليل ملف الموظفين بنجاح، يرجى مراجعة الجدول.", Severity.Success);
+            }
+            else
+            {
+                var errorText = await response.Content.ReadAsStringAsync();
+                Snackbar.Add($"فشل تحليل الملف: {errorText}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ أثناء معالجة الملف: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isUploading = false;
+        }
+    }
+
+    private async Task ImportEmployees()
+    {
+        if (_parsedEmployees == null || InvalidCount > 0) return;
+        _isImporting = true;
+
+        try
+        {
+            var response = await Http.PostAsJsonAsync("api/Employees/import-bulk", _parsedEmployees);
+            if (response.IsSuccessStatusCode)
+            {
+                var result = await response.Content.ReadFromJsonAsync<ImportEmployeesResult>();
+                if (result != null && result.Success)
+                {
+                    Snackbar.Add($"تم استيراد {result.ImportedCount} موظف بنجاح.", Severity.Success);
+                    MudDialog.Close(DialogResult.Ok(true));
+                }
+                else if (result != null)
+                {
+                    Snackbar.Add($"تم استيراد {result.ImportedCount} موظف مع وجود بعض الأخطاء.", Severity.Warning);
+                    foreach (var err in result.Errors)
+                    {
+                        Snackbar.Add(err, Severity.Error);
+                    }
+                    MudDialog.Close(DialogResult.Ok(true));
+                }
+            }
+            else
+            {
+                var errorText = await response.Content.ReadAsStringAsync();
+                Snackbar.Add($"حدث خطأ أثناء الاستيراد: {errorText}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ أثناء استيراد الموظفين: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isImporting = false;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

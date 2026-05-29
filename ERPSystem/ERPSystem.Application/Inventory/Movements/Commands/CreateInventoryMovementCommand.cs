@@ -144,6 +144,13 @@ public class CreateInventoryMovementCommandHandler : IRequestHandler<CreateInven
                         throw new Exception($"الدفعة رقم {batchNumberTrimmed} غير موجودة للصنف {item.NameAr}.");
                     }
                 }
+                else
+                {
+                    if ((isOutgoing || request.MovementType == MovementType.StockTransfer) && batch.IsFrozen)
+                    {
+                        throw new Exception($"الدفعة {batch.BatchNumber} للصنف {item.NameAr} مجمدة ولا يمكن السحب منها أو تحويلها.");
+                    }
+                }
                 itemBatchId = batch.Id;
             }
 

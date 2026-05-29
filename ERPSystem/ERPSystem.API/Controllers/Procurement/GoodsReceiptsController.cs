@@ -1,4 +1,4 @@
-﻿using ERPSystem.Application.Procurement.GoodsReceipts.Commands;
+using ERPSystem.Application.Procurement.GoodsReceipts.Commands;
 using ERPSystem.Application.Procurement.GoodsReceipts.Queries;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -34,6 +34,19 @@ public class GoodsReceiptsController : ControllerBase
     public async Task<IActionResult> Create([FromBody] CreateGoodsReceiptCommand command)
     {
         try { return Ok(new { Id = await _mediator.Send(command) }); }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
+
+    [HttpPut("{id}")]
+    [Authorize(Policy = "GoodsReceipts.Edit")]
+    public async Task<IActionResult> Update(int id, [FromBody] UpdateGoodsReceiptCommand command)
+    {
+        if (id != command.Id) return BadRequest(new { Error = "Id mismatch" });
+        try
+        {
+            await _mediator.Send(command);
+            return NoContent();
+        }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
 

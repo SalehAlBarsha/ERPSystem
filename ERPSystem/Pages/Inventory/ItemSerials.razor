@@ -59,6 +59,8 @@ else
             <MudTh>الدفعة المرتبطة</MudTh>
             <MudTh Style="text-align:left">التكلفة الفعلية</MudTh>
             <MudTh>الحالة</MudTh>
+            <MudTh>تاريخ الضمان</MudTh>
+            <MudTh>تعديل</MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd>@context.ItemCode</MudTd>
@@ -77,9 +79,27 @@ else
             </MudTd>
             <MudTd Style="text-align:left">@context.Cost.ToString("N2")</MudTd>
             <MudTd><MudChip T="string" Color="@GetStatusColor(context.Status)" Size="Size.Small">@GetStatusAr(context.Status)</MudChip></MudTd>
+            <MudTd>@(context.WarrantyExpirationDate?.ToString("yyyy-MM-dd") ?? "غير محدد")</MudTd>
+            <MudTd>
+                <MudIconButton Icon="@Icons.Material.Filled.EditCalendar" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEditWarranty(context))" Tooltip="تعديل الضمان" />
+            </MudTd>
         </RowTemplate>
     </MudTable>
 }
+
+<MudDialog @bind-Visible="_editWarrantyOpen" Options="_dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">تعديل تاريخ ضمان الرقم التسلسلي</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudText Class="mb-3">الرقم التسلسلي: @_editingSerial?.SerialNumber</MudText>
+        <MudDatePicker Label="تاريخ انتهاء الضمان" @bind-Date="_warrantyDate" Variant="Variant.Outlined" Clearable="true" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="CloseEditWarranty">إلغاء</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveWarranty">حفظ</MudButton>
+    </DialogActions>
+</MudDialog>
 
 @code {
     private bool loading = true;
@@ -163,4 +183,48 @@ else
         "Reserved" => Color.Warning,
         _ => Color.Default
     };
+
+    private bool _editWarrantyOpen = false;
+    private ItemSerialDetailDto? _editingSerial;
+    private DateTime? _warrantyDate;
+    private readonly DialogOptions _dialogOptions = new() { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+
+    private void OpenEditWarranty(ItemSerialDetailDto serial)
+    {
+        _editingSerial = serial;
+        _warrantyDate = serial.WarrantyExpirationDate;
+        _editWarrantyOpen = true;
+    }
+
+    private void CloseEditWarranty()
+    {
+        _editWarrantyOpen = false;
+        _editingSerial = null;
+        _warrantyDate = null;
+    }
+
+    private async Task SaveWarranty()
+    {
+        if (_editingSerial == null) return;
+
+        try
+        {
+            var dto = new { WarrantyExpirationDate = _warrantyDate };
+            var response = await Http.PutAsJsonAsync($"api/Items/serials/{_editingSerial.Id}/warranty", dto);
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم تحديث تاريخ الضمان بنجاح.", Severity.Success);
+                _editingSerial.WarrantyExpirationDate = _warrantyDate;
+                _editWarrantyOpen = false;
+            }
+            else
+            {
+                Snackbar.Add("فشل تحديث تاريخ الضمان.", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
+    }
 }

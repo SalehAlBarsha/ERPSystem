@@ -8,6 +8,9 @@
 @inject IProcurementService ProcurementService
 @inject HttpClient Http
 @inject ISnackbar Snackbar
+@inject IDialogService DialogService
+@using ERPSystem.Domain.Procurement.Enums
+
 
 <MudDialog>
     <DialogContent>
@@ -52,13 +55,9 @@
                     <MudTextField @bind-Value="Model.ReceivedBy" Label="المستلم" />
                 </MudItem>
                 <MudItem xs="12" sm="6" Class="d-flex align-end">
-                    <MudFileUpload T="IBrowserFile" FilesChanged="ImportExcelItems" Accept=".xlsx" Class="mt-0 w-100">
-                        <ActivatorContent>
-                            <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.UploadFile" FullWidth="true">
-                                استيراد البنود من ملف Excel
-                            </MudButton>
-                        </ActivatorContent>
-                    </MudFileUpload>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.UploadFile" FullWidth="true" OnClick="OpenImportExcelDialog">
+                        استيراد البنود من ملف Excel
+                    </MudButton>
                 </MudItem>
                 <MudItem xs="12">
                     <MudTextField @bind-Value="Model.Notes" Label="ملاحظات" Lines="2" />
@@ -132,6 +131,8 @@
         ReceiptDate = DateTime.Today
     };
 
+    private Dictionary<int, decimal> poRemainingQuantities = new();
+
     private List<WarehouseDto> warehouses = new();
     private List<VendorDto> vendors = new();
     private List<ItemDto> items = new();
@@ -159,7 +160,11 @@
             warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/Warehouses") ?? new();
             vendors = await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors") ?? new();
             items = await Http.GetFromJsonAsync<List<ItemDto>>("api/Items") ?? new();
-            purchaseOrders = await ProcurementService.GetPurchaseOrdersAsync() ?? new();
+            var allPo = await ProcurementService.GetPurchaseOrdersAsync() ?? new();
+            purchaseOrders = allPo.Where(po => 
+                po.Status == PurchaseOrderStatus.Approved || 
+                po.Status == PurchaseOrderStatus.SentToVendor || 
+                po.Status == PurchaseOrderStatus.PartiallyReceived).ToList();
 
             // Select first active warehouse by default if any
             if (warehouses.Any())
@@ -192,6 +197,18 @@
                         Notes = string.Empty
                     }).ToList()
                 };
+
+                if (Model.PurchaseOrderId.HasValue)
+                {
+                    var fullPo = await ProcurementService.GetPurchaseOrderByIdAsync(Model.PurchaseOrderId.Value);
+                    if (fullPo != null)
+                    {
+                        poRemainingQuantities = fullPo.Lines.ToDictionary(
+                            l => l.ItemId, 
+                            l => l.Quantity - l.ReceivedQuantity + (dto.Lines.FirstOrDefault(grl => grl.ItemId == l.ItemId)?.ReceivedQuantity ?? 0)
+                        );
+                    }
+                }
             }
             catch (Exception ex)
             {
@@ -224,6 +241,7 @@
         if (po == null)
         {
             Model.PurchaseOrderId = null;
+            poRemainingQuantities.Clear();
             return;
         }
         Model.PurchaseOrderId = po.Id;
@@ -234,15 +252,20 @@
             var fullPo = await ProcurementService.GetPurchaseOrderByIdAsync(po.Id);
             if (fullPo != null)
             {
+                poRemainingQuantities = fullPo.Lines.ToDictionary(l => l.ItemId, l => l.Quantity - l.ReceivedQuantity);
                 Model.Lines.Clear();
                 foreach (var line in fullPo.Lines)
                 {
-                    Model.Lines.Add(new CreateGoodsReceiptLineCommand
+                    decimal remaining = line.Quantity - line.ReceivedQuantity;
+                    if (remaining > 0)
                     {
-                        ItemId = line.ItemId,
-                        ReceivedQuantity = line.Quantity - line.ReceivedQuantity, // Suggest remaining quantity
-                        Notes = ""
-                    });
+                        Model.Lines.Add(new CreateGoodsReceiptLineCommand
+                        {
+                            ItemId = line.ItemId,
+                            ReceivedQuantity = remaining,
+                            Notes = ""
+                        });
+                    }
                 }
                 StateHasChanged();
             }
@@ -253,52 +276,26 @@
         }
     }
 
-    private async Task ImportExcelItems(IBrowserFile file)
+    private async Task OpenImportExcelDialog()
     {
-        if (file == null) return;
-        try
-        {
-            using var content = new MultipartFormDataContent();
-            using var stream = file.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024);
-            using var streamContent = new StreamContent(stream);
-            streamContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(file.ContentType ?? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-            content.Add(streamContent, "file", file.Name);
+        var parameters = new DialogParameters { ["ShowUnitPrice"] = false };
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Large, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<ImportLinesPreviewDialog>("معاينة واستيراد البنود من Excel", parameters, options);
+        var result = await dialog.Result;
 
-            var response = await Http.PostAsync("api/Items/parse-excel-lines", content);
-            if (response.IsSuccessStatusCode)
-            {
-                var parsedLines = await response.Content.ReadFromJsonAsync<List<ParsedLineDto>>();
-                if (parsedLines != null && parsedLines.Any())
-                {
-                    foreach (var line in parsedLines)
-                    {
-                        if (line.ItemId > 0)
-                        {
-                            Model.Lines.Add(new CreateGoodsReceiptLineCommand
-                            {
-                                ItemId = line.ItemId,
-                                ReceivedQuantity = line.Quantity,
-                                Notes = line.Notes
-                            });
-                        }
-                        else
-                        {
-                            Snackbar.Add($"الصنف ذو الرمز '{line.ItemCode}' غير موجود بالنظام وسيتم تخطيه.", Severity.Warning);
-                        }
-                    }
-                    Snackbar.Add($"تم استيراد {parsedLines.Count(l => l.ItemId > 0)} سطر من الملف بنجاح.", Severity.Success);
-                    StateHasChanged();
-                }
-            }
-            else
-            {
-                var error = await response.Content.ReadAsStringAsync();
-                Snackbar.Add($"خطأ في قراءة ملف الإكسل: {error}", Severity.Error);
-            }
-        }
-        catch (Exception ex)
+        if (result != null && !result.Canceled && result.Data is List<ParsedLineDto> lines)
         {
-            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+            foreach (var line in lines)
+            {
+                Model.Lines.Add(new CreateGoodsReceiptLineCommand
+                {
+                    ItemId = line.ItemId,
+                    ReceivedQuantity = line.Quantity,
+                    Notes = line.Notes
+                });
+            }
+            Snackbar.Add($"تم استيراد {lines.Count} بند بنجاح.", Severity.Success);
+            StateHasChanged();
         }
     }
 
@@ -329,12 +326,53 @@
         await form.Validate();
         if (form.IsValid)
         {
+            if (Model.PurchaseOrderId.HasValue)
+            {
+                foreach (var line in Model.Lines)
+                {
+                    if (poRemainingQuantities.TryGetValue(line.ItemId, out var maxQty))
+                    {
+                        if (line.ReceivedQuantity > maxQty)
+                        {
+                            bool? confirm = await DialogService.ShowMessageBoxAsync(
+                                "تحذير الاستلام الزائد",
+                                $"الكمية المستلمة للصنف ({items.FirstOrDefault(i => i.Id == line.ItemId)?.NameAr}) هي {line.ReceivedQuantity} وهي أكبر من الكمية المتبقية بأمر الشراء ({maxQty}). هل تريد الاستمرار؟",
+                                yesText: "نعم، استمر",
+                                cancelText: "إلغاء");
+                            
+                            if (confirm != true)
+                            {
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
+
             _processing = true;
             try
             {
                 if (Id.HasValue)
                 {
-                    Snackbar.Add("تعديل المحضر غير مدعوم حالياً", Severity.Warning);
+                    var updateCmd = new UpdateGoodsReceiptCommand
+                    {
+                        Id = Id.Value,
+                        ReceiptDate = Model.ReceiptDate,
+                        VendorId = Model.VendorId,
+                        WarehouseId = Model.WarehouseId,
+                        PurchaseOrderId = Model.PurchaseOrderId,
+                        ReceivedBy = Model.ReceivedBy,
+                        Notes = Model.Notes,
+                        Lines = Model.Lines.Select(l => new UpdateGoodsReceiptLineCommand
+                        {
+                            ItemId = l.ItemId,
+                            ReceivedQuantity = l.ReceivedQuantity,
+                            Notes = l.Notes
+                        }).ToList()
+                    };
+                    await ProcurementService.UpdateGoodsReceiptAsync(updateCmd);
+                    Snackbar.Add("تم تعديل محضر الاستلام بنجاح", Severity.Success);
+                    MudDialog.Close(DialogResult.Ok(true));
                 }
                 else
                 {

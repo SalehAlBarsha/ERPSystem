@@ -56,6 +56,7 @@ else
             <MudTh>تاريخ الانتهاء</MudTh>
             <MudTh Style="text-align:left">الكمية</MudTh>
             <MudTh>الحالة</MudTh>
+            <MudTh>تجميد</MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd>@context.ItemCode</MudTd>
@@ -86,6 +87,14 @@ else
                 {
                     <MudChip T="string" Color="Color.Default" Size="Size.Small">-</MudChip>
                 }
+            </MudTd>
+            <MudTd>
+                <MudSwitch T="bool" 
+                           Value="@context.IsFrozen" 
+                           ValueChanged="@((bool val) => ToggleFreeze(context))" 
+                           Color="Color.Error" 
+                           UncheckedColor="Color.Default" 
+                           Label="@(context.IsFrozen ? "مجمدة" : "نشطة")" />
             </MudTd>
         </RowTemplate>
     </MudTable>
@@ -144,5 +153,35 @@ else
     {
         if (string.IsNullOrEmpty(value)) return Task.FromResult(items.AsEnumerable());
         return Task.FromResult(items.Where(i => i.ItemCode.Contains(value, StringComparison.OrdinalIgnoreCase) || i.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private async Task ToggleFreeze(ItemBatchDetailDto batch)
+    {
+        try
+        {
+            var response = await Http.PutAsync($"api/Items/batches/{batch.Id}/toggle-freeze", null);
+            if (response.IsSuccessStatusCode)
+            {
+                var result = await response.Content.ReadFromJsonAsync<ToggleFreezeResult>();
+                if (result != null)
+                {
+                    batch.IsFrozen = result.IsFrozen;
+                    Snackbar.Add(batch.IsFrozen ? "تم تجميد الدفعة بنجاح." : "تم إلغاء تجميد الدفعة بنجاح.", Severity.Info);
+                }
+            }
+            else
+            {
+                Snackbar.Add("فشل تبديل حالة التجميد.", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private class ToggleFreezeResult
+    {
+        public bool IsFrozen { get; set; }
     }
 }

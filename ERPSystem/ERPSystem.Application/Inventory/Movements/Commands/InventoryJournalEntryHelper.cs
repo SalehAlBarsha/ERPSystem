@@ -135,6 +135,66 @@ public static class InventoryJournalEntryHelper
         movement.JournalEntryId = journalEntry.Id;
     }
 
+    public static async Task ReverseJournalEntry(IERPDbContext context, int journalEntryId, CancellationToken cancellationToken)
+    {
+        var original = await context.JournalEntries
+            .Include(je => je.Lines)
+            .FirstOrDefaultAsync(je => je.Id == journalEntryId, cancellationToken);
+        
+        if (original == null) return;
+        
+        var baseCurrency = await context.Currencies.FirstOrDefaultAsync(c => c.IsBaseCurrency, cancellationToken)
+            ?? throw new Exception("لا توجد عملة أساسية معرفة في النظام.");
+
+        var fiscalPeriod = await context.FiscalPeriods
+            .Where(fp => !fp.IsClosed)
+            .OrderByDescending(fp => fp.StartDate)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new Exception("لا توجد فترة مالية مفتوحة في النظام.");
+
+        var lastJeForToday = await context.JournalEntries
+            .Where(je => je.EntryNumber.StartsWith($"JE-{DateTime.Now:yyyyMMdd}-"))
+            .OrderByDescending(je => je.EntryNumber)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        int nextSeq = 1;
+        if (lastJeForToday != null)
+        {
+            var parts = lastJeForToday.EntryNumber.Split('-');
+            if (parts.Length == 3 && int.TryParse(parts[2], out var lastSeq))
+            {
+                nextSeq = lastSeq + 1;
+            }
+        }
+
+        var reverseJe = new JournalEntry
+        {
+            EntryNumber = $"JE-{DateTime.Now:yyyyMMdd}-{nextSeq:D4}",
+            EntryDate = DateTime.Today,
+            Description = $"قيد عكسي للقيد رقم {original.EntryNumber} بسبب إلغاء الحركة",
+            Status = JournalEntryStatus.Posted,
+            PostedAt = DateTime.UtcNow,
+            PostedBy = "System",
+            CreatedAt = DateTime.UtcNow,
+            CurrencyId = baseCurrency.Id,
+            FiscalPeriodId = fiscalPeriod.Id,
+            ExchangeRate = 1,
+            Lines = original.Lines.Select(l => new JournalEntryLine
+            {
+                AccountId = l.AccountId,
+                DebitAmount = l.CreditAmount,
+                CreditAmount = l.DebitAmount,
+                BaseDebitAmount = l.BaseCreditAmount,
+                BaseCreditAmount = l.BaseDebitAmount,
+                Description = $"عكس: {l.Description}",
+                LineOrder = l.LineOrder
+            }).ToList()
+        };
+
+        context.JournalEntries.Add(reverseJe);
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
     private static JournalEntryLine CreateJELine(int accountId, decimal debit, decimal credit, string description, int lineOrder)
     {
         return new JournalEntryLine

@@ -91,6 +91,10 @@ public class AcceptTransferCommandHandler : IRequestHandler<AcceptTransferComman
                 if (sourceBatch == null || sourceBatch.Quantity < line.Quantity)
                     throw new Exception($"رصيد الدفعة غير كافٍ للصنف {item.NameAr} في مخزن المصدر.");
 
+                var batch = await _context.ItemBatches.FindAsync(new object[] { line.ItemBatchId.Value }, cancellationToken);
+                if (batch != null && batch.IsFrozen)
+                    throw new Exception($"الدفعة {batch.BatchNumber} للصنف {item.NameAr} مجمدة ولا يمكن تحويلها.");
+
                 sourceBatch.Quantity -= line.Quantity;
 
                 var destBatch = await _context.ItemBatchBalances
@@ -432,6 +436,12 @@ public class CancelInventoryMovementCommandHandler : IRequestHandler<CancelInven
                     }
                 }
             }
+
+            // Reverse Journal Entry if exists
+            if (movement.JournalEntryId.HasValue)
+            {
+                await InventoryJournalEntryHelper.ReverseJournalEntry(_context, movement.JournalEntryId.Value, cancellationToken);
+            }
         }
 
         movement.Status = MovementStatus.Cancelled;
@@ -553,6 +563,13 @@ public class UpdateInventoryMovementCommandHandler : IRequestHandler<UpdateInven
                     else
                     {
                         throw new Exception($"الدفعة رقم {batchNumberTrimmed} غير موجودة للصنف {item.NameAr}.");
+                    }
+                }
+                else
+                {
+                    if ((isOutgoing || movement.MovementType == MovementType.StockTransfer) && batch.IsFrozen)
+                    {
+                        throw new Exception($"الدفعة {batch.BatchNumber} للصنف {item.NameAr} مجمدة ولا يمكن السحب منها أو تحويلها.");
                     }
                 }
                 itemBatchId = batch.Id;

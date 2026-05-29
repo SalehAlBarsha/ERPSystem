@@ -8,6 +8,8 @@
 @inject IProcurementService ProcurementService
 @inject HttpClient Http
 @inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
 
 <MudDialog>
     <DialogContent>
@@ -50,13 +52,9 @@
                     <MudNumericField @bind-Value="Model.TaxAmount" Label="قيمة الضريبة" HideSpinButtons="true" />
                 </MudItem>
                 <MudItem xs="12" sm="6" Class="d-flex align-end">
-                    <MudFileUpload T="IBrowserFile" FilesChanged="ImportExcelItems" Accept=".xlsx" Class="mt-0 w-100">
-                        <ActivatorContent>
-                            <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.UploadFile" FullWidth="true">
-                                استيراد البنود من ملف Excel
-                            </MudButton>
-                        </ActivatorContent>
-                    </MudFileUpload>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.UploadFile" FullWidth="true" OnClick="OpenImportExcelDialog">
+                        استيراد البنود من ملف Excel
+                    </MudButton>
                 </MudItem>
                 <MudItem xs="12">
                     <MudTextField @bind-Value="Model.PaymentTerms" Label="شروط الدفع" Lines="2" />
@@ -250,52 +248,26 @@
         }
     }
 
-    private async Task ImportExcelItems(IBrowserFile file)
+    private async Task OpenImportExcelDialog()
     {
-        if (file == null) return;
-        try
-        {
-            using var content = new MultipartFormDataContent();
-            using var stream = file.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024);
-            using var streamContent = new StreamContent(stream);
-            streamContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(file.ContentType ?? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-            content.Add(streamContent, "file", file.Name);
+        var parameters = new DialogParameters { ["ShowUnitPrice"] = true };
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Large, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<ImportLinesPreviewDialog>("معاينة واستيراد البنود من Excel", parameters, options);
+        var result = await dialog.Result;
 
-            var response = await Http.PostAsync("api/Items/parse-excel-lines", content);
-            if (response.IsSuccessStatusCode)
-            {
-                var parsedLines = await response.Content.ReadFromJsonAsync<List<ParsedLineDto>>();
-                if (parsedLines != null && parsedLines.Any())
-                {
-                    foreach (var line in parsedLines)
-                    {
-                        if (line.ItemId > 0)
-                        {
-                            Model.Lines.Add(new CreatePurchaseOrderLineCommand
-                            {
-                                ItemId = line.ItemId,
-                                Quantity = line.Quantity,
-                                UnitPrice = line.UnitPrice
-                            });
-                        }
-                        else
-                        {
-                            Snackbar.Add($"الصنف ذو الرمز '{line.ItemCode}' غير موجود بالنظام وسيتم تخطيه.", Severity.Warning);
-                        }
-                    }
-                    Snackbar.Add($"تم استيراد {parsedLines.Count(l => l.ItemId > 0)} سطر من الملف بنجاح.", Severity.Success);
-                    StateHasChanged();
-                }
-            }
-            else
-            {
-                var error = await response.Content.ReadAsStringAsync();
-                Snackbar.Add($"خطأ في قراءة ملف الإكسل: {error}", Severity.Error);
-            }
-        }
-        catch (Exception ex)
+        if (result != null && !result.Canceled && result.Data is List<ParsedLineDto> lines)
         {
-            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+            foreach (var line in lines)
+            {
+                Model.Lines.Add(new CreatePurchaseOrderLineCommand
+                {
+                    ItemId = line.ItemId,
+                    Quantity = line.Quantity,
+                    UnitPrice = line.UnitPrice
+                });
+            }
+            Snackbar.Add($"تم استيراد {lines.Count} بند بنجاح.", Severity.Success);
+            StateHasChanged();
         }
     }
 
@@ -331,7 +303,27 @@
             {
                 if (Id.HasValue)
                 {
-                    Snackbar.Add("تعديل أمر الشراء غير مدعوم حالياً", Severity.Warning);
+                    var updateCmd = new UpdatePurchaseOrderCommand
+                    {
+                        Id = Id.Value,
+                        OrderDate = Model.OrderDate,
+                        ExpectedDeliveryDate = Model.ExpectedDeliveryDate,
+                        VendorId = Model.VendorId,
+                        PurchaseRequestId = Model.PurchaseRequestId,
+                        SupplierQuotationId = Model.SupplierQuotationId,
+                        TaxAmount = Model.TaxAmount,
+                        PaymentTerms = Model.PaymentTerms,
+                        Notes = Model.Notes,
+                        Lines = Model.Lines.Select(l => new UpdatePurchaseOrderLineCommand
+                        {
+                            ItemId = l.ItemId,
+                            Quantity = l.Quantity,
+                            UnitPrice = l.UnitPrice
+                        }).ToList()
+                    };
+                    await ProcurementService.UpdatePurchaseOrderAsync(updateCmd);
+                    Snackbar.Add("تم تعديل أمر الشراء بنجاح", Severity.Success);
+                    MudDialog.Close(DialogResult.Ok(true));
                 }
                 else
                 {

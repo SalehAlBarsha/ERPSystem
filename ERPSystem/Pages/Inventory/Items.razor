@@ -23,6 +23,7 @@
             }
         </MudSelect>
         <AuthorizeView Policy="Items.Create" Context="authContext">
+            <MudButton Variant="Variant.Outlined" Color="Color.Secondary" OnClick="OpenImportExcel" StartIcon="@Icons.Material.Filled.FileUpload" Class="me-2">رفع من Excel</MudButton>
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OpenAdd" StartIcon="@Icons.Material.Filled.Add">إضافة صنف</MudButton>
         </AuthorizeView>
     </div>
@@ -60,6 +61,7 @@ else
             <MudTd Style="text-align:left">@context.CurrentCost.ToString("N2")</MudTd>
             <MudTd><MudChip T="string" Color="@(context.IsActive ? Color.Success : Color.Error)" Size="Size.Small">@(context.IsActive ? "نشط" : "غير نشط")</MudChip></MudTd>
             <MudTd>
+                <MudIconButton Icon="@Icons.Material.Filled.QrCode" Size="Size.Small" Color="Color.Secondary" OnClick="@(() => OpenBarcodePrinter(context))" Tooltip="طباعة الباركود" />
                 <AuthorizeView Policy="Items.Edit" Context="authContext">
                     <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEdit(context))" />
                 </AuthorizeView>
@@ -321,5 +323,23 @@ else
             if (response.IsSuccessStatusCode) { Snackbar.Add("تم الحذف", Severity.Success); await LoadData(); }
             else { var err = await response.Content.ReadFromJsonAsync<Dictionary<string, string>>(); Snackbar.Add(err?["Error"] ?? "فشل", Severity.Error); }
         }
+    }
+
+    private async Task OpenImportExcel()
+    {
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Large, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<ImportItemsDialog>("استيراد الأصناف", options);
+        var result = await dialog.Result;
+        if (result != null && !result.Canceled)
+        {
+            await LoadData();
+        }
+    }
+
+    private async Task OpenBarcodePrinter(ItemDto item)
+    {
+        var parameters = new DialogParameters { ["Item"] = item };
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        await DialogService.ShowAsync<BarcodePrintDialog>("طباعة الباركود", parameters, options);
     }
 }

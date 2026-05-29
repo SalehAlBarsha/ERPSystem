@@ -50,24 +50,6 @@ public class UpdateGoodsReceiptStatusCommandHandler : IRequestHandler<UpdateGood
         
         if (request.NewStatus == GoodsReceiptStatus.Confirmed && gr.Status == GoodsReceiptStatus.Draft)
         {
-            if (gr.PurchaseOrderId.HasValue)
-            {
-                var po = await _context.PurchaseOrders
-                    .Include(p => p.Lines)
-                    .FirstOrDefaultAsync(p => p.Id == gr.PurchaseOrderId, cancellationToken);
-                
-                if (po != null)
-                {
-                    foreach(var line in gr.Lines)
-                    {
-                        var poLine = po.Lines.FirstOrDefault(l => l.ItemId == line.ItemId);
-                        if(poLine != null)
-                        {
-                            poLine.ReceivedQuantity += line.ReceivedQuantity;
-                        }
-                    }
-                }
-            }
 
             // Generate movement number
             var lastMovement = await _context.InventoryMovements

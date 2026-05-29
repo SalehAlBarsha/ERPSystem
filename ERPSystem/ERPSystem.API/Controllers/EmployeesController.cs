@@ -1,5 +1,6 @@
 using ERPSystem.Application.HR.Employees.Commands;
 using ERPSystem.Application.HR.Employees.Queries;
+using ERPSystem.Application.HR.Employees.DTOs;
 using ERPSystem.Domain.HR.Entities;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -141,6 +142,57 @@ public class EmployeesController : ControllerBase
         {
             FileName = file.FileName,
             FileContent = ms.ToArray()
+        };
+
+        var result = await _mediator.Send(command);
+        
+        if (!result.Success && result.ImportedCount == 0)
+        {
+            return BadRequest(result);
+        }
+
+        return Ok(result);
+    }
+
+    [HttpPost("parse-excel")]
+    [Authorize(Policy = "Employees.Create")]
+    public async Task<ActionResult<List<ParsedEmployeeDto>>> ParseExcel(IFormFile file)
+    {
+        if (file == null || file.Length == 0)
+        {
+            return BadRequest(new { message = "الرجاء اختيار ملف صالح." });
+        }
+
+        if (!file.FileName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(new { message = "يجب أن يكون الملف بصيغة إكسيل (.xlsx)." });
+        }
+
+        using var ms = new MemoryStream();
+        await file.CopyToAsync(ms);
+        
+        var command = new ParseEmployeesExcelCommand
+        {
+            FileName = file.FileName,
+            FileContent = ms.ToArray()
+        };
+
+        var result = await _mediator.Send(command);
+        return Ok(result);
+    }
+
+    [HttpPost("import-bulk")]
+    [Authorize(Policy = "Employees.Create")]
+    public async Task<ActionResult<ImportEmployeesResult>> ImportBulk([FromBody] List<ParsedEmployeeDto> employees)
+    {
+        if (employees == null || employees.Count == 0)
+        {
+            return BadRequest(new { message = "قائمة الموظفين فارغة." });
+        }
+
+        var command = new ImportEmployeesBulkCommand
+        {
+            Employees = employees
         };
 
         var result = await _mediator.Send(command);

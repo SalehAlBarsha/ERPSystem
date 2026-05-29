@@ -207,6 +207,7 @@ public class ItemBatchDetailDto
     public DateTime? ManufactureDate { get; set; }
     public DateTime? ExpiryDate { get; set; }
     public bool IsActive { get; set; }
+    public bool IsFrozen { get; set; }
 }
 
 public class GetItemBatchesQuery : IRequest<List<ItemBatchDetailDto>>
@@ -247,7 +248,8 @@ public class GetItemBatchesQueryHandler : IRequestHandler<GetItemBatchesQuery, L
                 Quantity = b.Quantity,
                 ManufactureDate = b.ItemBatch.ManufactureDate,
                 ExpiryDate = b.ItemBatch.ExpiryDate,
-                IsActive = b.ItemBatch.IsActive
+                IsActive = b.ItemBatch.IsActive,
+                IsFrozen = b.ItemBatch.IsFrozen
             })
             .ToListAsync(cancellationToken);
     }
@@ -265,6 +267,7 @@ public class ItemSerialDetailDto
     public string Status { get; set; } = string.Empty;
     public decimal Cost { get; set; }
     public string? BatchNumber { get; set; }
+    public DateTime? WarrantyExpirationDate { get; set; }
 }
 
 public class GetItemSerialsQuery : IRequest<List<ItemSerialDetailDto>>
@@ -310,7 +313,8 @@ public class GetItemSerialsQueryHandler : IRequestHandler<GetItemSerialsQuery, L
                 WarehouseName = s.Warehouse != null ? s.Warehouse.NameAr : null,
                 Status = s.Status.ToString(),
                 Cost = s.Cost,
-                BatchNumber = s.ItemBatch != null ? s.ItemBatch.BatchNumber : null
+                BatchNumber = s.ItemBatch != null ? s.ItemBatch.BatchNumber : null,
+                WarrantyExpirationDate = s.WarrantyExpirationDate
             })
             .ToListAsync(cancellationToken);
     }

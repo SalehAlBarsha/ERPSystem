@@ -12,6 +12,7 @@
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
+@inject IDialogService DialogService
 
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
     <div class="d-flex justify-space-between align-center mb-4">
@@ -25,17 +26,13 @@
                 تصدير لإكسيل
             </MudButton>
             <AuthorizeView Policy="Employees.Create">
-                <MudFileUpload T="IBrowserFile" FilesChanged="UploadEmployeesExcel" Accept=".xlsx" Class="mt-0 me-2">
-                    <ButtonTemplate>
-                        <MudButton HtmlTag="label"
-                                   Variant="Variant.Outlined"
-                                   Color="Color.Secondary"
-                                   StartIcon="@Icons.Material.Filled.FileUpload"
-                                   for="@context">
-                            رفع من Excel
-                        </MudButton>
-                    </ButtonTemplate>
-                </MudFileUpload>
+                <MudButton Variant="Variant.Outlined"
+                           Color="Color.Secondary"
+                           StartIcon="@Icons.Material.Filled.FileUpload"
+                           OnClick="OpenImportEmployeesDialog"
+                           Class="me-2">
+                    رفع من Excel
+                </MudButton>
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
                     إضافة موظف جديد
                 </MudButton>
@@ -1720,64 +1717,15 @@
         }
     }
 
-    private async Task UploadEmployeesExcel(IBrowserFile file)
+    private async Task OpenImportEmployeesDialog()
     {
-        if (file == null) return;
-        
-        try
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Large, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<ImportEmployeesDialog>("استيراد الموظفين", options);
+        var result = await dialog.Result;
+        if (result != null && !result.Canceled)
         {
-            using var content = new MultipartFormDataContent();
-            using var stream = file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024); // 10 MB limit
-            using var streamContent = new StreamContent(stream);
-            streamContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(file.ContentType ?? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-            content.Add(streamContent, "file", file.Name);
-
-            var response = await Http.PostAsync("api/Employees/import", content);
-            
-            if (response.IsSuccessStatusCode)
-            {
-                var result = await response.Content.ReadFromJsonAsync<ImportEmployeesResult>();
-                if (result != null && result.Success)
-                {
-                    Snackbar.Add($"تم استيراد {result.ImportedCount} موظف بنجاح.", Severity.Success);
-                    await LoadData(); if (table != null) await table.ReloadServerData();
-                }
-                else if (result != null)
-                {
-                    Snackbar.Add($"تم الاستيراد جزئياً. عدد الموظفين المضافين: {result.ImportedCount}. الأخطاء: {result.Errors.Count}", Severity.Warning);
-                    foreach(var err in result.Errors)
-                    {
-                        Snackbar.Add(err, Severity.Error);
-                    }
-                    await LoadData(); if (table != null) await table.ReloadServerData();
-                }
-            }
-            else
-            {
-                try
-                {
-                    var errorResult = await response.Content.ReadFromJsonAsync<ImportEmployeesResult>();
-                    if (errorResult != null && errorResult.Errors.Any())
-                    {
-                        foreach(var err in errorResult.Errors)
-                        {
-                            Snackbar.Add(err, Severity.Error);
-                        }
-                    }
-                    else
-                    {
-                        Snackbar.Add("حدث خطأ أثناء رفع الملف (1)", Severity.Error);
-                    }
-                }
-                catch
-                {
-                    Snackbar.Add("حدث خطأ أثناء رفع الملف (2)", Severity.Error);
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+            await LoadData();
+            if (table != null) await table.ReloadServerData();
         }
     }
 

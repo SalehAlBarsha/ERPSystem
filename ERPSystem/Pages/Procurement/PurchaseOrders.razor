@@ -42,7 +42,7 @@
                 <MudIconButton Icon="@Icons.Material.Filled.Download" Color="Color.Success" OnClick="() => ExportOrderExcel(context.Id)" />
             </MudTooltip>
             <MudTooltip Text="حذف">
-                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" />
+                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" OnClick="() => DeleteOrder(context)" />
             </MudTooltip>
         </MudTd>
     </RowTemplate>
@@ -114,6 +114,35 @@
         if (!result.Canceled)
         {
             await LoadData();
+        }
+    }
+
+    private async Task DeleteOrder(PurchaseOrderDto order)
+    {
+        if (order.Status != PurchaseOrderStatus.Draft)
+        {
+            Snackbar.Add("لا يمكن حذف أمر الشراء إلا إذا كان في حالة مسودة.", Severity.Warning);
+            return;
+        }
+
+        bool? confirm = await DialogService.ShowMessageBoxAsync(
+            "حذف أمر الشراء",
+            $"هل أنت متأكد من حذف أمر الشراء رقم {order.Id}؟",
+            yesText: "نعم",
+            cancelText: "لا");
+
+        if (confirm == true)
+        {
+            try
+            {
+                await ProcurementService.DeletePurchaseOrderAsync(order.Id);
+                Snackbar.Add("تم حذف أمر الشراء بنجاح", Severity.Success);
+                await LoadData();
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"فشل الحذف: {ex.Message}", Severity.Error);
+            }
         }
     }
 }

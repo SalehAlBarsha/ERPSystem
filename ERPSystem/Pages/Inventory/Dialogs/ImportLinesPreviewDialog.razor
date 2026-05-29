@@ -1,0 +1,308 @@
+@using ERPSystem.Application.Inventory.Items.DTOs
+@using System.IO
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudDialog MaxWidth="MaxWidth.Large" FullWidth="true">
+    <TitleContent>
+        <div class="d-flex align-center">
+            <MudIcon Icon="@Icons.Material.Filled.FileUpload" Class="mr-2 text-primary" Size="Size.Large" />
+            <MudText Typo="Typo.h5" Class="font-weight-bold" Style="margin-right: 8px;">معاينة وتعديل البنود من ملف Excel</MudText>
+        </div>
+    </TitleContent>
+    <DialogContent>
+        @if (_isUploading)
+        {
+            <div class="d-flex flex-column align-center justify-center my-8">
+                <MudProgressCircular Color="Color.Primary" Size="Size.Large" Indeterminate="true" Class="mb-3" />
+                <MudText Typo="Typo.body1" Class="text-secondary font-weight-bold">جاري تحميل وتحليل الملف...</MudText>
+            </div>
+        }
+        else if (_lines == null)
+        {
+            <div class="d-flex flex-column align-center justify-center my-8 p-6" style="border: 2px dashed var(--mud-palette-divider); border-radius: 12px; background-color: var(--mud-palette-background-grey);">
+                <MudIcon Icon="@Icons.Material.Filled.CloudUpload" Size="Size.Large" Color="Color.Secondary" Class="mb-4" Style="font-size: 3rem;" />
+                <MudText Typo="Typo.h6" Class="mb-2 font-weight-bold">قم باختيار ملف إكسيل للبدء</MudText>
+                <MudText Typo="Typo.body2" Class="text-secondary mb-4">يجب أن يحتوي الملف على الأعمدة: رمز الصنف، الكمية، السعر (اختياري)، الملاحظات (اختياري).</MudText>
+                <MudFileUpload T="IBrowserFile" FilesChanged="OnFileUploaded" Accept=".xlsx">
+                    <ActivatorContent>
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.AttachFile">
+                            اختر الملف (.xlsx)
+                        </MudButton>
+                    </ActivatorContent>
+                </MudFileUpload>
+            </div>
+        }
+        else
+        {
+            <!-- Statistics Banner -->
+            <div class="d-flex justify-space-between align-center mb-4 p-4" style="background-color: var(--mud-palette-background-grey); border-radius: 8px; border-right: 4px solid var(--mud-palette-primary);">
+                <div class="d-flex gap-4">
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Label="true">إجمالي الأسطر: @_lines.Count</MudChip>
+                    <MudChip T="string" Color="Color.Success" Variant="Variant.Filled" Icon="@Icons.Material.Filled.Check" Label="true">صالحة: @ValidCount</MudChip>
+                    <MudChip T="string" Color="Color.Error" Variant="Variant.Filled" Icon="@Icons.Material.Filled.Error" Label="true">أخطاء بحاجة لتصحيح: @InvalidCount</MudChip>
+                </div>
+                <div>
+                    <MudFileUpload T="IBrowserFile" FilesChanged="OnFileUploaded" Accept=".xlsx">
+                        <ActivatorContent>
+                            <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Refresh">
+                                رفع ملف آخر
+                            </MudButton>
+                        </ActivatorContent>
+                    </MudFileUpload>
+                </div>
+            </div>
+
+            @if (InvalidCount > 0)
+            {
+                <MudAlert Severity="Severity.Error" Variant="Variant.Filled" Class="mb-4" Style="border-radius: 8px;">
+                    الجدول يحتوي على أصناف غير معروفة أو قيم غير صحيحة (مظللة باللون الأحمر). يمكنك تصحيحها مباشرة في الجدول باختيار الصنف الصحيح أو تعديل القيم، أو رفع ملف آخر مصحح.
+                </MudAlert>
+            }
+            else
+            {
+                <MudAlert Severity="Severity.Success" Variant="Variant.Filled" Class="mb-4" Style="border-radius: 8px;">
+                    تم التحقق من جميع البيانات بنجاح وهي جاهزة للاستيراد. اضغط على زر تأكيد لإضافتها للمعاملة الحالية.
+                </MudAlert>
+            }
+
+            <div style="max-height: 400px; overflow-y: auto;">
+                <MudTable Items="_lines" Hover="true" Dense="true" Bordered="true" Striped="false" Elevation="0">
+                    <HeaderContent>
+                        <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover); width: 80px;">الحالة</MudTh>
+                        <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover); width: 280px;">الصنف (ابحث بالرمز أو الاسم)</MudTh>
+                        <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover); width: 120px;">الكمية</MudTh>
+                        @if (ShowUnitPrice)
+                        {
+                            <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover); width: 120px;">السعر/التكلفة</MudTh>
+                        }
+                        <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">الملاحظات</MudTh>
+                        <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover); width: 200px;">الأخطاء</MudTh>
+                    </HeaderContent>
+                    <RowTemplate Context="row">
+                        <tr style="@(row.IsValid ? "" : "background-color: rgba(244, 67, 54, 0.08);")">
+                            <MudTd>
+                                @if (row.IsValid)
+                                {
+                                    <MudChip T="string" Color="Color.Success" Size="Size.Small" Variant="Variant.Filled">صحيح</MudChip>
+                                }
+                                else
+                                {
+                                    <MudChip T="string" Color="Color.Error" Size="Size.Small" Variant="Variant.Filled">خطأ</MudChip>
+                                }
+                            </MudTd>
+                            <MudTd>
+                                <MudAutocomplete T="ItemDto"
+                                                 Value="@(allItems.FirstOrDefault(i => i.Id == row.ItemId))"
+                                                 ValueChanged="@(i => OnItemChanged(row, i))"
+                                                 SearchFunc="@SearchItems"
+                                                 ToStringFunc="@(i => i == null ? string.Empty : $"{i.ItemCode} - {i.NameAr}")"
+                                                 Placeholder="اختر الصنف..."
+                                                 ResetValueOnEmptyText="true"
+                                                 CoerceText="true"
+                                                 CoerceValue="true"
+                                                 Dense="true"
+                                                 Margin="Margin.Dense"
+                                                 Variant="Variant.Outlined"
+                                                 Error="@(row.ItemId == 0)"
+                                                 Style="background-color: var(--mud-palette-background);" />
+                            </MudTd>
+                            <MudTd>
+                                <MudNumericField @bind-Value="row.Quantity"
+                                                 Min="0.001m"
+                                                 Format="N3"
+                                                 Required="true"
+                                                 Dense="true"
+                                                 Margin="Margin.Dense"
+                                                 Variant="Variant.Outlined"
+                                                 Error="@(row.Quantity <= 0)"
+                                                 Style="background-color: var(--mud-palette-background);" />
+                            </MudTd>
+                            @if (ShowUnitPrice)
+                            {
+                                <MudTd>
+                                    <MudNumericField @bind-Value="row.UnitPrice"
+                                                     Min="0m"
+                                                     Format="N2"
+                                                     Required="true"
+                                                     Dense="true"
+                                                     Margin="Margin.Dense"
+                                                     Variant="Variant.Outlined"
+                                                     Error="@(row.UnitPrice < 0)"
+                                                     Style="background-color: var(--mud-palette-background);" />
+                                </MudTd>
+                            }
+                            <MudTd>
+                                <MudTextField @bind-Value="row.Notes"
+                                              Dense="true"
+                                              Margin="Margin.Dense"
+                                              Variant="Variant.Outlined"
+                                              Style="background-color: var(--mud-palette-background);" />
+                            </MudTd>
+                            <MudTd>
+                                @if (row.ValidationErrors.Any())
+                                {
+                                    <div class="d-flex flex-column gap-1">
+                                        @foreach (var err in row.ValidationErrors)
+                                        {
+                                            <span style="color: var(--mud-palette-error); font-size: 0.8rem; font-weight: bold;">❌ @err</span>
+                                        }
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span style="color: var(--mud-palette-success); font-weight: bold;">لا توجد أخطاء</span>
+                                }
+                            </MudTd>
+                        </tr>
+                    </RowTemplate>
+                </MudTable>
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Variant="Variant.Text">إلغاء</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Confirm" Disabled="@(_lines == null || InvalidCount > 0)">
+            <span>تأكيد واستيراد البنود</span>
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public bool ShowUnitPrice { get; set; } = true;
+
+    private bool _isUploading = false;
+    private List<EditableParsedLine>? _lines;
+    private List<ItemDto> allItems = new();
+
+    private int ValidCount => _lines?.Count(l => l.IsValid) ?? 0;
+    private int InvalidCount => _lines?.Count(l => !l.IsValid) ?? 0;
+
+    private class EditableParsedLine
+    {
+        public int ItemId { get; set; }
+        public string ItemCode { get; set; } = string.Empty;
+        public string ItemName { get; set; } = string.Empty;
+        public decimal Quantity { get; set; }
+        public decimal UnitPrice { get; set; }
+        public string Notes { get; set; } = string.Empty;
+
+        public bool IsValid => ItemId > 0 && Quantity > 0 && UnitPrice >= 0;
+        public List<string> ValidationErrors
+        {
+            get
+            {
+                var errs = new List<string>();
+                if (ItemId == 0) errs.Add("رمز الصنف غير معروف");
+                if (Quantity <= 0) errs.Add("الكمية يجب أن تكون أكبر من الصفر");
+                if (UnitPrice < 0) errs.Add("السعر/التكلفة لا يمكن أن يكون سالباً");
+                return errs;
+            }
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            allItems = await Http.GetFromJsonAsync<List<ItemDto>>("api/Items") ?? new();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في تحميل قائمة الأصناف: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private Task<IEnumerable<ItemDto>> SearchItems(string value, CancellationToken token)
+    {
+        if (string.IsNullOrEmpty(value)) return Task.FromResult(allItems.AsEnumerable());
+        return Task.FromResult(allItems.Where(i => i.ItemCode.Contains(value, StringComparison.OrdinalIgnoreCase) || i.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private void OnItemChanged(EditableParsedLine row, ItemDto selectedItem)
+    {
+        if (selectedItem != null)
+        {
+            row.ItemId = selectedItem.Id;
+            row.ItemCode = selectedItem.ItemCode;
+            row.ItemName = selectedItem.NameAr;
+        }
+        else
+        {
+            row.ItemId = 0;
+            row.ItemCode = string.Empty;
+            row.ItemName = "صنف غير معروف";
+        }
+        StateHasChanged();
+    }
+
+    private async Task OnFileUploaded(IBrowserFile file)
+    {
+        if (file == null) return;
+        _isUploading = true;
+        _lines = null;
+
+        try
+        {
+            using var content = new MultipartFormDataContent();
+            using var stream = file.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024); // 5MB
+            using var streamContent = new StreamContent(stream);
+            streamContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(file.ContentType ?? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            content.Add(streamContent, "file", file.Name);
+
+            var response = await Http.PostAsync("api/Items/parse-excel-lines", content);
+            if (response.IsSuccessStatusCode)
+            {
+                var parsedList = await response.Content.ReadFromJsonAsync<List<ParsedLineDto>>();
+                if (parsedList != null)
+                {
+                    _lines = parsedList.Select(l => new EditableParsedLine
+                    {
+                        ItemId = l.ItemId,
+                        ItemCode = l.ItemCode,
+                        ItemName = l.ItemName,
+                        Quantity = l.Quantity,
+                        UnitPrice = l.UnitPrice,
+                        Notes = l.Notes
+                    }).ToList();
+                    Snackbar.Add("تم تحليل الملف بنجاح. يرجى مراجعة وتصحيح البيانات.", Severity.Success);
+                }
+            }
+            else
+            {
+                var errorText = await response.Content.ReadAsStringAsync();
+                Snackbar.Add($"فشل تحليل الملف: {errorText}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ أثناء معالجة الملف: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isUploading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void Confirm()
+    {
+        if (_lines == null || InvalidCount > 0) return;
+        
+        // Return parsed lines back in the standard format
+        var resultList = _lines.Select(l => new ParsedLineDto
+        {
+            ItemId = l.ItemId,
+            ItemCode = l.ItemCode,
+            ItemName = l.ItemName,
+            Quantity = l.Quantity,
+            UnitPrice = l.UnitPrice,
+            Notes = l.Notes
+        }).ToList();
+
+        MudDialog.Close(DialogResult.Ok(resultList));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

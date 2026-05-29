@@ -219,3 +219,47 @@ public class DeleteItemCommandHandler : IRequestHandler<DeleteItemCommand, bool>
         return true;
     }
 }
+
+public class ToggleBatchFreezeCommand : IRequest<bool>
+{
+    public int BatchId { get; set; }
+}
+
+public class ToggleBatchFreezeCommandHandler : IRequestHandler<ToggleBatchFreezeCommand, bool>
+{
+    private readonly IERPDbContext _context;
+    public ToggleBatchFreezeCommandHandler(IERPDbContext context) => _context = context;
+
+    public async Task<bool> Handle(ToggleBatchFreezeCommand request, CancellationToken cancellationToken)
+    {
+        var batch = await _context.ItemBatches.FindAsync(new object[] { request.BatchId }, cancellationToken)
+            ?? throw new Exception("الدفعة غير موجودة.");
+
+        batch.IsFrozen = !batch.IsFrozen;
+        await _context.SaveChangesAsync(cancellationToken);
+        return batch.IsFrozen;
+    }
+}
+
+public class UpdateSerialWarrantyCommand : IRequest<bool>
+{
+    public int SerialId { get; set; }
+    public DateTime? WarrantyExpirationDate { get; set; }
+}
+
+public class UpdateSerialWarrantyCommandHandler : IRequestHandler<UpdateSerialWarrantyCommand, bool>
+{
+    private readonly IERPDbContext _context;
+    public UpdateSerialWarrantyCommandHandler(IERPDbContext context) => _context = context;
+
+    public async Task<bool> Handle(UpdateSerialWarrantyCommand request, CancellationToken cancellationToken)
+    {
+        var serial = await _context.ItemSerials.FindAsync(new object[] { request.SerialId }, cancellationToken)
+            ?? throw new Exception("الرقم التسلسلي غير موجود.");
+
+        serial.WarrantyExpirationDate = request.WarrantyExpirationDate;
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+}
+

@@ -150,6 +150,10 @@ public class ApproveInventoryMovementCommandHandler : IRequestHandler<ApproveInv
                     if (!line.ItemBatchId.HasValue)
                         throw new Exception($"يجب تحديد رقم الدفعة للصنف {item.NameAr}.");
 
+                    var batch = await _context.ItemBatches.FindAsync(new object[] { line.ItemBatchId.Value }, cancellationToken);
+                    if (batch != null && batch.IsFrozen)
+                        throw new Exception($"الدفعة {batch.BatchNumber} للصنف {item.NameAr} مجمدة ولا يمكن السحب منها.");
+
                     var batchBalance = await _context.ItemBatchBalances
                         .FirstOrDefaultAsync(b => b.ItemBatchId == line.ItemBatchId.Value && b.WarehouseId == movement.WarehouseId, cancellationToken);
 

@@ -208,5 +208,81 @@ public class ItemsController : ControllerBase
     {
         return Ok(await _mediator.Send(new GetItemSerialsQuery { WarehouseId = warehouseId, ItemId = itemId, Search = search }));
     }
+
+    [HttpPost("parse-excel")]
+    [Authorize(Policy = "Items.Create")]
+    public async Task<IActionResult> ParseExcel(IFormFile file)
+    {
+        if (file == null || file.Length == 0)
+            return BadRequest("الرجاء اختيار ملف صالح.");
+
+        if (!file.FileName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
+            return BadRequest("يجب أن يكون الملف بصيغة إكسيل (.xlsx).");
+
+        using var ms = new MemoryStream();
+        await file.CopyToAsync(ms);
+
+        var command = new ParseItemsExcelCommand
+        {
+            FileName = file.FileName,
+            FileContent = ms.ToArray()
+        };
+
+        var result = await _mediator.Send(command);
+        return Ok(result);
+    }
+
+    [HttpPost("import-bulk")]
+    [Authorize(Policy = "Items.Create")]
+    public async Task<IActionResult> ImportBulk([FromBody] System.Collections.Generic.List<ParsedItemDto> items)
+    {
+        if (items == null || !items.Any())
+            return BadRequest("قائمة الأصناف فارغة.");
+
+        var command = new ImportItemsBulkCommand { Items = items };
+        var result = await _mediator.Send(command);
+        
+        if (!result.Success)
+            return BadRequest(result);
+
+        return Ok(result);
+    }
+
+    [HttpPut("batches/{id}/toggle-freeze")]
+    [Authorize(Policy = "Items.Edit")]
+    public async Task<IActionResult> ToggleBatchFreeze(int id)
+    {
+        try
+        {
+            var isFrozen = await _mediator.Send(new ToggleBatchFreezeCommand { BatchId = id });
+            return Ok(new { IsFrozen = isFrozen });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
+    }
+
+    [HttpPut("serials/{id}/warranty")]
+    [Authorize(Policy = "Items.Edit")]
+    public async Task<IActionResult> UpdateSerialWarranty(int id, [FromBody] UpdateSerialWarrantyDto dto)
+    {
+        try
+        {
+            var success = await _mediator.Send(new UpdateSerialWarrantyCommand { SerialId = id, WarrantyExpirationDate = dto.WarrantyExpirationDate });
+            if (!success) return NotFound();
+            return NoContent();
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
+    }
 }
+
+public class UpdateSerialWarrantyDto
+{
+    public DateTime? WarrantyExpirationDate { get; set; }
+}
+
 

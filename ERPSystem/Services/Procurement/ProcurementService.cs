@@ -70,6 +70,7 @@ public class ProcurementService : IProcurementService
         var result = await response.Content.ReadFromJsonAsync<dynamic>();
         return result?.id ?? 0;
     }
+    public async Task UpdateGoodsReceiptAsync(UpdateGoodsReceiptCommand command) => await _http.PutAsJsonAsync($"api/GoodsReceipts/{command.Id}", command).ContinueWith(r => r.Result.EnsureSuccessStatusCode());
     public async Task<UpdateGoodsReceiptStatusResult> UpdateGoodsReceiptStatusAsync(UpdateGoodsReceiptStatusCommand command)
     {
         var response = await _http.PutAsJsonAsync($"api/GoodsReceipts/{command.Id}/status", command);

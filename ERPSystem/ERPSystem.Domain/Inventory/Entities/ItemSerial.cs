@@ -17,4 +17,5 @@ public class ItemSerial : AuditableEntity
     
     public int? ItemBatchId { get; set; }
     public ItemBatch? ItemBatch { get; set; }
+    public DateTime? WarrantyExpirationDate { get; set; }
 }
