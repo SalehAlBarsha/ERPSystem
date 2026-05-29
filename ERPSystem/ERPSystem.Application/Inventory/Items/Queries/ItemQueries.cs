@@ -38,11 +38,22 @@ public class GetItemsQueryHandler : IRequestHandler<GetItemsQuery, List<ItemDto>
         if (request.IsActive.HasValue)
             query = query.Where(i => i.IsActive == request.IsActive);
         if (!string.IsNullOrWhiteSpace(request.Search))
-            query = query.Where(i => i.ItemCode.Contains(request.Search) ||
-                                     i.NameAr.Contains(request.Search) ||
-                                     i.NameEn.Contains(request.Search) ||
-                                     (i.Barcode != null && i.Barcode.Contains(request.Search)) ||
-                                     i.Barcodes.Any(b => b.Barcode.Contains(request.Search)));
+        {
+            var searchParts = request.Search.Split('*', StringSplitOptions.RemoveEmptyEntries)
+                .Select(p => p.Trim())
+                .Where(p => !string.IsNullOrEmpty(p))
+                .ToList();
+
+            foreach (var part in searchParts)
+            {
+                var localPart = part;
+                query = query.Where(i => i.ItemCode.Contains(localPart) ||
+                                         i.NameAr.Contains(localPart) ||
+                                         i.NameEn.Contains(localPart) ||
+                                         (i.Barcode != null && i.Barcode.Contains(localPart)) ||
+                                         i.Barcodes.Any(b => b.Barcode.Contains(localPart)));
+            }
+        }
 
         var items = await query.OrderBy(i => i.ItemCode).ToListAsync(cancellationToken);
         var itemIds = items.Select(i => i.Id).ToList();
@@ -135,11 +146,22 @@ public class GetItemsPagedQueryHandler : IRequestHandler<GetItemsPagedQuery, Pag
         if (request.IsActive.HasValue)
             query = query.Where(i => i.IsActive == request.IsActive);
         if (!string.IsNullOrWhiteSpace(request.Search))
-            query = query.Where(i => i.ItemCode.Contains(request.Search) ||
-                                     i.NameAr.Contains(request.Search) ||
-                                     i.NameEn.Contains(request.Search) ||
-                                     (i.Barcode != null && i.Barcode.Contains(request.Search)) ||
-                                     i.Barcodes.Any(b => b.Barcode.Contains(request.Search)));
+        {
+            var searchParts = request.Search.Split('*', StringSplitOptions.RemoveEmptyEntries)
+                .Select(p => p.Trim())
+                .Where(p => !string.IsNullOrEmpty(p))
+                .ToList();
+
+            foreach (var part in searchParts)
+            {
+                var localPart = part;
+                query = query.Where(i => i.ItemCode.Contains(localPart) ||
+                                         i.NameAr.Contains(localPart) ||
+                                         i.NameEn.Contains(localPart) ||
+                                         (i.Barcode != null && i.Barcode.Contains(localPart)) ||
+                                         i.Barcodes.Any(b => b.Barcode.Contains(localPart)));
+            }
+        }
 
         var totalItems = await query.CountAsync(cancellationToken);
 
