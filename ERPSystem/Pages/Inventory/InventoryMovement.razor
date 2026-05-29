@@ -169,6 +169,7 @@ else
                                              ResetValueOnEmptyText="true"
                                              CoerceText="true"
                                              CoerceValue="true"
+                                             OpenOnFocus="true"
                                              Dense="true"
                                              Variant="Variant.Text" />
                         </MudTd>
@@ -225,7 +226,7 @@ else
                                                  @onkeydown="@((KeyboardEventArgs e) => OnKeyDownInRow(e, lineContext))" />
                             </MudTd>
                         }
-                        <MudTd><MudTextField @bind-Value="lineContext.Notes" Variant="Variant.Text" /></MudTd>
+                        <MudTd><MudTextField @bind-Value="lineContext.Notes" Variant="Variant.Text" @onkeydown="@((KeyboardEventArgs e) => OnKeyDownInRow(e, lineContext))" /></MudTd>
                         <MudTd><MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => createModel.Lines.Remove(lineContext))" /></MudTd>
                     </RowTemplate>
                 </MudTable>
@@ -329,7 +330,8 @@ else
         if (e.Key == "Enter")
         {
             AddLine();
-            await Task.Delay(50);
+            StateHasChanged();
+            await Task.Delay(200);
             var lastLine = createModel.Lines.LastOrDefault();
             if (lastLine != null && _itemAutocompletes.TryGetValue(lastLine, out var autocomplete))
             {

@@ -78,13 +78,21 @@
                                                  ResetValueOnEmptyText="true"
                                                  CoerceText="true"
                                                  CoerceValue="true"
+                                                 OpenOnFocus="true"
                                                  Dense="true" />
                             </MudTd>
                             <MudTd>
-                                <MudNumericField @bind-Value="lineContext.InspectedQuantity" Required="true" Min="1" />
+                                <MudNumericField @bind-Value="lineContext.InspectedQuantity" 
+                                                 Required="true" 
+                                                 Min="1" 
+                                                 @onkeydown="@((KeyboardEventArgs e) => OnKeyDownInRow(e, lineContext))" />
                             </MudTd>
                             <MudTd>
-                                <MudNumericField @bind-Value="lineContext.AcceptedQuantity" Required="true" Min="0" Max="lineContext.InspectedQuantity" />
+                                <MudNumericField @bind-Value="lineContext.AcceptedQuantity" 
+                                                 Required="true" 
+                                                 Min="0" 
+                                                 Max="lineContext.InspectedQuantity" 
+                                                 @onkeydown="@((KeyboardEventArgs e) => OnKeyDownInRow(e, lineContext))" />
                             </MudTd>
                             <MudTd>
                                 <MudTextField @bind-Value="lineContext.RejectionReason" 
@@ -281,7 +289,8 @@
         if (e.Key == "Enter")
         {
             AddLine();
-            await Task.Delay(50);
+            StateHasChanged();
+            await Task.Delay(200);
             var lastLine = Model.Lines.LastOrDefault();
             if (lastLine != null && _itemAutocompletes.TryGetValue(lastLine, out var autocomplete))
             {

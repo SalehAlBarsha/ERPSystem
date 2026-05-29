@@ -94,6 +94,7 @@
                                                  ResetValueOnEmptyText="true"
                                                  CoerceText="true"
                                                  CoerceValue="true"
+                                                 OpenOnFocus="true"
                                                  Dense="true" />
                             </MudTd>
                             <MudTd>
@@ -103,13 +104,30 @@
                                                  @onkeydown="@((KeyboardEventArgs e) => OnKeyDownInRow(e, lineContext))" />
                             </MudTd>
                             <MudTd>
-                                <MudTextField @bind-Value="lineContext.Notes" />
+                                <MudTextField @bind-Value="lineContext.Notes"
+                                              @onkeydown="@((KeyboardEventArgs e) => OnKeyDownInRow(e, lineContext))" />
                             </MudTd>
                             <MudTd>
                                 <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" OnClick="@(() => Model.Lines.Remove(lineContext))" />
                             </MudTd>
                         </RowTemplate>
+                        <FooterContent>
+                            <MudTFootRow>
+                                <MudTd Style="font-weight: bold;">الإجمالي</MudTd>
+                                <MudTd Style="font-weight: bold;">@Model.Lines.Sum(l => l.ReceivedQuantity).ToString("N2")</MudTd>
+                                <MudTd></MudTd>
+                                <MudTd></MudTd>
+                            </MudTFootRow>
+                        </FooterContent>
                     </MudTable>
+                    <div class="d-flex justify-end mt-4">
+                        <MudPaper Class="pa-4" Style="min-width: 250px; background-color: var(--mud-palette-background-grey);" Elevation="0">
+                            <div class="d-flex justify-between">
+                                <MudText Typo="Typo.subtitle1" Style="font-weight: bold;">إجمالي الكمية المستلمة:</MudText>
+                                <MudText Typo="Typo.subtitle1" Color="Color.Primary" Style="font-weight: bold;">@Model.Lines.Sum(l => l.ReceivedQuantity).ToString("N2")</MudText>
+                            </div>
+                        </MudPaper>
+                    </div>
                 </MudItem>
             </MudGrid>
         </MudForm>
@@ -310,7 +328,8 @@
         if (e.Key == "Enter")
         {
             AddLine();
-            await Task.Delay(50);
+            StateHasChanged();
+            await Task.Delay(200);
             var lastLine = Model.Lines.LastOrDefault();
             if (lastLine != null && _itemAutocompletes.TryGetValue(lastLine, out var autocomplete))
             {
