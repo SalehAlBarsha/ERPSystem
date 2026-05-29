@@ -4,6 +4,7 @@ using ERPSystem.Domain.Accounting.Enums;
 using ERPSystem.Domain.Inventory.Entities;
 using ERPSystem.Domain.Inventory.Enums;
 using ERPSystem.Domain.Procurement.Entities;
+using ERPSystem.Domain.Procurement.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -58,6 +59,20 @@ public class ApproveInventoryMovementCommandHandler : IRequestHandler<ApproveInv
                     {
                         poLine.ReceivedQuantity += line.Quantity;
                     }
+                }
+
+                // Recalculate PO Status based on received quantities
+                if (po.Lines.All(l => l.ReceivedQuantity >= l.Quantity))
+                {
+                    po.Status = PurchaseOrderStatus.FullyReceived;
+                }
+                else if (po.Lines.Any(l => l.ReceivedQuantity > 0))
+                {
+                    po.Status = PurchaseOrderStatus.PartiallyReceived;
+                }
+                else
+                {
+                    po.Status = PurchaseOrderStatus.Approved;
                 }
             }
         }

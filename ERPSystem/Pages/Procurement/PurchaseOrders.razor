@@ -1,5 +1,6 @@
 @page "/procurement/purchase-orders"
 @using ERPSystem.Application.Procurement.PurchaseOrders.DTOs
+@using ERPSystem.Application.Procurement.PurchaseOrders.Commands
 @using ERPSystem.Domain.Procurement.Enums
 @using ERPSystem.Services.Procurement
 @using ERPSystem.Pages.Procurement.Dialogs
@@ -26,24 +27,33 @@
         <MudTh>الإجراءات</MudTh>
     </HeaderContent>
     <RowTemplate>
-        <MudTd DataLabel="رقم الأمر">@context.Id</MudTd>
+        <MudTd DataLabel="رقم الأمر">@context.OrderNumber</MudTd>
         <MudTd DataLabel="المورد">@context.VendorName</MudTd>
         <MudTd DataLabel="تاريخ الأمر">@context.OrderDate.ToShortDateString()</MudTd>
         <MudTd DataLabel="الإجمالي">@context.TotalAmount.ToString("N2")</MudTd>
         <MudTd DataLabel="الحالة">@context.Status</MudTd>
         <MudTd>
-            <MudTooltip Text="تعديل">
-                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" OnClick="() => OpenEditDialog(context.Id)" />
-            </MudTooltip>
+            @if (context.Status == PurchaseOrderStatus.Draft)
+            {
+                <MudTooltip Text="اعتماد">
+                    <MudIconButton Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" OnClick="() => ApproveOrder(context)" />
+                </MudTooltip>
+                <MudTooltip Text="تعديل">
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" OnClick="() => OpenEditDialog(context.Id)" />
+                </MudTooltip>
+            }
             <MudTooltip Text="طباعة PDF">
                 <MudIconButton Icon="@Icons.Material.Filled.Print" Color="Color.Info" OnClick="() => PrintOrder(context.Id)" />
             </MudTooltip>
             <MudTooltip Text="تصدير إكسيل">
                 <MudIconButton Icon="@Icons.Material.Filled.Download" Color="Color.Success" OnClick="() => ExportOrderExcel(context.Id)" />
             </MudTooltip>
-            <MudTooltip Text="حذف">
-                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" OnClick="() => DeleteOrder(context)" />
-            </MudTooltip>
+            @if (context.Status == PurchaseOrderStatus.Draft)
+            {
+                <MudTooltip Text="حذف">
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" OnClick="() => DeleteOrder(context)" />
+                </MudTooltip>
+            }
         </MudTd>
     </RowTemplate>
 </MudTable>
@@ -127,7 +137,7 @@
 
         bool? confirm = await DialogService.ShowMessageBoxAsync(
             "حذف أمر الشراء",
-            $"هل أنت متأكد من حذف أمر الشراء رقم {order.Id}؟",
+            $"هل أنت متأكد من حذف أمر الشراء رقم {order.OrderNumber}؟",
             yesText: "نعم",
             cancelText: "لا");
 
@@ -142,6 +152,40 @@
             catch (Exception ex)
             {
                 Snackbar.Add($"فشل الحذف: {ex.Message}", Severity.Error);
+            }
+        }
+    }
+
+    private async Task ApproveOrder(PurchaseOrderDto order)
+    {
+        if (order.Status != PurchaseOrderStatus.Draft)
+        {
+            Snackbar.Add("يمكن اعتماد أوامر الشراء المسودة فقط.", Severity.Warning);
+            return;
+        }
+
+        bool? confirm = await DialogService.ShowMessageBoxAsync(
+            "اعتماد أمر الشراء",
+            $"هل أنت متأكد من اعتماد أمر الشراء رقم {order.OrderNumber}؟ سيتم تنشيطه وجعله متاحاً للاستلام.",
+            yesText: "نعم",
+            cancelText: "لا");
+
+        if (confirm == true)
+        {
+            try
+            {
+                var command = new UpdatePurchaseOrderStatusCommand
+                {
+                    Id = order.Id,
+                    NewStatus = PurchaseOrderStatus.Approved
+                };
+                await ProcurementService.UpdatePurchaseOrderStatusAsync(command);
+                Snackbar.Add("تم اعتماد أمر الشراء بنجاح", Severity.Success);
+                await LoadData();
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"فشل الاعتماد: {ex.Message}", Severity.Error);
             }
         }
     }

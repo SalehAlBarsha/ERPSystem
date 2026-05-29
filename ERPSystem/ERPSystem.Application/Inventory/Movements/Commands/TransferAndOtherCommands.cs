@@ -4,6 +4,7 @@ using ERPSystem.Domain.Accounting.Enums;
 using ERPSystem.Domain.Inventory.Entities;
 using ERPSystem.Domain.Inventory.Enums;
 using ERPSystem.Domain.Procurement.Entities;
+using ERPSystem.Domain.Procurement.Enums;
 using ERPSystem.Application.Inventory.Movements.DTOs;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -434,6 +435,20 @@ public class CancelInventoryMovementCommandHandler : IRequestHandler<CancelInven
                             if (poLine.ReceivedQuantity < 0) poLine.ReceivedQuantity = 0;
                         }
                     }
+
+                    // Recalculate PO Status based on remaining received quantities
+                    if (po.Lines.All(l => l.ReceivedQuantity >= l.Quantity))
+                    {
+                        po.Status = PurchaseOrderStatus.FullyReceived;
+                    }
+                    else if (po.Lines.Any(l => l.ReceivedQuantity > 0))
+                    {
+                        po.Status = PurchaseOrderStatus.PartiallyReceived;
+                    }
+                    else
+                    {
+                        po.Status = PurchaseOrderStatus.Approved;
+                    }
                 }
             }
 
@@ -511,9 +526,15 @@ public class UpdateInventoryMovementCommandHandler : IRequestHandler<UpdateInven
 
         foreach (var line in request.Lines)
         {
-            var unitCost = line.UnitCost;
             var item = await _context.Items.FindAsync(new object[] { line.ItemId }, cancellationToken)
                 ?? throw new Exception("الصنف غير موجود.");
+
+            if (line.Quantity <= 0)
+                throw new Exception($"الكمية يجب أن تكون أكبر من الصفر للصنف {item.NameAr}.");
+            if (line.UnitCost < 0)
+                throw new Exception($"تكلفة الوحدة لا يمكن أن تكون سالبة للصنف {item.NameAr}.");
+
+            var unitCost = line.UnitCost;
 
             if (isOutgoing || movement.MovementType == MovementType.StockTransfer)
             {

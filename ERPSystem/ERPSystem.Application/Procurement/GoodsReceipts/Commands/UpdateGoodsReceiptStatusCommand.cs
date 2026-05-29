@@ -50,6 +50,32 @@ public class UpdateGoodsReceiptStatusCommandHandler : IRequestHandler<UpdateGood
         
         if (request.NewStatus == GoodsReceiptStatus.Confirmed && gr.Status == GoodsReceiptStatus.Draft)
         {
+            // Enforce Technical Inspection (Receipt Inspection) check
+            var inspection = await _context.ReceiptInspections
+                .Include(ri => ri.Lines)
+                .FirstOrDefaultAsync(ri => ri.GoodsReceiptId == gr.Id, cancellationToken);
+
+            if (inspection == null)
+                throw new Exception("يجب إجراء الفحص الفني لمحضر الاستلام أولاً قبل تأكيده.");
+
+            if (inspection.Status == ReceiptInspectionStatus.Pending)
+                throw new Exception("لا يمكن تأكيد محضر الاستلام لأن الفحص الفني لا يزال معلقاً.");
+
+            if (inspection.Status == ReceiptInspectionStatus.Rejected)
+                throw new Exception("لا يمكن تأكيد محضر الاستلام لأن الفحص الفني مرفوض.");
+
+            if (inspection.Status == ReceiptInspectionStatus.PartiallyAccepted)
+            {
+                // Adjust Goods Receipt lines to match accepted quantities from inspection
+                foreach (var line in gr.Lines)
+                {
+                    var inspectionLine = inspection.Lines.FirstOrDefault(il => il.ItemId == line.ItemId);
+                    if (inspectionLine != null)
+                    {
+                        line.ReceivedQuantity = inspectionLine.AcceptedQuantity;
+                    }
+                }
+            }
 
             // Generate movement number
             var lastMovement = await _context.InventoryMovements
@@ -73,9 +99,13 @@ public class UpdateGoodsReceiptStatusCommandHandler : IRequestHandler<UpdateGood
             Dictionary<int, decimal> poItemPrices = new();
             if (gr.PurchaseOrderId.HasValue)
             {
-                poItemPrices = await _context.PurchaseOrderLines
+                var poLines = await _context.PurchaseOrderLines
                     .Where(pol => pol.PurchaseOrderId == gr.PurchaseOrderId.Value)
-                    .ToDictionaryAsync(pol => pol.ItemId, pol => pol.UnitPrice, cancellationToken);
+                    .ToListAsync(cancellationToken);
+                foreach (var pol in poLines)
+                {
+                    poItemPrices[pol.ItemId] = pol.UnitPrice;
+                }
             }
 
             // Check if any items are batch or serial-tracked
@@ -90,6 +120,8 @@ public class UpdateGoodsReceiptStatusCommandHandler : IRequestHandler<UpdateGood
             var movementLines = new List<InventoryMovementLine>();
             foreach (var l in gr.Lines)
             {
+                if (l.ReceivedQuantity <= 0) continue; // Skip items with 0 accepted quantities
+
                 if (!poItemPrices.TryGetValue(l.ItemId, out decimal unitCost))
                 {
                     var item = items.TryGetValue(l.ItemId, out var i) ? i : await _context.Items.FindAsync(new object[] { l.ItemId }, cancellationToken);
@@ -106,6 +138,9 @@ public class UpdateGoodsReceiptStatusCommandHandler : IRequestHandler<UpdateGood
                     Notes = l.Notes
                 });
             }
+
+            if (!movementLines.Any())
+                throw new Exception("لا توجد بنود مقبولة للاستلام في هذا المحضر بعد تطبيق نتائج الفحص الفني.");
 
             var movement = new InventoryMovement
             {

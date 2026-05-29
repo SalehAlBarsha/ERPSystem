@@ -32,6 +32,18 @@ public class CreateGoodsReceiptCommandHandler : IRequestHandler<CreateGoodsRecei
 
     public async Task<int> Handle(CreateGoodsReceiptCommand request, CancellationToken cancellationToken)
     {
+        if (request.Lines == null || !request.Lines.Any())
+            throw new Exception("يجب إضافة بند واحد على الأقل في محضر الاستلام.");
+
+        foreach (var l in request.Lines)
+        {
+            var item = await _context.Items.FindAsync(new object[] { l.ItemId }, cancellationToken)
+                ?? throw new Exception($"الصنف ذو الرقم {l.ItemId} غير موجود.");
+
+            if (l.ReceivedQuantity <= 0)
+                throw new Exception($"الكمية المستلمة يجب أن تكون أكبر من الصفر للصنف {item.NameAr}.");
+        }
+
         var settings = await _context.ProcurementSettings.FirstOrDefaultAsync(cancellationToken);
         string prefix = settings?.GoodsReceiptPrefix ?? "GR-";
         

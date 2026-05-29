@@ -90,9 +90,15 @@ public class CreateInventoryMovementCommandHandler : IRequestHandler<CreateInven
 
         foreach (var line in request.Lines)
         {
-            var unitCost = line.UnitCost;
             var item = await _context.Items.FindAsync(new object[] { line.ItemId }, cancellationToken)
                 ?? throw new Exception("الصنف غير موجود.");
+
+            if (line.Quantity <= 0)
+                throw new Exception($"الكمية يجب أن تكون أكبر من الصفر للصنف {item.NameAr}.");
+            if (line.UnitCost < 0)
+                throw new Exception($"تكلفة الوحدة لا يمكن أن تكون سالبة للصنف {item.NameAr}.");
+
+            var unitCost = line.UnitCost;
 
             if (isOutgoing || request.MovementType == MovementType.StockTransfer)
             {

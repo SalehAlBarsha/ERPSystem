@@ -4,6 +4,8 @@ using ERPSystem.Domain.Inventory.Enums;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System;
+using System.Threading.Tasks;
 
 namespace ERPSystem.API.Controllers.Inventory;
 
@@ -13,22 +15,82 @@ namespace ERPSystem.API.Controllers.Inventory;
 public class InventoryMovementsController : ControllerBase
 {
     private readonly IMediator _mediator;
-    public InventoryMovementsController(IMediator mediator) => _mediator = mediator;
+    private readonly IAuthorizationService _authorizationService;
+
+    public InventoryMovementsController(IMediator mediator, IAuthorizationService authorizationService)
+    {
+        _mediator = mediator;
+        _authorizationService = authorizationService;
+    }
+
+    private async Task<bool> AuthorizePolicyAsync(string policyName)
+    {
+        var result = await _authorizationService.AuthorizeAsync(User, policyName);
+        return result.Succeeded;
+    }
+
+    private string GetPolicyName(MovementType type, string action)
+    {
+        var prefix = type switch
+        {
+            MovementType.GoodsReceipt => "GoodsReceipt",
+            MovementType.GoodsIssue => "GoodsIssue",
+            MovementType.StockTransfer => "StockTransfer",
+            MovementType.PurchaseReturn => "PurchaseReturn",
+            MovementType.SalesReturn => "SalesReturn",
+            MovementType.OpeningBalance => "OpeningBalance",
+            MovementType.StockAddition or MovementType.ShortageAdjustment or MovementType.OverageAdjustment => "InventoryAdjustment",
+            _ => "InventoryAdjustment"
+        };
+
+        if (prefix == "OpeningBalance" && action != "View" && action != "Create")
+        {
+            return "OpeningBalance.Create";
+        }
+
+        return $"{prefix}.{action}";
+    }
 
     [HttpGet]
     public async Task<IActionResult> Get([FromQuery] MovementType? movementType, [FromQuery] MovementStatus? status,
         [FromQuery] int? warehouseId, [FromQuery] DateTime? fromDate, [FromQuery] DateTime? toDate, [FromQuery] string? search)
-        => Ok(await _mediator.Send(new GetInventoryMovementsQuery
+    {
+        if (movementType.HasValue)
+        {
+            var policy = GetPolicyName(movementType.Value, "View");
+            if (!await AuthorizePolicyAsync(policy)) return Forbid();
+        }
+        else
+        {
+            bool authorized = false;
+            foreach (MovementType mt in Enum.GetValues(typeof(MovementType)))
+            {
+                if (await AuthorizePolicyAsync(GetPolicyName(mt, "View")))
+                {
+                    authorized = true;
+                    break;
+                }
+            }
+            if (!authorized) return Forbid();
+        }
+
+        return Ok(await _mediator.Send(new GetInventoryMovementsQuery
         {
             MovementType = movementType, Status = status, WarehouseId = warehouseId,
             FromDate = fromDate, ToDate = toDate, Search = search
         }));
+    }
 
     [HttpGet("{id}")]
     public async Task<IActionResult> GetById(int id)
     {
         var result = await _mediator.Send(new GetInventoryMovementByIdQuery { Id = id });
-        return result != null ? Ok(result) : NotFound();
+        if (result == null) return NotFound();
+
+        var policy = GetPolicyName(result.MovementType, "View");
+        if (!await AuthorizePolicyAsync(policy)) return Forbid();
+
+        return Ok(result);
     }
 
     [HttpGet("pending-transfers")]
@@ -39,6 +101,9 @@ public class InventoryMovementsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateInventoryMovementCommand command)
     {
+        var policy = GetPolicyName(command.MovementType, "Create");
+        if (!await AuthorizePolicyAsync(policy)) return Forbid();
+
         try { return Ok(new { Id = await _mediator.Send(command) }); }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
@@ -46,6 +111,12 @@ public class InventoryMovementsController : ControllerBase
     [HttpPut("{id}")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateInventoryMovementCommand command)
     {
+        var movement = await _mediator.Send(new GetInventoryMovementByIdQuery { Id = id });
+        if (movement == null) return NotFound();
+
+        var policy = GetPolicyName(movement.MovementType, "Create");
+        if (!await AuthorizePolicyAsync(policy)) return Forbid();
+
         try { command.Id = id; await _mediator.Send(command); return Ok(new { Success = true }); }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
@@ -53,6 +124,12 @@ public class InventoryMovementsController : ControllerBase
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(int id)
     {
+        var movement = await _mediator.Send(new GetInventoryMovementByIdQuery { Id = id });
+        if (movement == null) return NotFound();
+
+        var policy = GetPolicyName(movement.MovementType, "Create");
+        if (!await AuthorizePolicyAsync(policy)) return Forbid();
+
         try { await _mediator.Send(new DeleteInventoryMovementCommand { Id = id }); return Ok(new { Success = true }); }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
@@ -60,6 +137,13 @@ public class InventoryMovementsController : ControllerBase
     [HttpPost("{id}/approve")]
     public async Task<IActionResult> Approve(int id, [FromBody] ApproveInventoryMovementCommand command)
     {
+        var movement = await _mediator.Send(new GetInventoryMovementByIdQuery { Id = id });
+        if (movement == null) return NotFound();
+
+        var action = movement.MovementType == MovementType.StockTransfer ? "Accept" : "Approve";
+        var policy = GetPolicyName(movement.MovementType, action);
+        if (!await AuthorizePolicyAsync(policy)) return Forbid();
+
         try { command.Id = id; await _mediator.Send(command); return Ok(new { Success = true }); }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
@@ -67,6 +151,13 @@ public class InventoryMovementsController : ControllerBase
     [HttpPost("{id}/post")]
     public async Task<IActionResult> Post(int id)
     {
+        var movement = await _mediator.Send(new GetInventoryMovementByIdQuery { Id = id });
+        if (movement == null) return NotFound();
+
+        var action = movement.MovementType == MovementType.StockTransfer ? "Accept" : "Approve";
+        var policy = GetPolicyName(movement.MovementType, action);
+        if (!await AuthorizePolicyAsync(policy)) return Forbid();
+
         try { await _mediator.Send(new PostMovementJournalEntryCommand { Id = id }); return Ok(new { Success = true }); }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
@@ -74,6 +165,13 @@ public class InventoryMovementsController : ControllerBase
     [HttpPost("{id}/cancel")]
     public async Task<IActionResult> Cancel(int id)
     {
+        var movement = await _mediator.Send(new GetInventoryMovementByIdQuery { Id = id });
+        if (movement == null) return NotFound();
+
+        var action = movement.MovementType == MovementType.StockTransfer ? "Accept" : "Approve";
+        var policy = GetPolicyName(movement.MovementType, action);
+        if (!await AuthorizePolicyAsync(policy)) return Forbid();
+
         try { await _mediator.Send(new CancelInventoryMovementCommand { Id = id }); return Ok(new { Success = true }); }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }

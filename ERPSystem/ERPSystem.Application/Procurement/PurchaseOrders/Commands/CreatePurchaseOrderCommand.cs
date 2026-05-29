@@ -1,4 +1,4 @@
-﻿using ERPSystem.Application.Common.Interfaces;
+using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Procurement.Entities;
 using ERPSystem.Domain.Procurement.Enums;
 using MediatR;
@@ -34,6 +34,20 @@ public class CreatePurchaseOrderCommandHandler : IRequestHandler<CreatePurchaseO
 
     public async Task<int> Handle(CreatePurchaseOrderCommand request, CancellationToken cancellationToken)
     {
+        if (request.Lines == null || !request.Lines.Any())
+            throw new Exception("يجب إضافة بند واحد على الأقل في أمر الشراء.");
+
+        foreach (var l in request.Lines)
+        {
+            var item = await _context.Items.FindAsync(new object[] { l.ItemId }, cancellationToken)
+                ?? throw new Exception($"الصنف ذو الرقم {l.ItemId} غير موجود.");
+
+            if (l.Quantity <= 0)
+                throw new Exception($"الكمية يجب أن تكون أكبر من الصفر للصنف {item.NameAr}.");
+            if (l.UnitPrice < 0)
+                throw new Exception($"سعر الوحدة لا يمكن أن يكون سالباً للصنف {item.NameAr}.");
+        }
+
         var settings = await _context.ProcurementSettings.FirstOrDefaultAsync(cancellationToken);
         string prefix = settings?.PurchaseOrderPrefix ?? "PO-";
         

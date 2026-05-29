@@ -1,4 +1,4 @@
-﻿using ERPSystem.Application.Common.Interfaces;
+using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Procurement.Entities;
 using ERPSystem.Domain.Procurement.Enums;
 using MediatR;
@@ -35,6 +35,20 @@ public class UpdatePurchaseOrderCommandHandler : IRequestHandler<UpdatePurchaseO
 
     public async Task<bool> Handle(UpdatePurchaseOrderCommand request, CancellationToken cancellationToken)
     {
+        if (request.Lines == null || !request.Lines.Any())
+            throw new Exception("يجب إضافة بند واحد على الأقل في أمر الشراء.");
+
+        foreach (var l in request.Lines)
+        {
+            var item = await _context.Items.FindAsync(new object[] { l.ItemId }, cancellationToken)
+                ?? throw new Exception($"الصنف ذو الرقم {l.ItemId} غير موجود.");
+
+            if (l.Quantity <= 0)
+                throw new Exception($"الكمية يجب أن تكون أكبر من الصفر للصنف {item.NameAr}.");
+            if (l.UnitPrice < 0)
+                throw new Exception($"سعر الوحدة لا يمكن أن يكون سالباً للصنف {item.NameAr}.");
+        }
+
         var po = await _context.PurchaseOrders
             .Include(p => p.Lines)
             .FirstOrDefaultAsync(p => p.Id == request.Id, cancellationToken)
@@ -115,6 +129,17 @@ public class UpdatePurchaseOrderStatusCommandHandler : IRequestHandler<UpdatePur
             ?? throw new Exception("أمر الشراء غير موجود.");
         
         po.Status = request.NewStatus;
+
+        if (request.NewStatus == PurchaseOrderStatus.Approved && po.PurchaseRequestId.HasValue)
+        {
+            var pr = await _context.PurchaseRequests
+                .FirstOrDefaultAsync(r => r.Id == po.PurchaseRequestId.Value, cancellationToken);
+            if (pr != null)
+            {
+                pr.Status = PurchaseRequestStatus.Closed;
+            }
+        }
+
         await _context.SaveChangesAsync(cancellationToken);
         return true;
     }
