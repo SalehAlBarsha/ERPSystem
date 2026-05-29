@@ -65,8 +65,9 @@ public class CreateInventoryMovementCommandHandler : IRequestHandler<CreateInven
             MovementType.OpeningBalance => "OB",
             _ => "INV"
         };
+        var todayStr = DateTime.Now.ToString("yyyyMMdd");
         var lastMovement = await _context.InventoryMovements
-            .Where(m => m.MovementNumber.StartsWith($"{prefix}-{DateTime.Now:yyyyMMdd}-"))
+            .Where(m => m.MovementNumber.StartsWith($"{prefix}-{todayStr}-"))
             .OrderByDescending(m => m.MovementNumber)
             .FirstOrDefaultAsync(cancellationToken);
 

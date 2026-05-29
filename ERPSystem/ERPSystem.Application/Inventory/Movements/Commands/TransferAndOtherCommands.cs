@@ -166,8 +166,9 @@ public class AcceptTransferCommandHandler : IRequestHandler<AcceptTransferComman
 
         var totalCost = movement.Lines.Sum(l => l.TotalCost);
         
+        var todayStr = DateTime.Now.ToString("yyyyMMdd");
         var lastJeForToday = await _context.JournalEntries
-            .Where(je => je.EntryNumber.StartsWith($"JE-{DateTime.Now:yyyyMMdd}-"))
+            .Where(je => je.EntryNumber.StartsWith($"JE-{todayStr}-"))
             .OrderByDescending(je => je.EntryNumber)
             .FirstOrDefaultAsync(cancellationToken);
 

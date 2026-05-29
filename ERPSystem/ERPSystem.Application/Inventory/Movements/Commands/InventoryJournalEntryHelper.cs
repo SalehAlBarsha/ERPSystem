@@ -42,8 +42,9 @@ public static class InventoryJournalEntryHelper
             ?? throw new Exception("لا توجد فترة مالية مفتوحة في النظام.");
 
         var totalCost = movement.Lines.Sum(l => l.TotalCost);
+        var todayStr = DateTime.Now.ToString("yyyyMMdd");
         var lastJeForToday = await context.JournalEntries
-            .Where(je => je.EntryNumber.StartsWith($"JE-{DateTime.Now:yyyyMMdd}-"))
+            .Where(je => je.EntryNumber.StartsWith($"JE-{todayStr}-"))
             .OrderByDescending(je => je.EntryNumber)
             .FirstOrDefaultAsync(cancellationToken);
 
@@ -152,8 +153,9 @@ public static class InventoryJournalEntryHelper
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new Exception("لا توجد فترة مالية مفتوحة في النظام.");
 
+        var todayStr2 = DateTime.Now.ToString("yyyyMMdd");
         var lastJeForToday = await context.JournalEntries
-            .Where(je => je.EntryNumber.StartsWith($"JE-{DateTime.Now:yyyyMMdd}-"))
+            .Where(je => je.EntryNumber.StartsWith($"JE-{todayStr2}-"))
             .OrderByDescending(je => je.EntryNumber)
             .FirstOrDefaultAsync(cancellationToken);
 

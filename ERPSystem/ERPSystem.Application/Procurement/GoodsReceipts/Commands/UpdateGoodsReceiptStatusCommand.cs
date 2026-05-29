@@ -78,8 +78,9 @@ public class UpdateGoodsReceiptStatusCommandHandler : IRequestHandler<UpdateGood
             }
 
             // Generate movement number
+            var todayStr = DateTime.Now.ToString("yyyyMMdd");
             var lastMovement = await _context.InventoryMovements
-                .Where(m => m.MovementNumber.StartsWith($"GR-{DateTime.Now:yyyyMMdd}-"))
+                .Where(m => m.MovementNumber.StartsWith($"GR-{todayStr}-"))
                 .OrderByDescending(m => m.MovementNumber)
                 .FirstOrDefaultAsync(cancellationToken);
 
