@@ -267,7 +267,7 @@
                 };
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Snackbar.Add($"فشل في جلب القيود: {ex.Message}", Severity.Error);
         }

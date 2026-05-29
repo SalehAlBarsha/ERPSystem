@@ -134,7 +134,7 @@
                 };
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Snackbar.Add($"خطأ في جلب البيانات: {ex.Message}", Severity.Error);
         }

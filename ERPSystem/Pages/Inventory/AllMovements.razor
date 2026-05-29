@@ -143,7 +143,7 @@
                 };
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Snackbar.Add($"خطأ أثناء تحميل البيانات: {ex.Message}", Severity.Error);
         }

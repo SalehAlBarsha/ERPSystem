@@ -290,7 +290,7 @@
                 return new TableData<ERPSystem.Domain.Identity.Entities.AuditLog> { TotalItems = result.TotalCount, Items = result.Items };
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Snackbar.Add("حدث خطأ أثناء تحميل سجل التدقيق", Severity.Error);
             Console.WriteLine(ex);
