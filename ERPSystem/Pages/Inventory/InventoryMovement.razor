@@ -85,6 +85,12 @@ else
 <MudDialog @bind-Visible="createDialogVisible" Options="createDialogOptions">
     <TitleContent><MudText Typo="Typo.h6">إنشاء @pageTitle</MudText></TitleContent>
     <DialogContent>
+        <MudOverlay Visible="saving" DarkBackground="true" Absolute="true" ZIndex="9999">
+            <div class="d-flex flex-column align-center justify-center text-center">
+                <MudProgressCircular Color="Color.Primary" Size="Size.Large" Indeterminate="true" Class="mb-3" />
+                <MudText Typo="Typo.h6" Class="font-weight-bold" Style="color: white;">جاري حفظ الحركة المخزنية...</MudText>
+            </div>
+        </MudOverlay>
         <MudGrid>
             <MudItem xs="12" md="4">
                 <MudDatePicker @bind-Date="createModel.MovementDate" Label="التاريخ" Variant="Variant.Outlined" />

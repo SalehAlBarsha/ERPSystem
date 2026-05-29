@@ -13,6 +13,12 @@
         </div>
     </TitleContent>
     <DialogContent>
+        <MudOverlay Visible="_isImporting" DarkBackground="true" Absolute="true" ZIndex="9999">
+            <div class="d-flex flex-column align-center justify-center text-center">
+                <MudProgressCircular Color="Color.Primary" Size="Size.Large" Indeterminate="true" Class="mb-3" />
+                <MudText Typo="Typo.h6" Class="font-weight-bold" Style="color: white;">جاري استيراد الموظفين وتحديث النظام...</MudText>
+            </div>
+        </MudOverlay>
         @if (_isUploading)
         {
             <div class="d-flex flex-column align-center justify-center my-8">
