@@ -53,6 +53,9 @@ public class ItemDto
 
     // Per-warehouse balances
     public List<ItemBalanceDto> WarehouseBalances { get; set; } = new();
+
+    public override bool Equals(object? obj) => obj is ItemDto other && Id > 0 && other.Id == Id;
+    public override int GetHashCode() => Id > 0 ? Id.GetHashCode() : base.GetHashCode();
 }
 
 public class ItemBarcodeDto

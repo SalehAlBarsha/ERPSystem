@@ -21,6 +21,27 @@ public class PurchaseOrdersController : ControllerBase
         return Ok(await _mediator.Send(new GetPurchaseOrdersQuery()));
     }
 
+    [HttpGet("paged")]
+    [Authorize(Policy = "PurchaseOrders.View")]
+    public async Task<IActionResult> GetPaged(
+        [FromQuery] string? search,
+        [FromQuery] int pageNumber = 0,
+        [FromQuery] int pageSize = 10,
+        [FromQuery] string? sortLabel = null,
+        [FromQuery] string? sortDirection = null)
+    {
+        var query = new GetPurchaseOrdersPagedQuery
+        {
+            Search = search,
+            PageNumber = pageNumber,
+            PageSize = pageSize,
+            SortLabel = sortLabel,
+            SortDirection = sortDirection
+        };
+        var result = await _mediator.Send(query);
+        return Ok(result);
+    }
+
     [HttpGet("{id}")]
     [Authorize(Policy = "PurchaseOrders.View")]
     public async Task<IActionResult> GetById(int id)

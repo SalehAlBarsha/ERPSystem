@@ -1,4 +1,5 @@
 using ERPSystem.Application.Common.Interfaces;
+using ERPSystem.Application.Common.Models;
 using ERPSystem.Application.Inventory.Movements.DTOs;
 using ERPSystem.Domain.Inventory.Enums;
 using MediatR;
@@ -260,5 +261,112 @@ public class GetPendingTransfersQueryHandler : IRequestHandler<GetPendingTransfe
                 CreatedAt = m.CreatedAt
             })
             .ToListAsync(cancellationToken);
+    }
+}
+
+public class GetInventoryMovementsPagedQuery : IRequest<PagedResult<InventoryMovementDto>>
+{
+    public MovementType? MovementType { get; set; }
+    public MovementStatus? Status { get; set; }
+    public int? WarehouseId { get; set; }
+    public DateTime? FromDate { get; set; }
+    public DateTime? ToDate { get; set; }
+    public string? Search { get; set; }
+    public int PageNumber { get; set; } = 0;
+    public int PageSize { get; set; } = 10;
+    public string? SortLabel { get; set; }
+    public string? SortDirection { get; set; }
+}
+
+public class GetInventoryMovementsPagedQueryHandler : IRequestHandler<GetInventoryMovementsPagedQuery, PagedResult<InventoryMovementDto>>
+{
+    private readonly IERPDbContext _context;
+    public GetInventoryMovementsPagedQueryHandler(IERPDbContext context) => _context = context;
+
+    public async Task<PagedResult<InventoryMovementDto>> Handle(GetInventoryMovementsPagedQuery request, CancellationToken cancellationToken)
+    {
+        var query = _context.InventoryMovements
+            .AsNoTracking()
+            .Include(m => m.Warehouse)
+            .Include(m => m.DestinationWarehouse)
+            .Include(m => m.Vendor)
+            .Include(m => m.Customer)
+            .Include(m => m.JournalEntry)
+            .Include(m => m.Lines)
+            .AsQueryable();
+
+        if (request.MovementType.HasValue)
+            query = query.Where(m => m.MovementType == request.MovementType);
+        if (request.Status.HasValue)
+            query = query.Where(m => m.Status == request.Status);
+        if (request.WarehouseId.HasValue)
+            query = query.Where(m => m.WarehouseId == request.WarehouseId || m.DestinationWarehouseId == request.WarehouseId);
+        if (request.FromDate.HasValue)
+            query = query.Where(m => m.MovementDate >= request.FromDate);
+        if (request.ToDate.HasValue)
+            query = query.Where(m => m.MovementDate <= request.ToDate);
+        if (!string.IsNullOrWhiteSpace(request.Search))
+            query = query.Where(m => m.MovementNumber.Contains(request.Search) || (m.Description != null && m.Description.Contains(request.Search)));
+
+        var totalItems = await query.CountAsync(cancellationToken);
+
+        // Sorting
+        if (!string.IsNullOrWhiteSpace(request.SortLabel))
+        {
+            query = request.SortLabel switch
+            {
+                "MovementNumber" => request.SortDirection == "Descending" ? query.OrderByDescending(m => m.MovementNumber) : query.OrderBy(m => m.MovementNumber),
+                "MovementDate" => request.SortDirection == "Descending" ? query.OrderByDescending(m => m.MovementDate) : query.OrderBy(m => m.MovementDate),
+                "WarehouseName" => request.SortDirection == "Descending" ? query.OrderByDescending(m => m.Warehouse.NameAr) : query.OrderBy(m => m.Warehouse.NameAr),
+                "DestinationWarehouseName" => request.SortDirection == "Descending" ? query.OrderByDescending(m => m.DestinationWarehouse != null ? m.DestinationWarehouse.NameAr : "") : query.OrderBy(m => m.DestinationWarehouse != null ? m.DestinationWarehouse.NameAr : ""),
+                "Status" => request.SortDirection == "Descending" ? query.OrderByDescending(m => m.Status) : query.OrderBy(m => m.Status),
+                _ => request.SortDirection == "Descending" ? query.OrderByDescending(m => m.MovementDate) : query.OrderBy(m => m.MovementDate)
+            };
+        }
+        else
+        {
+            query = query.OrderByDescending(m => m.MovementDate).ThenByDescending(m => m.Id);
+        }
+
+        var itemsQuery = query;
+        if (request.PageSize > 0)
+        {
+            itemsQuery = itemsQuery.Skip(request.PageNumber * request.PageSize).Take(request.PageSize);
+        }
+
+        var items = await itemsQuery
+            .Select(m => new InventoryMovementDto
+            {
+                Id = m.Id,
+                MovementNumber = m.MovementNumber,
+                MovementType = m.MovementType,
+                Status = m.Status,
+                MovementDate = m.MovementDate,
+                Description = m.Description,
+                Reference = m.Reference,
+                WarehouseId = m.WarehouseId,
+                WarehouseName = m.Warehouse.NameAr,
+                DestinationWarehouseId = m.DestinationWarehouseId,
+                DestinationWarehouseName = m.DestinationWarehouse != null ? m.DestinationWarehouse.NameAr : null,
+                IssueReason = m.IssueReason,
+                AdditionReason = m.AdditionReason,
+                VendorId = m.VendorId,
+                VendorName = m.Vendor != null ? m.Vendor.NameAr : null,
+                CustomerId = m.CustomerId,
+                CustomerName = m.Customer != null ? m.Customer.NameAr : null,
+                JournalEntryId = m.JournalEntryId,
+                JournalEntryNumber = m.JournalEntry != null ? m.JournalEntry.EntryNumber : null,
+                ApprovedAt = m.ApprovedAt,
+                ApprovedBy = m.ApprovedBy,
+                RejectedAt = m.RejectedAt,
+                RejectedBy = m.RejectedBy,
+                RejectionReason = m.RejectionReason,
+                TotalQuantity = m.Lines.Sum(l => l.Quantity),
+                TotalCost = m.Lines.Sum(l => l.TotalCost),
+                CreatedAt = m.CreatedAt
+            })
+            .ToListAsync(cancellationToken);
+
+        return new PagedResult<InventoryMovementDto>(items, totalItems, request.PageNumber, request.PageSize);
     }
 }

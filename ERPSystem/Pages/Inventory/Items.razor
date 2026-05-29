@@ -3,6 +3,7 @@
 @using ERPSystem.Application.Inventory.Items.DTOs
 @using ERPSystem.Application.Inventory.ItemCategories.DTOs
 @using ERPSystem.Application.Inventory.UnitsOfMeasure.DTOs
+@using ERPSystem.Application.Common.Models
 @using ERPSystem.Domain.Inventory.Enums
 @using System.Net.Http.Json
 @inject HttpClient Http
@@ -28,8 +29,8 @@
             </div>
         }
         <MudSpacer />
-        <MudTextField @bind-Value="searchString" Placeholder="بحث بالكود، الاسم، الباركود..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Style="max-width:300px;" Immediate="true" Clearable="true" OnKeyDown="OnSearch" />
-        <MudSelect T="int?" @bind-Value="filterCategoryId" Label="التصنيف" Style="max-width:200px;" Clearable="true" Variant="Variant.Outlined" Dense="true">
+        <MudTextField @bind-Value="searchString" Placeholder="بحث بالكود، الاسم، الباركود..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Style="max-width:300px;" Immediate="true" Clearable="true" OnDebounceIntervalElapsed="OnSearchChanged" DebounceInterval="300" />
+        <MudSelect T="int?" Value="filterCategoryId" ValueChanged="OnCategoryChanged" Label="التصنيف" Style="max-width:200px;" Clearable="true" Variant="Variant.Outlined" Dense="true">
             @foreach (var cat in flatCategories)
             {
                 <MudSelectItem T="int?" Value="@((int?)cat.Id)">@cat.NameAr</MudSelectItem>
@@ -43,49 +44,48 @@
     </div>
 </MudPaper>
 
-@if (loading)
-{
-    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
-}
-else if (items == null || !items.Any())
-{
-    <MudAlert Severity="Severity.Info">لم يتم إضافة أي أصناف بعد.</MudAlert>
-}
-else
-{
-    <MudTable Items="@items" Hover="true" Striped="true" Elevation="2" Dense="true" MultiSelection="true" @bind-SelectedItems="selectedItems">
-        <HeaderContent>
-            <MudTh>الكود</MudTh>
-            <MudTh>الاسم</MudTh>
-            <MudTh>النوع</MudTh>
-            <MudTh>التصنيف</MudTh>
-            <MudTh>الوحدة</MudTh>
-            <MudTh Style="text-align:left">الرصيد</MudTh>
-            <MudTh Style="text-align:left">التكلفة</MudTh>
-            <MudTh>الحالة</MudTh>
-            <MudTh>الإجراءات</MudTh>
-        </HeaderContent>
-        <RowTemplate>
-            <MudTd>@context.ItemCode</MudTd>
-            <MudTd>@context.NameAr</MudTd>
-            <MudTd>@context.ItemTypeName</MudTd>
-            <MudTd>@(context.CategoryName ?? "-")</MudTd>
-            <MudTd>@context.PrimaryUOMName</MudTd>
-            <MudTd Style="text-align:left">@context.TotalQuantity.ToString("N2")</MudTd>
-            <MudTd Style="text-align:left">@context.CurrentCost.ToString("N2")</MudTd>
-            <MudTd><MudChip T="string" Color="@(context.IsActive ? Color.Success : Color.Error)" Size="Size.Small">@(context.IsActive ? "نشط" : "غير نشط")</MudChip></MudTd>
-            <MudTd>
-                <MudIconButton Icon="@Icons.Material.Filled.QrCode" Size="Size.Small" Color="Color.Secondary" OnClick="@(() => OpenBarcodePrinter(context))" Tooltip="طباعة الباركود" />
+<MudDataGrid T="ItemDto" ServerData="LoadGridData" @ref="grid" MultiSelection="true" @bind-SelectedItems="selectedItems" Hover="true" Striped="true" Elevation="2" Dense="true" Loading="@loading">
+    <Columns>
+        <SelectColumn T="ItemDto" Size="Size.Small" />
+        <PropertyColumn Property="x => x.ItemCode" Title="الكود" SortLabel="ItemCode" />
+        <PropertyColumn Property="x => x.NameAr" Title="الاسم" SortLabel="NameAr" />
+        <PropertyColumn Property="x => x.ItemTypeName" Title="النوع" Sortable="false" />
+        <PropertyColumn Property="x => x.CategoryName" Title="التصنيف" SortLabel="CategoryName" />
+        <PropertyColumn Property="x => x.PrimaryUOMName" Title="الوحدة" SortLabel="PrimaryUOMName" />
+        <PropertyColumn Property="x => x.TotalQuantity" Title="الرصيد" CellStyle="text-align:left" HeaderStyle="text-align:left" Sortable="false">
+            <CellTemplate>
+                @context.Item.TotalQuantity.ToString("N2")
+            </CellTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.CurrentCost" Title="التكلفة" CellStyle="text-align:left" HeaderStyle="text-align:left" Sortable="false">
+            <CellTemplate>
+                @context.Item.CurrentCost.ToString("N2")
+            </CellTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.IsActive" Title="الحالة" SortLabel="IsActive">
+            <CellTemplate>
+                <MudChip T="string" Color="@(context.Item.IsActive ? Color.Success : Color.Error)" Size="Size.Small">@(context.Item.IsActive ? "نشط" : "غير نشط")</MudChip>
+            </CellTemplate>
+        </PropertyColumn>
+        <TemplateColumn Title="الإجراءات" Sortable="false" CellClass="d-flex justify-center gap-1">
+            <CellTemplate>
+                <MudIconButton Icon="@Icons.Material.Filled.QrCode" Size="Size.Small" Color="Color.Secondary" OnClick="@(() => OpenBarcodePrinter(context.Item))" Tooltip="طباعة الباركود" />
                 <AuthorizeView Policy="Items.Edit" Context="authContext">
-                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEdit(context))" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEdit(context.Item))" />
                 </AuthorizeView>
                 <AuthorizeView Policy="Items.Delete" Context="authContext">
-                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => Delete(context))" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => Delete(context.Item))" />
                 </AuthorizeView>
-            </MudTd>
-        </RowTemplate>
-    </MudTable>
-}
+            </CellTemplate>
+        </TemplateColumn>
+    </Columns>
+    <NoRecordsContent>
+        <MudText Align="Align.Center" Class="pa-4">لا توجد أصناف تطابق معمعايير البحث.</MudText>
+    </NoRecordsContent>
+    <PagerContent>
+        <MudDataGridPager T="ItemDto" InfoFormat="عرض {from}-{to} من {all}" RowsPerPageString="عدد الصفوف:" />
+    </PagerContent>
+</MudDataGrid>
 
 <MudDialog @bind-Visible="dialogVisible" Options="dialogOptions">
     <TitleContent><MudText Typo="Typo.h6">@(isEdit ? "تعديل صنف" : "إضافة صنف جديد")</MudText></TitleContent>
@@ -191,7 +191,7 @@ else
 </MudDialog>
 
 @code {
-    private List<ItemDto>? items;
+    private MudDataGrid<ItemDto>? grid;
     private List<UnitOfMeasureDto> uoms = new();
     private List<FlatCategory> flatCategories = new();
     private bool loading = true, dialogVisible = false, isEdit = false, saving = false;
@@ -227,6 +227,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        loading = true;
         try
         {
             uoms = await Http.GetFromJsonAsync<List<UnitOfMeasureDto>>("api/inventory/units-of-measure") ?? new();
@@ -242,27 +243,75 @@ else
             FlattenCategories(cats, "");
         }
         catch { }
-        await LoadData();
+        loading = false;
+    }
+
+    private async Task<GridData<ItemDto>> LoadGridData(GridState<ItemDto> state, CancellationToken token)
+    {
+        loading = true;
+        try
+        {
+            var url = "api/inventory/items";
+            var qp = new List<string>
+            {
+                $"pageNumber={state.Page}",
+                $"pageSize={state.PageSize}"
+            };
+
+            if (!string.IsNullOrWhiteSpace(searchString)) qp.Add($"search={Uri.EscapeDataString(searchString)}");
+            if (filterCategoryId.HasValue) qp.Add($"categoryId={filterCategoryId}");
+
+            var sort = state.SortDefinitions.FirstOrDefault();
+            if (sort != null)
+            {
+                qp.Add($"sortLabel={sort.SortBy}");
+                qp.Add($"sortDirection={(sort.Descending ? "Descending" : "Ascending")}");
+            }
+
+            if (qp.Any()) url += "?" + string.Join("&", qp);
+
+            var result = await Http.GetFromJsonAsync<PagedResult<ItemDto>>(url, token);
+            if (result != null)
+            {
+                return new GridData<ItemDto>
+                {
+                    Items = result.Items,
+                    TotalItems = result.TotalItems
+                };
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ أثناء تحميل البيانات: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            loading = false;
+            StateHasChanged();
+        }
+        return new GridData<ItemDto> { Items = Array.Empty<ItemDto>(), TotalItems = 0 };
     }
 
     private async Task LoadData()
     {
-        loading = true;
         selectedItems.Clear();
-        try
+        if (grid != null)
         {
-            var url = "api/inventory/items";
-            var qp = new List<string>();
-            if (!string.IsNullOrWhiteSpace(searchString)) qp.Add($"search={Uri.EscapeDataString(searchString)}");
-            if (filterCategoryId.HasValue) qp.Add($"categoryId={filterCategoryId}");
-            if (qp.Any()) url += "?" + string.Join("&", qp);
-            items = await Http.GetFromJsonAsync<List<ItemDto>>(url);
+            await grid.ReloadServerData();
         }
-        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
-        finally { loading = false; }
     }
 
-    private async Task OnSearch(KeyboardEventArgs e) { if (e.Key == "Enter") await LoadData(); }
+    private async Task OnSearchChanged(string text)
+    {
+        searchString = text;
+        await LoadData();
+    }
+
+    private async Task OnCategoryChanged(int? catId)
+    {
+        filterCategoryId = catId;
+        await LoadData();
+    }
 
     private void OpenAdd() { isEdit = false; model = new() { PrimaryUOMId = uoms.FirstOrDefault()?.Id ?? 0, Barcodes = new() }; dialogVisible = true; }
     private void OpenEdit(ItemDto i) { isEdit = true; model = new() { Id = i.Id, ItemCode = i.ItemCode, NameAr = i.NameAr, NameEn = i.NameEn, Barcode = i.Barcode, Description = i.Description, ItemType = i.ItemType, CategoryId = i.CategoryId, PrimaryUOMId = i.PrimaryUOMId, SecondaryUOMId = i.SecondaryUOMId, ConversionFactor = i.ConversionFactor, ReorderPoint = i.ReorderPoint, ReorderQuantity = i.ReorderQuantity, MaxStock = i.MaxStock, TrackInventory = i.TrackInventory, IsBatchTracked = i.IsBatchTracked, IsSerialTracked = i.IsSerialTracked, Barcodes = i.Barcodes != null ? i.Barcodes.Select(b => new ItemBarcodeDto { Id = b.Id, Barcode = b.Barcode, UnitOfMeasureId = b.UnitOfMeasureId, UnitOfMeasureName = b.UnitOfMeasureName, Description = b.Description }).ToList() : new(), IsActive = i.IsActive }; dialogVisible = true; }

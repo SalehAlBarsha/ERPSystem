@@ -13,6 +13,7 @@ using ERPSystem.Application.Procurement.Settings.Commands;
 using ERPSystem.Application.Procurement.Settings.DTOs;
 using ERPSystem.Application.Procurement.FollowUps.Commands;
 using ERPSystem.Application.Procurement.FollowUps.DTOs;
+using ERPSystem.Application.Common.Models;
 using System.Net.Http.Json;
 
 namespace ERPSystem.Services.Procurement;
@@ -49,6 +50,14 @@ public class ProcurementService : IProcurementService
     public async Task DeleteSupplierQuotationAsync(int id) => await _http.DeleteAsync($"api/SupplierQuotations/{id}").ContinueWith(r => r.Result.EnsureSuccessStatusCode());
 
     public async Task<List<PurchaseOrderDto>> GetPurchaseOrdersAsync() => await _http.GetFromJsonAsync<List<PurchaseOrderDto>>("api/PurchaseOrders") ?? new();
+    public async Task<PagedResult<PurchaseOrderDto>> GetPurchaseOrdersPagedAsync(string? search, int pageNumber, int pageSize, string? sortLabel, string? sortDirection)
+    {
+        var url = $"api/PurchaseOrders/paged?pageNumber={pageNumber}&pageSize={pageSize}";
+        if (!string.IsNullOrWhiteSpace(search)) url += $"&search={Uri.EscapeDataString(search)}";
+        if (!string.IsNullOrWhiteSpace(sortLabel)) url += $"&sortLabel={sortLabel}";
+        if (!string.IsNullOrWhiteSpace(sortDirection)) url += $"&sortDirection={sortDirection}";
+        return await _http.GetFromJsonAsync<PagedResult<PurchaseOrderDto>>(url) ?? new PagedResult<PurchaseOrderDto>(new(), 0, pageNumber, pageSize);
+    }
     public async Task<PurchaseOrderDto> GetPurchaseOrderByIdAsync(int id) => await _http.GetFromJsonAsync<PurchaseOrderDto>($"api/PurchaseOrders/{id}") ?? throw new Exception("Not found");
     public async Task<int> CreatePurchaseOrderAsync(CreatePurchaseOrderCommand command)
     {
@@ -62,6 +71,14 @@ public class ProcurementService : IProcurementService
     public async Task UpdatePurchaseOrderStatusAsync(UpdatePurchaseOrderStatusCommand command) => await _http.PutAsJsonAsync($"api/PurchaseOrders/{command.Id}/status", command).ContinueWith(r => r.Result.EnsureSuccessStatusCode());
 
     public async Task<List<GoodsReceiptDto>> GetGoodsReceiptsAsync() => await _http.GetFromJsonAsync<List<GoodsReceiptDto>>("api/GoodsReceipts") ?? new();
+    public async Task<PagedResult<GoodsReceiptDto>> GetGoodsReceiptsPagedAsync(string? search, int pageNumber, int pageSize, string? sortLabel, string? sortDirection)
+    {
+        var url = $"api/GoodsReceipts/paged?pageNumber={pageNumber}&pageSize={pageSize}";
+        if (!string.IsNullOrWhiteSpace(search)) url += $"&search={Uri.EscapeDataString(search)}";
+        if (!string.IsNullOrWhiteSpace(sortLabel)) url += $"&sortLabel={sortLabel}";
+        if (!string.IsNullOrWhiteSpace(sortDirection)) url += $"&sortDirection={sortDirection}";
+        return await _http.GetFromJsonAsync<PagedResult<GoodsReceiptDto>>(url) ?? new PagedResult<GoodsReceiptDto>(new(), 0, pageNumber, pageSize);
+    }
     public async Task<GoodsReceiptDto> GetGoodsReceiptByIdAsync(int id) => await _http.GetFromJsonAsync<GoodsReceiptDto>($"api/GoodsReceipts/{id}") ?? throw new Exception("Not found");
     public async Task<int> CreateGoodsReceiptAsync(CreateGoodsReceiptCommand command)
     {

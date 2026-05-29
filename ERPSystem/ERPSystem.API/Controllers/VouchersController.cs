@@ -48,6 +48,37 @@ public class VouchersController : ControllerBase
         return Ok(vouchers);
     }
 
+    [HttpGet("paged")]
+    public async Task<IActionResult> GetVouchersPaged(
+        [FromQuery] VoucherType? type,
+        [FromQuery] DateTime? fromDate,
+        [FromQuery] DateTime? toDate,
+        [FromQuery] string? search,
+        [FromQuery] int pageNumber = 0,
+        [FromQuery] int pageSize = 10,
+        [FromQuery] string? sortLabel = null,
+        [FromQuery] string? sortDirection = null)
+    {
+        if (type == null) return BadRequest(new { Error = "VoucherType is required" });
+
+        var policy = type == VoucherType.Receipt ? "ReceiptVouchers.View" : "PaymentVouchers.View";
+        if (!await CheckPermission(policy)) return Forbid();
+
+        var query = new GetVouchersPagedQuery
+        {
+            VoucherType = type,
+            FromDate = fromDate,
+            ToDate = toDate,
+            Search = search,
+            PageNumber = pageNumber,
+            PageSize = pageSize,
+            SortLabel = sortLabel,
+            SortDirection = sortDirection
+        };
+        var vouchers = await _mediator.Send(query);
+        return Ok(vouchers);
+    }
+
     [HttpGet("{id}")]
     public async Task<IActionResult> GetVoucherById(int id)
     {

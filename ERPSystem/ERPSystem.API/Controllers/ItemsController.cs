@@ -205,9 +205,25 @@ public class ItemsController : ControllerBase
 
     [HttpGet("serials")]
     [Authorize]
-    public async Task<IActionResult> GetSerials([FromQuery] int? warehouseId, [FromQuery] int? itemId, [FromQuery] string? search)
+    public async Task<IActionResult> GetSerials(
+        [FromQuery] int? warehouseId, 
+        [FromQuery] int? itemId, 
+        [FromQuery] string? search,
+        [FromQuery] int pageNumber = 0,
+        [FromQuery] int pageSize = 10,
+        [FromQuery] string? sortLabel = null,
+        [FromQuery] string? sortDirection = null)
     {
-        return Ok(await _mediator.Send(new GetItemSerialsQuery { WarehouseId = warehouseId, ItemId = itemId, Search = search }));
+        return Ok(await _mediator.Send(new GetItemSerialsQuery 
+        { 
+            WarehouseId = warehouseId, 
+            ItemId = itemId, 
+            Search = search,
+            PageNumber = pageNumber,
+            PageSize = pageSize,
+            SortLabel = sortLabel,
+            SortDirection = sortDirection
+        }));
     }
 
     [HttpPost("parse-excel")]
@@ -409,7 +425,7 @@ public class ItemsController : ControllerBase
 
     [HttpGet("export-excel")]
     [Authorize(Policy = "Items.View")]
-    public async Task<IActionResult> ExportExcel()
+    public async Task<IActionResult> ExportExcel([FromQuery] int? categoryId, [FromQuery] string? search)
     {
         using var workbook = new ClosedXML.Excel.XLWorkbook();
         var worksheet = workbook.Worksheets.Add("الأصناف");
@@ -439,7 +455,7 @@ public class ItemsController : ControllerBase
         headerRange.Style.Font.FontColor = ClosedXML.Excel.XLColor.White;
 
         // Fetch all items from DB
-        var items = await _mediator.Send(new GetItemsQuery());
+        var items = await _mediator.Send(new GetItemsQuery { CategoryId = categoryId, Search = search });
         int rIndex = 2;
         foreach (var item in items)
         {

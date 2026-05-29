@@ -17,8 +17,26 @@ public class ItemsController : ControllerBase
 
     [HttpGet]
     [Authorize(Policy = "Items.View")]
-    public async Task<IActionResult> Get([FromQuery] int? categoryId, [FromQuery] ItemType? itemType, [FromQuery] bool? isActive, [FromQuery] string? search)
-        => Ok(await _mediator.Send(new GetItemsQuery { CategoryId = categoryId, ItemType = itemType, IsActive = isActive, Search = search }));
+    public async Task<IActionResult> Get(
+        [FromQuery] int? categoryId, 
+        [FromQuery] ItemType? itemType, 
+        [FromQuery] bool? isActive, 
+        [FromQuery] string? search,
+        [FromQuery] int pageNumber = 0,
+        [FromQuery] int pageSize = 10,
+        [FromQuery] string? sortLabel = null,
+        [FromQuery] string? sortDirection = null)
+        => Ok(await _mediator.Send(new GetItemsPagedQuery 
+        { 
+            CategoryId = categoryId, 
+            ItemType = itemType, 
+            IsActive = isActive, 
+            Search = search,
+            PageNumber = pageNumber,
+            PageSize = pageSize,
+            SortLabel = sortLabel,
+            SortDirection = sortDirection
+        }));
 
     [HttpGet("{id}")]
     [Authorize(Policy = "Items.View")]

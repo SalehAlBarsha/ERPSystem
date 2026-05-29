@@ -1,4 +1,5 @@
 using ERPSystem.Application.Common.Interfaces;
+using ERPSystem.Application.Common.Models;
 using ERPSystem.Application.Procurement.PurchaseOrders.DTOs;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -187,4 +188,79 @@ public class ExportPurchaseOrderExcelQueryHandler : IRequestHandler<ExportPurcha
         return stream.ToArray();
     }
 }
+
+public class GetPurchaseOrdersPagedQuery : IRequest<PagedResult<PurchaseOrderDto>>
+{
+    public string? Search { get; set; }
+    public int PageNumber { get; set; } = 0;
+    public int PageSize { get; set; } = 10;
+    public string? SortLabel { get; set; }
+    public string? SortDirection { get; set; }
+}
+
+public class GetPurchaseOrdersPagedQueryHandler : IRequestHandler<GetPurchaseOrdersPagedQuery, PagedResult<PurchaseOrderDto>>
+{
+    private readonly IERPDbContext _context;
+    public GetPurchaseOrdersPagedQueryHandler(IERPDbContext context) => _context = context;
+
+    public async Task<PagedResult<PurchaseOrderDto>> Handle(GetPurchaseOrdersPagedQuery request, CancellationToken cancellationToken)
+    {
+        var query = _context.PurchaseOrders
+            .Include(p => p.Vendor)
+            .AsNoTracking()
+            .AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(request.Search))
+        {
+            query = query.Where(p => p.OrderNumber.Contains(request.Search) ||
+                                     (p.Vendor.NameAr != null && p.Vendor.NameAr.Contains(request.Search)) ||
+                                     (p.Notes != null && p.Notes.Contains(request.Search)));
+        }
+
+        var totalItems = await query.CountAsync(cancellationToken);
+
+        if (!string.IsNullOrWhiteSpace(request.SortLabel))
+        {
+            query = request.SortLabel switch
+            {
+                "OrderNumber" => request.SortDirection == "Descending" ? query.OrderByDescending(p => p.OrderNumber) : query.OrderBy(p => p.OrderNumber),
+                "OrderDate" => request.SortDirection == "Descending" ? query.OrderByDescending(p => p.OrderDate) : query.OrderBy(p => p.OrderDate),
+                "VendorName" => request.SortDirection == "Descending" ? query.OrderByDescending(p => p.Vendor.NameAr) : query.OrderBy(p => p.Vendor.NameAr),
+                "TotalAmount" => request.SortDirection == "Descending" ? query.OrderByDescending(p => p.TotalAmount) : query.OrderBy(p => p.TotalAmount),
+                _ => request.SortDirection == "Descending" ? query.OrderByDescending(p => p.OrderDate) : query.OrderBy(p => p.OrderDate)
+            };
+        }
+        else
+        {
+            query = query.OrderByDescending(p => p.OrderDate).ThenByDescending(p => p.Id);
+        }
+
+        var itemsQuery = query;
+        if (request.PageSize > 0)
+        {
+            itemsQuery = itemsQuery.Skip(request.PageNumber * request.PageSize).Take(request.PageSize);
+        }
+
+        var mapped = await itemsQuery.Select(p => new PurchaseOrderDto
+        {
+            Id = p.Id,
+            OrderNumber = p.OrderNumber,
+            OrderDate = p.OrderDate,
+            ExpectedDeliveryDate = p.ExpectedDeliveryDate,
+            VendorId = p.VendorId,
+            VendorName = p.Vendor.NameAr,
+            PurchaseRequestId = p.PurchaseRequestId,
+            SupplierQuotationId = p.SupplierQuotationId,
+            TotalAmount = p.TotalAmount,
+            TaxAmount = p.TaxAmount,
+            Status = p.Status,
+            PaymentTerms = p.PaymentTerms,
+            Notes = p.Notes,
+            CreatedBy = p.CreatedBy
+        }).ToListAsync(cancellationToken);
+
+        return new PagedResult<PurchaseOrderDto>(mapped, totalItems, request.PageNumber, request.PageSize);
+    }
+}
+
 

@@ -1,5 +1,6 @@
 using ERPSystem.Application.Accounting.JournalEntries.DTOs;
 using ERPSystem.Application.Common.Interfaces;
+using ERPSystem.Application.Common.Models;
 using ERPSystem.Domain.Accounting.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -101,5 +102,174 @@ public class GetJournalEntriesQueryHandler : IRequestHandler<GetJournalEntriesQu
             result = result.Where(e => e.IsDistributed == request.IsDistributed.Value).ToList();
 
         return result;
+    }
+}
+
+public class GetJournalEntryByIdQuery : IRequest<JournalEntryDto?>
+{
+    public int Id { get; set; }
+}
+
+public class GetJournalEntryByIdQueryHandler : IRequestHandler<GetJournalEntryByIdQuery, JournalEntryDto?>
+{
+    private readonly IERPDbContext _context;
+    public GetJournalEntryByIdQueryHandler(IERPDbContext context) => _context = context;
+
+    public async Task<JournalEntryDto?> Handle(GetJournalEntryByIdQuery request, CancellationToken cancellationToken)
+    {
+        var e = await _context.JournalEntries
+            .AsNoTracking()
+            .Include(j => j.Currency)
+            .Include(j => j.Lines).ThenInclude(l => l.Account)
+            .Include(j => j.Lines).ThenInclude(l => l.CostCenter)
+            .Include(j => j.Lines).ThenInclude(l => l.Customer)
+            .Include(j => j.Lines).ThenInclude(l => l.Vendor)
+            .FirstOrDefaultAsync(j => j.Id == request.Id, cancellationToken);
+
+        if (e == null) return null;
+
+        var voucher = await _context.Vouchers
+            .AsNoTracking()
+            .FirstOrDefaultAsync(v => v.JournalEntryId == e.Id, cancellationToken);
+
+        return new JournalEntryDto
+        {
+            Id = e.Id,
+            EntryNumber = e.EntryNumber,
+            EntryDate = e.EntryDate,
+            Description = e.Description,
+            Reference = e.Reference,
+            Status = e.Status,
+            TotalDebit = e.Lines.Sum(l => l.DebitAmount),
+            TotalCredit = e.Lines.Sum(l => l.CreditAmount),
+            IsDistributed = e.Lines.Any(l => l.CostCenterId.HasValue),
+            HasDependentTransactions = voucher != null,
+            DependentTransactionDescription = voucher != null ? $"سند {(voucher.VoucherType == Domain.Accounting.Enums.VoucherType.Receipt ? "قبض" : "صرف")} رقم {voucher.VoucherNumber}" : null,
+            CurrencyId = e.CurrencyId,
+            CurrencyName = e.Currency?.Code ?? "",
+            ExchangeRate = e.ExchangeRate,
+            Lines = e.Lines.OrderBy(l => l.LineOrder).Select(l => new JournalEntryLineDto
+            {
+                Id = l.Id,
+                AccountId = l.AccountId,
+                AccountCode = l.Account?.AccountCode ?? "",
+                AccountNameAr = l.Account?.AccountNameAr ?? "",
+                DebitAmount = l.DebitAmount,
+                CreditAmount = l.CreditAmount,
+                Description = l.Description,
+                LineOrder = l.LineOrder,
+                CostCenterId = l.CostCenterId,
+                CostCenterName = l.CostCenter?.NameAr,
+                CustomerId = l.CustomerId,
+                CustomerName = l.Customer?.NameAr,
+                VendorId = l.VendorId,
+                VendorName = l.Vendor?.NameAr
+            }).ToList()
+        };
+    }
+}
+
+public class GetJournalEntriesPagedQuery : IRequest<PagedResult<JournalEntryDto>>
+{
+    public DateTime? FromDate { get; set; }
+    public DateTime? ToDate { get; set; }
+    public JournalEntryStatus? Status { get; set; }
+    public bool? IsDistributed { get; set; }
+    public string? Search { get; set; }
+    public int PageNumber { get; set; } = 0;
+    public int PageSize { get; set; } = 10;
+    public string? SortLabel { get; set; }
+    public string? SortDirection { get; set; }
+}
+
+public class GetJournalEntriesPagedQueryHandler : IRequestHandler<GetJournalEntriesPagedQuery, PagedResult<JournalEntryDto>>
+{
+    private readonly IERPDbContext _context;
+    public GetJournalEntriesPagedQueryHandler(IERPDbContext context) => _context = context;
+
+    public async Task<PagedResult<JournalEntryDto>> Handle(GetJournalEntriesPagedQuery request, CancellationToken cancellationToken)
+    {
+        var query = _context.JournalEntries
+            .AsNoTracking()
+            .Include(j => j.Currency)
+            .Include(j => j.Lines).ThenInclude(l => l.Account)
+            .AsQueryable();
+
+        // Date filters
+        if (request.FromDate.HasValue)
+            query = query.Where(j => j.EntryDate >= request.FromDate.Value);
+        if (request.ToDate.HasValue)
+            query = query.Where(j => j.EntryDate <= request.ToDate.Value);
+
+        // Status filter
+        if (request.Status.HasValue)
+            query = query.Where(j => j.Status == request.Status.Value);
+
+        // Search filter
+        if (!string.IsNullOrWhiteSpace(request.Search))
+        {
+            query = query.Where(j => j.EntryNumber.Contains(request.Search) || (j.Description != null && j.Description.Contains(request.Search)));
+        }
+
+        var totalItems = await query.CountAsync(cancellationToken);
+
+        // Sorting
+        if (!string.IsNullOrWhiteSpace(request.SortLabel))
+        {
+            query = request.SortLabel switch
+            {
+                "EntryNumber" => request.SortDirection == "Descending" ? query.OrderByDescending(j => j.EntryNumber) : query.OrderBy(j => j.EntryNumber),
+                "EntryDate" => request.SortDirection == "Descending" ? query.OrderByDescending(j => j.EntryDate) : query.OrderBy(j => j.EntryDate),
+                "Status" => request.SortDirection == "Descending" ? query.OrderByDescending(j => j.Status) : query.OrderBy(j => j.Status),
+                _ => request.SortDirection == "Descending" ? query.OrderByDescending(j => j.EntryDate) : query.OrderBy(j => j.EntryDate)
+            };
+        }
+        else
+        {
+            query = query.OrderByDescending(j => j.EntryDate).ThenByDescending(j => j.EntryNumber);
+        }
+
+        var itemsQuery = query;
+        if (request.PageSize > 0)
+        {
+            itemsQuery = itemsQuery.Skip(request.PageNumber * request.PageSize).Take(request.PageSize);
+        }
+
+        var entries = await itemsQuery.ToListAsync(cancellationToken);
+        var entryIds = entries.Select(e => e.Id).ToList();
+
+        var linkedVouchers = await _context.Vouchers
+            .AsNoTracking()
+            .Where(v => v.JournalEntryId.HasValue && entryIds.Contains(v.JournalEntryId.Value))
+            .ToListAsync(cancellationToken);
+
+        var mapped = entries.Select(e =>
+        {
+            var voucher = linkedVouchers.FirstOrDefault(v => v.JournalEntryId == e.Id);
+            return new JournalEntryDto
+            {
+                Id = e.Id,
+                EntryNumber = e.EntryNumber,
+                EntryDate = e.EntryDate,
+                Description = e.Description,
+                Reference = e.Reference,
+                Status = e.Status,
+                TotalDebit = e.Lines.Sum(l => l.DebitAmount),
+                TotalCredit = e.Lines.Sum(l => l.CreditAmount),
+                IsDistributed = e.Lines.Any(l => l.CostCenterId.HasValue),
+                HasDependentTransactions = voucher != null,
+                DependentTransactionDescription = voucher != null ? $"سند {(voucher.VoucherType == Domain.Accounting.Enums.VoucherType.Receipt ? "قبض" : "صرف")} رقم {voucher.VoucherNumber}" : null,
+                CurrencyId = e.CurrencyId,
+                CurrencyName = e.Currency?.Code ?? "",
+                ExchangeRate = e.ExchangeRate
+            };
+        }).ToList();
+
+        if (request.IsDistributed.HasValue)
+        {
+            mapped = mapped.Where(e => e.IsDistributed == request.IsDistributed.Value).ToList();
+        }
+
+        return new PagedResult<JournalEntryDto>(mapped, totalItems, request.PageNumber, request.PageSize);
     }
 }

@@ -4,6 +4,7 @@
 @using ERPSystem.Domain.Procurement.Enums
 @using ERPSystem.Services.Procurement
 @using ERPSystem.Pages.Procurement.Dialogs
+@using ERPSystem.Application.Common.Models
 @inject IProcurementService ProcurementService
 @inject HttpClient Http
 @inject IJSRuntime JS
@@ -13,66 +14,129 @@
 
 <MudText Typo="Typo.h4" Class="mb-4">أوامر الشراء</MudText>
 
-<MudTable Items="@Orders" Dense="true" Hover="true" Loading="@_loading">
-    <ToolBarContent>
+<MudPaper Elevation="2" Class="pa-4">
+    <div class="d-flex align-center gap-3 mb-4 flex-wrap">
+        <MudText Typo="Typo.h6">أوامر الشراء المضافة</MudText>
         <MudSpacer />
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OpenCreateDialog">إضافة أمر شراء</MudButton>
-    </ToolBarContent>
-    <HeaderContent>
-        <MudTh>رقم الأمر</MudTh>
-        <MudTh>المورد</MudTh>
-        <MudTh>تاريخ الأمر</MudTh>
-        <MudTh>الإجمالي</MudTh>
-        <MudTh>الحالة</MudTh>
-        <MudTh>الإجراءات</MudTh>
-    </HeaderContent>
-    <RowTemplate>
-        <MudTd DataLabel="رقم الأمر">@context.OrderNumber</MudTd>
-        <MudTd DataLabel="المورد">@context.VendorName</MudTd>
-        <MudTd DataLabel="تاريخ الأمر">@context.OrderDate.ToShortDateString()</MudTd>
-        <MudTd DataLabel="الإجمالي">@context.TotalAmount.ToString("N2")</MudTd>
-        <MudTd DataLabel="الحالة">@context.Status</MudTd>
-        <MudTd>
-            @if (context.Status == PurchaseOrderStatus.Draft)
-            {
-                <MudTooltip Text="اعتماد">
-                    <MudIconButton Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" OnClick="() => ApproveOrder(context)" />
-                </MudTooltip>
-                <MudTooltip Text="تعديل">
-                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" OnClick="() => OpenEditDialog(context.Id)" />
-                </MudTooltip>
-            }
-            <MudTooltip Text="طباعة PDF">
-                <MudIconButton Icon="@Icons.Material.Filled.Print" Color="Color.Info" OnClick="() => PrintOrder(context.Id)" />
-            </MudTooltip>
-            <MudTooltip Text="تصدير إكسيل">
-                <MudIconButton Icon="@Icons.Material.Filled.Download" Color="Color.Success" OnClick="() => ExportOrderExcel(context.Id)" />
-            </MudTooltip>
-            @if (context.Status == PurchaseOrderStatus.Draft)
-            {
-                <MudTooltip Text="حذف">
-                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" OnClick="() => DeleteOrder(context)" />
-                </MudTooltip>
-            }
-        </MudTd>
-    </RowTemplate>
-</MudTable>
+        <MudTextField Value="searchString" ValueChanged="@((string s) => OnSearchChanged(s))" T="string" Placeholder="بحث برقم الأمر، المورد..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0" Style="max-width: 350px;" Clearable="true" DebounceInterval="300"></MudTextField>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">إضافة أمر شراء</MudButton>
+    </div>
+
+    <MudDataGrid T="PurchaseOrderDto" ServerData="LoadGridData" @ref="grid" Hover="true" Striped="true" Dense="true" Loading="@_loading">
+        <Columns>
+            <PropertyColumn Property="x => x.OrderNumber" Title="رقم الأمر" SortLabel="OrderNumber" />
+            <PropertyColumn Property="x => x.VendorName" Title="المورد" SortLabel="VendorName" />
+            <PropertyColumn Property="x => x.OrderDate" Title="تاريخ الأمر" SortLabel="OrderDate">
+                <CellTemplate>
+                    @context.Item.OrderDate.ToString("yyyy-MM-dd")
+                </CellTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.TotalAmount" Title="الإجمالي" SortLabel="TotalAmount">
+                <CellTemplate>
+                    @context.Item.TotalAmount.ToString("N2")
+                </CellTemplate>
+            </PropertyColumn>
+            <TemplateColumn Title="الحالة" Sortable="false">
+                <CellTemplate>
+                    <MudChip T="string" Color="@GetStatusColor(context.Item.Status)" Size="Size.Small" Variant="Variant.Filled">
+                        @GetStatusTextAr(context.Item.Status)
+                    </MudChip>
+                </CellTemplate>
+            </TemplateColumn>
+            <TemplateColumn Title="الإجراءات" Sortable="false">
+                <CellTemplate>
+                    <div class="d-flex gap-1 align-center flex-wrap">
+                        @if (context.Item.Status == PurchaseOrderStatus.Draft)
+                        {
+                            <MudTooltip Text="اعتماد">
+                                <MudIconButton Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Size="Size.Small" OnClick="() => ApproveOrder(context.Item)" />
+                            </MudTooltip>
+                            <MudTooltip Text="تعديل">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="() => OpenEditDialog(context.Item.Id)" />
+                            </MudTooltip>
+                        }
+                        <MudTooltip Text="طباعة PDF">
+                            <MudIconButton Icon="@Icons.Material.Filled.Print" Color="Color.Info" Size="Size.Small" OnClick="() => PrintOrder(context.Item.Id)" />
+                        </MudTooltip>
+                        <MudTooltip Text="تصدير إكسيل">
+                            <MudIconButton Icon="@Icons.Material.Filled.Download" Color="Color.Success" Size="Size.Small" OnClick="() => ExportOrderExcel(context.Item.Id)" />
+                        </MudTooltip>
+                        @if (context.Item.Status == PurchaseOrderStatus.Draft)
+                        {
+                            <MudTooltip Text="حذف">
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="() => DeleteOrder(context.Item)" />
+                            </MudTooltip>
+                        }
+                    </div>
+                </CellTemplate>
+            </TemplateColumn>
+        </Columns>
+        <NoRecordsContent>
+            <MudText Align="Align.Center" Class="pa-4">لا توجد أوامر شراء تطابق معايير البحث.</MudText>
+        </NoRecordsContent>
+        <PagerContent>
+            <MudDataGridPager T="PurchaseOrderDto" InfoFormat="عرض {from}-{to} من {all}" RowsPerPageString="عدد الصفوف:" />
+        </PagerContent>
+    </MudDataGrid>
+</MudPaper>
 
 @code {
-    private List<PurchaseOrderDto> Orders = new();
+    private MudDataGrid<PurchaseOrderDto>? grid;
     private bool _loading = true;
+    private string searchString = "";
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadData();
+        _loading = false;
+        await Task.CompletedTask;
+    }
+
+    private async Task<GridData<PurchaseOrderDto>> LoadGridData(GridState<PurchaseOrderDto> state, CancellationToken token)
+    {
+        _loading = true;
+        try
+        {
+            var result = await ProcurementService.GetPurchaseOrdersPagedAsync(
+                searchString,
+                state.Page,
+                state.PageSize,
+                state.SortDefinitions.FirstOrDefault()?.SortBy,
+                state.SortDefinitions.FirstOrDefault()?.Descending == true ? "Descending" : "Ascending"
+            );
+
+            if (result != null)
+            {
+                return new GridData<PurchaseOrderDto>
+                {
+                    Items = result.Items,
+                    TotalItems = result.TotalItems
+                };
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في جلب البيانات: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+            StateHasChanged();
+        }
+        return new GridData<PurchaseOrderDto> { Items = Array.Empty<PurchaseOrderDto>(), TotalItems = 0 };
     }
 
     private async Task LoadData()
     {
-        _loading = true;
-        try { Orders = await ProcurementService.GetPurchaseOrdersAsync(); }
-        catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
-        finally { _loading = false; }
+        if (grid != null)
+        {
+            await grid.ReloadServerData();
+        }
+    }
+
+    private async Task OnSearchChanged(string text)
+    {
+        searchString = text;
+        await LoadData();
     }
 
     private void PrintOrder(int id)
@@ -189,4 +253,28 @@
             }
         }
     }
+
+    private string GetStatusTextAr(PurchaseOrderStatus status) => status switch
+    {
+        PurchaseOrderStatus.Draft => "مسودة",
+        PurchaseOrderStatus.Approved => "معتمد",
+        PurchaseOrderStatus.SentToVendor => "مرسل للمورد",
+        PurchaseOrderStatus.PartiallyReceived => "مستلم جزئياً",
+        PurchaseOrderStatus.FullyReceived => "مستلم بالكامل",
+        PurchaseOrderStatus.Closed => "مغلق",
+        PurchaseOrderStatus.Canceled => "ملغي",
+        _ => status.ToString()
+    };
+
+    private Color GetStatusColor(PurchaseOrderStatus status) => status switch
+    {
+        PurchaseOrderStatus.Draft => Color.Default,
+        PurchaseOrderStatus.Approved => Color.Primary,
+        PurchaseOrderStatus.SentToVendor => Color.Info,
+        PurchaseOrderStatus.PartiallyReceived => Color.Warning,
+        PurchaseOrderStatus.FullyReceived => Color.Success,
+        PurchaseOrderStatus.Closed => Color.Secondary,
+        PurchaseOrderStatus.Canceled => Color.Error,
+        _ => Color.Default
+    };
 }

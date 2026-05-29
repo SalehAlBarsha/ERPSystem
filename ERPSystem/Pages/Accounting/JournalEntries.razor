@@ -1,7 +1,8 @@
-﻿@page "/accounting/journal-entries"
+@page "/accounting/journal-entries"
 @using ERPSystem.Application.Accounting.JournalEntries.DTOs
 @using ERPSystem.Application.Accounting.JournalEntries.Commands
 @using ERPSystem.Application.Accounting.CostCenters
+@using ERPSystem.Application.Common.Models
 @using ERPSystem.Domain.Accounting.Enums
 @inject HttpClient Http
 @inject ISnackbar Snackbar
@@ -37,56 +38,47 @@
     </MudGrid>
 
     @* Tab Filters *@
-    <MudTabs @bind-ActivePanelIndex="activeTab" Elevation="0" Rounded="true" ApplyEffectsToContainer="true"
-             Class="mb-4">
-        <MudTabPanel Text="@($"الكل ({allEntries?.Count ?? 0})")" Icon="@Icons.Material.Filled.List" />
-        <MudTabPanel Text="@($"مسودة ({draftEntries?.Count ?? 0})")" Icon="@Icons.Material.Filled.Edit" />
-        <MudTabPanel Text="@($"مرحّل ({postedEntries?.Count ?? 0})")" Icon="@Icons.Material.Filled.CheckCircle" />
-        <MudTabPanel Text="@($"موزع ({distributedEntries?.Count ?? 0})")" Icon="@Icons.Material.Filled.AccountTree" />
-        <MudTabPanel Text="@($"غير موزع ({undistributedEntries?.Count ?? 0})")" Icon="@Icons.Material.Filled.Warning" />
+    <MudTabs ActivePanelIndex="activeTab" ActivePanelIndexChanged="OnTabChanged" Elevation="0" Rounded="true" ApplyEffectsToContainer="true" Class="mb-4">
+        <MudTabPanel Text="الكل" Icon="@Icons.Material.Filled.List" />
+        <MudTabPanel Text="مسودة" Icon="@Icons.Material.Filled.Edit" />
+        <MudTabPanel Text="مرحّل" Icon="@Icons.Material.Filled.CheckCircle" />
+        <MudTabPanel Text="موزع" Icon="@Icons.Material.Filled.AccountTree" />
+        <MudTabPanel Text="غير موزع" Icon="@Icons.Material.Filled.Warning" />
     </MudTabs>
 
-    @if (_loading)
-    {
-        <div class="d-flex justify-center pa-8">
-            <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
-        </div>
-    }
-    else if (filteredEntries == null || !filteredEntries.Any())
-    {
-        <MudAlert Severity="Severity.Info">لا توجد قيود في الفترة المحددة. اضغط "عرض" لتحديث النتائج.</MudAlert>
-    }
-    else
-    {
-        <MudTable Items="@filteredEntries" Hover="true" Striped="true" Dense="true" Breakpoint="Breakpoint.Sm" Filter="new Func<JournalEntryDto, bool>(FilterFunc1)" RowStyleFunc="@((item, index) => item.HasDependentTransactions ? "background-color: var(--erp-hover); border-right: 4px solid var(--erp-primary);" : "")">
-            <ToolBarContent>
-                <MudText Typo="Typo.h6">قائمة القيود</MudText>
-                <MudSpacer />
-                <MudTextField @bind-Value="searchString" Placeholder="بحث برقم القيد، البيان، المرجع، الحساب..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0" Clearable="true" Immediate="true"></MudTextField>
-            </ToolBarContent>
-            <HeaderContent>
-                <MudTh>رقم القيد</MudTh>
-                <MudTh>التاريخ</MudTh>
-                <MudTh>البيان</MudTh>
-                <MudTh>المرجع</MudTh>
-                <MudTh Style="text-align: left;">المدين</MudTh>
-                <MudTh Style="text-align: left;">الدائن</MudTh>
-                <MudTh>الحالة</MudTh>
-                <MudTh>الارتباط</MudTh>
-                <MudTh>التوزيع</MudTh>
-                <MudTh>إجراءات</MudTh>
-            </HeaderContent>
-            <RowTemplate>
-                <MudTd DataLabel="رقم القيد">
-                    <MudLink Href="@($"/accounting/journal-entries/{context.Id}")" Style="font-weight: 600;">@context.EntryNumber</MudLink>
-                </MudTd>
-                <MudTd DataLabel="التاريخ">@context.EntryDate.ToString("yyyy/MM/dd")</MudTd>
-                <MudTd DataLabel="البيان">@context.Description</MudTd>
-                <MudTd DataLabel="المرجع">@context.Reference</MudTd>
-                <MudTd DataLabel="المدين" Style="text-align: left;">@context.TotalDebit.ToString("N")</MudTd>
-                <MudTd DataLabel="الدائن" Style="text-align: left;">@context.TotalCredit.ToString("N")</MudTd>
-                <MudTd DataLabel="الحالة">
-                    @switch (context.Status)
+    <div class="d-flex align-center gap-3 mb-4 flex-wrap">
+        <MudText Typo="Typo.h6">قائمة القيود</MudText>
+        <MudSpacer />
+        <MudTextField Value="searchString" ValueChanged="@((string s) => OnSearchChanged(s))" T="string" Placeholder="بحث برقم القيد، البيان، المرجع..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0" Style="max-width: 350px;" Clearable="true" DebounceInterval="300"></MudTextField>
+    </div>
+
+    <MudDataGrid T="JournalEntryDto" ServerData="LoadGridData" @ref="grid" Hover="true" Striped="true" Dense="true" Loading="@_loading" RowStyleFunc="@((item, index) => item.HasDependentTransactions ? "background-color: var(--erp-hover); border-right: 4px solid var(--erp-primary);" : "")">
+        <Columns>
+            <PropertyColumn Property="x => x.EntryNumber" Title="رقم القيد" SortLabel="EntryNumber">
+                <CellTemplate>
+                    <MudLink Href="@($"/accounting/journal-entries/{context.Item.Id}")" Style="font-weight: 600;">@context.Item.EntryNumber</MudLink>
+                </CellTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.EntryDate" Title="التاريخ" SortLabel="EntryDate">
+                <CellTemplate>
+                    @context.Item.EntryDate.ToString("yyyy/MM/dd")
+                </CellTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Description" Title="البيان" Sortable="false" />
+            <PropertyColumn Property="x => x.Reference" Title="المرجع" Sortable="false" />
+            <PropertyColumn Property="x => x.TotalDebit" Title="المدين" CellStyle="text-align: left;" HeaderStyle="text-align: left;" Sortable="false">
+                <CellTemplate>
+                    @context.Item.TotalDebit.ToString("N")
+                </CellTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.TotalCredit" Title="الدائن" CellStyle="text-align: left;" HeaderStyle="text-align: left;" Sortable="false">
+                <CellTemplate>
+                    @context.Item.TotalCredit.ToString("N")
+                </CellTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Status" Title="الحالة" SortLabel="Status">
+                <CellTemplate>
+                    @switch (context.Item.Status)
                     {
                         case JournalEntryStatus.Draft:
                             <MudChip T="string" Size="Size.Small" Color="Color.Default">مسودة</MudChip>
@@ -98,11 +90,13 @@
                             <MudChip T="string" Size="Size.Small" Color="Color.Error">ملغي</MudChip>
                             break;
                     }
-                </MudTd>
-                <MudTd DataLabel="الارتباط">
-                    @if (context.HasDependentTransactions)
+                </CellTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.HasDependentTransactions" Title="الارتباط" Sortable="false">
+                <CellTemplate>
+                    @if (context.Item.HasDependentTransactions)
                     {
-                        <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Variant="Variant.Filled" title="@context.DependentTransactionDescription">
+                        <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Variant="Variant.Filled" title="@context.Item.DependentTransactionDescription">
                             مرتبط بحركة
                         </MudChip>
                     }
@@ -112,167 +106,202 @@
                             قيد حر
                         </MudChip>
                     }
-                </MudTd>
-                <MudTd DataLabel="التوزيع">
-                    @if (context.IsDistributed)
+                </CellTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.IsDistributed" Title="التوزيع" Sortable="false">
+                <CellTemplate>
+                    @if (context.Item.IsDistributed)
                     {
-                        <MudChip T="string" Size="Size.Small" Color="Color.Success" OnClick="@(() => OpenDistributionDialog(context))" Style="cursor: pointer; font-weight: bold;" title="اضغط لعرض التفاصيل وتعديل التوزيع">
+                        <MudChip T="string" Size="Size.Small" Color="Color.Success" OnClick="@(() => OpenDistributionDialog(context.Item))" Style="cursor: pointer; font-weight: bold;" title="اضغط لعرض التفاصيل وتعديل التوزيع">
                             موزع
                         </MudChip>
                     }
                     else
                     {
-                        <MudChip T="string" Size="Size.Small" Color="Color.Warning" OnClick="@(() => OpenDistributionDialog(context))" Style="cursor: pointer; font-weight: bold;" title="اضغط لتوزيع مراكز التكلفة">
+                        <MudChip T="string" Size="Size.Small" Color="Color.Warning" OnClick="@(() => OpenDistributionDialog(context.Item))" Style="cursor: pointer; font-weight: bold;" title="اضغط لتوزيع مراكز التكلفة">
                             غير موزع
                         </MudChip>
                     }
-                </MudTd>
-                <MudTd DataLabel="إجراءات">
+                </CellTemplate>
+            </PropertyColumn>
+            <TemplateColumn Title="إجراءات" Sortable="false">
+                <CellTemplate>
                     <div class="d-flex flex-wrap gap-1 align-center">
                         <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Info" StartIcon="@Icons.Material.Filled.Visibility"
-                                   OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{context.Id}"))">
+                                   OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{context.Item.Id}"))">
                             استعراض
                         </MudButton>
-                        @if (context.Status != JournalEntryStatus.Voided && !context.HasDependentTransactions)
+                        @if (context.Item.Status != JournalEntryStatus.Voided && !context.Item.HasDependentTransactions)
                         {
                             <AuthorizeView Policy="JournalEntries.Edit" Context="authContext">
                                 <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Edit"
-                                           OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{context.Id}?edit=true"))">
+                                           OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{context.Item.Id}?edit=true"))">
                                     تعديل
                                 </MudButton>
                             </AuthorizeView>
                         }
-                        @if (context.Status == JournalEntryStatus.Draft)
+                        @if (context.Item.Status == JournalEntryStatus.Draft)
                         {
                             <AuthorizeView Policy="JournalEntries.Post" Context="authContext">
                                 <MudButton Variant="Variant.Filled" Size="Size.Small" Color="Color.Success" StartIcon="@Icons.Material.Filled.CheckCircle"
-                                           OnClick="@(() => OpenPostConfirmation(context))">
+                                           OnClick="@(() => OpenPostConfirmation(context.Item))">
                                     ترحيل
                                 </MudButton>
                             </AuthorizeView>
                         }
                         <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Default" StartIcon="@Icons.Material.Filled.Print"
-                                   OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{context.Id}/print"))">
+                                   OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{context.Item.Id}/print"))">
                             طباعة
                         </MudButton>
-                        @if (context.Status != JournalEntryStatus.Voided)
+                        @if (context.Item.Status != JournalEntryStatus.Voided)
                         {
                             <AuthorizeView Policy="JournalEntries.Edit" Context="authContext">
-                                @if (context.IsDistributed)
+                                @if (context.Item.IsDistributed)
                                 {
                                     <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.EditAttributes"
-                                               OnClick="@(() => OpenDistributionDialog(context))">
+                                               OnClick="@(() => OpenDistributionDialog(context.Item))">
                                         تعديل التوزيع
                                     </MudButton>
                                     <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Warning" StartIcon="@Icons.Material.Filled.ClearAll"
-                                               OnClick="@(() => CancelDistribution(context))">
+                                               OnClick="@(() => CancelDistribution(context.Item))">
                                         إلغاء التوزيع
                                     </MudButton>
                                 }
                                 else
                                 {
                                     <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.AccountTree"
-                                               OnClick="@(() => OpenDistributionDialog(context))">
+                                               OnClick="@(() => OpenDistributionDialog(context.Item))">
                                         توزيع
                                     </MudButton>
                                 }
                             </AuthorizeView>
                         }
-                        @if (!context.HasDependentTransactions)
+                        @if (!context.Item.HasDependentTransactions)
                         {
                             <AuthorizeView Policy="JournalEntries.Delete" Context="authContext">
                                 <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Error" StartIcon="@Icons.Material.Filled.DeleteOutline"
-                                           OnClick="@(() => DeleteEntry(context))">
+                                           OnClick="@(() => DeleteEntry(context.Item))">
                                     حذف
                                 </MudButton>
                             </AuthorizeView>
                         }
                     </div>
-                </MudTd>
-            </RowTemplate>
-            <PagerContent>
-                <MudTablePager RowsPerPageString="أسطر لكل صفحة:" InfoFormat="{first_item}-{last_item} من {all_items}" />
-            </PagerContent>
-        </MudTable>
-        <MudPaper Class="pa-3 mt-2" Elevation="0" Style="background-color: var(--erp-bg); border: 1px solid var(--erp-border); border-radius: 8px;">
-            <div class="d-flex justify-space-between">
-                <MudText Typo="Typo.body2">العدد: <strong>@filteredEntries?.Count</strong></MudText>
-                <MudText Typo="Typo.body2">إجمالي المدين: <strong style="color:var(--erp-success)">@(filteredEntries?.Sum(e => e.TotalDebit).ToString("N") ?? "0.00")</strong></MudText>
-                <MudText Typo="Typo.body2">إجمالي الدائن: <strong style="color:var(--erp-danger)">@(filteredEntries?.Sum(e => e.TotalCredit).ToString("N") ?? "0.00")</strong></MudText>
-            </div>
-        </MudPaper>
-    }
+                </CellTemplate>
+            </TemplateColumn>
+        </Columns>
+        <NoRecordsContent>
+            <MudText Align="Align.Center" Class="pa-4">لا توجد قيود يومية تطابق معايير البحث.</MudText>
+        </NoRecordsContent>
+        <PagerContent>
+            <MudDataGridPager T="JournalEntryDto" InfoFormat="عرض {from}-{to} من {all}" RowsPerPageString="عدد الصفوف:" />
+        </PagerContent>
+    </MudDataGrid>
 </MudPaper>
 
 @code {
-    private List<JournalEntryDto>? allEntries;
-    private bool _loading;
+    private MudDataGrid<JournalEntryDto>? grid;
+    private bool _loading = true;
     private int activeTab;
     private DateTime? fromDate = new DateTime(DateTime.Now.Year, DateTime.Now.Month, 1);
     private DateTime? toDate = DateTime.Today;
     private string searchString = "";
 
-    private bool FilterFunc1(JournalEntryDto element) => FilterFunc(element, searchString);
-
-    private bool FilterFunc(JournalEntryDto element, string search)
-    {
-        if (string.IsNullOrWhiteSpace(search))
-            return true;
-        if (element.EntryNumber.Contains(search, StringComparison.OrdinalIgnoreCase))
-            return true;
-        if (element.Description.Contains(search, StringComparison.OrdinalIgnoreCase))
-            return true;
-        if (!string.IsNullOrEmpty(element.Reference) && element.Reference.Contains(search, StringComparison.OrdinalIgnoreCase))
-            return true;
-        if (element.Lines != null && element.Lines.Any(l => 
-            l.AccountCode.Contains(search, StringComparison.OrdinalIgnoreCase) || 
-            l.AccountNameAr.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-            (l.Description != null && l.Description.Contains(search, StringComparison.OrdinalIgnoreCase)) ||
-            (l.CostCenterName != null && l.CostCenterName.Contains(search, StringComparison.OrdinalIgnoreCase))
-        ))
-            return true;
-        return false;
-    }
-
-    private List<JournalEntryDto>? draftEntries => allEntries?.Where(e => e.Status == JournalEntryStatus.Draft).ToList();
-    private List<JournalEntryDto>? postedEntries => allEntries?.Where(e => e.Status == JournalEntryStatus.Posted).ToList();
-    private List<JournalEntryDto>? distributedEntries => allEntries?.Where(e => e.IsDistributed).ToList();
-    private List<JournalEntryDto>? undistributedEntries => allEntries?.Where(e => !e.IsDistributed).ToList();
-
-    private List<JournalEntryDto>? filteredEntries => activeTab switch
-    {
-        1 => draftEntries,
-        2 => postedEntries,
-        3 => distributedEntries,
-        4 => undistributedEntries,
-        _ => allEntries
-    };
-
     protected override async Task OnInitializedAsync()
     {
-        await LoadEntries();
+        _loading = false;
+        await Task.CompletedTask;
+    }
+
+    private async Task<GridData<JournalEntryDto>> LoadGridData(GridState<JournalEntryDto> state, CancellationToken token)
+    {
+        _loading = true;
+        try
+        {
+            var url = "api/JournalEntries/paged";
+            var qp = new List<string>
+            {
+                $"pageNumber={state.Page}",
+                $"pageSize={state.PageSize}"
+            };
+
+            if (fromDate.HasValue) qp.Add($"fromDate={fromDate.Value:yyyy-MM-dd}");
+            if (toDate.HasValue) qp.Add($"toDate={toDate.Value:yyyy-MM-dd}");
+
+            switch (activeTab)
+            {
+                case 1:
+                    qp.Add($"status={(int)JournalEntryStatus.Draft}");
+                    break;
+                case 2:
+                    qp.Add($"status={(int)JournalEntryStatus.Posted}");
+                    break;
+                case 3:
+                    qp.Add("isDistributed=true");
+                    break;
+                case 4:
+                    qp.Add("isDistributed=false");
+                    break;
+            }
+
+            if (!string.IsNullOrWhiteSpace(searchString))
+            {
+                qp.Add($"search={Uri.EscapeDataString(searchString)}");
+            }
+
+            var sort = state.SortDefinitions.FirstOrDefault();
+            if (sort != null)
+            {
+                qp.Add($"sortLabel={sort.SortBy}");
+                qp.Add($"sortDirection={(sort.Descending ? "Descending" : "Ascending")}");
+            }
+
+            if (qp.Any()) url += "?" + string.Join("&", qp);
+
+            var result = await Http.GetFromJsonAsync<PagedResult<JournalEntryDto>>(url, token);
+            if (result != null)
+            {
+                return new GridData<JournalEntryDto>
+                {
+                    Items = result.Items,
+                    TotalItems = result.TotalItems
+                };
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"فشل في جلب القيود: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+            StateHasChanged();
+        }
+        return new GridData<JournalEntryDto> { Items = Array.Empty<JournalEntryDto>(), TotalItems = 0 };
+    }
+
+    private async Task LoadData()
+    {
+        if (grid != null)
+        {
+            await grid.ReloadServerData();
+        }
     }
 
     private async Task LoadEntries()
     {
-        _loading = true;
-        StateHasChanged();
+        await LoadData();
+    }
 
-        try
-        {
-            var url = "api/JournalEntries?";
-            if (fromDate.HasValue) url += $"fromDate={fromDate.Value:yyyy-MM-dd}&";
-            if (toDate.HasValue) url += $"toDate={toDate.Value:yyyy-MM-dd}&";
-            allEntries = await Http.GetFromJsonAsync<List<JournalEntryDto>>(url);
-        }
-        catch (Exception ex)
-        {
-            allEntries = new();
-            Snackbar.Add($"فشل في جلب القيود: {ex.Message}", Severity.Error);
-        }
+    private async Task OnTabChanged(int index)
+    {
+        activeTab = index;
+        await LoadData();
+    }
 
-        _loading = false;
-        StateHasChanged();
+    private async Task OnSearchChanged(string text)
+    {
+        searchString = text;
+        await LoadData();
     }
 
     private async Task OpenPostConfirmation(JournalEntryDto entry)

@@ -30,12 +30,33 @@ public class JournalEntriesController : ControllerBase
         return Ok(await _mediator.Send(query));
     }
 
+    [HttpGet("paged")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "JournalEntries.View")]
+    public async Task<IActionResult> GetJournalEntriesPaged(
+        [FromQuery] DateTime? fromDate, [FromQuery] DateTime? toDate,
+        [FromQuery] int? status, [FromQuery] bool? isDistributed, [FromQuery] string? search,
+        [FromQuery] int pageNumber = 0, [FromQuery] int pageSize = 10,
+        [FromQuery] string? sortLabel = null, [FromQuery] string? sortDirection = null)
+    {
+        var query = new GetJournalEntriesPagedQuery
+        {
+            FromDate = fromDate, ToDate = toDate,
+            Status = status.HasValue ? (JournalEntryStatus)status.Value : null,
+            IsDistributed = isDistributed,
+            Search = search,
+            PageNumber = pageNumber,
+            PageSize = pageSize,
+            SortLabel = sortLabel,
+            SortDirection = sortDirection
+        };
+        return Ok(await _mediator.Send(query));
+    }
+
     [HttpGet("{id}")]
     [Microsoft.AspNetCore.Authorization.Authorize(Policy = "JournalEntries.View")]
     public async Task<IActionResult> GetById(int id)
     {
-        var entries = await _mediator.Send(new GetJournalEntriesQuery());
-        var entry = entries.FirstOrDefault(e => e.Id == id);
+        var entry = await _mediator.Send(new GetJournalEntryByIdQuery { Id = id });
         if (entry == null) return NotFound(new { Error = "القيد غير موجود" });
         return Ok(entry);
     }

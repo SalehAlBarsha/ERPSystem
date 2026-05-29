@@ -21,6 +21,27 @@ public class GoodsReceiptsController : ControllerBase
         return Ok(await _mediator.Send(new GetGoodsReceiptsQuery()));
     }
 
+    [HttpGet("paged")]
+    [Authorize(Policy = "GoodsReceipts.View")]
+    public async Task<IActionResult> GetPaged(
+        [FromQuery] string? search,
+        [FromQuery] int pageNumber = 0,
+        [FromQuery] int pageSize = 10,
+        [FromQuery] string? sortLabel = null,
+        [FromQuery] string? sortDirection = null)
+    {
+        var query = new GetGoodsReceiptsPagedQuery
+        {
+            Search = search,
+            PageNumber = pageNumber,
+            PageSize = pageSize,
+            SortLabel = sortLabel,
+            SortDirection = sortDirection
+        };
+        var result = await _mediator.Send(query);
+        return Ok(result);
+    }
+
     [HttpGet("{id}")]
     [Authorize(Policy = "GoodsReceipts.View")]
     public async Task<IActionResult> GetById(int id)

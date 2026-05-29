@@ -1,6 +1,7 @@
-﻿@page "/accounting/receipt-vouchers"
+@page "/accounting/receipt-vouchers"
 @using ERPSystem.Application.Accounting.Vouchers.DTOs
 @using ERPSystem.Domain.Accounting.Enums
+@using ERPSystem.Application.Common.Models
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject NavigationManager Nav
@@ -10,14 +11,14 @@
 <MudPaper Elevation="2" Class="pa-4 mb-4">
     <MudGrid>
         <MudItem xs="12" md="4">
-            <MudDatePicker @bind-Date="fromDate" Label="من تاريخ" Variant="Variant.Outlined" />
+            <MudDatePicker Value="fromDate" ValueChanged="OnFromDateChanged" Label="من تاريخ" Variant="Variant.Outlined" Margin="Margin.Dense" />
         </MudItem>
         <MudItem xs="12" md="4">
-            <MudDatePicker @bind-Date="toDate" Label="إلى تاريخ" Variant="Variant.Outlined" />
+            <MudDatePicker Value="toDate" ValueChanged="OnToDateChanged" Label="إلى تاريخ" Variant="Variant.Outlined" Margin="Margin.Dense" />
         </MudItem>
         <MudItem xs="12" md="4" Class="d-flex align-center gap-2">
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadData" StartIcon="@Icons.Material.Filled.Search">
-                بحث
+                عرض
             </MudButton>
             <AuthorizeView Policy="ReceiptVouchers.Create">
                 <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => Nav.NavigateTo("/accounting/receipt-vouchers/new"))" StartIcon="@Icons.Material.Filled.Add">
@@ -28,110 +29,110 @@
     </MudGrid>
 </MudPaper>
 
-@if (loading)
-{
-    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
-}
-else if (vouchers == null || !vouchers.Any())
-{
-    <MudAlert Severity="Severity.Info">لا توجد سندات قبض في هذه الفترة.</MudAlert>
-}
-else
-{
-    <MudTable Items="@vouchers" Hover="true" Striped="true" Elevation="2" Filter="new Func<VoucherDto, bool>(FilterFunc1)">
-        <ToolBarContent>
-            <MudText Typo="Typo.h6">سندات القبض المضافة</MudText>
-            <MudSpacer />
-            <MudTextField @bind-Value="searchString" Placeholder="بحث برقم السند، البيان، الصندوق/البنك، الحسابات..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0" Clearable="true" Immediate="true"></MudTextField>
-        </ToolBarContent>
-        <HeaderContent>
-            <MudTh>رقم السند</MudTh>
-            <MudTh>التاريخ</MudTh>
-            <MudTh>البيان</MudTh>
-            <MudTh>حساب الصندوق/البنك</MudTh>
-            <MudTh>الإجمالي</MudTh>
-            <MudTh>حالة القيد</MudTh>
-            <MudTh>الإجراءات</MudTh>
-        </HeaderContent>
-        <RowTemplate>
-            <MudTd DataLabel="رقم السند">@context.VoucherNumber</MudTd>
-            <MudTd DataLabel="التاريخ">@context.VoucherDate.ToString("yyyy/MM/dd")</MudTd>
-            <MudTd DataLabel="البيان">@context.Description</MudTd>
-            <MudTd DataLabel="حساب الصندوق/البنك">@context.AccountNameAr</MudTd>
-            <MudTd DataLabel="الإجمالي" Style="color: #10b981; font-weight: bold;">@context.TotalAmount.ToString("N")</MudTd>
-            <MudTd DataLabel="حالة القيد">
-                @if (context.JournalEntryStatus == JournalEntryStatus.Posted)
-                {
-                    <MudChip T="string" Color="Color.Success" Size="Size.Small">مرحّل</MudChip>
-                }
-                else
-                {
-                    <MudChip T="string" Color="Color.Warning" Size="Size.Small">مسودة</MudChip>
-                }
-            </MudTd>
-            <MudTd DataLabel="الإجراءات">
-                <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" 
-                           OnClick="@(() => Nav.NavigateTo($"/accounting/vouchers/{context.Id}"))">
-                    عرض / تعديل
-                </MudButton>
-            </MudTd>
-        </RowTemplate>
+<MudPaper Elevation="2" Class="pa-4">
+    <div class="d-flex align-center gap-3 mb-4 flex-wrap">
+        <MudText Typo="Typo.h6">سندات القبض المضافة</MudText>
+        <MudSpacer />
+        <MudTextField Value="searchString" ValueChanged="@((string s) => OnSearchChanged(s))" T="string" Placeholder="بحث برقم السند، البيان، الصندوق/البنك..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0" Style="max-width: 350px;" Clearable="true" DebounceInterval="300"></MudTextField>
+    </div>
+
+    <MudDataGrid T="VoucherDto" ServerData="LoadGridData" @ref="grid" Hover="true" Striped="true" Dense="true" Loading="@_loading">
+        <Columns>
+            <PropertyColumn Property="x => x.VoucherNumber" Title="رقم السند" SortLabel="VoucherNumber" />
+            <PropertyColumn Property="x => x.VoucherDate" Title="التاريخ" SortLabel="VoucherDate">
+                <CellTemplate>
+                    @context.Item.VoucherDate.ToString("yyyy/MM/dd")
+                </CellTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Description" Title="البيان" Sortable="false" />
+            <PropertyColumn Property="x => x.AccountNameAr" Title="حساب الصندوق/البنك" SortLabel="AccountNameAr" />
+            <PropertyColumn Property="x => x.TotalAmount" Title="الإجمالي" SortLabel="TotalAmount">
+                <CellTemplate>
+                    <span style="color: #10b981; font-weight: bold;">@context.Item.TotalAmount.ToString("N")</span>
+                </CellTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.JournalEntryStatus" Title="حالة القيد" Sortable="false">
+                <CellTemplate>
+                    @if (context.Item.JournalEntryStatus == JournalEntryStatus.Posted)
+                    {
+                        <MudChip T="string" Color="Color.Success" Size="Size.Small">مرحّل</MudChip>
+                    }
+                    else
+                    {
+                        <MudChip T="string" Color="Color.Warning" Size="Size.Small">مسودة</MudChip>
+                    }
+                </CellTemplate>
+            </PropertyColumn>
+            <TemplateColumn Title="الإجراءات" Sortable="false">
+                <CellTemplate>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" 
+                               OnClick="@(() => Nav.NavigateTo($"/accounting/vouchers/{context.Item.Id}"))">
+                        عرض / تعديل
+                    </MudButton>
+                </CellTemplate>
+            </TemplateColumn>
+        </Columns>
+        <NoRecordsContent>
+            <MudText Align="Align.Center" Class="pa-4">لا توجد سندات قبض تطابق معايير البحث.</MudText>
+        </NoRecordsContent>
         <PagerContent>
-            <MudTablePager HideRowsPerPage="true" />
+            <MudDataGridPager T="VoucherDto" InfoFormat="عرض {from}-{to} من {all}" RowsPerPageString="عدد الصفوف:" />
         </PagerContent>
-    </MudTable>
-}
+    </MudDataGrid>
+</MudPaper>
 
 @code {
-    private List<VoucherDto>? vouchers;
-    private bool loading = true;
+    private MudDataGrid<VoucherDto>? grid;
+    private bool _loading = true;
     private DateTime? fromDate = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
     private DateTime? toDate = DateTime.Today;
     private string searchString = "";
 
-    private bool FilterFunc1(VoucherDto element) => FilterFunc(element, searchString);
-
-    private bool FilterFunc(VoucherDto element, string search)
-    {
-        if (string.IsNullOrWhiteSpace(search))
-            return true;
-        if (element.VoucherNumber.Contains(search, StringComparison.OrdinalIgnoreCase))
-            return true;
-        if (element.Description.Contains(search, StringComparison.OrdinalIgnoreCase))
-            return true;
-        if (!string.IsNullOrEmpty(element.Reference) && element.Reference.Contains(search, StringComparison.OrdinalIgnoreCase))
-            return true;
-        if (!string.IsNullOrEmpty(element.AccountNameAr) && element.AccountNameAr.Contains(search, StringComparison.OrdinalIgnoreCase))
-            return true;
-        if (!string.IsNullOrEmpty(element.AccountCode) && element.AccountCode.Contains(search, StringComparison.OrdinalIgnoreCase))
-            return true;
-        if (element.Lines != null && element.Lines.Any(l => 
-            l.AccountCode.Contains(search, StringComparison.OrdinalIgnoreCase) || 
-            l.AccountNameAr.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-            (l.Description != null && l.Description.Contains(search, StringComparison.OrdinalIgnoreCase)) ||
-            (l.CustomerName != null && l.CustomerName.Contains(search, StringComparison.OrdinalIgnoreCase)) ||
-            (l.VendorName != null && l.VendorName.Contains(search, StringComparison.OrdinalIgnoreCase)) ||
-            (l.CostCenterName != null && l.CostCenterName.Contains(search, StringComparison.OrdinalIgnoreCase))
-        ))
-            return true;
-        return false;
-    }
-
     protected override async Task OnInitializedAsync()
     {
-        await LoadData();
+        _loading = false;
+        await Task.CompletedTask;
     }
 
-    private async Task LoadData()
+    private async Task<GridData<VoucherDto>> LoadGridData(GridState<VoucherDto> state, CancellationToken token)
     {
-        loading = true;
+        _loading = true;
         try
         {
-            string url = $"api/Vouchers?type={(int)VoucherType.Receipt}";
-            if (fromDate.HasValue) url += $"&fromDate={fromDate.Value:yyyy-MM-dd}";
-            if (toDate.HasValue) url += $"&toDate={toDate.Value:yyyy-MM-dd}";
+            var url = "api/Vouchers/paged";
+            var qp = new List<string>
+            {
+                $"type={(int)VoucherType.Receipt}",
+                $"pageNumber={state.Page}",
+                $"pageSize={state.PageSize}"
+            };
 
-            vouchers = await Http.GetFromJsonAsync<List<VoucherDto>>(url);
+            if (fromDate.HasValue) qp.Add($"fromDate={fromDate.Value:yyyy-MM-dd}");
+            if (toDate.HasValue) qp.Add($"toDate={toDate.Value:yyyy-MM-dd}");
+
+            if (!string.IsNullOrWhiteSpace(searchString))
+            {
+                qp.Add($"search={Uri.EscapeDataString(searchString)}");
+            }
+
+            var sort = state.SortDefinitions.FirstOrDefault();
+            if (sort != null)
+            {
+                qp.Add($"sortLabel={sort.SortBy}");
+                qp.Add($"sortDirection={(sort.Descending ? "Descending" : "Ascending")}");
+            }
+
+            if (qp.Any()) url += "?" + string.Join("&", qp);
+
+            var result = await Http.GetFromJsonAsync<PagedResult<VoucherDto>>(url, token);
+            if (result != null)
+            {
+                return new GridData<VoucherDto>
+                {
+                    Items = result.Items,
+                    TotalItems = result.TotalItems
+                };
+            }
         }
         catch (Exception ex)
         {
@@ -139,7 +140,35 @@ else
         }
         finally
         {
-            loading = false;
+            _loading = false;
+            StateHasChanged();
         }
+        return new GridData<VoucherDto> { Items = Array.Empty<VoucherDto>(), TotalItems = 0 };
+    }
+
+    private async Task LoadData()
+    {
+        if (grid != null)
+        {
+            await grid.ReloadServerData();
+        }
+    }
+
+    private async Task OnFromDateChanged(DateTime? date)
+    {
+        fromDate = date;
+        await LoadData();
+    }
+
+    private async Task OnToDateChanged(DateTime? date)
+    {
+        toDate = date;
+        await LoadData();
+    }
+
+    private async Task OnSearchChanged(string text)
+    {
+        searchString = text;
+        await LoadData();
     }
 }

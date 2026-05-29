@@ -2,6 +2,7 @@
 @using ERPSystem.Application.Inventory.Items.Queries
 @using ERPSystem.Application.Inventory.Items.DTOs
 @using ERPSystem.Application.Inventory.Warehouses.DTOs
+@using ERPSystem.Application.Common.Models
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 
@@ -10,7 +11,7 @@
 <MudPaper Elevation="2" Class="pa-4 mb-4">
     <MudGrid>
         <MudItem xs="12" sm="3">
-            <MudSelect T="int?" @bind-Value="filterWarehouseId" Label="المستودع" Clearable="true" Variant="Variant.Outlined" Dense="true" SelectedValuesChanged="LoadData">
+            <MudSelect T="int?" Value="filterWarehouseId" ValueChanged="OnWarehouseChanged" Label="المستودع" Clearable="true" Variant="Variant.Outlined" Dense="true">
                 <MudSelectItem T="int?" Value="null">الكل</MudSelectItem>
                 @foreach (var wh in warehouses)
                 {
@@ -32,7 +33,7 @@
                              CoerceValue="true" />
         </MudItem>
         <MudItem xs="12" sm="4">
-            <MudTextField @bind-Value="searchQuery" Label="رقم السيريال..." Variant="Variant.Outlined" Dense="true" Clearable="true" OnKeyDown="OnSearch" Placeholder="أدخل رقم السيريال واضغط Enter" />
+            <MudTextField T="string" Value="searchQuery" ValueChanged="@((string s) => OnSearchChanged(s))" Label="رقم السيريال..." Variant="Variant.Outlined" Dense="true" Clearable="true" DebounceInterval="300" Placeholder="أدخل رقم السيريال للبحث..." />
         </MudItem>
         <MudItem xs="12" sm="2" Class="d-flex align-end justify-end">
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadData" StartIcon="@Icons.Material.Filled.Refresh" FullWidth="true" Style="height:40px;">تحديث</MudButton>
@@ -40,52 +41,60 @@
     </MudGrid>
 </MudPaper>
 
-@if (loading)
-{
-    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
-}
-else if (serials == null || !serials.Any())
-{
-    <MudAlert Severity="Severity.Info">لا توجد أرقام تسلسلية مطابقة للفلاتر المحددة.</MudAlert>
-}
-else
-{
-    <MudTable Items="serials" Hover="true" Striped="true" Elevation="2" Dense="true">
-        <HeaderContent>
-            <MudTh>رمز الصنف</MudTh>
-            <MudTh>اسم الصنف</MudTh>
-            <MudTh>الرقم التسلسلي</MudTh>
-            <MudTh>المستودع الحالي</MudTh>
-            <MudTh>الدفعة المرتبطة</MudTh>
-            <MudTh Style="text-align:left">التكلفة الفعلية</MudTh>
-            <MudTh>الحالة</MudTh>
-            <MudTh>تاريخ الضمان</MudTh>
-            <MudTh>تعديل</MudTh>
-        </HeaderContent>
-        <RowTemplate>
-            <MudTd>@context.ItemCode</MudTd>
-            <MudTd>@context.ItemName</MudTd>
-            <MudTd><MudChip T="string" Color="Color.Primary" Variant="Variant.Text" Size="Size.Small" Icon="@Icons.Material.Filled.QrCode">@context.SerialNumber</MudChip></MudTd>
-            <MudTd>@(context.WarehouseName ?? "غير متوفر بالمخازن")</MudTd>
-            <MudTd>
-                @if (!string.IsNullOrEmpty(context.BatchNumber))
+<MudDataGrid T="ItemSerialDetailDto" ServerData="LoadGridData" @ref="grid" Hover="true" Striped="true" Elevation="2" Dense="true" Loading="@loading">
+    <Columns>
+        <PropertyColumn Property="x => x.ItemCode" Title="رمز الصنف" SortLabel="ItemCode" />
+        <PropertyColumn Property="x => x.ItemName" Title="اسم الصنف" SortLabel="ItemName" />
+        <PropertyColumn Property="x => x.SerialNumber" Title="الرقم التسلسلي" SortLabel="SerialNumber">
+            <CellTemplate>
+                <MudChip T="string" Color="Color.Primary" Variant="Variant.Text" Size="Size.Small" Icon="@Icons.Material.Filled.QrCode">@context.Item.SerialNumber</MudChip>
+            </CellTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.WarehouseName" Title="المستودع الحالي" SortLabel="WarehouseName">
+            <CellTemplate>
+                @(context.Item.WarehouseName ?? "غير متوفر بالمخازن")
+            </CellTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.BatchNumber" Title="الدفعة المرتبطة" Sortable="false">
+            <CellTemplate>
+                @if (!string.IsNullOrEmpty(context.Item.BatchNumber))
                 {
-                    <MudChip T="string" Color="Color.Info" Size="Size.Small" Variant="Variant.Outlined">@context.BatchNumber</MudChip>
+                    <MudChip T="string" Color="Color.Info" Size="Size.Small" Variant="Variant.Outlined">@context.Item.BatchNumber</MudChip>
                 }
                 else
                 {
                     <span>-</span>
                 }
-            </MudTd>
-            <MudTd Style="text-align:left">@context.Cost.ToString("N2")</MudTd>
-            <MudTd><MudChip T="string" Color="@GetStatusColor(context.Status)" Size="Size.Small">@GetStatusAr(context.Status)</MudChip></MudTd>
-            <MudTd>@(context.WarrantyExpirationDate?.ToString("yyyy-MM-dd") ?? "غير محدد")</MudTd>
-            <MudTd>
-                <MudIconButton Icon="@Icons.Material.Filled.EditCalendar" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEditWarranty(context))" Tooltip="تعديل الضمان" />
-            </MudTd>
-        </RowTemplate>
-    </MudTable>
-}
+            </CellTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.Cost" Title="التكلفة الفعلية" CellStyle="text-align:left" HeaderStyle="text-align:left" SortLabel="Cost">
+            <CellTemplate>
+                @context.Item.Cost.ToString("N2")
+            </CellTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.Status" Title="الحالة" SortLabel="Status">
+            <CellTemplate>
+                <MudChip T="string" Color="@GetStatusColor(context.Item.Status)" Size="Size.Small">@GetStatusAr(context.Item.Status)</MudChip>
+            </CellTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.WarrantyExpirationDate" Title="تاريخ الضمان" Sortable="false">
+            <CellTemplate>
+                @(context.Item.WarrantyExpirationDate?.ToString("yyyy-MM-dd") ?? "غير محدد")
+            </CellTemplate>
+        </PropertyColumn>
+        <TemplateColumn Title="تعديل" Sortable="false" CellClass="d-flex justify-center">
+            <CellTemplate>
+                <MudIconButton Icon="@Icons.Material.Filled.EditCalendar" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEditWarranty(context.Item))" Tooltip="تعديل الضمان" />
+            </CellTemplate>
+        </TemplateColumn>
+    </Columns>
+    <NoRecordsContent>
+        <MudText Align="Align.Center" Class="pa-4">لا توجد أرقام تسلسلية مطابقة للفلاتر المحددة.</MudText>
+    </NoRecordsContent>
+    <PagerContent>
+        <MudDataGridPager T="ItemSerialDetailDto" InfoFormat="عرض {from}-{to} من {all}" RowsPerPageString="عدد الصفوف:" />
+    </PagerContent>
+</MudDataGrid>
 
 <MudDialog @bind-Visible="_editWarrantyOpen" Options="_dialogOptions">
     <TitleContent>
@@ -102,10 +111,9 @@ else
 </MudDialog>
 
 @code {
+    private MudDataGrid<ItemSerialDetailDto>? grid;
     private bool loading = true;
-    private List<ItemSerialDetailDto>? serials;
     private List<WarehouseDto> warehouses = new();
-    private List<ItemDto> items = new();
 
     private int? filterWarehouseId;
     private ItemDto? selectedItem;
@@ -113,36 +121,67 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        loading = true;
         try
         {
             warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses") ?? new();
-            items = await Http.GetFromJsonAsync<List<ItemDto>>("api/inventory/items") ?? new();
         }
         catch { }
-        await LoadData();
+        loading = false;
     }
 
-    private async Task LoadData()
+    private async Task<GridData<ItemSerialDetailDto>> LoadGridData(GridState<ItemSerialDetailDto> state, CancellationToken token)
     {
         loading = true;
         try
         {
-            var url = "api/inventory/items/serials";
-            var qp = new List<string>();
+            var url = "api/Items/serials";
+            var qp = new List<string>
+            {
+                $"pageNumber={state.Page}",
+                $"pageSize={state.PageSize}"
+            };
+
             if (filterWarehouseId.HasValue) qp.Add($"warehouseId={filterWarehouseId}");
             if (selectedItem != null) qp.Add($"itemId={selectedItem.Id}");
             if (!string.IsNullOrWhiteSpace(searchQuery)) qp.Add($"search={Uri.EscapeDataString(searchQuery)}");
+
+            var sort = state.SortDefinitions.FirstOrDefault();
+            if (sort != null)
+            {
+                qp.Add($"sortLabel={sort.SortBy}");
+                qp.Add($"sortDirection={(sort.Descending ? "Descending" : "Ascending")}");
+            }
+
             if (qp.Any()) url += "?" + string.Join("&", qp);
 
-            serials = await Http.GetFromJsonAsync<List<ItemSerialDetailDto>>(url);
+            var result = await Http.GetFromJsonAsync<PagedResult<ItemSerialDetailDto>>(url, token);
+            if (result != null)
+            {
+                return new GridData<ItemSerialDetailDto>
+                {
+                    Items = result.Items,
+                    TotalItems = result.TotalItems
+                };
+            }
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+            Snackbar.Add($"خطأ أثناء تحميل البيانات: {ex.Message}", Severity.Error);
         }
         finally
         {
             loading = false;
+            StateHasChanged();
+        }
+        return new GridData<ItemSerialDetailDto> { Items = Array.Empty<ItemSerialDetailDto>(), TotalItems = 0 };
+    }
+
+    private async Task LoadData()
+    {
+        if (grid != null)
+        {
+            await grid.ReloadServerData();
         }
     }
 
@@ -152,18 +191,32 @@ else
         await LoadData();
     }
 
-    private async Task OnSearch(KeyboardEventArgs e)
+    private async Task OnWarehouseChanged(int? warehouseId)
     {
-        if (e.Key == "Enter")
-        {
-            await LoadData();
-        }
+        filterWarehouseId = warehouseId;
+        await LoadData();
     }
 
-    private Task<IEnumerable<ItemDto>> SearchItems(string value, CancellationToken token)
+    private async Task OnSearchChanged(string text)
     {
-        if (string.IsNullOrEmpty(value)) return Task.FromResult(items.AsEnumerable());
-        return Task.FromResult(items.Where(i => i.ItemCode.Contains(value, StringComparison.OrdinalIgnoreCase) || i.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+        searchQuery = text;
+        await LoadData();
+    }
+
+    private async Task<IEnumerable<ItemDto>> SearchItems(string value, CancellationToken token)
+    {
+        try
+        {
+            var url = string.IsNullOrEmpty(value) 
+                ? "api/inventory/items?pageSize=20" 
+                : $"api/inventory/items?search={Uri.EscapeDataString(value)}&pageSize=20";
+            var result = await Http.GetFromJsonAsync<PagedResult<ItemDto>>(url, token);
+            return result?.Items ?? new List<ItemDto>();
+        }
+        catch
+        {
+            return new List<ItemDto>();
+        }
     }
 
     private string GetStatusAr(string status) => status switch

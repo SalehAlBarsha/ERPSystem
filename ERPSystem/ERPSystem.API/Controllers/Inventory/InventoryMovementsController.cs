@@ -81,6 +81,53 @@ public class InventoryMovementsController : ControllerBase
         }));
     }
 
+    [HttpGet("paged")]
+    public async Task<IActionResult> GetPaged(
+        [FromQuery] MovementType? movementType, 
+        [FromQuery] MovementStatus? status,
+        [FromQuery] int? warehouseId, 
+        [FromQuery] DateTime? fromDate, 
+        [FromQuery] DateTime? toDate, 
+        [FromQuery] string? search,
+        [FromQuery] int pageNumber = 0,
+        [FromQuery] int pageSize = 10,
+        [FromQuery] string? sortLabel = null,
+        [FromQuery] string? sortDirection = null)
+    {
+        if (movementType.HasValue)
+        {
+            var policy = GetPolicyName(movementType.Value, "View");
+            if (!await AuthorizePolicyAsync(policy)) return Forbid();
+        }
+        else
+        {
+            bool authorized = false;
+            foreach (MovementType mt in Enum.GetValues(typeof(MovementType)))
+            {
+                if (await AuthorizePolicyAsync(GetPolicyName(mt, "View")))
+                {
+                    authorized = true;
+                    break;
+                }
+            }
+            if (!authorized) return Forbid();
+        }
+
+        return Ok(await _mediator.Send(new GetInventoryMovementsPagedQuery
+        {
+            MovementType = movementType,
+            Status = status,
+            WarehouseId = warehouseId,
+            FromDate = fromDate,
+            ToDate = toDate,
+            Search = search,
+            PageNumber = pageNumber,
+            PageSize = pageSize,
+            SortLabel = sortLabel,
+            SortDirection = sortDirection
+        }));
+    }
+
     [HttpGet("{id}")]
     public async Task<IActionResult> GetById(int id)
     {

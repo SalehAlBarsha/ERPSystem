@@ -13,6 +13,7 @@ using ERPSystem.Application.Procurement.Settings.Commands;
 using ERPSystem.Application.Procurement.Settings.DTOs;
 using ERPSystem.Application.Procurement.FollowUps.Commands;
 using ERPSystem.Application.Procurement.FollowUps.DTOs;
+using ERPSystem.Application.Common.Models;
 
 namespace ERPSystem.Services.Procurement;
 
@@ -36,6 +37,7 @@ public interface IProcurementService
 
     // Purchase Orders
     Task<List<PurchaseOrderDto>> GetPurchaseOrdersAsync();
+    Task<PagedResult<PurchaseOrderDto>> GetPurchaseOrdersPagedAsync(string? search, int pageNumber, int pageSize, string? sortLabel, string? sortDirection);
     Task<PurchaseOrderDto> GetPurchaseOrderByIdAsync(int id);
     Task<int> CreatePurchaseOrderAsync(CreatePurchaseOrderCommand command);
     Task UpdatePurchaseOrderAsync(UpdatePurchaseOrderCommand command);
@@ -44,6 +46,7 @@ public interface IProcurementService
 
     // Goods Receipts
     Task<List<GoodsReceiptDto>> GetGoodsReceiptsAsync();
+    Task<PagedResult<GoodsReceiptDto>> GetGoodsReceiptsPagedAsync(string? search, int pageNumber, int pageSize, string? sortLabel, string? sortDirection);
     Task<GoodsReceiptDto> GetGoodsReceiptByIdAsync(int id);
     Task<int> CreateGoodsReceiptAsync(CreateGoodsReceiptCommand command);
     Task UpdateGoodsReceiptAsync(UpdateGoodsReceiptCommand command);

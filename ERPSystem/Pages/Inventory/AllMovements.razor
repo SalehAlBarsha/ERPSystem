@@ -1,6 +1,7 @@
 @page "/inventory/movements"
 @using ERPSystem.Application.Inventory.Movements.DTOs
 @using ERPSystem.Application.Inventory.Warehouses.DTOs
+@using ERPSystem.Application.Common.Models
 @using ERPSystem.Domain.Inventory.Enums
 @using System.Net.Http.Json
 @inject HttpClient Http
@@ -11,7 +12,8 @@
 <MudPaper Elevation="2" Class="pa-4 mb-4">
     <MudGrid>
         <MudItem xs="12" md="3">
-            <MudSelect T="MovementType?" @bind-Value="filterType" Label="نوع الحركة" Variant="Variant.Outlined" Clearable="true" Dense="true">
+            <MudSelect T="MovementType?" Value="filterType" ValueChanged="OnTypeChanged" Label="نوع الحركة" Variant="Variant.Outlined" Clearable="true" Dense="true">
+                <MudSelectItem T="MovementType?" Value="null">الكل</MudSelectItem>
                 <MudSelectItem T="MovementType?" Value="@((MovementType?)MovementType.GoodsReceipt)">إذن استلام</MudSelectItem>
                 <MudSelectItem T="MovementType?" Value="@((MovementType?)MovementType.GoodsIssue)">إذن صرف</MudSelectItem>
                 <MudSelectItem T="MovementType?" Value="@((MovementType?)MovementType.StockTransfer)">تحويل</MudSelectItem>
@@ -23,7 +25,8 @@
             </MudSelect>
         </MudItem>
         <MudItem xs="12" md="2">
-            <MudSelect T="MovementStatus?" @bind-Value="filterStatus" Label="الحالة" Variant="Variant.Outlined" Clearable="true" Dense="true">
+            <MudSelect T="MovementStatus?" Value="filterStatus" ValueChanged="OnStatusChanged" Label="الحالة" Variant="Variant.Outlined" Clearable="true" Dense="true">
+                <MudSelectItem T="MovementStatus?" Value="null">الكل</MudSelectItem>
                 <MudSelectItem T="MovementStatus?" Value="@((MovementStatus?)MovementStatus.Draft)">مسودة</MudSelectItem>
                 <MudSelectItem T="MovementStatus?" Value="@((MovementStatus?)MovementStatus.Pending)">معلق</MudSelectItem>
                 <MudSelectItem T="MovementStatus?" Value="@((MovementStatus?)MovementStatus.Approved)">معتمد</MudSelectItem>
@@ -31,55 +34,65 @@
             </MudSelect>
         </MudItem>
         <MudItem xs="12" md="2">
-            <MudSelect T="int?" @bind-Value="filterWarehouseId" Label="المستودع" Variant="Variant.Outlined" Clearable="true" Dense="true">
+            <MudSelect T="int?" Value="filterWarehouseId" ValueChanged="OnWarehouseChanged" Label="المستودع" Variant="Variant.Outlined" Clearable="true" Dense="true">
+                <MudSelectItem T="int?" Value="null">الكل</MudSelectItem>
                 @foreach (var w in warehouses) { <MudSelectItem T="int?" Value="@((int?)w.Id)">@w.NameAr</MudSelectItem> }
             </MudSelect>
         </MudItem>
-        <MudItem xs="12" md="2"><MudDatePicker @bind-Date="filterFrom" Label="من" Variant="Variant.Outlined" Dense="true" /></MudItem>
-        <MudItem xs="12" md="2"><MudDatePicker @bind-Date="filterTo" Label="إلى" Variant="Variant.Outlined" Dense="true" /></MudItem>
+        <MudItem xs="12" md="2"><MudDatePicker Date="filterFrom" DateChanged="OnFromDateChanged" Label="من" Variant="Variant.Outlined" Dense="true" Clearable="true" /></MudItem>
+        <MudItem xs="12" md="2"><MudDatePicker Date="filterTo" DateChanged="OnToDateChanged" Label="إلى" Variant="Variant.Outlined" Dense="true" Clearable="true" /></MudItem>
         <MudItem xs="12" md="1" Class="d-flex align-end">
-            <MudIconButton Icon="@Icons.Material.Filled.Search" Color="Color.Primary" OnClick="LoadData" />
+            <MudIconButton Icon="@Icons.Material.Filled.Refresh" Color="Color.Primary" OnClick="LoadData" />
         </MudItem>
     </MudGrid>
 </MudPaper>
 
-@if (loading)
-{
-    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
-}
-else if (movements == null || !movements.Any())
-{
-    <MudAlert Severity="Severity.Info">لا توجد حركات.</MudAlert>
-}
-else
-{
-    <MudTable Items="@movements" Hover="true" Striped="true" Elevation="2" Dense="true">
-        <HeaderContent>
-            <MudTh>الرقم</MudTh>
-            <MudTh>النوع</MudTh>
-            <MudTh>التاريخ</MudTh>
-            <MudTh>المستودع</MudTh>
-            <MudTh Style="text-align:left">الكمية</MudTh>
-            <MudTh Style="text-align:left">التكلفة</MudTh>
-            <MudTh>الحالة</MudTh>
-            <MudTh>القيد</MudTh>
-        </HeaderContent>
-        <RowTemplate>
-            <MudTd>@context.MovementNumber</MudTd>
-            <MudTd>@context.MovementTypeName</MudTd>
-            <MudTd>@context.MovementDate.ToString("yyyy-MM-dd")</MudTd>
-            <MudTd>@context.WarehouseName @(context.DestinationWarehouseName != null ? $" → {context.DestinationWarehouseName}" : "")</MudTd>
-            <MudTd Style="text-align:left">@context.TotalQuantity.ToString("N2")</MudTd>
-            <MudTd Style="text-align:left">@context.TotalCost.ToString("N2")</MudTd>
-            <MudTd><MudChip T="string" Size="Size.Small" Color="@GetStatusColor(context.Status)">@context.StatusName</MudChip></MudTd>
-            <MudTd>@(context.JournalEntryNumber ?? "-")</MudTd>
-        </RowTemplate>
-    </MudTable>
-}
+<MudDataGrid T="InventoryMovementDto" ServerData="LoadGridData" @ref="grid" Hover="true" Striped="true" Elevation="2" Dense="true" Loading="@loading">
+    <Columns>
+        <PropertyColumn Property="x => x.MovementNumber" Title="الرقم" SortLabel="MovementNumber" />
+        <PropertyColumn Property="x => x.MovementTypeName" Title="النوع" Sortable="false" />
+        <PropertyColumn Property="x => x.MovementDate" Title="التاريخ" SortLabel="MovementDate">
+            <CellTemplate>
+                @context.Item.MovementDate.ToString("yyyy-MM-dd")
+            </CellTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.WarehouseName" Title="المستودع" SortLabel="WarehouseName">
+            <CellTemplate>
+                @context.Item.WarehouseName @(context.Item.DestinationWarehouseName != null ? $" → {context.Item.DestinationWarehouseName}" : "")
+            </CellTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.TotalQuantity" Title="الكمية" CellStyle="text-align:left" HeaderStyle="text-align:left" Sortable="false">
+            <CellTemplate>
+                @context.Item.TotalQuantity.ToString("N2")
+            </CellTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.TotalCost" Title="التكلفة" CellStyle="text-align:left" HeaderStyle="text-align:left" Sortable="false">
+            <CellTemplate>
+                @context.Item.TotalCost.ToString("N2")
+            </CellTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.Status" Title="الحالة" SortLabel="Status">
+            <CellTemplate>
+                <MudChip T="string" Size="Size.Small" Color="@GetStatusColor(context.Item.Status)">@context.Item.StatusName</MudChip>
+            </CellTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.JournalEntryNumber" Title="القيد" Sortable="false">
+            <CellTemplate>
+                @(context.Item.JournalEntryNumber ?? "-")
+            </CellTemplate>
+        </PropertyColumn>
+    </Columns>
+    <NoRecordsContent>
+        <MudText Align="Align.Center" Class="pa-4">لا توجد حركات مخزنية تطابق معايير التصفية.</MudText>
+    </NoRecordsContent>
+    <PagerContent>
+        <MudDataGridPager T="InventoryMovementDto" InfoFormat="عرض {from}-{to} من {all}" RowsPerPageString="عدد الصفوف:" />
+    </PagerContent>
+</MudDataGrid>
 
 @code {
+    private MudDataGrid<InventoryMovementDto>? grid;
     private bool loading = true;
-    private List<InventoryMovementDto>? movements;
     private List<WarehouseDto> warehouses = new();
     private MovementType? filterType;
     private MovementStatus? filterStatus;
@@ -88,26 +101,96 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        loading = true;
         try { warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses") ?? new(); } catch { }
-        await LoadData();
+        loading = false;
     }
 
-    private async Task LoadData()
+    private async Task<GridData<InventoryMovementDto>> LoadGridData(GridState<InventoryMovementDto> state, CancellationToken token)
     {
         loading = true;
         try
         {
-            var qp = new List<string>();
+            var url = "api/inventory/movements/paged";
+            var qp = new List<string>
+            {
+                $"pageNumber={state.Page}",
+                $"pageSize={state.PageSize}"
+            };
+
             if (filterType.HasValue) qp.Add($"movementType={filterType}");
             if (filterStatus.HasValue) qp.Add($"status={filterStatus}");
             if (filterWarehouseId.HasValue) qp.Add($"warehouseId={filterWarehouseId}");
             if (filterFrom.HasValue) qp.Add($"fromDate={filterFrom:yyyy-MM-dd}");
             if (filterTo.HasValue) qp.Add($"toDate={filterTo:yyyy-MM-dd}");
-            var url = "api/inventory/movements" + (qp.Any() ? "?" + string.Join("&", qp) : "");
-            movements = await Http.GetFromJsonAsync<List<InventoryMovementDto>>(url);
+
+            var sort = state.SortDefinitions.FirstOrDefault();
+            if (sort != null)
+            {
+                qp.Add($"sortLabel={sort.SortBy}");
+                qp.Add($"sortDirection={(sort.Descending ? "Descending" : "Ascending")}");
+            }
+
+            if (qp.Any()) url += "?" + string.Join("&", qp);
+
+            var result = await Http.GetFromJsonAsync<PagedResult<InventoryMovementDto>>(url, token);
+            if (result != null)
+            {
+                return new GridData<InventoryMovementDto>
+                {
+                    Items = result.Items,
+                    TotalItems = result.TotalItems
+                };
+            }
         }
-        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
-        finally { loading = false; }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ أثناء تحميل البيانات: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            loading = false;
+            StateHasChanged();
+        }
+        return new GridData<InventoryMovementDto> { Items = Array.Empty<InventoryMovementDto>(), TotalItems = 0 };
+    }
+
+    private async Task LoadData()
+    {
+        if (grid != null)
+        {
+            await grid.ReloadServerData();
+        }
+    }
+
+    private async Task OnTypeChanged(MovementType? type)
+    {
+        filterType = type;
+        await LoadData();
+    }
+
+    private async Task OnStatusChanged(MovementStatus? status)
+    {
+        filterStatus = status;
+        await LoadData();
+    }
+
+    private async Task OnWarehouseChanged(int? warehouseId)
+    {
+        filterWarehouseId = warehouseId;
+        await LoadData();
+    }
+
+    private async Task OnFromDateChanged(DateTime? date)
+    {
+        filterFrom = date;
+        await LoadData();
+    }
+
+    private async Task OnToDateChanged(DateTime? date)
+    {
+        filterTo = date;
+        await LoadData();
     }
 
     private Color GetStatusColor(MovementStatus status) => status switch
