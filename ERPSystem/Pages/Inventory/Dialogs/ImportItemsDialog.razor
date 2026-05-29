@@ -13,6 +13,12 @@
         </div>
     </TitleContent>
     <DialogContent>
+        <MudOverlay Visible="_isImporting" DarkBackground="true" Absolute="true" ZIndex="9999">
+            <div class="d-flex flex-column align-center justify-center text-center">
+                <MudProgressCircular Color="Color.Primary" Size="Size.Large" Indeterminate="true" Class="mb-3" />
+                <MudText Typo="Typo.h6" Class="font-weight-bold" Style="color: white;">جاري استيراد الأصناف وتحديث النظام...</MudText>
+            </div>
+        </MudOverlay>
         @if (_isUploading)
         {
             <div class="d-flex flex-column align-center justify-center my-8">
@@ -76,8 +82,18 @@
                 </MudAlert>
             }
 
+            <div class="d-flex align-center gap-4 mb-3">
+                <MudTextField @bind-Value="_searchText" Placeholder="بحث بكود الصنف، الاسم، أو الباركود..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Class="flex-grow-1" Immediate="true" />
+                <MudSelect T="string" @bind-Value="_statusFilter" Label="حالة السطر" Variant="Variant.Outlined" Margin="Margin.Dense" Style="width: 180px;">
+                    <MudSelectItem Value="@("All")">الكل</MudSelectItem>
+                    <MudSelectItem Value="@("Valid")">صحيح فقط</MudSelectItem>
+                    <MudSelectItem Value="@("Invalid")">أخطاء فقط</MudSelectItem>
+                    <MudSelectItem Value="@("Update")">تحديث أصناف موجودة</MudSelectItem>
+                </MudSelect>
+            </div>
+
             <div style="max-height: 450px; overflow-y: auto;">
-                <MudTable Items="_parsedItems" Hover="true" Dense="true" Bordered="true" Striped="false" Elevation="0" RowStyleFunc="GetRowStyle">
+                <MudTable Items="FilteredItems" Hover="true" Dense="true" Bordered="true" Striped="false" Elevation="0" RowStyleFunc="GetRowStyle">
                     <HeaderContent>
                         <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">الحالة</MudTh>
                         <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">كود الصنف</MudTh>
@@ -89,6 +105,7 @@
                         <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">الوحدة الأساسية</MudTh>
                         <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">تتبع دفعات/سيريال</MudTh>
                         <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">تفاصيل الخطأ</MudTh>
+                        <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover); width: 50px;"></MudTh>
                     </HeaderContent>
                     <RowTemplate Context="item">
                         <MudTd>
@@ -190,6 +207,9 @@
                                 <span style="color: var(--mud-palette-success);">لا يوجد أخطاء</span>
                             }
                         </MudTd>
+                        <MudTd>
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => _parsedItems.Remove(item))" />
+                        </MudTd>
                     </RowTemplate>
                 </MudTable>
             </div>
@@ -217,6 +237,19 @@
     private bool _isUploading = false;
     private bool _isImporting = false;
     private List<ParsedItemDto>? _parsedItems;
+    private string _searchText = "";
+    private string _statusFilter = "All";
+
+    private IEnumerable<ParsedItemDto> FilteredItems => _parsedItems?
+        .Where(i => string.IsNullOrEmpty(_searchText) || 
+                    (i.ItemCode != null && i.ItemCode.Contains(_searchText, StringComparison.OrdinalIgnoreCase)) ||
+                    (i.NameAr != null && i.NameAr.Contains(_searchText, StringComparison.OrdinalIgnoreCase)) ||
+                    (i.NameEn != null && i.NameEn.Contains(_searchText, StringComparison.OrdinalIgnoreCase)) ||
+                    (i.Barcode != null && i.Barcode.Contains(_searchText, StringComparison.OrdinalIgnoreCase)))
+        .Where(i => _statusFilter == "All" ||
+                    (_statusFilter == "Valid" && i.IsValid) ||
+                    (_statusFilter == "Invalid" && !i.IsValid) ||
+                    (_statusFilter == "Update" && i.IsUpdate)) ?? Array.Empty<ParsedItemDto>();
 
     private string GetRowStyle(ParsedItemDto item, int index)
     {

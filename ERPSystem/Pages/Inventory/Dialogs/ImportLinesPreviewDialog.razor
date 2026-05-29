@@ -75,8 +75,17 @@
                 </MudAlert>
             }
 
+            <div class="d-flex align-center gap-4 mb-3">
+                <MudTextField @bind-Value="_searchText" Placeholder="بحث برمز الصنف، الاسم، أو الملاحظات..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Class="flex-grow-1" Immediate="true" />
+                <MudSelect T="string" @bind-Value="_statusFilter" Label="حالة السطر" Variant="Variant.Outlined" Margin="Margin.Dense" Style="width: 150px;">
+                    <MudSelectItem Value="@("All")">الكل</MudSelectItem>
+                    <MudSelectItem Value="@("Valid")">صحيح فقط</MudSelectItem>
+                    <MudSelectItem Value="@("Invalid")">أخطاء فقط</MudSelectItem>
+                </MudSelect>
+            </div>
+
             <div style="max-height: 400px; overflow-y: auto;">
-                <MudTable Items="_lines" Hover="true" Dense="true" Bordered="true" Striped="false" Elevation="0" RowStyleFunc="GetRowStyle">
+                <MudTable Items="FilteredLines" Hover="true" Dense="true" Bordered="true" Striped="false" Elevation="0" RowStyleFunc="GetRowStyle">
                     <HeaderContent>
                         <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover); width: 80px;">الحالة</MudTh>
                         <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover); width: 280px;">الصنف (ابحث بالرمز أو الاسم)</MudTh>
@@ -87,6 +96,7 @@
                         }
                         <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">الملاحظات</MudTh>
                         <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover); width: 200px;">الأخطاء</MudTh>
+                        <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover); width: 50px;"></MudTh>
                     </HeaderContent>
                     <RowTemplate Context="row">
                             <MudTd>
@@ -162,6 +172,9 @@
                                     <span style="color: var(--mud-palette-success); font-weight: bold;">لا توجد أخطاء</span>
                                 }
                             </MudTd>
+                            <MudTd>
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => _lines.Remove(row))" />
+                            </MudTd>
                     </RowTemplate>
                 </MudTable>
             </div>
@@ -182,6 +195,17 @@
     private bool _isUploading = false;
     private List<EditableParsedLine>? _lines;
     private List<ItemDto> allItems = new();
+    private string _searchText = "";
+    private string _statusFilter = "All";
+
+    private IEnumerable<EditableParsedLine> FilteredLines => _lines?
+        .Where(l => string.IsNullOrEmpty(_searchText) || 
+                    (l.ItemCode != null && l.ItemCode.Contains(_searchText, StringComparison.OrdinalIgnoreCase)) ||
+                    (l.ItemName != null && l.ItemName.Contains(_searchText, StringComparison.OrdinalIgnoreCase)) ||
+                    (l.Notes != null && l.Notes.Contains(_searchText, StringComparison.OrdinalIgnoreCase)))
+        .Where(l => _statusFilter == "All" ||
+                    (_statusFilter == "Valid" && l.IsValid) ||
+                    (_statusFilter == "Invalid" && !l.IsValid)) ?? Array.Empty<EditableParsedLine>();
 
     private string GetRowStyle(EditableParsedLine row, int index)
     {
