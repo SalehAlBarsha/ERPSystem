@@ -25,8 +25,10 @@ public class ItemDto
     public string? CategoryName { get; set; }
 
     public int PrimaryUOMId { get; set; }
+    public string PrimaryUOMCode { get; set; } = string.Empty;
     public string PrimaryUOMName { get; set; } = string.Empty;
     public int? SecondaryUOMId { get; set; }
+    public string? SecondaryUOMCode { get; set; }
     public string? SecondaryUOMName { get; set; }
     public decimal ConversionFactor { get; set; }
 

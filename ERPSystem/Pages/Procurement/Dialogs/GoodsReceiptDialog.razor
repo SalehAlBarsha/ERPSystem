@@ -13,6 +13,12 @@
 
 
 <MudDialog>
+    <TitleContent>
+        <div class="d-flex align-center justify-between">
+            <MudText Typo="Typo.h6">@(Id.HasValue ? "تعديل محضر الاستلام" : "إضافة محضر استلام")</MudText>
+            <MudIconButton Icon="@Icons.Material.Filled.Close" Color="Color.Default" OnClick="Cancel" Size="Size.Small" />
+        </div>
+    </TitleContent>
     <DialogContent>
         <MudForm @ref="form" @bind-IsValid="success">
             <MudGrid>
@@ -326,6 +332,32 @@
         await form.Validate();
         if (form.IsValid)
         {
+            if (Model.VendorId <= 0)
+            {
+                Snackbar.Add("يرجى اختيار المورد.", Severity.Warning);
+                return;
+            }
+            if (Model.WarehouseId <= 0)
+            {
+                Snackbar.Add("يرجى اختيار المستودع.", Severity.Warning);
+                return;
+            }
+            if (Model.Lines == null || !Model.Lines.Any())
+            {
+                Snackbar.Add("يجب إضافة بند واحد على الأقل في محضر الاستلام.", Severity.Warning);
+                return;
+            }
+            if (Model.Lines.Any(l => l.ItemId <= 0))
+            {
+                Snackbar.Add("يرجى اختيار الصنف لجميع البنود المضافة.", Severity.Warning);
+                return;
+            }
+            if (Model.Lines.Any(l => l.ReceivedQuantity <= 0))
+            {
+                Snackbar.Add("الكمية المستلمة يجب أن تكون أكبر من الصفر لجميع الأصناف.", Severity.Warning);
+                return;
+            }
+
             if (Model.PurchaseOrderId.HasValue)
             {
                 foreach (var line in Model.Lines)

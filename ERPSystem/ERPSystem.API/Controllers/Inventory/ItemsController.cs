@@ -51,4 +51,20 @@ public class ItemsController : ControllerBase
         try { await _mediator.Send(new DeleteItemCommand { Id = id }); return Ok(new { Success = true }); }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
+
+    [HttpPost("bulk-archive")]
+    [Authorize(Policy = "Items.Delete")]
+    public async Task<IActionResult> BulkArchive([FromBody] BulkArchiveItemsCommand command)
+    {
+        try { return Ok(new { Success = await _mediator.Send(command) }); }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
+
+    [HttpPost("bulk-update")]
+    [Authorize(Policy = "Items.Edit")]
+    public async Task<IActionResult> BulkUpdate([FromBody] BulkUpdateItemsCommand command)
+    {
+        try { return Ok(new { Success = await _mediator.Send(command) }); }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
 }

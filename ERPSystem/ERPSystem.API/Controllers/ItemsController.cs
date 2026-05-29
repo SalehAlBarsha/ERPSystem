@@ -1,6 +1,7 @@
 using ERPSystem.Application.Inventory.Items.Commands;
 using ERPSystem.Application.Inventory.Items.Queries;
 using ERPSystem.Application.Inventory.Items.DTOs;
+using ERPSystem.Application.Inventory.ItemCategories.Queries;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -348,9 +349,22 @@ public class ItemsController : ControllerBase
         lookupSheet.Cell(1, 3).Value = "الأقسام";
         var categories = await _mediator.Send(new ERPSystem.Application.Inventory.ItemCategories.Queries.GetItemCategoriesQuery());
         int catIndex = 2;
+
+        void AddCategoryRecursive(ERPSystem.Application.Inventory.ItemCategories.DTOs.ItemCategoryDto c)
+        {
+            lookupSheet.Cell(catIndex++, 3).Value = c.NameAr;
+            if (c.SubCategories != null)
+            {
+                foreach (var sub in c.SubCategories)
+                {
+                    AddCategoryRecursive(sub);
+                }
+            }
+        }
+
         foreach (var cat in categories)
         {
-            lookupSheet.Cell(catIndex++, 3).Value = cat.NameAr;
+            AddCategoryRecursive(cat);
         }
 
         // Col D: UOMs
@@ -391,6 +405,140 @@ public class ItemsController : ControllerBase
         var content = stream.ToArray();
 
         return File(content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "ItemsTemplate.xlsx");
+    }
+
+    [HttpGet("export-excel")]
+    [Authorize(Policy = "Items.View")]
+    public async Task<IActionResult> ExportExcel()
+    {
+        using var workbook = new ClosedXML.Excel.XLWorkbook();
+        var worksheet = workbook.Worksheets.Add("الأصناف");
+
+        // Write headers
+        worksheet.Cell(1, 1).Value = "كود الصنف";
+        worksheet.Cell(1, 2).Value = "الاسم العربي";
+        worksheet.Cell(1, 3).Value = "الاسم الانجليزي";
+        worksheet.Cell(1, 4).Value = "الوصف";
+        worksheet.Cell(1, 5).Value = "الباركود";
+        worksheet.Cell(1, 6).Value = "النوع";
+        worksheet.Cell(1, 7).Value = "القسم";
+        worksheet.Cell(1, 8).Value = "وحدة القياس الأساسية";
+        worksheet.Cell(1, 9).Value = "وحدة القياس الثانوية";
+        worksheet.Cell(1, 10).Value = "معامل التحويل";
+        worksheet.Cell(1, 11).Value = "حد الطلب";
+        worksheet.Cell(1, 12).Value = "كمية الطلب";
+        worksheet.Cell(1, 13).Value = "الحد الأقصى للمخزون";
+        worksheet.Cell(1, 14).Value = "تتبع المخزون";
+        worksheet.Cell(1, 15).Value = "تتبع الدفعات";
+        worksheet.Cell(1, 16).Value = "تتبع السيريال";
+
+        // Style headers
+        var headerRange = worksheet.Range("A1:P1");
+        headerRange.Style.Font.Bold = true;
+        headerRange.Style.Fill.BackgroundColor = ClosedXML.Excel.XLColor.FromHtml("#4F81BD");
+        headerRange.Style.Font.FontColor = ClosedXML.Excel.XLColor.White;
+
+        // Fetch all items from DB
+        var items = await _mediator.Send(new GetItemsQuery());
+        int rIndex = 2;
+        foreach (var item in items)
+        {
+            worksheet.Cell(rIndex, 1).Value = item.ItemCode;
+            worksheet.Cell(rIndex, 2).Value = item.NameAr;
+            worksheet.Cell(rIndex, 3).Value = item.NameEn;
+            worksheet.Cell(rIndex, 4).Value = item.Description ?? "";
+            worksheet.Cell(rIndex, 5).Value = item.Barcode ?? "";
+            worksheet.Cell(rIndex, 6).Value = item.ItemTypeName;
+            worksheet.Cell(rIndex, 7).Value = item.CategoryName ?? "";
+            worksheet.Cell(rIndex, 8).Value = item.PrimaryUOMCode;
+            worksheet.Cell(rIndex, 9).Value = item.SecondaryUOMCode ?? "";
+            worksheet.Cell(rIndex, 10).Value = item.ConversionFactor;
+            worksheet.Cell(rIndex, 11).Value = item.ReorderPoint;
+            worksheet.Cell(rIndex, 12).Value = item.ReorderQuantity;
+            worksheet.Cell(rIndex, 13).Value = item.MaxStock;
+            worksheet.Cell(rIndex, 14).Value = item.TrackInventory ? "نعم" : "لا";
+            worksheet.Cell(rIndex, 15).Value = item.IsBatchTracked ? "نعم" : "لا";
+            worksheet.Cell(rIndex, 16).Value = item.IsSerialTracked ? "نعم" : "لا";
+            rIndex++;
+        }
+
+        // Create Lookups sheet for Dropdown values
+        var lookupSheet = workbook.Worksheets.Add("Lookups");
+        
+        // Col A: Types
+        lookupSheet.Cell(1, 1).Value = "الأنواع";
+        lookupSheet.Cell(2, 1).Value = "منتجات تامة";
+        lookupSheet.Cell(3, 1).Value = "مواد خام";
+        lookupSheet.Cell(4, 1).Value = "قطع غيار";
+        lookupSheet.Cell(5, 1).Value = "مستلزمات مكتبية";
+        lookupSheet.Cell(6, 1).Value = "خدمات";
+
+        // Col B: Yes/No
+        lookupSheet.Cell(1, 2).Value = "نعم/لا";
+        lookupSheet.Cell(2, 2).Value = "نعم";
+        lookupSheet.Cell(3, 2).Value = "لا";
+
+        // Col C: Categories (Recursive)
+        lookupSheet.Cell(1, 3).Value = "الأقسام";
+        var categories = await _mediator.Send(new GetItemCategoriesQuery());
+        int catIndex = 2;
+
+        void AddCategoryRecursive(ERPSystem.Application.Inventory.ItemCategories.DTOs.ItemCategoryDto c)
+        {
+            lookupSheet.Cell(catIndex++, 3).Value = c.NameAr;
+            if (c.SubCategories != null)
+            {
+                foreach (var sub in c.SubCategories)
+                {
+                    AddCategoryRecursive(sub);
+                }
+            }
+        }
+
+        foreach (var cat in categories)
+        {
+            AddCategoryRecursive(cat);
+        }
+
+        // Col D: UOMs
+        lookupSheet.Cell(1, 4).Value = "الوحدات";
+        var uoms = await _mediator.Send(new ERPSystem.Application.Inventory.UnitsOfMeasure.Queries.GetUnitsOfMeasureQuery());
+        int uomIndex = 2;
+        foreach (var u in uoms)
+        {
+            lookupSheet.Cell(uomIndex++, 4).Value = u.Code;
+        }
+
+        // Hide lookupSheet
+        lookupSheet.Visibility = ClosedXML.Excel.XLWorksheetVisibility.Hidden;
+
+        // Apply validations to sheet 1
+        int maxRows = Math.Max(200, rIndex + 100);
+        for (int r = 2; r <= maxRows; r++)
+        {
+            worksheet.Cell(r, 6).CreateDataValidation().List("Lookups!$A$2:$A$6", true);
+            worksheet.Cell(r, 14).CreateDataValidation().List("Lookups!$B$2:$B$3", true);
+            worksheet.Cell(r, 15).CreateDataValidation().List("Lookups!$B$2:$B$3", true);
+            worksheet.Cell(r, 16).CreateDataValidation().List("Lookups!$B$2:$B$3", true);
+            
+            if (catIndex > 2)
+            {
+                worksheet.Cell(r, 7).CreateDataValidation().List($"Lookups!$C$2:$C${catIndex - 1}", true);
+            }
+            if (uomIndex > 2)
+            {
+                worksheet.Cell(r, 8).CreateDataValidation().List($"Lookups!$D$2:$D${uomIndex - 1}", true);
+                worksheet.Cell(r, 9).CreateDataValidation().List($"Lookups!$D$2:$D${uomIndex - 1}", true);
+            }
+        }
+
+        worksheet.Columns().AdjustToContents();
+
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+        var content = stream.ToArray();
+
+        return File(content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "ExportedItems.xlsx");
     }
 
     [HttpGet("download-lines-template")]

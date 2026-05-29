@@ -50,8 +50,14 @@ public class ParseItemsExcelCommandHandler : IRequestHandler<ParseItemsExcelComm
             var rows = worksheet.RangeUsed().RowsUsed().Skip(1); // Skip header row
             
             // Prefetch lookups to avoid N+1 queries
-            var existingItemCodes = await _context.Items.Select(i => i.ItemCode.Trim().ToLower()).ToListAsync(cancellationToken);
-            var existingBarcodes = await _context.Items.Where(i => !string.IsNullOrEmpty(i.Barcode)).Select(i => i.Barcode!.Trim().ToLower()).ToListAsync(cancellationToken);
+            var dbItems = await _context.Items
+                .Include(i => i.Category)
+                .Include(i => i.PrimaryUOM)
+                .Include(i => i.SecondaryUOM)
+                .ToDictionaryAsync(i => i.ItemCode.Trim().ToLower(), cancellationToken);
+
+            var existingItemCodes = dbItems.Keys.ToHashSet();
+            var existingBarcodes = dbItems.Values.Where(i => !string.IsNullOrEmpty(i.Barcode)).Select(i => i.Barcode!.Trim().ToLower()).ToHashSet();
             var secondaryBarcodes = await _context.ItemBarcodes.Select(b => b.Barcode.Trim().ToLower()).ToListAsync(cancellationToken);
             var allDbBarcodes = existingBarcodes.Union(secondaryBarcodes).ToHashSet();
 
@@ -114,10 +120,29 @@ public class ParseItemsExcelCommandHandler : IRequestHandler<ParseItemsExcelComm
                     else
                     {
                         var normalizedCode = dto.ItemCode.ToLower();
-                        if (existingItemCodes.Contains(normalizedCode))
+                        if (dbItems.TryGetValue(normalizedCode, out var existingItem))
                         {
-                            dto.ValidationErrors.Add($"كود الصنف '{dto.ItemCode}' موجود مسبقاً في قاعدة البيانات.");
-                            dto.IsValid = false;
+                            dto.IsUpdate = true;
+                            dto.ValidationErrors.Add("تنبيه: كود الصنف موجود مسبقاً، سيتم تحديث بيانات الصنف الحالي.");
+                            dto.ExistingNameAr = existingItem.NameAr;
+                            dto.ExistingNameEn = existingItem.NameEn;
+                            dto.ExistingBarcode = existingItem.Barcode;
+                            dto.ExistingItemType = existingItem.ItemType switch
+                            {
+                                Domain.Inventory.Enums.ItemType.RawMaterial => "مواد خام",
+                                Domain.Inventory.Enums.ItemType.FinishedProduct => "منتجات تامة",
+                                Domain.Inventory.Enums.ItemType.SparePart => "قطع غيار",
+                                Domain.Inventory.Enums.ItemType.OfficeSupply => "مستلزمات مكتبية",
+                                Domain.Inventory.Enums.ItemType.Service => "خدمات",
+                                _ => "منتجات تامة"
+                            };
+                            dto.ExistingCategoryName = existingItem.Category?.NameAr;
+                            dto.ExistingPrimaryUOMCode = existingItem.PrimaryUOM.Code;
+                            dto.ExistingSecondaryUOMCode = existingItem.SecondaryUOM?.Code;
+                            dto.ExistingConversionFactor = existingItem.ConversionFactor;
+                            dto.ExistingTrackInventory = existingItem.TrackInventory;
+                            dto.ExistingIsBatchTracked = existingItem.IsBatchTracked;
+                            dto.ExistingIsSerialTracked = existingItem.IsSerialTracked;
                         }
                         if (seenCodesInExcel.Contains(normalizedCode))
                         {
@@ -142,7 +167,8 @@ public class ParseItemsExcelCommandHandler : IRequestHandler<ParseItemsExcelComm
                     if (!string.IsNullOrEmpty(dto.Barcode))
                     {
                         var normalizedBarcode = dto.Barcode.ToLower();
-                        if (allDbBarcodes.Contains(normalizedBarcode))
+                        bool isOwnBarcode = dto.IsUpdate && dbItems.TryGetValue(dto.ItemCode.ToLower(), out var item) && item.Barcode?.ToLower() == normalizedBarcode;
+                        if (!isOwnBarcode && allDbBarcodes.Contains(normalizedBarcode))
                         {
                             dto.ValidationErrors.Add($"الباركود '{dto.Barcode}' مستخدم مسبقاً في النظام.");
                             dto.IsValid = false;

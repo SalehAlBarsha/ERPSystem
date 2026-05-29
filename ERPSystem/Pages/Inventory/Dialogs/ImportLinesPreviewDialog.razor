@@ -76,7 +76,7 @@
             }
 
             <div style="max-height: 400px; overflow-y: auto;">
-                <MudTable Items="_lines" Hover="true" Dense="true" Bordered="true" Striped="false" Elevation="0">
+                <MudTable Items="_lines" Hover="true" Dense="true" Bordered="true" Striped="false" Elevation="0" RowStyleFunc="GetRowStyle">
                     <HeaderContent>
                         <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover); width: 80px;">الحالة</MudTh>
                         <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover); width: 280px;">الصنف (ابحث بالرمز أو الاسم)</MudTh>
@@ -89,7 +89,6 @@
                         <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover); width: 200px;">الأخطاء</MudTh>
                     </HeaderContent>
                     <RowTemplate Context="row">
-                        <tr style="@(row.IsValid ? "" : "background-color: rgba(244, 67, 54, 0.08);")">
                             <MudTd>
                                 @if (row.IsValid)
                                 {
@@ -163,7 +162,6 @@
                                     <span style="color: var(--mud-palette-success); font-weight: bold;">لا توجد أخطاء</span>
                                 }
                             </MudTd>
-                        </tr>
                     </RowTemplate>
                 </MudTable>
             </div>
@@ -184,6 +182,11 @@
     private bool _isUploading = false;
     private List<EditableParsedLine>? _lines;
     private List<ItemDto> allItems = new();
+
+    private string GetRowStyle(EditableParsedLine row, int index)
+    {
+        return row.IsValid ? "" : "background-color: rgba(244, 67, 54, 0.08);";
+    }
 
     private int ValidCount => _lines?.Count(l => l.IsValid) ?? 0;
     private int InvalidCount => _lines?.Count(l => !l.IsValid) ?? 0;

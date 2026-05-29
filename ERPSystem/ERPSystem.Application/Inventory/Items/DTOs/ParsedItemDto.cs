@@ -23,4 +23,17 @@ public class ParsedItemDto
 
     public bool IsValid { get; set; } = true;
     public List<string> ValidationErrors { get; set; } = new();
+
+    public bool IsUpdate { get; set; }
+    public string ExistingNameAr { get; set; } = string.Empty;
+    public string ExistingNameEn { get; set; } = string.Empty;
+    public string? ExistingBarcode { get; set; }
+    public string ExistingItemType { get; set; } = string.Empty;
+    public string? ExistingCategoryName { get; set; }
+    public string ExistingPrimaryUOMCode { get; set; } = string.Empty;
+    public string? ExistingSecondaryUOMCode { get; set; }
+    public decimal ExistingConversionFactor { get; set; }
+    public bool ExistingTrackInventory { get; set; }
+    public bool ExistingIsBatchTracked { get; set; }
+    public bool ExistingIsSerialTracked { get; set; }
 }

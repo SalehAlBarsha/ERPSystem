@@ -8,12 +8,25 @@
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
+@inject IJSRuntime JS
 
 <MudText Typo="Typo.h4" Class="mb-4">الأصناف</MudText>
 
 <MudPaper Elevation="2" Class="pa-4 mb-4">
     <div class="d-flex align-center gap-3 flex-wrap">
         <MudText Typo="Typo.h6">إدارة الأصناف</MudText>
+        @if (selectedItems.Any())
+        {
+            <div class="d-flex align-center gap-2 pa-1 px-3 ml-4" style="background-color: var(--mud-palette-background-grey); border-radius: 8px; border: 1px solid var(--mud-palette-primary);">
+                <MudText Typo="Typo.subtitle2" Class="font-weight-bold">تم تحديد @selectedItems.Count صنف:</MudText>
+                <AuthorizeView Policy="Items.Edit" Context="authContext">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="OpenBulkEdit">تعديل مجمع</MudButton>
+                </AuthorizeView>
+                <AuthorizeView Policy="Items.Delete" Context="authContext">
+                    <MudButton Variant="Variant.Filled" Color="Color.Error" StartIcon="@Icons.Material.Filled.Archive" Size="Size.Small" OnClick="BulkArchive">أرشفة مجمعة</MudButton>
+                </AuthorizeView>
+            </div>
+        }
         <MudSpacer />
         <MudTextField @bind-Value="searchString" Placeholder="بحث بالكود، الاسم، الباركود..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Style="max-width:300px;" Immediate="true" Clearable="true" OnKeyDown="OnSearch" />
         <MudSelect T="int?" @bind-Value="filterCategoryId" Label="التصنيف" Style="max-width:200px;" Clearable="true" Variant="Variant.Outlined" Dense="true">
@@ -23,6 +36,7 @@
             }
         </MudSelect>
         <AuthorizeView Policy="Items.Create" Context="authContext">
+            <MudButton Variant="Variant.Outlined" Color="Color.Info" OnClick="ExportToExcel" StartIcon="@Icons.Material.Filled.FileDownload" Class="me-2">تصدير للأكسل (تحديث مجمع)</MudButton>
             <MudButton Variant="Variant.Outlined" Color="Color.Secondary" OnClick="OpenImportExcel" StartIcon="@Icons.Material.Filled.FileUpload" Class="me-2">رفع من Excel</MudButton>
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OpenAdd" StartIcon="@Icons.Material.Filled.Add">إضافة صنف</MudButton>
         </AuthorizeView>
@@ -39,7 +53,7 @@ else if (items == null || !items.Any())
 }
 else
 {
-    <MudTable Items="@items" Hover="true" Striped="true" Elevation="2" Dense="true">
+    <MudTable Items="@items" Hover="true" Striped="true" Elevation="2" Dense="true" MultiSelection="true" @bind-SelectedItems="selectedItems">
         <HeaderContent>
             <MudTh>الكود</MudTh>
             <MudTh>الاسم</MudTh>
@@ -183,6 +197,7 @@ else
     private bool loading = true, dialogVisible = false, isEdit = false, saving = false;
     private string searchString = "";
     private int? filterCategoryId;
+    private HashSet<ItemDto> selectedItems = new();
     private ItemModel model = new();
     private DialogOptions dialogOptions = new() { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Large, FullWidth = true };
 
@@ -233,6 +248,7 @@ else
     private async Task LoadData()
     {
         loading = true;
+        selectedItems.Clear();
         try
         {
             var url = "api/inventory/items";
@@ -341,5 +357,73 @@ else
         var parameters = new DialogParameters { ["Item"] = item };
         var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
         await DialogService.ShowAsync<BarcodePrintDialog>("طباعة الباركود", parameters, options);
+    }
+
+    private async Task OpenBulkEdit()
+    {
+        if (!selectedItems.Any()) return;
+        var parameters = new DialogParameters { ["Ids"] = selectedItems.Select(i => i.Id).ToList() };
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<BulkEditItemsDialog>("تعديل مجمع للأصناف", parameters, options);
+        var result = await dialog.Result;
+        if (!result.Canceled)
+        {
+            await LoadData();
+        }
+    }
+
+    private async Task BulkArchive()
+    {
+        if (!selectedItems.Any()) return;
+        bool? confirm = await DialogService.ShowMessageBoxAsync(
+            "أرشفة مجمعة", 
+            $"هل أنت متأكد من أرشفة {selectedItems.Count} صنف محدد؟ سيتم إيقاف تفعيلها في النظام ولن تظهر في فواتير البيع أو الشراء.", 
+            yesText: "نعم، أرشفة", 
+            cancelText: "إلغاء");
+            
+        if (confirm == true)
+        {
+            try
+            {
+                var command = new BulkArchiveItemsCommand { Ids = selectedItems.Select(i => i.Id).ToList() };
+                var response = await Http.PostAsJsonAsync("api/inventory/items/bulk-archive", command);
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add($"تم أرشفة {selectedItems.Count} صنف بنجاح.", Severity.Success);
+                    await LoadData();
+                }
+                else
+                {
+                    var errorText = await response.Content.ReadAsStringAsync();
+                    Snackbar.Add($"فشل الأرشفة المجمعة: {errorText}", Severity.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+            }
+        }
+    }
+
+    private async Task ExportToExcel()
+    {
+        try
+        {
+            var response = await Http.GetAsync("api/Items/export-excel");
+            if (response.IsSuccessStatusCode)
+            {
+                var fileBytes = await response.Content.ReadAsByteArrayAsync();
+                await JS.InvokeVoidAsync("downloadFileFromByteArray", "ItemsData.xlsx", fileBytes);
+                Snackbar.Add("تم تصدير الأصناف بنجاح. يمكنك تعديلها وإعادة رفعها لتحديثها.", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add("فشل تصدير الأصناف.", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"حدث خطأ أثناء التصدير: {ex.Message}", Severity.Error);
+        }
     }
 }

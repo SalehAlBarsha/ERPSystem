@@ -101,30 +101,54 @@ public class ImportItemsBulkCommandHandler : IRequestHandler<ImportItemsBulkComm
                         }
                     }
 
-                    // 3. Create Item
-                    var newItem = new Item
-                    {
-                        ItemCode = itemDto.ItemCode.Trim(),
-                        NameAr = itemDto.NameAr.Trim(),
-                        NameEn = itemDto.NameEn.Trim(),
-                        Description = itemDto.Description?.Trim(),
-                        Barcode = string.IsNullOrWhiteSpace(itemDto.Barcode) ? null : itemDto.Barcode.Trim(),
-                        ItemType = MapItemType(itemDto.ItemType),
-                        CategoryId = categoryId,
-                        PrimaryUOMId = primaryUOMId,
-                        SecondaryUOMId = secondaryUOMId,
-                        ConversionFactor = itemDto.ConversionFactor,
-                        ReorderPoint = itemDto.ReorderPoint,
-                        ReorderQuantity = itemDto.ReorderQuantity,
-                        MaxStock = itemDto.MaxStock,
-                        TrackInventory = itemDto.TrackInventory,
-                        IsBatchTracked = itemDto.IsBatchTracked,
-                        IsSerialTracked = itemDto.IsSerialTracked,
-                        IsActive = true,
-                        CreatedAt = DateTime.UtcNow
-                    };
+                    // 3. Create or Update Item
+                    var existingItem = await _context.Items
+                        .FirstOrDefaultAsync(i => i.ItemCode == itemDto.ItemCode.Trim(), cancellationToken);
 
-                    _context.Items.Add(newItem);
+                    if (existingItem != null)
+                    {
+                        existingItem.NameAr = itemDto.NameAr.Trim();
+                        existingItem.NameEn = itemDto.NameEn.Trim();
+                        existingItem.Description = itemDto.Description?.Trim();
+                        existingItem.Barcode = string.IsNullOrWhiteSpace(itemDto.Barcode) ? null : itemDto.Barcode.Trim();
+                        existingItem.ItemType = MapItemType(itemDto.ItemType);
+                        existingItem.CategoryId = categoryId;
+                        existingItem.PrimaryUOMId = primaryUOMId;
+                        existingItem.SecondaryUOMId = secondaryUOMId;
+                        existingItem.ConversionFactor = itemDto.ConversionFactor;
+                        existingItem.ReorderPoint = itemDto.ReorderPoint;
+                        existingItem.ReorderQuantity = itemDto.ReorderQuantity;
+                        existingItem.MaxStock = itemDto.MaxStock;
+                        existingItem.TrackInventory = itemDto.TrackInventory;
+                        existingItem.IsBatchTracked = itemDto.IsBatchTracked;
+                        existingItem.IsSerialTracked = itemDto.IsSerialTracked;
+                        existingItem.UpdatedAt = DateTime.UtcNow;
+                    }
+                    else
+                    {
+                        var newItem = new Item
+                        {
+                            ItemCode = itemDto.ItemCode.Trim(),
+                            NameAr = itemDto.NameAr.Trim(),
+                            NameEn = itemDto.NameEn.Trim(),
+                            Description = itemDto.Description?.Trim(),
+                            Barcode = string.IsNullOrWhiteSpace(itemDto.Barcode) ? null : itemDto.Barcode.Trim(),
+                            ItemType = MapItemType(itemDto.ItemType),
+                            CategoryId = categoryId,
+                            PrimaryUOMId = primaryUOMId,
+                            SecondaryUOMId = secondaryUOMId,
+                            ConversionFactor = itemDto.ConversionFactor,
+                            ReorderPoint = itemDto.ReorderPoint,
+                            ReorderQuantity = itemDto.ReorderQuantity,
+                            MaxStock = itemDto.MaxStock,
+                            TrackInventory = itemDto.TrackInventory,
+                            IsBatchTracked = itemDto.IsBatchTracked,
+                            IsSerialTracked = itemDto.IsSerialTracked,
+                            IsActive = true,
+                            CreatedAt = DateTime.UtcNow
+                        };
+                        _context.Items.Add(newItem);
+                    }
                     result.ImportedCount++;
                 }
                 catch (Exception ex)

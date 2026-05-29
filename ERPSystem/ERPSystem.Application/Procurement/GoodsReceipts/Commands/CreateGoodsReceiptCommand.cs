@@ -37,6 +37,9 @@ public class CreateGoodsReceiptCommandHandler : IRequestHandler<CreateGoodsRecei
 
         foreach (var l in request.Lines)
         {
+            if (l.ItemId <= 0)
+                throw new Exception("يرجى اختيار الصنف لجميع البنود المضافة.");
+
             var item = await _context.Items.FindAsync(new object[] { l.ItemId }, cancellationToken)
                 ?? throw new Exception($"الصنف ذو الرقم {l.ItemId} غير موجود.");
 
@@ -47,8 +50,23 @@ public class CreateGoodsReceiptCommandHandler : IRequestHandler<CreateGoodsRecei
         var settings = await _context.ProcurementSettings.FirstOrDefaultAsync(cancellationToken);
         string prefix = settings?.GoodsReceiptPrefix ?? "GR-";
         
-        var count = await _context.GoodsReceipts.CountAsync(cancellationToken);
-        string newNumber = $"{prefix}{DateTime.Now:yyyyMMdd}-{(count + 1):D4}";
+        var todayStr = DateTime.Now.ToString("yyyyMMdd");
+        var lastReceipt = await _context.GoodsReceipts
+            .Where(r => r.ReceiptNumber.StartsWith($"{prefix}{todayStr}-"))
+            .OrderByDescending(r => r.ReceiptNumber)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        int nextSeq = 1;
+        if (lastReceipt != null)
+        {
+            var parts = lastReceipt.ReceiptNumber.Split('-');
+            var seqStr = parts[^1];
+            if (int.TryParse(seqStr, out var lastSeq))
+            {
+                nextSeq = lastSeq + 1;
+            }
+        }
+        string newNumber = $"{prefix}{todayStr}-{nextSeq:D4}";
 
         var gr = new GoodsReceipt
         {

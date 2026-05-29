@@ -1,0 +1,200 @@
+@using ERPSystem.Application.Inventory.Items.Commands
+@using ERPSystem.Application.Inventory.ItemCategories.DTOs
+@using ERPSystem.Application.Inventory.UnitsOfMeasure.DTOs
+@using ERPSystem.Domain.Inventory.Enums
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <div class="d-flex align-center justify-between">
+            <MudText Typo="Typo.h6">تعديل مجمع للأصناف المحددة (@Ids.Count صنف)</MudText>
+            <MudIconButton Icon="@Icons.Material.Filled.Close" Color="Color.Default" OnClick="Cancel" Size="Size.Small" />
+        </div>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="form">
+            <MudGrid>
+                <!-- Category -->
+                <MudItem xs="12" md="6" Class="d-flex align-center gap-2">
+                    <MudCheckBox @bind-Value="Model.UpdateCategoryId" Color="Color.Primary" Label="تحديث التصنيف" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudSelect T="int?" @bind-Value="Model.CategoryId" Label="التصنيف الجديد" Variant="Variant.Outlined" Clearable="true" Disabled="!Model.UpdateCategoryId" Dense="true">
+                        @foreach (var cat in flatCategories)
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)cat.Id)">@cat.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+
+                <!-- Item Type -->
+                <MudItem xs="12" md="6" Class="d-flex align-center gap-2">
+                    <MudCheckBox @bind-Value="Model.UpdateItemType" Color="Color.Primary" Label="تحديث نوع الصنف" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudSelect T="ItemType" @bind-Value="Model.ItemType" Label="النوع الجديد" Variant="Variant.Outlined" Disabled="!Model.UpdateItemType" Dense="true">
+                        <MudSelectItem T="ItemType" Value="ItemType.RawMaterial">مواد خام</MudSelectItem>
+                        <MudSelectItem T="ItemType" Value="ItemType.FinishedProduct">منتجات تامة</MudSelectItem>
+                        <MudSelectItem T="ItemType" Value="ItemType.SparePart">قطع غيار</MudSelectItem>
+                        <MudSelectItem T="ItemType" Value="ItemType.OfficeSupply">مستلزمات مكتبية</MudSelectItem>
+                        <MudSelectItem T="ItemType" Value="ItemType.Service">خدمات</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+
+                <!-- Primary UOM -->
+                <MudItem xs="12" md="6" Class="d-flex align-center gap-2">
+                    <MudCheckBox @bind-Value="Model.UpdatePrimaryUOMId" Color="Color.Primary" Label="تحديث وحدة القياس الأساسية" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudSelect T="int" @bind-Value="Model.PrimaryUOMId" Label="الوحدة الأساسية الجديدة" Variant="Variant.Outlined" Disabled="!Model.UpdatePrimaryUOMId" Dense="true">
+                        @foreach (var uom in uoms)
+                        {
+                            <MudSelectItem T="int" Value="@uom.Id">@uom.NameAr (@uom.Code)</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+
+                <!-- Secondary UOM -->
+                <MudItem xs="12" md="6" Class="d-flex align-center gap-2">
+                    <MudCheckBox @bind-Value="Model.UpdateSecondaryUOMId" Color="Color.Primary" Label="تحديث وحدة القياس الثانوية" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudSelect T="int?" @bind-Value="Model.SecondaryUOMId" Label="الوحدة الثانوية الجديدة" Variant="Variant.Outlined" Clearable="true" Disabled="!Model.UpdateSecondaryUOMId" Dense="true">
+                        @foreach (var uom in uoms)
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)uom.Id)">@uom.NameAr (@uom.Code)</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+
+                <!-- Track Inventory -->
+                <MudItem xs="12" md="6" Class="d-flex align-center gap-2">
+                    <MudCheckBox @bind-Value="Model.UpdateTrackInventory" Color="Color.Primary" Label="تحديث حالة تتبع المخزون" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudSwitch @bind-Value="Model.TrackInventory" Label="تتبع المخزون" Color="Color.Primary" Disabled="!Model.UpdateTrackInventory" />
+                </MudItem>
+
+                <!-- Batch Tracked -->
+                <MudItem xs="12" md="6" Class="d-flex align-center gap-2">
+                    <MudCheckBox @bind-Value="Model.UpdateIsBatchTracked" Color="Color.Primary" Label="تحديث حالة تتبع الدفعات" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudSwitch @bind-Value="Model.IsBatchTracked" Label="تتبع بالدفعات" Color="Color.Primary" Disabled="!Model.UpdateIsBatchTracked" />
+                </MudItem>
+
+                <!-- Serial Tracked -->
+                <MudItem xs="12" md="6" Class="d-flex align-center gap-2">
+                    <MudCheckBox @bind-Value="Model.UpdateIsSerialTracked" Color="Color.Primary" Label="تحديث حالة تتبع السيريال" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudSwitch @bind-Value="Model.IsSerialTracked" Label="تتبع بالسيريال" Color="Color.Primary" Disabled="!Model.UpdateIsSerialTracked" />
+                </MudItem>
+
+                <!-- Active -->
+                <MudItem xs="12" md="6" Class="d-flex align-center gap-2">
+                    <MudCheckBox @bind-Value="Model.UpdateIsActive" Color="Color.Primary" Label="تحديث حالة النشاط" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudSwitch @bind-Value="Model.IsActive" Label="نشط" Color="Color.Primary" Disabled="!Model.UpdateIsActive" />
+                </MudItem>
+            </MudGrid>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">إلغاء</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Submit" Disabled="@_processing">
+            @if (_processing) { <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" /> }
+            حفظ التغييرات
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public List<int> Ids { get; set; } = new();
+
+    private MudForm form = default!;
+    private bool _processing = false;
+    private BulkUpdateItemsCommand Model = new();
+
+    private List<UnitOfMeasureDto> uoms = new();
+    private List<FlatCategory> flatCategories = new();
+
+    private class FlatCategory { public int Id { get; set; } public string NameAr { get; set; } = ""; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Model.Ids = Ids;
+        try
+        {
+            uoms = await Http.GetFromJsonAsync<List<UnitOfMeasureDto>>("api/inventory/units-of-measure") ?? new();
+            var cats = await Http.GetFromJsonAsync<List<ItemCategoryDto>>("api/inventory/item-categories") ?? new();
+            void FlattenCategories(List<ItemCategoryDto> list, string prefix)
+            {
+                foreach (var c in list)
+                {
+                    flatCategories.Add(new FlatCategory { Id = c.Id, NameAr = prefix + c.NameAr });
+                    FlattenCategories(c.SubCategories, prefix + "  ← ");
+                }
+            }
+            FlattenCategories(cats, "");
+            
+            // Set some default values
+            if (uoms.Any())
+            {
+                Model.PrimaryUOMId = uoms.First().Id;
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في تحميل البيانات الأساسية: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task Submit()
+    {
+        if (Model.UpdateIsBatchTracked && Model.UpdateIsSerialTracked && Model.IsBatchTracked && Model.IsSerialTracked)
+        {
+            Snackbar.Add("لا يمكن تفعيل تتبع الدفعات وتتبع الأرقام التسلسلية معاً لنفس الأصناف.", Severity.Error);
+            return;
+        }
+
+        bool hasAnyUpdate = Model.UpdateCategoryId || Model.UpdateItemType || Model.UpdatePrimaryUOMId || 
+                            Model.UpdateSecondaryUOMId || Model.UpdateTrackInventory || Model.UpdateIsBatchTracked || 
+                            Model.UpdateIsSerialTracked || Model.UpdateIsActive;
+
+        if (!hasAnyUpdate)
+        {
+            Snackbar.Add("يرجى تحديد حقل واحد على الأقل لتحديثه.", Severity.Warning);
+            return;
+        }
+
+        _processing = true;
+        try
+        {
+            var response = await Http.PostAsJsonAsync("api/inventory/items/bulk-update", Model);
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم تعديل الأصناف المحددة بنجاح.", Severity.Success);
+                MudDialog.Close(DialogResult.Ok(true));
+            }
+            else
+            {
+                var errorText = await response.Content.ReadAsStringAsync();
+                Snackbar.Add($"فشل التعديل المجمع: {errorText}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _processing = false;
+        }
+    }
+}
