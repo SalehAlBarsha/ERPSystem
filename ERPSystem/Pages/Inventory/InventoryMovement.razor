@@ -16,6 +16,7 @@
 @inject NavigationManager Nav
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
+@implements IDisposable
 
 <MudText Typo="Typo.h4" Class="mb-4">@pageTitle</MudText>
 
@@ -294,7 +295,24 @@ else
         public List<InventoryMovementLineInput> Lines { get; set; } = new();
     }
 
+    protected override async Task OnInitializedAsync()
+    {
+        Nav.LocationChanged += OnLocationChanged;
+        try
+        {
+            warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses") ?? new();
+            vendors = await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors") ?? new();
+            customers = await Http.GetFromJsonAsync<List<CustomerDto>>("api/Customers") ?? new();
+        }
+        catch { }
+    }
+
     protected override async Task OnParametersSetAsync()
+    {
+        await HandleRouteTransition();
+    }
+
+    private async Task HandleRouteTransition()
     {
         var path = Nav.Uri.ToLower();
         if (path.Contains("goods-receipt")) { movementType = MovementType.GoodsReceipt; pageTitle = "أذونات الاستلام"; }
@@ -305,16 +323,21 @@ else
         else if (path.Contains("sales-return")) { movementType = MovementType.SalesReturn; pageTitle = "مرتد المبيعات"; }
         else if (path.Contains("opening-balance")) { movementType = MovementType.OpeningBalance; pageTitle = "الأرصدة الافتتاحية"; }
 
-        try
-        {
-            warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses") ?? new();
-            if (movementType is MovementType.PurchaseReturn or MovementType.GoodsReceipt)
-                vendors = await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors") ?? new();
-            if (movementType == MovementType.SalesReturn)
-                customers = await Http.GetFromJsonAsync<List<CustomerDto>>("api/Customers") ?? new();
-        } catch { }
-
         await LoadData();
+    }
+
+    private async void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        await InvokeAsync(async () =>
+        {
+            await HandleRouteTransition();
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose()
+    {
+        Nav.LocationChanged -= OnLocationChanged;
     }
 
     private async Task LoadData()
