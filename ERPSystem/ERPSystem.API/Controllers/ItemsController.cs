@@ -126,7 +126,9 @@ public class ItemsController : ControllerBase
                         ItemName = matchedItem.NameAr,
                         Quantity = qty,
                         UnitPrice = price,
-                        Notes = notesCell
+                        Notes = notesCell,
+                        IsBatchTracked = matchedItem.IsBatchTracked,
+                        IsSerialTracked = matchedItem.IsSerialTracked
                     });
                 }
                 else
@@ -138,7 +140,9 @@ public class ItemsController : ControllerBase
                         ItemName = "صنف غير معروف",
                         Quantity = qty,
                         UnitPrice = price,
-                        Notes = notesCell
+                        Notes = notesCell,
+                        IsBatchTracked = false,
+                        IsSerialTracked = false
                     });
                 }
             }

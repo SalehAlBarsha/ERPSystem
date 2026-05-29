@@ -86,5 +86,7 @@ public class ParsedLineDto
     public decimal Quantity { get; set; }
     public decimal UnitPrice { get; set; }
     public string Notes { get; set; } = string.Empty;
+    public bool IsBatchTracked { get; set; }
+    public bool IsSerialTracked { get; set; }
 }
 
