@@ -212,4 +212,85 @@ public class EmployeesController : ControllerBase
         var fileContent = await _mediator.Send(query);
         return File(fileContent, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Employees.xlsx");
     }
+
+    [HttpGet("download-template")]
+    [Authorize(Policy = "Employees.Create")]
+    public async Task<IActionResult> DownloadTemplate()
+    {
+        using var workbook = new ClosedXML.Excel.XLWorkbook();
+        var worksheet = workbook.Worksheets.Add("الموظفين");
+
+        // Write headers
+        worksheet.Cell(1, 1).Value = "الرقم الوظيفي";
+        worksheet.Cell(1, 2).Value = "الاسم الأول (عربي)";
+        worksheet.Cell(1, 3).Value = "اسم العائلة (عربي)";
+        worksheet.Cell(1, 4).Value = "الاسم الأول (إنجليزي)";
+        worksheet.Cell(1, 5).Value = "اسم العائلة (إنجليزي)";
+        worksheet.Cell(1, 6).Value = "القسم";
+        worksheet.Cell(1, 7).Value = "المسمى الوظيفي";
+        worksheet.Cell(1, 8).Value = "تاريخ التعيين";
+        worksheet.Cell(1, 9).Value = "الراتب الأساسي";
+
+        // Style headers
+        var headerRange = worksheet.Range("A1:I1");
+        headerRange.Style.Font.Bold = true;
+        headerRange.Style.Fill.BackgroundColor = ClosedXML.Excel.XLColor.FromHtml("#4F81BD");
+        headerRange.Style.Font.FontColor = ClosedXML.Excel.XLColor.White;
+
+        // Sample row
+        worksheet.Cell(2, 1).Value = "EMP-001";
+        worksheet.Cell(2, 2).Value = "صالح";
+        worksheet.Cell(2, 3).Value = "الباشا";
+        worksheet.Cell(2, 4).Value = "Saleh";
+        worksheet.Cell(2, 5).Value = "Al-Basha";
+        worksheet.Cell(2, 6).Value = "المبيعات";
+        worksheet.Cell(2, 7).Value = "مدير المبيعات";
+        worksheet.Cell(2, 8).Value = "2026-01-01";
+        worksheet.Cell(2, 9).Value = 5000;
+
+        // Create Lookups sheet for Dropdown values
+        var lookupSheet = workbook.Worksheets.Add("Lookups");
+
+        // Col A: Departments (NameAr)
+        lookupSheet.Cell(1, 1).Value = "الأقسام";
+        var depts = await _mediator.Send(new ERPSystem.Application.HR.Departments.Queries.GetDepartmentsQuery());
+        int deptIndex = 2;
+        foreach (var dept in depts)
+        {
+            lookupSheet.Cell(deptIndex++, 1).Value = dept.NameAr;
+        }
+
+        // Col B: Positions (TitleAr)
+        lookupSheet.Cell(1, 2).Value = "المسميات الوظيفية";
+        var positions = await _mediator.Send(new ERPSystem.Application.HR.Positions.Queries.GetPositionsQuery());
+        int posIndex = 2;
+        foreach (var pos in positions)
+        {
+            lookupSheet.Cell(posIndex++, 2).Value = pos.TitleAr;
+        }
+
+        // Hide lookupSheet
+        lookupSheet.Visibility = ClosedXML.Excel.XLWorksheetVisibility.Hidden;
+
+        // Apply validations to sheet 1
+        for (int r = 2; r <= 100; r++)
+        {
+            if (deptIndex > 2)
+            {
+                worksheet.Cell(r, 6).CreateDataValidation().List($"Lookups!$A$2:$A${deptIndex - 1}", true);
+            }
+            if (posIndex > 2)
+            {
+                worksheet.Cell(r, 7).CreateDataValidation().List($"Lookups!$B$2:$B${posIndex - 1}", true);
+            }
+        }
+
+        worksheet.Columns().AdjustToContents();
+
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+        var content = stream.ToArray();
+
+        return File(content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "EmployeesTemplate.xlsx");
+    }
 }

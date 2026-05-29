@@ -1,0 +1,267 @@
+@using ERPSystem.Application.Inventory.ItemCategories.DTOs
+@using ERPSystem.Application.Inventory.ItemCategories.Commands
+@using System.IO
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+
+<MudDialog MaxWidth="MaxWidth.Large" FullWidth="true">
+    <TitleContent>
+        <div class="d-flex align-center justify-space-between w-100">
+            <div class="d-flex align-center">
+                <MudIcon Icon="@Icons.Material.Filled.FileUpload" Class="mr-2 text-primary" Size="Size.Large" />
+                <MudText Typo="Typo.h5" Class="font-weight-bold" Style="margin-right: 8px;">معاينة واستيراد تصنيفات الأصناف من ملف Excel</MudText>
+            </div>
+            <MudIconButton Icon="@Icons.Material.Filled.Close" OnClick="Cancel" Size="Size.Medium" />
+        </div>
+    </TitleContent>
+    <DialogContent>
+        @if (_isUploading)
+        {
+            <div class="d-flex flex-column align-center justify-center my-8">
+                <MudProgressCircular Color="Color.Primary" Size="Size.Large" Indeterminate="true" Class="mb-3" />
+                <MudText Typo="Typo.body1" Class="text-secondary font-weight-bold">جاري تحميل وتحليل الملف...</MudText>
+            </div>
+        }
+        else if (_parsedCategories == null)
+        {
+            <div class="d-flex flex-column align-center justify-center my-8 p-6" style="border: 2px dashed var(--mud-palette-divider); border-radius: 12px; background-color: var(--mud-palette-background-grey);">
+                <MudIcon Icon="@Icons.Material.Filled.CloudUpload" Size="Size.Large" Color="Color.Secondary" Class="mb-4" Style="font-size: 3rem;" />
+                <MudText Typo="Typo.h6" Class="mb-2 font-weight-bold">قم باختيار ملف إكسيل للبدء</MudText>
+                <MudText Typo="Typo.body2" Class="text-secondary mb-4">يجب أن يحتوي الملف على الأعمدة المطلوبة: كود التصنيف، الاسم العربي، الاسم الإنجليزي، كود الأب (اختياري).</MudText>
+                <div class="d-flex gap-4">
+                    <MudFileUpload T="IBrowserFile" FilesChanged="OnFileUploaded" Accept=".xlsx">
+                        <ActivatorContent>
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.AttachFile">
+                                اختر الملف (.xlsx)
+                            </MudButton>
+                        </ActivatorContent>
+                    </MudFileUpload>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Download" OnClick="DownloadTemplate">
+                        تحميل الملف النموذج
+                    </MudButton>
+                </div>
+            </div>
+        }
+        else
+        {
+            <!-- Statistics Banner -->
+            <div class="d-flex justify-space-between align-center mb-4 p-4" style="background-color: var(--mud-palette-background-grey); border-radius: 8px; border-right: 4px solid var(--mud-palette-primary);">
+                <div class="d-flex gap-4">
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Label="true">إجمالي الأسطر: @_parsedCategories.Count</MudChip>
+                    <MudChip T="string" Color="Color.Success" Variant="Variant.Filled" Icon="@Icons.Material.Filled.Check" Label="true">صالحة للاستيراد: @ValidCount</MudChip>
+                    <MudChip T="string" Color="Color.Error" Variant="Variant.Filled" Icon="@Icons.Material.Filled.Error" Label="true">تحتوي على أخطاء: @InvalidCount</MudChip>
+                </div>
+                <div class="d-flex gap-2">
+                    <MudFileUpload T="IBrowserFile" FilesChanged="OnFileUploaded" Accept=".xlsx">
+                        <ActivatorContent>
+                            <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Refresh">
+                                رفع ملف آخر
+                            </MudButton>
+                        </ActivatorContent>
+                    </MudFileUpload>
+                    <MudButton Variant="Variant.Text" Color="Color.Info" StartIcon="@Icons.Material.Filled.Download" OnClick="DownloadTemplate">
+                        تحميل النموذج
+                    </MudButton>
+                </div>
+            </div>
+
+            @if (InvalidCount > 0)
+            {
+                <MudAlert Severity="Severity.Error" Variant="Variant.Filled" Class="mb-4" Style="border-radius: 8px;">
+                    الملف يحتوي على بيانات غير صحيحة. يرجى تصحيح الأخطاء الموضحة باللون الأحمر في الجدول أدناه وإعادة رفع الملف. زر الاستيراد معطل حتى يتم تصحيح كافة البيانات.
+                </MudAlert>
+            }
+            else
+            {
+                <MudAlert Severity="Severity.Success" Variant="Variant.Filled" Class="mb-4" Style="border-radius: 8px;">
+                    تم التحقق من جميع البيانات بنجاح وهي جاهزة للاستيراد الآمن. اضغط على زر تأكيد للاستيراد.
+                </MudAlert>
+            }
+
+            <div style="max-height: 450px; overflow-y: auto;">
+                <MudTable Items="_parsedCategories" Hover="true" Dense="true" Bordered="true" Striped="false" Elevation="0">
+                    <HeaderContent>
+                        <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">الحالة</MudTh>
+                        <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">كود التصنيف</MudTh>
+                        <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">الاسم العربي</MudTh>
+                        <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">الاسم الانجليزي</MudTh>
+                        <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">كود الأب</MudTh>
+                        <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">نشط؟</MudTh>
+                        <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">تفاصيل الخطأ</MudTh>
+                    </HeaderContent>
+                    <RowTemplate Context="cat">
+                        <tr style="@(cat.IsValid ? "" : "background-color: rgba(244, 67, 54, 0.1);")">
+                            <MudTd>
+                                @if (cat.IsValid)
+                                {
+                                    <MudChip T="string" Color="Color.Success" Size="Size.Small" Variant="Variant.Filled">صحيح</MudChip>
+                                }
+                                else
+                                {
+                                    <MudChip T="string" Color="Color.Error" Size="Size.Small" Variant="Variant.Filled">خطأ</MudChip>
+                                }
+                            </MudTd>
+                            <MudTd Class="font-weight-bold">@cat.Code</MudTd>
+                            <MudTd>@cat.NameAr</MudTd>
+                            <MudTd>@cat.NameEn</MudTd>
+                            <MudTd>@cat.ParentCode</MudTd>
+                            <MudTd>
+                                @if (cat.IsActive)
+                                {
+                                    <span style="color: var(--mud-palette-success); font-weight: bold;">نعم</span>
+                                }
+                                else
+                                {
+                                    <span style="color: var(--mud-palette-text-disabled);">لا</span>
+                                }
+                            </MudTd>
+                            <MudTd>
+                                @if (cat.ValidationErrors.Any())
+                                {
+                                    <div class="d-flex flex-column gap-1">
+                                        @foreach (var err in cat.ValidationErrors)
+                                        {
+                                            <span style="color: var(--mud-palette-error); font-size: 0.8rem; font-weight: bold;">❌ @err</span>
+                                        }
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span style="color: var(--mud-palette-success);">لا يوجد أخطاء</span>
+                                }
+                            </MudTd>
+                        </tr>
+                    </RowTemplate>
+                </MudTable>
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Variant="Variant.Text">إلغاء</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="ImportCategories" Disabled="@(_parsedCategories == null || InvalidCount > 0 || _isImporting)">
+            @if (_isImporting)
+            {
+                <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" />
+                <span class="ms-2">جاري الاستيراد...</span>
+            }
+            else
+            {
+                <span>تأكيد واستيراد التصنيفات</span>
+            }
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+
+    private bool _isUploading = false;
+    private bool _isImporting = false;
+    private List<ParsedItemCategoryDto>? _parsedCategories;
+
+    private int ValidCount => _parsedCategories?.Count(c => c.IsValid) ?? 0;
+    private int InvalidCount => _parsedCategories?.Count(c => !c.IsValid) ?? 0;
+
+    private async Task DownloadTemplate()
+    {
+        try
+        {
+            var response = await Http.GetAsync("api/inventory/item-categories/download-template");
+            if (response.IsSuccessStatusCode)
+            {
+                var fileBytes = await response.Content.ReadAsByteArrayAsync();
+                await JS.InvokeVoidAsync("downloadFileFromByteArray", "ItemCategoriesTemplate.xlsx", fileBytes);
+                Snackbar.Add("تم تحميل ملف النموذج بنجاح.", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add("فشل تحميل ملف النموذج.", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"حدث خطأ أثناء تحميل النموذج: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task OnFileUploaded(IBrowserFile file)
+    {
+        if (file == null) return;
+        _isUploading = true;
+        _parsedCategories = null;
+
+        try
+        {
+            using var content = new MultipartFormDataContent();
+            using var stream = file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024); // 10MB
+            using var streamContent = new StreamContent(stream);
+            streamContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(file.ContentType ?? "application/octet-stream");
+            content.Add(streamContent, "file", file.Name);
+
+            var response = await Http.PostAsync("api/inventory/item-categories/parse-excel", content);
+            if (response.IsSuccessStatusCode)
+            {
+                _parsedCategories = await response.Content.ReadFromJsonAsync<List<ParsedItemCategoryDto>>();
+                Snackbar.Add("تم تحليل ملف التصنيفات بنجاح، يرجى مراجعة الجدول.", Severity.Success);
+            }
+            else
+            {
+                var errorText = await response.Content.ReadAsStringAsync();
+                Snackbar.Add($"فشل تحليل الملف: {errorText}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ أثناء معالجة الملف: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isUploading = false;
+        }
+    }
+
+    private async Task ImportCategories()
+    {
+        if (_parsedCategories == null || InvalidCount > 0) return;
+        _isImporting = true;
+
+        try
+        {
+            var response = await Http.PostAsJsonAsync("api/inventory/item-categories/import-bulk", _parsedCategories);
+            if (response.IsSuccessStatusCode)
+            {
+                var result = await response.Content.ReadFromJsonAsync<ImportItemCategoriesResult>();
+                if (result != null && result.Success)
+                {
+                    Snackbar.Add($"تم استيراد {result.ImportedCount} تصنيف بنجاح.", Severity.Success);
+                    MudDialog.Close(DialogResult.Ok(true));
+                }
+                else if (result != null)
+                {
+                    Snackbar.Add($"تم استيراد {result.ImportedCount} تصنيف مع وجود بعض الأخطاء.", Severity.Warning);
+                    foreach (var err in result.Errors)
+                    {
+                        Snackbar.Add(err, Severity.Error);
+                    }
+                    MudDialog.Close(DialogResult.Ok(true));
+                }
+            }
+            else
+            {
+                var errorText = await response.Content.ReadAsStringAsync();
+                Snackbar.Add($"حدث خطأ أثناء الاستيراد: {errorText}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ أثناء استيراد التصنيفات: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isImporting = false;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

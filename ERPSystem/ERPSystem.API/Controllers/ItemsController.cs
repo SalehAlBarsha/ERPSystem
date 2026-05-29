@@ -278,6 +278,177 @@ public class ItemsController : ControllerBase
             return BadRequest(new { Error = ex.Message });
         }
     }
+
+    [HttpGet("download-template")]
+    [Authorize]
+    public async Task<IActionResult> DownloadTemplate()
+    {
+        using var workbook = new ClosedXML.Excel.XLWorkbook();
+        var worksheet = workbook.Worksheets.Add("الأصناف");
+
+        // Write headers
+        worksheet.Cell(1, 1).Value = "كود الصنف";
+        worksheet.Cell(1, 2).Value = "الاسم العربي";
+        worksheet.Cell(1, 3).Value = "الاسم الانجليزي";
+        worksheet.Cell(1, 4).Value = "الوصف";
+        worksheet.Cell(1, 5).Value = "الباركود";
+        worksheet.Cell(1, 6).Value = "النوع";
+        worksheet.Cell(1, 7).Value = "القسم";
+        worksheet.Cell(1, 8).Value = "وحدة القياس الأساسية";
+        worksheet.Cell(1, 9).Value = "وحدة القياس الثانوية";
+        worksheet.Cell(1, 10).Value = "معامل التحويل";
+        worksheet.Cell(1, 11).Value = "حد الطلب";
+        worksheet.Cell(1, 12).Value = "كمية الطلب";
+        worksheet.Cell(1, 13).Value = "الحد الأقصى للمخزون";
+        worksheet.Cell(1, 14).Value = "تتبع المخزون";
+        worksheet.Cell(1, 15).Value = "تتبع الدفعات";
+        worksheet.Cell(1, 16).Value = "تتبع السيريال";
+
+        // Style headers
+        var headerRange = worksheet.Range("A1:P1");
+        headerRange.Style.Font.Bold = true;
+        headerRange.Style.Fill.BackgroundColor = ClosedXML.Excel.XLColor.FromHtml("#4F81BD");
+        headerRange.Style.Font.FontColor = ClosedXML.Excel.XLColor.White;
+
+        // Sample row
+        worksheet.Cell(2, 1).Value = "ITM-001";
+        worksheet.Cell(2, 2).Value = "صنف تجريبي 1";
+        worksheet.Cell(2, 3).Value = "Test Item 1";
+        worksheet.Cell(2, 4).Value = "وصف الصنف التجريبي";
+        worksheet.Cell(2, 5).Value = "123456789";
+        worksheet.Cell(2, 6).Value = "منتجات تامة";
+        worksheet.Cell(2, 7).Value = "عام";
+        worksheet.Cell(2, 8).Value = "PCS";
+        worksheet.Cell(2, 9).Value = "";
+        worksheet.Cell(2, 10).Value = 1;
+        worksheet.Cell(2, 11).Value = 5;
+        worksheet.Cell(2, 12).Value = 10;
+        worksheet.Cell(2, 13).Value = 100;
+        worksheet.Cell(2, 14).Value = "نعم";
+        worksheet.Cell(2, 15).Value = "لا";
+        worksheet.Cell(2, 16).Value = "لا";
+
+        // Create Lookups sheet for Dropdown values
+        var lookupSheet = workbook.Worksheets.Add("Lookups");
+        
+        // Col A: Types
+        lookupSheet.Cell(1, 1).Value = "الأنواع";
+        lookupSheet.Cell(2, 1).Value = "منتجات تامة";
+        lookupSheet.Cell(3, 1).Value = "مواد خام";
+        lookupSheet.Cell(4, 1).Value = "قطع غيار";
+        lookupSheet.Cell(5, 1).Value = "مستلزمات مكتبية";
+        lookupSheet.Cell(6, 1).Value = "خدمات";
+
+        // Col B: Yes/No
+        lookupSheet.Cell(1, 2).Value = "نعم/لا";
+        lookupSheet.Cell(2, 2).Value = "نعم";
+        lookupSheet.Cell(3, 2).Value = "لا";
+
+        // Col C: Categories
+        lookupSheet.Cell(1, 3).Value = "الأقسام";
+        var categories = await _mediator.Send(new ERPSystem.Application.Inventory.ItemCategories.Queries.GetItemCategoriesQuery());
+        int catIndex = 2;
+        foreach (var cat in categories)
+        {
+            lookupSheet.Cell(catIndex++, 3).Value = cat.NameAr;
+        }
+
+        // Col D: UOMs
+        lookupSheet.Cell(1, 4).Value = "الوحدات";
+        var uoms = await _mediator.Send(new ERPSystem.Application.Inventory.UnitsOfMeasure.Queries.GetUnitsOfMeasureQuery());
+        int uomIndex = 2;
+        foreach (var u in uoms)
+        {
+            lookupSheet.Cell(uomIndex++, 4).Value = u.Code;
+        }
+
+        // Hide lookupSheet
+        lookupSheet.Visibility = ClosedXML.Excel.XLWorksheetVisibility.Hidden;
+
+        // Apply validations to sheet 1
+        for (int r = 2; r <= 100; r++)
+        {
+            worksheet.Cell(r, 6).CreateDataValidation().List("Lookups!$A$2:$A$6", true);
+            worksheet.Cell(r, 14).CreateDataValidation().List("Lookups!$B$2:$B$3", true);
+            worksheet.Cell(r, 15).CreateDataValidation().List("Lookups!$B$2:$B$3", true);
+            worksheet.Cell(r, 16).CreateDataValidation().List("Lookups!$B$2:$B$3", true);
+            
+            if (catIndex > 2)
+            {
+                worksheet.Cell(r, 7).CreateDataValidation().List($"Lookups!$C$2:$C${catIndex - 1}", true);
+            }
+            if (uomIndex > 2)
+            {
+                worksheet.Cell(r, 8).CreateDataValidation().List($"Lookups!$D$2:$D${uomIndex - 1}", true);
+                worksheet.Cell(r, 9).CreateDataValidation().List($"Lookups!$D$2:$D${uomIndex - 1}", true);
+            }
+        }
+
+        worksheet.Columns().AdjustToContents();
+
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+        var content = stream.ToArray();
+
+        return File(content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "ItemsTemplate.xlsx");
+    }
+
+    [HttpGet("download-lines-template")]
+    [Authorize]
+    public async Task<IActionResult> DownloadLinesTemplate()
+    {
+        using var workbook = new ClosedXML.Excel.XLWorkbook();
+        var worksheet = workbook.Worksheets.Add("بنود الحركة");
+
+        // Write headers
+        worksheet.Cell(1, 1).Value = "رمز الصنف";
+        worksheet.Cell(1, 2).Value = "الكمية";
+        worksheet.Cell(1, 3).Value = "السعر/التكلفة";
+        worksheet.Cell(1, 4).Value = "الملاحظات";
+
+        // Style headers
+        var headerRange = worksheet.Range("A1:D1");
+        headerRange.Style.Font.Bold = true;
+        headerRange.Style.Fill.BackgroundColor = ClosedXML.Excel.XLColor.FromHtml("#4F81BD");
+        headerRange.Style.Font.FontColor = ClosedXML.Excel.XLColor.White;
+
+        // Sample row
+        worksheet.Cell(2, 1).Value = "ITM-001";
+        worksheet.Cell(2, 2).Value = 10;
+        worksheet.Cell(2, 3).Value = 15.5;
+        worksheet.Cell(2, 4).Value = "ملاحظة تجريبية";
+
+        // Create Lookups sheet for Dropdown values
+        var lookupSheet = workbook.Worksheets.Add("Lookups");
+        lookupSheet.Cell(1, 1).Value = "أكواد الأصناف";
+        
+        var items = await _mediator.Send(new GetItemsQuery());
+        int index = 2;
+        foreach (var item in items)
+        {
+            lookupSheet.Cell(index++, 1).Value = item.ItemCode;
+        }
+
+        // Hide lookupSheet
+        lookupSheet.Visibility = ClosedXML.Excel.XLWorksheetVisibility.Hidden;
+
+        // Apply validation
+        for (int r = 2; r <= 100; r++)
+        {
+            if (index > 2)
+            {
+                worksheet.Cell(r, 1).CreateDataValidation().List($"Lookups!$A$2:$A${index - 1}", true);
+            }
+        }
+
+        worksheet.Columns().AdjustToContents();
+
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+        var content = stream.ToArray();
+
+        return File(content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "TransactionLinesTemplate.xlsx");
+    }
 }
 
 public class UpdateSerialWarrantyDto

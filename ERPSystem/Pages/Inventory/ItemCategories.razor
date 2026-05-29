@@ -13,6 +13,7 @@
         <MudText Typo="Typo.h6">شجرة التصنيفات</MudText>
         <MudSpacer />
         <AuthorizeView Policy="ItemCategories.Create" Context="authContext">
+            <MudButton Variant="Variant.Filled" Color="Color.Info" OnClick="OpenImportDialog" StartIcon="@Icons.Material.Filled.FileUpload" Class="me-2">استيراد من إكسيل</MudButton>
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => OpenAdd(null))" StartIcon="@Icons.Material.Filled.Add">إضافة تصنيف رئيسي</MudButton>
         </AuthorizeView>
     </div>
@@ -122,6 +123,17 @@ else
 
     private void OpenAdd(ItemCategoryDto? parent) { isEdit = false; model = new() { ParentCategoryId = parent?.Id, ParentName = parent?.NameAr }; dialogVisible = true; }
     private void OpenEdit(ItemCategoryDto c) { isEdit = true; model = new() { Id = c.Id, Code = c.Code, NameAr = c.NameAr, NameEn = c.NameEn, ParentCategoryId = c.ParentCategoryId, ParentName = c.ParentCategoryName, IsActive = c.IsActive }; dialogVisible = true; }
+
+    private async Task OpenImportDialog()
+    {
+        var options = new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseButton = true };
+        var dialog = await DialogService.ShowAsync<ImportItemCategoriesDialog>("معاينة واستيراد التصنيفات من إكسل", options);
+        var result = await dialog.Result;
+        if (result != null && !result.Canceled)
+        {
+            await LoadData();
+        }
+    }
 
     private async Task Save()
     {

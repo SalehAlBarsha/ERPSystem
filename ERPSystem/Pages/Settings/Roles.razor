@@ -60,7 +60,10 @@
 
 <MudDialog @bind-Visible="isDialogOpen" Options="dialogOptions">
     <TitleContent>
-        <MudText Typo="Typo.h6">@(isEditing ? "تعديل دور" : "إضافة دور جديد")</MudText>
+        <div class="d-flex align-center justify-space-between w-100">
+            <MudText Typo="Typo.h6" Class="fw-bold">@(isEditing ? "تعديل دور" : "إضافة دور جديد")</MudText>
+            <MudIconButton Icon="@Icons.Material.Filled.Close" Color="Color.Default" OnClick="CloseDialog" Size="Size.Medium" />
+        </div>
     </TitleContent>
     <DialogContent>
         <EditForm Model="@roleModel" OnValidSubmit="SaveRole">
@@ -77,43 +80,69 @@
                 </MudItem>
                 
                 <MudItem xs="12">
-                    <MudText Typo="Typo.subtitle1" Class="mb-2 fw-bold">الصلاحيات:</MudText>
-                    <div class="d-flex flex-column gap-4">
-                        @foreach (var moduleGroup in permissions.GroupBy(p => p.Module))
-                        {
-                            <MudCard Elevation="1" Outlined="true">
-                                <MudCardHeader>
-                                    <CardHeaderContent>
-                                        <MudText Typo="Typo.h6" Color="Color.Primary">@GetModuleName(moduleGroup.Key)</MudText>
-                                    </CardHeaderContent>
-                                </MudCardHeader>
-                                <MudCardContent>
-                                    <MudTable Items="@moduleGroup.GroupBy(p => p.Group)" Dense="true" Hover="true" Elevation="0" Breakpoint="Breakpoint.Sm">
-                                        <HeaderContent>
-                                            <MudTh>الشاشة / القسم</MudTh>
-                                            <MudTh>الإجراءات المتاحة</MudTh>
-                                        </HeaderContent>
-                                        <RowTemplate Context="permGroup">
-                                            <MudTd DataLabel="الشاشة">
-                                                <MudText Typo="Typo.subtitle2" Class="fw-bold text-secondary">@GetGroupName(permGroup.Key)</MudText>
-                                            </MudTd>
-                                            <MudTd DataLabel="الإجراءات">
-                                                <div class="d-flex flex-wrap gap-4">
-                                                    @foreach (var perm in permGroup)
-                                                    {
-                                                        <MudCheckBox T="bool" Label="@perm.NameAr" 
-                                                                     Value="@roleModel.PermissionIds.Contains(perm.Id)" 
-                                                                     ValueChanged="@(b => TogglePermission(perm.Id, b))" 
-                                                                     Color="Color.Primary" Size="Size.Small" Dense="true" />
-                                                    }
-                                                </div>
-                                            </MudTd>
-                                        </RowTemplate>
-                                    </MudTable>
-                                </MudCardContent>
-                            </MudCard>
-                        }
+                    <div class="d-flex align-center justify-space-between mb-4">
+                        <MudText Typo="Typo.subtitle1" Class="fw-bold">الصلاحيات:</MudText>
+                        <MudTextField @bind-Value="searchQuery" Placeholder="البحث في الصلاحيات..."
+                                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                                      IconSize="Size.Medium" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                      Style="max-width: 400px;" Clearable="true" />
                     </div>
+                    
+                    @if (!FilteredPermissions.Any())
+                    {
+                        <MudAlert Severity="Severity.Info" Class="my-2">لا توجد صلاحيات تطابق كلمة البحث الحالية.</MudAlert>
+                    }
+                    else
+                    {
+                        <div class="d-flex flex-column gap-4">
+                            @foreach (var moduleGroup in FilteredPermissions.GroupBy(p => p.Module))
+                            {
+                                <MudCard Elevation="1" Outlined="true">
+                                    <MudCardHeader>
+                                        <CardHeaderContent>
+                                            <div class="d-flex align-center justify-space-between w-100 flex-wrap gap-2">
+                                                <MudText Typo="Typo.h6" Color="Color.Primary" Class="fw-bold">@GetModuleName(moduleGroup.Key)</MudText>
+                                                <MudCheckBox T="bool" Label="تحديد كافة صلاحيات هذا الموديل" 
+                                                             Value="@IsModuleFullySelected(moduleGroup.Key)" 
+                                                             ValueChanged="@(b => ToggleModulePermissions(moduleGroup.Key, b))" 
+                                                             Color="Color.Primary" Size="Size.Small" Dense="true" />
+                                            </div>
+                                        </CardHeaderContent>
+                                    </MudCardHeader>
+                                    <MudCardContent>
+                                        <MudTable Items="@moduleGroup.GroupBy(p => p.Group)" Dense="true" Hover="true" Elevation="0" Breakpoint="Breakpoint.Sm">
+                                            <HeaderContent>
+                                                <MudTh Style="width: 200px;">الشاشة / القسم</MudTh>
+                                                <MudTh>الإجراءات المتاحة</MudTh>
+                                            </HeaderContent>
+                                            <RowTemplate Context="permGroup">
+                                                <MudTd DataLabel="الشاشة">
+                                                    <div class="d-flex flex-column gap-1">
+                                                        <MudText Typo="Typo.subtitle2" Class="fw-bold text-secondary">@GetGroupName(permGroup.Key)</MudText>
+                                                        <MudCheckBox T="bool" Label="تحديد الكل" 
+                                                                     Value="@IsGroupFullySelected(moduleGroup.Key, permGroup.Key)" 
+                                                                     ValueChanged="@(b => ToggleGroupPermissions(moduleGroup.Key, permGroup.Key, b))" 
+                                                                     Color="Color.Secondary" Size="Size.Small" Dense="true" Class="mt-n1" />
+                                                    </div>
+                                                </MudTd>
+                                                <MudTd DataLabel="الإجراءات">
+                                                    <div class="d-flex flex-wrap gap-4">
+                                                        @foreach (var perm in permGroup)
+                                                        {
+                                                            <MudCheckBox T="bool" Label="@perm.NameAr" 
+                                                                         Value="@roleModel.PermissionIds.Contains(perm.Id)" 
+                                                                         ValueChanged="@(b => TogglePermission(perm.Id, b))" 
+                                                                         Color="Color.Primary" Size="Size.Small" Dense="true" />
+                                                        }
+                                                    </div>
+                                                </MudTd>
+                                            </RowTemplate>
+                                        </MudTable>
+                                    </MudCardContent>
+                                </MudCard>
+                            }
+                        </div>
+                    }
                 </MudItem>
             </MudGrid>
             <div class="d-flex justify-end mt-4">
@@ -283,6 +312,67 @@
         }
     }
 
+    private string searchQuery = "";
+
+    private IEnumerable<Permission> FilteredPermissions => string.IsNullOrWhiteSpace(searchQuery)
+        ? permissions
+        : permissions.Where(p => 
+            (p.NameAr != null && p.NameAr.Contains(searchQuery, StringComparison.OrdinalIgnoreCase)) ||
+            (p.Code != null && p.Code.Contains(searchQuery, StringComparison.OrdinalIgnoreCase)) ||
+            GetModuleName(p.Module).Contains(searchQuery, StringComparison.OrdinalIgnoreCase) ||
+            GetGroupName(p.Group).Contains(searchQuery, StringComparison.OrdinalIgnoreCase)
+        );
+
+    private void ToggleModulePermissions(string moduleCode, bool selectAll)
+    {
+        var modulePerms = permissions.Where(p => p.Module == moduleCode).Select(p => p.Id);
+        if (selectAll)
+        {
+            foreach (var id in modulePerms)
+            {
+                roleModel.PermissionIds.Add(id);
+            }
+        }
+        else
+        {
+            foreach (var id in modulePerms)
+            {
+                roleModel.PermissionIds.Remove(id);
+            }
+        }
+    }
+    
+    private bool IsModuleFullySelected(string moduleCode)
+    {
+        var modulePerms = permissions.Where(p => p.Module == moduleCode).Select(p => p.Id).ToList();
+        return modulePerms.Any() && modulePerms.All(id => roleModel.PermissionIds.Contains(id));
+    }
+
+    private void ToggleGroupPermissions(string moduleCode, string groupCode, bool selectAll)
+    {
+        var groupPerms = permissions.Where(p => p.Module == moduleCode && p.Group == groupCode).Select(p => p.Id);
+        if (selectAll)
+        {
+            foreach (var id in groupPerms)
+            {
+                roleModel.PermissionIds.Add(id);
+            }
+        }
+        else
+        {
+            foreach (var id in groupPerms)
+            {
+                roleModel.PermissionIds.Remove(id);
+            }
+        }
+    }
+    
+    private bool IsGroupFullySelected(string moduleCode, string groupCode)
+    {
+        var groupPerms = permissions.Where(p => p.Module == moduleCode && p.Group == groupCode).Select(p => p.Id).ToList();
+        return groupPerms.Any() && groupPerms.All(id => roleModel.PermissionIds.Contains(id));
+    }
+
     private string GetModuleName(string moduleCode)
     {
         return moduleCode switch
@@ -292,6 +382,7 @@
             "System" => "إعدادات النظام",
             "Sales" => "المبيعات",
             "Inventory" => "المخزون",
+            "Procurement" => "المشتريات والتموين",
             _ => moduleCode
         };
     }
@@ -310,6 +401,24 @@
             "Leaves" => "الإجازات",
             "Attendance" => "الحضور والانصراف",
             "Payroll" => "مسيرات الرواتب",
+            "ItemCategories" => "تصنيفات الأصناف",
+            "UnitsOfMeasure" => "وحدات القياس",
+            "Warehouses" => "المستودعات",
+            "Items" => "الأصناف",
+            "GoodsReceipt" => "أذونات الاستلام",
+            "GoodsIssue" => "أذونات الصرف",
+            "StockTransfer" => "تحويلات المخزون",
+            "InventoryAdjustment" => "التسويات الجردية",
+            "PurchaseReturn" => "مرتجع المشتريات",
+            "SalesReturn" => "مرتجع المبيعات",
+            "OpeningBalance" => "الأرصدة الافتتاحية",
+            "Batches" => "إدارة الدفعات",
+            "Serials" => "الأرقام التسلسلية",
+            "PurchaseRequests" => "طلبات الشراء",
+            "SupplierQuotations" => "عروض الأسعار",
+            "PurchaseOrders" => "أوامر الشراء",
+            "GoodsReceipts" => "محاضر الاستلام والوارد",
+            "ReceiptInspections" => "الفحص الفني والتقييم",
             _ => groupCode
         };
     }

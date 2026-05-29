@@ -3,6 +3,7 @@
 @using System.IO
 @inject HttpClient Http
 @inject ISnackbar Snackbar
+@inject IJSRuntime JS
 
 <MudDialog MaxWidth="MaxWidth.Large" FullWidth="true">
     <TitleContent>
@@ -25,13 +26,18 @@
                 <MudIcon Icon="@Icons.Material.Filled.CloudUpload" Size="Size.Large" Color="Color.Info" Class="mb-4" Style="font-size: 3rem;" />
                 <MudText Typo="Typo.h6" Class="mb-2 font-weight-bold">قم باختيار ملف إكسيل للبدء</MudText>
                 <MudText Typo="Typo.body2" Class="text-secondary mb-4">يجب أن يحتوي الملف على البيانات المطلوبة للموظفين.</MudText>
-                <MudFileUpload T="IBrowserFile" FilesChanged="OnFileUploaded" Accept=".xlsx">
-                    <ActivatorContent>
-                        <MudButton Variant="Variant.Filled" Color="Color.Info" StartIcon="@Icons.Material.Filled.AttachFile">
-                            اختر الملف (.xlsx)
-                        </MudButton>
-                    </ActivatorContent>
-                </MudFileUpload>
+                <div class="d-flex gap-4">
+                    <MudFileUpload T="IBrowserFile" FilesChanged="OnFileUploaded" Accept=".xlsx">
+                        <ActivatorContent>
+                            <MudButton Variant="Variant.Filled" Color="Color.Info" StartIcon="@Icons.Material.Filled.AttachFile">
+                                اختر الملف (.xlsx)
+                            </MudButton>
+                        </ActivatorContent>
+                    </MudFileUpload>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Download" OnClick="DownloadTemplate">
+                        تحميل الملف النموذج
+                    </MudButton>
+                </div>
             </div>
         }
         else
@@ -43,7 +49,7 @@
                     <MudChip T="string" Color="Color.Success" Variant="Variant.Filled" Icon="@Icons.Material.Filled.Check" Label="true">صالحة للاستيراد: @ValidCount</MudChip>
                     <MudChip T="string" Color="Color.Error" Variant="Variant.Filled" Icon="@Icons.Material.Filled.Error" Label="true">تحتوي على أخطاء: @InvalidCount</MudChip>
                 </div>
-                <div>
+                <div class="d-flex gap-2">
                     <MudFileUpload T="IBrowserFile" FilesChanged="OnFileUploaded" Accept=".xlsx">
                         <ActivatorContent>
                             <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Refresh">
@@ -51,6 +57,9 @@
                             </MudButton>
                         </ActivatorContent>
                     </MudFileUpload>
+                    <MudButton Variant="Variant.Text" Color="Color.Info" StartIcon="@Icons.Material.Filled.Download" OnClick="DownloadTemplate">
+                        تحميل النموذج
+                    </MudButton>
                 </div>
             </div>
 
@@ -156,6 +165,28 @@
 
     private int ValidCount => _parsedEmployees?.Count(e => e.IsValid) ?? 0;
     private int InvalidCount => _parsedEmployees?.Count(e => !e.IsValid) ?? 0;
+
+    private async Task DownloadTemplate()
+    {
+        try
+        {
+            var response = await Http.GetAsync("api/Employees/download-template");
+            if (response.IsSuccessStatusCode)
+            {
+                var fileBytes = await response.Content.ReadAsByteArrayAsync();
+                await JS.InvokeVoidAsync("downloadFileFromByteArray", "EmployeesTemplate.xlsx", fileBytes);
+                Snackbar.Add("تم تحميل ملف النموذج بنجاح.", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add("فشل تحميل ملف النموذج.", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"حدث خطأ أثناء تحميل النموذج: {ex.Message}", Severity.Error);
+        }
+    }
 
     private async Task OnFileUploaded(IBrowserFile file)
     {
