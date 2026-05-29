@@ -36,6 +36,8 @@ else
                            OnClick="@(() => SetDisplayLevel(0))">الكل</MudButton>
             </MudButtonGroup>
             <AuthorizeView Policy="Accounts.Create" Context="authContext">
+                <MudButton Variant="Variant.Filled" Color="Color.Info" StartIcon="@Icons.Material.Filled.FileUpload"
+                           OnClick="OpenImportDialog" Class="me-2">استيراد من إكسيل</MudButton>
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
                            OnClick="OpenAddDialog">حساب جديد</MudButton>
             </AuthorizeView>
@@ -263,6 +265,18 @@ else
         var result = await dialog.Result;
 
         if (result is not null && !result.Canceled)
+        {
+            await LoadAccounts();
+            StateHasChanged();
+        }
+    }
+
+    private async Task OpenImportDialog()
+    {
+        var options = new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseButton = true };
+        var dialog = await DialogService.ShowAsync<ImportAccountsDialog>("معاينة واستيراد شجرة الحسابات من إكسل", options);
+        var result = await dialog.Result;
+        if (result != null && !result.Canceled)
         {
             await LoadAccounts();
             StateHasChanged();
