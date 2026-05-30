@@ -192,6 +192,7 @@
             items = await Http.GetFromJsonAsync<List<ItemDto>>("api/Items") ?? new();
             var allPo = await ProcurementService.GetPurchaseOrdersAsync() ?? new();
             purchaseOrders = allPo.Where(po => 
+                po.Status == PurchaseOrderStatus.Draft ||
                 po.Status == PurchaseOrderStatus.Approved || 
                 po.Status == PurchaseOrderStatus.SentToVendor || 
                 po.Status == PurchaseOrderStatus.PartiallyReceived).ToList();

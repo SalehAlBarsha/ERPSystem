@@ -29,8 +29,8 @@ public class ProcurementService : IProcurementService
     {
         var response = await _http.PostAsJsonAsync("api/PurchaseRequests", command);
         response.EnsureSuccessStatusCode();
-        var result = await response.Content.ReadFromJsonAsync<dynamic>();
-        return result?.id ?? 0;
+        var result = await response.Content.ReadFromJsonAsync<CreateResponse>();
+        return result?.Id ?? 0;
     }
     public async Task UpdatePurchaseRequestAsync(UpdatePurchaseRequestCommand command) => await _http.PutAsJsonAsync($"api/PurchaseRequests/{command.Id}", command).ContinueWith(r => r.Result.EnsureSuccessStatusCode());
     public async Task DeletePurchaseRequestAsync(int id) => await _http.DeleteAsync($"api/PurchaseRequests/{id}").ContinueWith(r => r.Result.EnsureSuccessStatusCode());
@@ -43,8 +43,8 @@ public class ProcurementService : IProcurementService
     {
         var response = await _http.PostAsJsonAsync("api/SupplierQuotations", command);
         response.EnsureSuccessStatusCode();
-        var result = await response.Content.ReadFromJsonAsync<dynamic>();
-        return result?.id ?? 0;
+        var result = await response.Content.ReadFromJsonAsync<CreateResponse>();
+        return result?.Id ?? 0;
     }
     public async Task UpdateSupplierQuotationAsync(UpdateSupplierQuotationCommand command) => await _http.PutAsJsonAsync($"api/SupplierQuotations/{command.Id}", command).ContinueWith(r => r.Result.EnsureSuccessStatusCode());
     public async Task DeleteSupplierQuotationAsync(int id) => await _http.DeleteAsync($"api/SupplierQuotations/{id}").ContinueWith(r => r.Result.EnsureSuccessStatusCode());
@@ -63,8 +63,8 @@ public class ProcurementService : IProcurementService
     {
         var response = await _http.PostAsJsonAsync("api/PurchaseOrders", command);
         response.EnsureSuccessStatusCode();
-        var result = await response.Content.ReadFromJsonAsync<dynamic>();
-        return result?.id ?? 0;
+        var result = await response.Content.ReadFromJsonAsync<CreateResponse>();
+        return result?.Id ?? 0;
     }
     public async Task UpdatePurchaseOrderAsync(UpdatePurchaseOrderCommand command) => await _http.PutAsJsonAsync($"api/PurchaseOrders/{command.Id}", command).ContinueWith(r => r.Result.EnsureSuccessStatusCode());
     public async Task DeletePurchaseOrderAsync(int id) => await _http.DeleteAsync($"api/PurchaseOrders/{id}").ContinueWith(r => r.Result.EnsureSuccessStatusCode());
@@ -84,8 +84,8 @@ public class ProcurementService : IProcurementService
     {
         var response = await _http.PostAsJsonAsync("api/GoodsReceipts", command);
         response.EnsureSuccessStatusCode();
-        var result = await response.Content.ReadFromJsonAsync<dynamic>();
-        return result?.id ?? 0;
+        var result = await response.Content.ReadFromJsonAsync<CreateResponse>();
+        return result?.Id ?? 0;
     }
     public async Task UpdateGoodsReceiptAsync(UpdateGoodsReceiptCommand command) => await _http.PutAsJsonAsync($"api/GoodsReceipts/{command.Id}", command).ContinueWith(r => r.Result.EnsureSuccessStatusCode());
     public async Task<UpdateGoodsReceiptStatusResult> UpdateGoodsReceiptStatusAsync(UpdateGoodsReceiptStatusCommand command)
@@ -101,8 +101,8 @@ public class ProcurementService : IProcurementService
     {
         var response = await _http.PostAsJsonAsync("api/ReceiptInspections", command);
         response.EnsureSuccessStatusCode();
-        var result = await response.Content.ReadFromJsonAsync<dynamic>();
-        return result?.id ?? 0;
+        var result = await response.Content.ReadFromJsonAsync<CreateResponse>();
+        return result?.Id ?? 0;
     }
 
     public async Task<ProcurementSettingsDto> GetProcurementSettingsAsync() => await _http.GetFromJsonAsync<ProcurementSettingsDto>("api/ProcurementSettings") ?? new();
@@ -114,7 +114,12 @@ public class ProcurementService : IProcurementService
     {
         var response = await _http.PostAsJsonAsync("api/SupplierFollowUps", command);
         response.EnsureSuccessStatusCode();
-        var result = await response.Content.ReadFromJsonAsync<dynamic>();
-        return result?.id ?? 0;
+        var result = await response.Content.ReadFromJsonAsync<CreateResponse>();
+        return result?.Id ?? 0;
     }
+}
+
+public class CreateResponse
+{
+    public int Id { get; set; }
 }
