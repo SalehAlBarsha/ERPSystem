@@ -1,7 +1,12 @@
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Accounting.Enums;
+using ERPSystem.Domain.Accounting.Entities;
+using ERPSystem.Domain.Inventory.Entities;
+using ERPSystem.Domain.Inventory.Enums;
+using ERPSystem.Domain.HR.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using System.Linq;
 
 namespace ERPSystem.Application.Accounting.AccountStatements;
 
@@ -39,6 +44,7 @@ public class AccountStatementLine
     public decimal ExchangeRate { get; set; }
     public string? CustomerName { get; set; }
     public string? VendorName { get; set; }
+    public string Source { get; set; } = string.Empty;
 }
 
 public class GetAccountStatementQueryHandler : IRequestHandler<GetAccountStatementQuery, AccountStatementResult>
@@ -84,12 +90,80 @@ public class GetAccountStatementQueryHandler : IRequestHandler<GetAccountStateme
             .ThenBy(l => l.JournalEntry.EntryNumber)
             .ToListAsync(cancellationToken);
 
+        // Fetch distinct journal entry IDs to map sources in bulk
+        var entryIds = periodLines
+            .Select(l => l.JournalEntry.Id)
+            .Distinct()
+            .ToList();
+
+        // 1. Fetch Vouchers
+        var vouchers = await _context.Vouchers
+            .Where(v => v.JournalEntryId.HasValue && entryIds.Contains(v.JournalEntryId.Value))
+            .ToListAsync(cancellationToken);
+
+        // 2. Fetch InventoryMovements
+        var inventoryMovements = await _context.InventoryMovements
+            .Where(im => im.JournalEntryId.HasValue && entryIds.Contains(im.JournalEntryId.Value))
+            .ToListAsync(cancellationToken);
+
+        // 3. Fetch Payrolls
+        var payrolls = await _context.Payrolls
+            .Where(p => p.JournalEntryId.HasValue && entryIds.Contains(p.JournalEntryId.Value))
+            .ToListAsync(cancellationToken);
+
+        // Create lookups to map JournalEntryId safely to the specific source document
+        var voucherLookup = vouchers
+            .GroupBy(v => v.JournalEntryId!.Value)
+            .ToDictionary(g => g.Key, g => g.First());
+
+        var movementLookup = inventoryMovements
+            .GroupBy(im => im.JournalEntryId!.Value)
+            .ToDictionary(g => g.Key, g => g.First());
+
+        var payrollLookup = payrolls
+            .GroupBy(p => p.JournalEntryId!.Value)
+            .ToDictionary(g => g.Key, g => g.First());
+
         decimal runningBalance = openingBalance;
         var resultLines = new List<AccountStatementLine>();
 
         foreach (var line in periodLines)
         {
             runningBalance += line.DebitAmount - line.CreditAmount;
+            
+            int entryId = line.JournalEntry.Id;
+            string source = "";
+
+            if (voucherLookup.TryGetValue(entryId, out var voucher))
+            {
+                string voucherTypeName = voucher.VoucherType == VoucherType.Receipt ? "سند قبض" : "سند صرف";
+                source = $"{voucherTypeName} ({voucher.VoucherNumber})";
+            }
+            else if (movementLookup.TryGetValue(entryId, out var im))
+            {
+                string movementTypeName = im.MovementType switch
+                {
+                    MovementType.GoodsReceipt => "إذن استلام",
+                    MovementType.StockAddition => "إذن إضافة",
+                    MovementType.GoodsIssue => "إذن صرف",
+                    MovementType.StockTransfer => "تحويل مخزني",
+                    MovementType.PurchaseReturn => "مرتد مشتريات",
+                    MovementType.SalesReturn => "مرتد مبيعات",
+                    MovementType.ShortageAdjustment => "تسوية عجز",
+                    MovementType.OverageAdjustment => "تسوية فائض",
+                    MovementType.OpeningBalance => "رصيد افتتاحي",
+                    _ => "حركة مخزنية"
+                };
+                source = $"{movementTypeName} ({im.MovementNumber})";
+            }
+            else if (payrollLookup.TryGetValue(entryId, out var payroll))
+            {
+                source = $"مسير رواتب ({payroll.PeriodName})";
+            }
+            else
+            {
+                source = $"قيد يومية ({line.JournalEntry.EntryNumber})";
+            }
 
             resultLines.Add(new AccountStatementLine
             {
@@ -104,7 +178,8 @@ public class GetAccountStatementQueryHandler : IRequestHandler<GetAccountStateme
                 CurrencyName = line.JournalEntry.Currency?.Code,
                 ExchangeRate = line.JournalEntry.ExchangeRate,
                 CustomerName = line.Customer?.NameAr,
-                VendorName = line.Vendor?.NameAr
+                VendorName = line.Vendor?.NameAr,
+                Source = source
             });
         }
 

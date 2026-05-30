@@ -1,4 +1,4 @@
-﻿@page "/accounting/reports/account-statement"
+@page "/accounting/reports/account-statement"
 @using ERPSystem.Application.Accounting.Accounts.DTOs
 @using ERPSystem.Application.Accounting.AccountStatements
 @using ERPSystem.Application.Accounting.CostCenters
@@ -41,7 +41,17 @@
                              Label="العميل/المورد (اختياري)" Variant="Variant.Outlined" Margin="Margin.Dense"
                              MinCharacters="0" MaxItems="10" Clearable="true" />
         </MudItem>
-        <MudItem xs="12" Class="d-flex justify-end">
+        
+        <MudItem xs="12" md="3">
+            <MudSelect T="string" @bind-Value="balanceDisplayStyle" Label="طريقة عرض الرصيد" Variant="Variant.Outlined" Margin="Margin.Dense">
+                <MudSelectItem Value="@("text")">مدين / دائن</MudSelectItem>
+                <MudSelectItem Value="@("signed")">موجب / سالب</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="3" Class="d-flex align-center">
+            <MudCheckBox T="bool" @bind-Value="showCurrency" Label="إظهار العملة" Color="Color.Primary" />
+        </MudItem>
+        <MudItem xs="12" md="6" Class="d-flex justify-end align-center">
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Search"
                        StartIcon="@Icons.Material.Filled.Search" Size="Size.Medium">عرض الكشف</MudButton>
         </MudItem>
@@ -75,9 +85,18 @@ else if (showResults && result != null)
         <MudGrid>
             <MudItem xs="3">
                 <MudText Typo="Typo.subtitle2">رصيد افتتاحي</MudText>
-                <MudText Typo="Typo.h6" Style="@(result.OpeningBalance >= 0 ? "color: #10b981;" : "color: #ef4444;")"> 
-                    @Math.Abs(result.OpeningBalance).ToString("N") @(result.OpeningBalance >= 0 ? "مدين" : "دائن")
-                </MudText>
+                @if (balanceDisplayStyle == "signed")
+                {
+                    <MudText Typo="Typo.h6" Style="@(result.OpeningBalance >= 0 ? "color: #10b981;" : "color: #ef4444;")"> 
+                        @result.OpeningBalance.ToString("N")
+                    </MudText>
+                }
+                else
+                {
+                    <MudText Typo="Typo.h6" Style="@(result.OpeningBalance >= 0 ? "color: #10b981;" : "color: #ef4444;")"> 
+                        @Math.Abs(result.OpeningBalance).ToString("N") @(result.OpeningBalance >= 0 ? "مدين" : "دائن")
+                    </MudText>
+                }
             </MudItem>
             <MudItem xs="3">
                 <MudText Typo="Typo.subtitle2">إجمالي الحركات (مدين)</MudText>
@@ -89,9 +108,18 @@ else if (showResults && result != null)
             </MudItem>
             <MudItem xs="3">
                 <MudText Typo="Typo.subtitle2">رصيد ختامي</MudText>
-                <MudText Typo="Typo.h6" Style="@(GetClosingBalance() >= 0 ? "color: #10b981;" : "color: #ef4444;")"> 
-                    @Math.Abs(GetClosingBalance()).ToString("N") @(GetClosingBalance() >= 0 ? "مدين" : "دائن")
-                </MudText>
+                @if (balanceDisplayStyle == "signed")
+                {
+                    <MudText Typo="Typo.h6" Style="@(GetClosingBalance() >= 0 ? "color: #10b981;" : "color: #ef4444;")"> 
+                        @GetClosingBalance().ToString("N")
+                    </MudText>
+                }
+                else
+                {
+                    <MudText Typo="Typo.h6" Style="@(GetClosingBalance() >= 0 ? "color: #10b981;" : "color: #ef4444;")"> 
+                        @Math.Abs(GetClosingBalance()).ToString("N") @(GetClosingBalance() >= 0 ? "مدين" : "دائن")
+                    </MudText>
+                }
             </MudItem>
         </MudGrid>
     </MudPaper>
@@ -100,10 +128,14 @@ else if (showResults && result != null)
         <HeaderContent>
             <MudTh>التاريخ</MudTh>
             <MudTh>القيد</MudTh>
+            <MudTh>المصدر</MudTh>
             <MudTh>البيان</MudTh>
             <MudTh>العميل/المورد</MudTh>
             <MudTh>م. التكلفة</MudTh>
-            <MudTh>العملة</MudTh>
+            @if (showCurrency)
+            {
+                <MudTh>العملة</MudTh>
+            }
             <MudTh Style="color: #10b981;">مدين</MudTh>
             <MudTh Style="color: #ef4444;">دائن</MudTh>
             <MudTh>الرصيد</MudTh>
@@ -113,6 +145,7 @@ else if (showResults && result != null)
             <MudTd DataLabel="القيد">
                 <MudLink Href="@($"/accounting/journal-entries/{context.EntryId}")">@context.EntryNumber</MudLink>
             </MudTd>
+            <MudTd DataLabel="المصدر">@context.Source</MudTd>
             <MudTd DataLabel="البيان">@context.Description</MudTd>
             <MudTd DataLabel="العميل/المورد">
                 @if (!string.IsNullOrEmpty(context.CustomerName))
@@ -134,14 +167,24 @@ else if (showResults && result != null)
                 }
                 else { <span style="color:#94a3b8">-</span> }
             </MudTd>
-            <MudTd DataLabel="العملة">
-                @(context.CurrencyName ?? "-")
-                @if(context.ExchangeRate != 1) { <span class="ms-1" style="font-size:10px;color:gray;">(@context.ExchangeRate)</span> }
-            </MudTd>
+            @if (showCurrency)
+            {
+                <MudTd DataLabel="العملة">
+                    @(context.CurrencyName ?? "-")
+                    @if(context.ExchangeRate != 1) { <span class="ms-1" style="font-size:10px;color:gray;">(@context.ExchangeRate)</span> }
+                </MudTd>
+            }
             <MudTd DataLabel="مدين" Style="color: #10b981; font-weight:500;">@(context.Debit > 0 ? context.Debit.ToString("N") : "-")</MudTd>
             <MudTd DataLabel="دائن" Style="color: #ef4444; font-weight:500;">@(context.Credit > 0 ? context.Credit.ToString("N") : "-")</MudTd>
             <MudTd DataLabel="الرصيد" Style="@($"font-weight: bold; color: {(context.RunningBalance >= 0 ? "#10b981" : "#ef4444")};")">
-                @Math.Abs(context.RunningBalance).ToString("N") @(context.RunningBalance >= 0 ? "م" : "د")
+                @if (balanceDisplayStyle == "signed")
+                {
+                    <span>@context.RunningBalance.ToString("N")</span>
+                }
+                else
+                {
+                    <span>@Math.Abs(context.RunningBalance).ToString("N") @(context.RunningBalance >= 0 ? "مدين" : "دائن")</span>
+                }
             </MudTd>
         </RowTemplate>
         <PagerContent>
@@ -164,6 +207,9 @@ else if (showResults && result != null)
     private bool isSearching;
     private bool showResults;
     private AccountStatementResult? result;
+
+    private string balanceDisplayStyle = "text"; // "text" or "signed"
+    private bool showCurrency = true;
 
     private List<AccountStatementLine> GetFilteredLines()
     {
@@ -237,6 +283,8 @@ else if (showResults && result != null)
                         else if (key == "costCenterId") { if (int.TryParse(val, out var cid)) qCostCenterId = cid; }
                         else if (key == "partyId") { if (int.TryParse(val, out var pid)) qPartyId = pid; }
                         else if (key == "isCustomer") { if (bool.TryParse(val, out var ic)) qIsCustomer = ic; }
+                        else if (key == "balanceStyle") balanceDisplayStyle = val;
+                        else if (key == "showCurrency") bool.TryParse(val, out showCurrency);
                     }
                 }
 
@@ -273,9 +321,12 @@ else if (showResults && result != null)
             url += $"&partyId={selectedParty.Id}&isCustomer={selectedParty.IsCustomer.ToString().ToLower()}";
         }
 
+        url += $"&balanceStyle={balanceDisplayStyle}&showCurrency={showCurrency.ToString().ToLower()}";
+
         var returnUrl = $"/accounting/reports/account-statement?accountId={selectedAccount.Id}&fromDate={fromDate.Value:yyyy-MM-dd}&toDate={toDate.Value:yyyy-MM-dd}";
         if (selectedCostCenter != null) returnUrl += $"&costCenterId={selectedCostCenter.Id}";
         if (selectedParty != null) returnUrl += $"&partyId={selectedParty.Id}&isCustomer={selectedParty.IsCustomer.ToString().ToLower()}";
+        returnUrl += $"&balanceStyle={balanceDisplayStyle}&showCurrency={showCurrency.ToString().ToLower()}";
 
         url += $"&returnUrl={Uri.EscapeDataString(returnUrl)}";
         Nav.NavigateTo(url);
