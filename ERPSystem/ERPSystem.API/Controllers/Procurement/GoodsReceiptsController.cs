@@ -78,8 +78,8 @@ public class GoodsReceiptsController : ControllerBase
         if (id != command.Id) return BadRequest(new { Error = "Id mismatch" });
         try
         {
-            await _mediator.Send(command);
-            return NoContent();
+            var result = await _mediator.Send(command);
+            return Ok(result);
         }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
