@@ -119,7 +119,7 @@
             display: block !important;
         }
 
-        .category-page:first-of-type {
+        .first-category {
             break-before: auto !important;
             page-break-before: auto !important;
         }
@@ -163,9 +163,11 @@ else
 
         @if (groupByCategory)
         {
-            @foreach (var group in report.GroupBy(r => r.CategoryName ?? "بدون تصنيف"))
+            var categoryGroups = report.GroupBy(r => r.CategoryName ?? "بدون تصنيف").ToList();
+            for (int index = 0; index < categoryGroups.Count; index++)
             {
-                <div class="category-page">
+                var group = categoryGroups[index];
+                <div class="category-page @(index == 0 ? "first-category" : "")">
                     <div class="category-title">تصنيف: @group.Key</div>
                     @RenderTable(group.ToList())
                 </div>
