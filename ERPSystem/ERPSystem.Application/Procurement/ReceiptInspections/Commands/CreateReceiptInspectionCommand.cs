@@ -10,7 +10,7 @@ public class CreateReceiptInspectionCommand : IRequest<int>
 {
     public DateTime InspectionDate { get; set; }
     public int GoodsReceiptId { get; set; }
-    public string? InspectorName { get; set; }
+    public int? InspectorEmployeeId { get; set; }
     public ReceiptInspectionStatus OverallResult { get; set; }
     public string? Notes { get; set; }
 
@@ -43,7 +43,7 @@ public class CreateReceiptInspectionCommandHandler : IRequestHandler<CreateRecei
             InspectionNumber = newNumber,
             InspectionDate = request.InspectionDate,
             GoodsReceiptId = request.GoodsReceiptId,
-            InspectorName = request.InspectorName,
+            InspectorEmployeeId = request.InspectorEmployeeId,
             Status = request.OverallResult,
             Notes = request.Notes,
             Lines = request.Lines.Select(l => new ReceiptInspectionLine

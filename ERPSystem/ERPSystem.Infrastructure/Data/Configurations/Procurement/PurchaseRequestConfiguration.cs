@@ -1,4 +1,4 @@
-﻿using ERPSystem.Domain.Procurement.Entities;
+using ERPSystem.Domain.Procurement.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -13,7 +13,10 @@ public class PurchaseRequestConfiguration : IEntityTypeConfiguration<PurchaseReq
         builder.HasIndex(x => x.RequestNumber).IsUnique();
         builder.Property(x => x.RequestNumber).HasMaxLength(50).IsRequired();
         
-        builder.Property(x => x.Department).HasMaxLength(100);
+        builder.HasOne(x => x.Department)
+            .WithMany()
+            .HasForeignKey(x => x.DepartmentId)
+            .OnDelete(DeleteBehavior.Restrict);
         builder.Property(x => x.Notes).HasMaxLength(500);
 
         builder.HasMany(x => x.Lines)

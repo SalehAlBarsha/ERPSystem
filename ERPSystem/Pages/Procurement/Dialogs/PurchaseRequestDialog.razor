@@ -1,6 +1,7 @@
 @using ERPSystem.Application.Procurement.PurchaseRequests.Commands
 @using ERPSystem.Application.Procurement.PurchaseRequests.DTOs
 @using ERPSystem.Application.Inventory.Items.DTOs
+@using ERPSystem.Domain.HR.Entities
 @using ERPSystem.Services.Procurement
 @inject IProcurementService ProcurementService
 @inject HttpClient Http
@@ -23,7 +24,17 @@
                     <MudDatePicker Date="@(Model.ExpectedDate)" DateChanged="@((DateTime? d) => Model.ExpectedDate = d ?? DateTime.Today)" Label="تاريخ التوريد المتوقع" Required="true" RequiredError="تاريخ التوريد مطلوب" />
                 </MudItem>
                 <MudItem xs="12" sm="6">
-                    <MudTextField @bind-Value="Model.Department" Label="القسم" Required="true" RequiredError="القسم مطلوب" />
+                    <MudAutocomplete T="Department"
+                                     Value="@(departments.FirstOrDefault(d => d.Id == Model.DepartmentId))"
+                                     ValueChanged="@(d => Model.DepartmentId = d?.Id)"
+                                     SearchFunc="@SearchDepartments"
+                                     ToStringFunc="@(d => d == null ? string.Empty : d.NameAr)"
+                                     Label="القسم"
+                                     Required="true"
+                                     RequiredError="القسم مطلوب"
+                                     ResetValueOnEmptyText="true"
+                                     CoerceText="true"
+                                     CoerceValue="true" />
                 </MudItem>
                 <MudItem xs="12" sm="6" Class="d-flex align-end">
                     <MudFileUpload T="IBrowserFile" FilesChanged="ImportExcelItems" Accept=".xlsx" Class="mt-0 w-100">
@@ -110,6 +121,7 @@
     };
 
     private List<ItemDto> items = new();
+    private List<Department> departments = new();
     private Dictionary<object, MudAutocomplete<ItemDto>> _itemAutocompletes = new();
 
 
@@ -131,6 +143,18 @@
         try
         {
             items = await Http.GetFromJsonAsync<List<ItemDto>>("api/Items") ?? new();
+            try
+            {
+                var depts = await Http.GetFromJsonAsync<List<Department>>("api/Departments");
+                if (depts != null)
+                {
+                    departments = depts;
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error loading departments: {ex.Message}");
+            }
         }
         catch (Exception ex)
         {
@@ -145,7 +169,7 @@
                 Model = new CreatePurchaseRequestCommand
                 {
                     RequestDate = dto.RequestDate,
-                    Department = dto.Department,
+                    DepartmentId = dto.DepartmentId,
                     ExpectedDate = dto.ExpectedDate,
                     Notes = dto.Notes,
                     Lines = dto.Lines.Select(l => new CreatePurchaseRequestLineCommand
@@ -272,5 +296,11 @@
                 _processing = false;
             }
         }
+    }
+
+    private Task<IEnumerable<Department>> SearchDepartments(string value, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(departments.AsEnumerable());
+        return Task.FromResult(departments.Where(d => d.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase) || d.Code.Contains(value, StringComparison.OrdinalIgnoreCase)));
     }
 }

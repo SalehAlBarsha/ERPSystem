@@ -2996,9 +2996,8 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Property<string>("CreatedBy")
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<string>("Department")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
+                    b.Property<int?>("DepartmentId")
+                        .HasColumnType("int");
 
                     b.Property<DateTime>("ExpectedDate")
                         .HasColumnType("datetime2");
@@ -3025,6 +3024,8 @@ namespace ERPSystem.Infrastructure.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DepartmentId");
 
                     b.HasIndex("RequestNumber")
                         .IsUnique();
@@ -3092,9 +3093,8 @@ namespace ERPSystem.Infrastructure.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
-                    b.Property<string>("InspectorName")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
+                    b.Property<int?>("InspectorEmployeeId")
+                        .HasColumnType("int");
 
                     b.Property<string>("Notes")
                         .HasMaxLength(500)
@@ -3115,6 +3115,8 @@ namespace ERPSystem.Infrastructure.Migrations
 
                     b.HasIndex("InspectionNumber")
                         .IsUnique();
+
+                    b.HasIndex("InspectorEmployeeId");
 
                     b.ToTable("ReceiptInspections");
                 });
@@ -4195,6 +4197,16 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Navigation("PurchaseOrder");
                 });
 
+            modelBuilder.Entity("ERPSystem.Domain.Procurement.Entities.PurchaseRequest", b =>
+                {
+                    b.HasOne("ERPSystem.Domain.HR.Entities.Department", "Department")
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Department");
+                });
+
             modelBuilder.Entity("ERPSystem.Domain.Procurement.Entities.PurchaseRequestLine", b =>
                 {
                     b.HasOne("ERPSystem.Domain.Inventory.Entities.Item", "Item")
@@ -4230,7 +4242,14 @@ namespace ERPSystem.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ERPSystem.Domain.HR.Entities.Employee", "InspectorEmployee")
+                        .WithMany()
+                        .HasForeignKey("InspectorEmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("GoodsReceipt");
+
+                    b.Navigation("InspectorEmployee");
                 });
 
             modelBuilder.Entity("ERPSystem.Domain.Procurement.Entities.ReceiptInspectionLine", b =>

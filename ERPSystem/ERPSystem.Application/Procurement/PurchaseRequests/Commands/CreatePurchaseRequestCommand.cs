@@ -1,4 +1,4 @@
-﻿using ERPSystem.Application.Common.Interfaces;
+using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Procurement.Entities;
 using ERPSystem.Domain.Procurement.Enums;
 using MediatR;
@@ -9,7 +9,7 @@ namespace ERPSystem.Application.Procurement.PurchaseRequests.Commands;
 public class CreatePurchaseRequestCommand : IRequest<int>
 {
     public DateTime RequestDate { get; set; }
-    public string? Department { get; set; }
+    public int? DepartmentId { get; set; }
     public DateTime ExpectedDate { get; set; }
     public string? Notes { get; set; }
 
@@ -41,7 +41,7 @@ public class CreatePurchaseRequestCommandHandler : IRequestHandler<CreatePurchas
         {
             RequestNumber = newNumber,
             RequestDate = request.RequestDate,
-            Department = request.Department,
+            DepartmentId = request.DepartmentId,
             ExpectedDate = request.ExpectedDate,
             Status = PurchaseRequestStatus.Draft,
             Notes = request.Notes,

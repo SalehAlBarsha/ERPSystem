@@ -19,6 +19,7 @@ public class GetReceiptInspectionsQueryHandler : IRequestHandler<GetReceiptInspe
         return await _context.ReceiptInspections
             .AsNoTracking()
             .Include(r => r.GoodsReceipt)
+            .Include(r => r.InspectorEmployee)
             .OrderByDescending(r => r.InspectionDate)
             .Select(r => new ReceiptInspectionDto
             {
@@ -27,7 +28,8 @@ public class GetReceiptInspectionsQueryHandler : IRequestHandler<GetReceiptInspe
                 InspectionDate = r.InspectionDate,
                 GoodsReceiptId = r.GoodsReceiptId,
                 GoodsReceiptNumber = r.GoodsReceipt.ReceiptNumber,
-                InspectorName = r.InspectorName,
+                InspectorEmployeeId = r.InspectorEmployeeId,
+                InspectorName = r.InspectorEmployee != null ? $"{r.InspectorEmployee.FirstNameAr} {r.InspectorEmployee.LastNameAr}" : null,
                 OverallResult = r.Status,
                 Notes = r.Notes
             })
@@ -50,6 +52,7 @@ public class GetReceiptInspectionByIdQueryHandler : IRequestHandler<GetReceiptIn
         var ri = await _context.ReceiptInspections
             .AsNoTracking()
             .Include(r => r.GoodsReceipt)
+            .Include(r => r.InspectorEmployee)
             .Include(r => r.Lines)
                 .ThenInclude(l => l.Item)
             .FirstOrDefaultAsync(r => r.Id == request.Id, cancellationToken)
@@ -62,7 +65,8 @@ public class GetReceiptInspectionByIdQueryHandler : IRequestHandler<GetReceiptIn
             InspectionDate = ri.InspectionDate,
             GoodsReceiptId = ri.GoodsReceiptId,
             GoodsReceiptNumber = ri.GoodsReceipt.ReceiptNumber,
-            InspectorName = ri.InspectorName,
+            InspectorEmployeeId = ri.InspectorEmployeeId,
+            InspectorName = ri.InspectorEmployee != null ? $"{ri.InspectorEmployee.FirstNameAr} {ri.InspectorEmployee.LastNameAr}" : null,
             OverallResult = ri.Status,
             Notes = ri.Notes,
             Lines = ri.Lines.Select(l => new ReceiptInspectionLineDto

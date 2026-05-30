@@ -3,6 +3,7 @@
 @using ERPSystem.Application.Procurement.GoodsReceipts.DTOs
 @using ERPSystem.Application.Inventory.Items.DTOs
 @using ERPSystem.Domain.Procurement.Enums
+@using ERPSystem.Domain.HR.Entities
 @using ERPSystem.Services.Procurement
 @inject IProcurementService ProcurementService
 @inject HttpClient Http
@@ -35,7 +36,17 @@
                                      CoerceValue="true" />
                 </MudItem>
                 <MudItem xs="12" sm="6">
-                    <MudTextField @bind-Value="Model.InspectorName" Label="اسم الفاحص" Required="true" RequiredError="اسم الفاحص مطلوب" />
+                    <MudAutocomplete T="Employee"
+                                     Value="@(employees.FirstOrDefault(e => e.Id == Model.InspectorEmployeeId))"
+                                     ValueChanged="@(e => Model.InspectorEmployeeId = e?.Id)"
+                                     SearchFunc="@SearchEmployees"
+                                     ToStringFunc="@(e => e == null ? string.Empty : $"{e.FirstNameAr} {e.LastNameAr}")"
+                                     Label="اسم الفاحص"
+                                     Required="true"
+                                     RequiredError="اسم الفاحص مطلوب"
+                                     ResetValueOnEmptyText="true"
+                                     CoerceText="true"
+                                     CoerceValue="true" />
                 </MudItem>
                 <MudItem xs="12" sm="6">
                     <MudSelect @bind-Value="Model.OverallResult" Label="النتيجة النهائية" Required="true">
@@ -140,6 +151,7 @@
 
     private List<ItemDto> items = new();
     private List<GoodsReceiptDto> goodsReceipts = new();
+    private List<Employee> employees = new();
     private Dictionary<object, MudAutocomplete<ItemDto>> _itemAutocompletes = new();
     public MudAutocomplete<ItemDto> this[object line]
     {
@@ -159,6 +171,18 @@
         {
             items = await Http.GetFromJsonAsync<List<ItemDto>>("api/Items") ?? new();
             goodsReceipts = await ProcurementService.GetGoodsReceiptsAsync() ?? new();
+            try
+            {
+                var emps = await Http.GetFromJsonAsync<List<Employee>>("api/Employees");
+                if (emps != null)
+                {
+                    employees = emps.Where(e => e.IsActive).ToList();
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error loading employees: {ex.Message}");
+            }
         }
         catch (Exception ex)
         {
@@ -174,7 +198,7 @@
                 {
                     InspectionDate = dto.InspectionDate,
                     GoodsReceiptId = dto.GoodsReceiptId,
-                    InspectorName = dto.InspectorName,
+                    InspectorEmployeeId = dto.InspectorEmployeeId,
                     OverallResult = dto.OverallResult,
                     Notes = dto.Notes,
                     Lines = dto.Lines.Select(l => new CreateReceiptInspectionLineCommand
@@ -341,5 +365,10 @@
                 _processing = false;
             }
         }
+    }
+    private Task<IEnumerable<Employee>> SearchEmployees(string value, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(employees.AsEnumerable());
+        return Task.FromResult(employees.Where(x => x.FirstNameAr.Contains(value, StringComparison.OrdinalIgnoreCase) || x.LastNameAr.Contains(value, StringComparison.OrdinalIgnoreCase) || x.EmployeeNumber.Contains(value, StringComparison.OrdinalIgnoreCase)));
     }
 }

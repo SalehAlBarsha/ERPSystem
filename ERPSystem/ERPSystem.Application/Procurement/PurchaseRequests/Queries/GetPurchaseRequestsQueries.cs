@@ -1,4 +1,4 @@
-﻿using ERPSystem.Application.Common.Interfaces;
+using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Application.Procurement.PurchaseRequests.DTOs;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -24,7 +24,8 @@ public class GetPurchaseRequestsQueryHandler : IRequestHandler<GetPurchaseReques
                 Id = p.Id,
                 RequestNumber = p.RequestNumber,
                 RequestDate = p.RequestDate,
-                Department = p.Department,
+                DepartmentId = p.DepartmentId,
+                Department = p.Department != null ? p.Department.NameAr : null,
                 ExpectedDate = p.ExpectedDate,
                 Status = p.Status,
                 Notes = p.Notes,
@@ -48,6 +49,7 @@ public class GetPurchaseRequestByIdQueryHandler : IRequestHandler<GetPurchaseReq
     {
         var pr = await _context.PurchaseRequests
             .AsNoTracking()
+            .Include(p => p.Department)
             .Include(p => p.Lines)
                 .ThenInclude(l => l.Item)
             .Include(p => p.Lines)
@@ -60,7 +62,8 @@ public class GetPurchaseRequestByIdQueryHandler : IRequestHandler<GetPurchaseReq
             Id = pr.Id,
             RequestNumber = pr.RequestNumber,
             RequestDate = pr.RequestDate,
-            Department = pr.Department,
+            DepartmentId = pr.DepartmentId,
+            Department = pr.Department != null ? pr.Department.NameAr : null,
             ExpectedDate = pr.ExpectedDate,
             Status = pr.Status,
             Notes = pr.Notes,

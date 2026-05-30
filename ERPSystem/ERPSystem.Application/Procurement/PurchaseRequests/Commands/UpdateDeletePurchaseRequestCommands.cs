@@ -1,4 +1,4 @@
-﻿using ERPSystem.Application.Common.Interfaces;
+using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Procurement.Entities;
 using ERPSystem.Domain.Procurement.Enums;
 using MediatR;
@@ -10,7 +10,7 @@ public class UpdatePurchaseRequestCommand : IRequest<bool>
 {
     public int Id { get; set; }
     public DateTime RequestDate { get; set; }
-    public string? Department { get; set; }
+    public int? DepartmentId { get; set; }
     public DateTime ExpectedDate { get; set; }
     public string? Notes { get; set; }
 
@@ -41,7 +41,7 @@ public class UpdatePurchaseRequestCommandHandler : IRequestHandler<UpdatePurchas
             throw new Exception("لا يمكن تعديل طلب الشراء إلا إذا كان في حالة مسودة.");
 
         pr.RequestDate = request.RequestDate;
-        pr.Department = request.Department;
+        pr.DepartmentId = request.DepartmentId;
         pr.ExpectedDate = request.ExpectedDate;
         pr.Notes = request.Notes;
         pr.UpdatedAt = DateTime.UtcNow;

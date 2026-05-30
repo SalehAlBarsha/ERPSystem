@@ -9,6 +9,7 @@ public class ReceiptInspectionDto
     public DateTime InspectionDate { get; set; }
     public int GoodsReceiptId { get; set; }
     public string GoodsReceiptNumber { get; set; } = string.Empty;
+    public int? InspectorEmployeeId { get; set; }
     public string? InspectorName { get; set; }
     public ReceiptInspectionStatus OverallResult { get; set; }
     public string? Notes { get; set; }

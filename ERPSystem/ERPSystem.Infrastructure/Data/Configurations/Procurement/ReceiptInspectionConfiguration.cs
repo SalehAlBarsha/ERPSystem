@@ -1,4 +1,4 @@
-﻿using ERPSystem.Domain.Procurement.Entities;
+using ERPSystem.Domain.Procurement.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -13,8 +13,12 @@ public class ReceiptInspectionConfiguration : IEntityTypeConfiguration<ReceiptIn
         builder.HasIndex(x => x.InspectionNumber).IsUnique();
         builder.Property(x => x.InspectionNumber).HasMaxLength(50).IsRequired();
         
-        builder.Property(x => x.InspectorName).HasMaxLength(100);
         builder.Property(x => x.Notes).HasMaxLength(500);
+
+        builder.HasOne(x => x.InspectorEmployee)
+            .WithMany()
+            .HasForeignKey(x => x.InspectorEmployeeId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasMany(x => x.Lines)
             .WithOne(x => x.ReceiptInspection)

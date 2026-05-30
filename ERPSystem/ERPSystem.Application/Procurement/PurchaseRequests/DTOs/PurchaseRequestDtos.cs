@@ -1,4 +1,4 @@
-﻿using ERPSystem.Domain.Procurement.Enums;
+using ERPSystem.Domain.Procurement.Enums;
 
 namespace ERPSystem.Application.Procurement.PurchaseRequests.DTOs;
 
@@ -8,6 +8,7 @@ public class PurchaseRequestDto
     public string RequestNumber { get; set; } = string.Empty;
     public DateTime RequestDate { get; set; }
     public string? Department { get; set; }
+    public int? DepartmentId { get; set; }
     public DateTime ExpectedDate { get; set; }
     public PurchaseRequestStatus Status { get; set; }
     public string? Notes { get; set; }
