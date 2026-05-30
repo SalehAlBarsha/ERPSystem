@@ -530,7 +530,7 @@ html, body {
     }
 
     /* Reset body/html */
-    html, body {
+    html, body, #app {
         background: #fff !important;
         height: auto !important;
         overflow: visible !important;

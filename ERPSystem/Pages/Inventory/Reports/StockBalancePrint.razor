@@ -114,11 +114,14 @@
         }
 
         .category-page {
-            page-break-before: always;
+            break-before: page !important;
+            page-break-before: always !important;
+            display: block !important;
         }
 
         .category-page:first-of-type {
-            page-break-before: avoid;
+            break-before: auto !important;
+            page-break-before: auto !important;
         }
     }
 </style>
