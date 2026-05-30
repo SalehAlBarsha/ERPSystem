@@ -21,6 +21,7 @@ public class GetGoodsReceiptsQueryHandler : IRequestHandler<GetGoodsReceiptsQuer
             .AsNoTracking()
             .Include(g => g.Vendor)
             .Include(g => g.Warehouse)
+            .Include(g => g.ReceivedByEmployee)
             .OrderByDescending(g => g.ReceiptDate)
             .Select(g => new GoodsReceiptDto
             {
@@ -32,7 +33,8 @@ public class GetGoodsReceiptsQueryHandler : IRequestHandler<GetGoodsReceiptsQuer
                 WarehouseId = g.WarehouseId,
                 WarehouseName = g.Warehouse.NameAr,
                 PurchaseOrderId = g.PurchaseOrderId,
-                ReceivedBy = g.ReceivedBy,
+                ReceivedByEmployeeId = g.ReceivedByEmployeeId,
+                ReceivedBy = g.ReceivedByEmployee != null ? $"{g.ReceivedByEmployee.FirstNameAr} {g.ReceivedByEmployee.LastNameAr}" : null,
                 Status = g.Status,
                 Notes = g.Notes
             })
@@ -56,6 +58,7 @@ public class GetGoodsReceiptByIdQueryHandler : IRequestHandler<GetGoodsReceiptBy
             .AsNoTracking()
             .Include(g => g.Vendor)
             .Include(g => g.Warehouse)
+            .Include(g => g.ReceivedByEmployee)
             .Include(g => g.Lines)
                 .ThenInclude(l => l.Item)
             .FirstOrDefaultAsync(g => g.Id == request.Id, cancellationToken)
@@ -71,7 +74,8 @@ public class GetGoodsReceiptByIdQueryHandler : IRequestHandler<GetGoodsReceiptBy
             WarehouseId = gr.WarehouseId,
             WarehouseName = gr.Warehouse.NameAr,
             PurchaseOrderId = gr.PurchaseOrderId,
-            ReceivedBy = gr.ReceivedBy,
+            ReceivedByEmployeeId = gr.ReceivedByEmployeeId,
+            ReceivedBy = gr.ReceivedByEmployee != null ? $"{gr.ReceivedByEmployee.FirstNameAr} {gr.ReceivedByEmployee.LastNameAr}" : null,
             Status = gr.Status,
             Notes = gr.Notes,
             Lines = gr.Lines.Select(l => new GoodsReceiptLineDto
@@ -106,6 +110,7 @@ public class GetGoodsReceiptsPagedQueryHandler : IRequestHandler<GetGoodsReceipt
         var query = _context.GoodsReceipts
             .Include(g => g.Vendor)
             .Include(g => g.Warehouse)
+            .Include(g => g.ReceivedByEmployee)
             .AsNoTracking()
             .AsQueryable();
 
@@ -151,7 +156,8 @@ public class GetGoodsReceiptsPagedQueryHandler : IRequestHandler<GetGoodsReceipt
             WarehouseId = g.WarehouseId,
             WarehouseName = g.Warehouse.NameAr,
             PurchaseOrderId = g.PurchaseOrderId,
-            ReceivedBy = g.ReceivedBy,
+            ReceivedByEmployeeId = g.ReceivedByEmployeeId,
+            ReceivedBy = g.ReceivedByEmployee != null ? $"{g.ReceivedByEmployee.FirstNameAr} {g.ReceivedByEmployee.LastNameAr}" : null,
             Status = g.Status,
             Notes = g.Notes
         }).ToListAsync(cancellationToken);

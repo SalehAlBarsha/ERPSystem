@@ -12,7 +12,7 @@ public class CreateGoodsReceiptCommand : IRequest<int>
     public int VendorId { get; set; }
     public int WarehouseId { get; set; }
     public int? PurchaseOrderId { get; set; }
-    public string? ReceivedBy { get; set; }
+    public int? ReceivedByEmployeeId { get; set; }
     public string? Notes { get; set; }
 
     public List<CreateGoodsReceiptLineCommand> Lines { get; set; } = new();
@@ -75,7 +75,7 @@ public class CreateGoodsReceiptCommandHandler : IRequestHandler<CreateGoodsRecei
             VendorId = request.VendorId,
             WarehouseId = request.WarehouseId,
             PurchaseOrderId = request.PurchaseOrderId,
-            ReceivedBy = request.ReceivedBy,
+            ReceivedByEmployeeId = request.ReceivedByEmployeeId,
             Status = GoodsReceiptStatus.Draft,
             Notes = request.Notes,
             Lines = request.Lines.Select(l => new GoodsReceiptLine

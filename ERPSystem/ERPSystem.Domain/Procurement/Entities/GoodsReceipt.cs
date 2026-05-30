@@ -3,6 +3,8 @@ using ERPSystem.Domain.Accounting.Entities;
 using ERPSystem.Domain.Procurement.Enums;
 using ERPSystem.Domain.Inventory.Entities;
 
+using ERPSystem.Domain.HR.Entities;
+
 namespace ERPSystem.Domain.Procurement.Entities;
 
 public class GoodsReceipt : AuditableEntity
@@ -11,7 +13,8 @@ public class GoodsReceipt : AuditableEntity
     public DateTime ReceiptDate { get; set; }
     public GoodsReceiptStatus Status { get; set; } = GoodsReceiptStatus.Draft;
     
-    public string? ReceivedBy { get; set; }
+    public int? ReceivedByEmployeeId { get; set; }
+    public Employee? ReceivedByEmployee { get; set; }
     public string? Notes { get; set; }
 
     public int VendorId { get; set; }

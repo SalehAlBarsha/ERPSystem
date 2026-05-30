@@ -10,6 +10,7 @@
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
 @using ERPSystem.Domain.Procurement.Enums
+@using ERPSystem.Domain.HR.Entities
 
 
 <MudDialog>
@@ -64,7 +65,15 @@
                                      CoerceValue="true" />
                 </MudItem>
                 <MudItem xs="12" sm="6">
-                    <MudTextField @bind-Value="Model.ReceivedBy" Label="المستلم" />
+                    <MudAutocomplete T="Employee"
+                                     Value="@(employees.FirstOrDefault(e => e.Id == Model.ReceivedByEmployeeId))"
+                                     ValueChanged="@(e => Model.ReceivedByEmployeeId = e?.Id)"
+                                     SearchFunc="@SearchEmployees"
+                                     ToStringFunc="@(e => e == null ? string.Empty : $"{e.FirstNameAr} {e.LastNameAr}")"
+                                     Label="المستلم"
+                                     ResetValueOnEmptyText="true"
+                                     CoerceText="true"
+                                     CoerceValue="true" />
                 </MudItem>
                 <MudItem xs="12" sm="6" Class="d-flex align-end">
                     <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.UploadFile" FullWidth="true" OnClick="OpenImportExcelDialog">
@@ -167,6 +176,7 @@
     private List<VendorDto> vendors = new();
     private List<ItemDto> items = new();
     private List<PurchaseOrderDto> purchaseOrders = new();
+    private List<Employee> employees = new();
     private Dictionary<object, MudAutocomplete<ItemDto>> _itemAutocompletes = new();
 
     public MudAutocomplete<ItemDto> this[object line]
@@ -190,6 +200,20 @@
             warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/Warehouses") ?? new();
             vendors = await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors") ?? new();
             items = await Http.GetFromJsonAsync<List<ItemDto>>("api/Items") ?? new();
+            
+            try
+            {
+                var emps = await Http.GetFromJsonAsync<List<Employee>>("api/Employees");
+                if (emps != null)
+                {
+                    employees = emps.Where(e => e.IsActive).ToList();
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error loading employees: {ex.Message}");
+            }
+
             var allPo = await ProcurementService.GetPurchaseOrdersAsync() ?? new();
             purchaseOrders = allPo.Where(po => 
                 po.Status == PurchaseOrderStatus.Draft ||
@@ -219,7 +243,7 @@
                     VendorId = dto.VendorId,
                     WarehouseId = dto.WarehouseId,
                     PurchaseOrderId = dto.PurchaseOrderId,
-                    ReceivedBy = dto.ReceivedBy,
+                    ReceivedByEmployeeId = dto.ReceivedByEmployeeId,
                     Notes = dto.Notes,
                     Lines = dto.Lines.Select(l => new CreateGoodsReceiptLineCommand
                     {
@@ -419,7 +443,7 @@
                         VendorId = Model.VendorId,
                         WarehouseId = Model.WarehouseId,
                         PurchaseOrderId = Model.PurchaseOrderId,
-                        ReceivedBy = Model.ReceivedBy,
+                        ReceivedByEmployeeId = Model.ReceivedByEmployeeId,
                         Notes = Model.Notes,
                         Lines = Model.Lines.Select(l => new UpdateGoodsReceiptLineCommand
                         {
@@ -448,5 +472,11 @@
                 _processing = false;
             }
         }
+    }
+
+    private Task<IEnumerable<Employee>> SearchEmployees(string value, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(employees.AsEnumerable());
+        return Task.FromResult(employees.Where(x => x.FirstNameAr.Contains(value, StringComparison.OrdinalIgnoreCase) || x.LastNameAr.Contains(value, StringComparison.OrdinalIgnoreCase) || x.EmployeeNumber.Contains(value, StringComparison.OrdinalIgnoreCase)));
     }
 }

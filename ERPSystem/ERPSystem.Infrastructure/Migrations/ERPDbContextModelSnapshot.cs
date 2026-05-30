@@ -2191,6 +2191,9 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Property<int>("InventoryMovementId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("ItemBatchId")
+                        .HasColumnType("int");
+
                     b.Property<int>("ItemId")
                         .HasColumnType("int");
 
@@ -2217,9 +2220,26 @@ namespace ERPSystem.Infrastructure.Migrations
 
                     b.HasIndex("InventoryMovementId");
 
+                    b.HasIndex("ItemBatchId");
+
                     b.HasIndex("ItemId");
 
                     b.ToTable("InventoryMovementLines");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.InventoryMovementLineSerial", b =>
+                {
+                    b.Property<int>("InventoryMovementLineId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ItemSerialId")
+                        .HasColumnType("int");
+
+                    b.HasKey("InventoryMovementLineId", "ItemSerialId");
+
+                    b.HasIndex("ItemSerialId");
+
+                    b.ToTable("InventoryMovementLineSerials");
                 });
 
             modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.Item", b =>
@@ -2256,6 +2276,12 @@ namespace ERPSystem.Infrastructure.Migrations
                         .HasColumnType("nvarchar(500)");
 
                     b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsBatchTracked")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsSerialTracked")
                         .HasColumnType("bit");
 
                     b.Property<string>("ItemCode")
@@ -2321,6 +2347,121 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.ToTable("Items");
                 });
 
+            modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.ItemBarcode", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Barcode")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("UnitOfMeasureId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Barcode")
+                        .IsUnique();
+
+                    b.HasIndex("ItemId");
+
+                    b.HasIndex("UnitOfMeasureId");
+
+                    b.ToTable("ItemBarcodes");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.ItemBatch", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("BatchNumber")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("ExpiryDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsFrozen")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ManufactureDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemId", "BatchNumber")
+                        .IsUnique();
+
+                    b.ToTable("ItemBatches");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.ItemBatchBalance", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ItemBatchId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal>("ReservedQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<int>("WarehouseId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WarehouseId");
+
+                    b.HasIndex("ItemBatchId", "WarehouseId")
+                        .IsUnique();
+
+                    b.ToTable("ItemBatchBalances");
+                });
+
             modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.ItemCategory", b =>
                 {
                     b.Property<int>("Id")
@@ -2370,6 +2511,64 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.HasIndex("ParentCategoryId");
 
                     b.ToTable("ItemCategories");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.ItemSerial", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Cost")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("ItemBatchId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SerialNumber")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("WarehouseId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("WarrantyExpirationDate")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemBatchId");
+
+                    b.HasIndex("ItemId");
+
+                    b.HasIndex("SerialNumber")
+                        .IsUnique();
+
+                    b.HasIndex("WarehouseId");
+
+                    b.ToTable("ItemSerials");
                 });
 
             modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.ItemWarehouseBalance", b =>
@@ -2557,9 +2756,8 @@ namespace ERPSystem.Infrastructure.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
-                    b.Property<string>("ReceivedBy")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
+                    b.Property<int?>("ReceivedByEmployeeId")
+                        .HasColumnType("int");
 
                     b.Property<int>("Status")
                         .HasColumnType("int");
@@ -2582,6 +2780,8 @@ namespace ERPSystem.Infrastructure.Migrations
 
                     b.HasIndex("ReceiptNumber")
                         .IsUnique();
+
+                    b.HasIndex("ReceivedByEmployeeId");
 
                     b.HasIndex("VendorId");
 
@@ -3715,6 +3915,10 @@ namespace ERPSystem.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("ERPSystem.Domain.Inventory.Entities.ItemBatch", "ItemBatch")
+                        .WithMany()
+                        .HasForeignKey("ItemBatchId");
+
                     b.HasOne("ERPSystem.Domain.Inventory.Entities.Item", "Item")
                         .WithMany()
                         .HasForeignKey("ItemId")
@@ -3724,6 +3928,27 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Navigation("InventoryMovement");
 
                     b.Navigation("Item");
+
+                    b.Navigation("ItemBatch");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.InventoryMovementLineSerial", b =>
+                {
+                    b.HasOne("ERPSystem.Domain.Inventory.Entities.InventoryMovementLine", "InventoryMovementLine")
+                        .WithMany("SerialLinks")
+                        .HasForeignKey("InventoryMovementLineId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ERPSystem.Domain.Inventory.Entities.ItemSerial", "ItemSerial")
+                        .WithMany()
+                        .HasForeignKey("ItemSerialId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("InventoryMovementLine");
+
+                    b.Navigation("ItemSerial");
                 });
 
             modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.Item", b =>
@@ -3751,6 +3976,54 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Navigation("SecondaryUOM");
                 });
 
+            modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.ItemBarcode", b =>
+                {
+                    b.HasOne("ERPSystem.Domain.Inventory.Entities.Item", "Item")
+                        .WithMany("Barcodes")
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ERPSystem.Domain.Inventory.Entities.UnitOfMeasure", "UnitOfMeasure")
+                        .WithMany()
+                        .HasForeignKey("UnitOfMeasureId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Item");
+
+                    b.Navigation("UnitOfMeasure");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.ItemBatch", b =>
+                {
+                    b.HasOne("ERPSystem.Domain.Inventory.Entities.Item", "Item")
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Item");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.ItemBatchBalance", b =>
+                {
+                    b.HasOne("ERPSystem.Domain.Inventory.Entities.ItemBatch", "ItemBatch")
+                        .WithMany("Balances")
+                        .HasForeignKey("ItemBatchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ERPSystem.Domain.Inventory.Entities.Warehouse", "Warehouse")
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ItemBatch");
+
+                    b.Navigation("Warehouse");
+                });
+
             modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.ItemCategory", b =>
                 {
                     b.HasOne("ERPSystem.Domain.Inventory.Entities.ItemCategory", "ParentCategory")
@@ -3759,6 +4032,31 @@ namespace ERPSystem.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("ParentCategory");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.ItemSerial", b =>
+                {
+                    b.HasOne("ERPSystem.Domain.Inventory.Entities.ItemBatch", "ItemBatch")
+                        .WithMany()
+                        .HasForeignKey("ItemBatchId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERPSystem.Domain.Inventory.Entities.Item", "Item")
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERPSystem.Domain.Inventory.Entities.Warehouse", "Warehouse")
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Item");
+
+                    b.Navigation("ItemBatch");
+
+                    b.Navigation("Warehouse");
                 });
 
             modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.ItemWarehouseBalance", b =>
@@ -3808,6 +4106,11 @@ namespace ERPSystem.Infrastructure.Migrations
                         .HasForeignKey("PurchaseOrderId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("ERPSystem.Domain.HR.Entities.Employee", "ReceivedByEmployee")
+                        .WithMany()
+                        .HasForeignKey("ReceivedByEmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ERPSystem.Domain.Accounting.Entities.Vendor", "Vendor")
                         .WithMany()
                         .HasForeignKey("VendorId")
@@ -3821,6 +4124,8 @@ namespace ERPSystem.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("PurchaseOrder");
+
+                    b.Navigation("ReceivedByEmployee");
 
                     b.Navigation("Vendor");
 
@@ -4064,6 +4369,21 @@ namespace ERPSystem.Infrastructure.Migrations
             modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.InventoryMovement", b =>
                 {
                     b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.InventoryMovementLine", b =>
+                {
+                    b.Navigation("SerialLinks");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.Item", b =>
+                {
+                    b.Navigation("Barcodes");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.ItemBatch", b =>
+                {
+                    b.Navigation("Balances");
                 });
 
             modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.ItemCategory", b =>

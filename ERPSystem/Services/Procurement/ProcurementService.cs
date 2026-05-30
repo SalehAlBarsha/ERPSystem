@@ -15,6 +15,7 @@ using ERPSystem.Application.Procurement.FollowUps.Commands;
 using ERPSystem.Application.Procurement.FollowUps.DTOs;
 using ERPSystem.Application.Common.Models;
 using System.Net.Http.Json;
+using ERPSystem.Services;
 
 namespace ERPSystem.Services.Procurement;
 
@@ -91,7 +92,11 @@ public class ProcurementService : IProcurementService
     public async Task<UpdateGoodsReceiptStatusResult> UpdateGoodsReceiptStatusAsync(UpdateGoodsReceiptStatusCommand command)
     {
         var response = await _http.PutAsJsonAsync($"api/GoodsReceipts/{command.Id}/status", command);
-        response.EnsureSuccessStatusCode();
+        if (!response.IsSuccessStatusCode)
+        {
+            var error = await response.GetErrorMessageAsync();
+            throw new Exception(error);
+        }
         return await response.Content.ReadFromJsonAsync<UpdateGoodsReceiptStatusResult>() ?? new();
     }
 

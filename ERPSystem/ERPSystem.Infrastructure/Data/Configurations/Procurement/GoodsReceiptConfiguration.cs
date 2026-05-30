@@ -13,8 +13,12 @@ public class GoodsReceiptConfiguration : IEntityTypeConfiguration<GoodsReceipt>
         builder.HasIndex(x => x.ReceiptNumber).IsUnique();
         builder.Property(x => x.ReceiptNumber).HasMaxLength(50).IsRequired();
         
-        builder.Property(x => x.ReceivedBy).HasMaxLength(100);
         builder.Property(x => x.Notes).HasMaxLength(500);
+
+        builder.HasOne(x => x.ReceivedByEmployee)
+            .WithMany()
+            .HasForeignKey(x => x.ReceivedByEmployeeId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne(x => x.Vendor)
             .WithMany()

@@ -13,7 +13,7 @@ public class UpdateGoodsReceiptCommand : IRequest<bool>
     public int VendorId { get; set; }
     public int WarehouseId { get; set; }
     public int? PurchaseOrderId { get; set; }
-    public string? ReceivedBy { get; set; }
+    public int? ReceivedByEmployeeId { get; set; }
     public string? Notes { get; set; }
 
     public List<UpdateGoodsReceiptLineCommand> Lines { get; set; } = new();
@@ -57,7 +57,7 @@ public class UpdateGoodsReceiptCommandHandler : IRequestHandler<UpdateGoodsRecei
         gr.VendorId = request.VendorId;
         gr.WarehouseId = request.WarehouseId;
         gr.PurchaseOrderId = request.PurchaseOrderId;
-        gr.ReceivedBy = request.ReceivedBy;
+        gr.ReceivedByEmployeeId = request.ReceivedByEmployeeId;
         gr.Notes = request.Notes;
         gr.UpdatedAt = DateTime.UtcNow;
 

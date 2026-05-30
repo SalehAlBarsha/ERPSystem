@@ -12,6 +12,7 @@ public class GoodsReceiptDto
     public int WarehouseId { get; set; }
     public string WarehouseName { get; set; } = string.Empty;
     public int? PurchaseOrderId { get; set; }
+    public int? ReceivedByEmployeeId { get; set; }
     public string? ReceivedBy { get; set; }
     public GoodsReceiptStatus Status { get; set; }
     public string? Notes { get; set; }

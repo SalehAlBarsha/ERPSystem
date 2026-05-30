@@ -8,6 +8,7 @@
 @inject IProcurementService ProcurementService
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
+@inject NavigationManager NavigationManager
 
 <MudText Typo="Typo.h4" Class="mb-4">محاضر الاستلام</MudText>
 
@@ -59,6 +60,9 @@
                         {
                             <MudChip T="string" Color="Color.Success" Size="Size.Small" Variant="Variant.Text" Icon="@Icons.Material.Filled.Verified">تم الاستلام والمطابقة</MudChip>
                         }
+                        <MudTooltip Text="طباعة">
+                            <MudIconButton Icon="@Icons.Material.Filled.Print" Color="Color.Info" Size="Size.Small" OnClick="() => PrintReceipt(context.Item.Id)" />
+                        </MudTooltip>
                     </div>
                 </CellTemplate>
             </TemplateColumn>
@@ -141,6 +145,11 @@
         {
             await LoadData();
         }
+    }
+
+    private void PrintReceipt(int id)
+    {
+        NavigationManager.NavigateTo($"/procurement/goods-receipts/{id}/print");
     }
 
     private async Task OpenEditDialog(int id)
