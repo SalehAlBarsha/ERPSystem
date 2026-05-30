@@ -130,13 +130,15 @@ public static class DbInitializer
         // Seed/Update Inventory System Settings
         var invSettings = new[]
         {
-            new SystemSetting { Key = "InventoryCostingMethod", Value = "WeightedAverage", Group = "Inventory", Description = "طريقة تقييم المخزون" },
-            new SystemSetting { Key = "DefaultInventoryAccountId", Value = "", Group = "Inventory", Description = "حساب المخزون الافتراضي" },
-            new SystemSetting { Key = "DefaultCOGSAccountId", Value = "", Group = "Inventory", Description = "حساب تكلفة البضاعة المباعة" },
-            new SystemSetting { Key = "InventoryLossAccountId", Value = "", Group = "Inventory", Description = "حساب خسائر المخزون" },
-            new SystemSetting { Key = "InventoryGainAccountId", Value = "", Group = "Inventory", Description = "حساب مكاسب المخزون" },
-            new SystemSetting { Key = "OpeningBalanceAccountId", Value = "", Group = "Inventory", Description = "حساب الأرصدة الافتتاحية" },
+            new SystemSetting { Key = "InventoryCostingMethod", Value = "WAC", Group = "Inventory", Description = "طريقة تقييم المخزون" },
+            new SystemSetting { Key = "InventoryAutoPostJournal", Value = "true", Group = "Inventory", Description = "ترحيل القيود تلقائياً عند الاعتماد" },
+            new SystemSetting { Key = "InventoryAccountId", Value = "", Group = "Inventory", Description = "حساب المخزون الافتراضي" },
+            new SystemSetting { Key = "COGSAccountId", Value = "", Group = "Inventory", Description = "حساب تكلفة البضاعة المباعة" },
+            new SystemSetting { Key = "InventoryAdjustmentAccountId", Value = "", Group = "Inventory", Description = "حساب تسوية المخزون" },
             new SystemSetting { Key = "GoodsInTransitAccountId", Value = "", Group = "Inventory", Description = "حساب بضاعة في الطريق" },
+            new SystemSetting { Key = "PurchaseReturnAccountId", Value = "", Group = "Inventory", Description = "حساب مرتجعات المشتريات" },
+            new SystemSetting { Key = "SalesReturnAccountId", Value = "", Group = "Inventory", Description = "حساب مرتجعات المبيعات" },
+            new SystemSetting { Key = "OpeningBalanceEquityAccountId", Value = "", Group = "Inventory", Description = "حساب الأرصدة الافتتاحية" },
         };
         foreach (var s in invSettings)
         {

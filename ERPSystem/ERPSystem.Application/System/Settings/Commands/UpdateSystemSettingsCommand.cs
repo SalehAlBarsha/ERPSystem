@@ -30,11 +30,37 @@ public class UpdateSystemSettingsCommandHandler : IRequestHandler<UpdateSystemSe
             .Where(s => keys.Contains(s.Key))
             .ToListAsync(cancellationToken);
 
+        var existingKeys = existingSettings.Select(s => s.Key).ToHashSet();
+
         foreach (var setting in existingSettings)
         {
             if (request.Settings.TryGetValue(setting.Key, out var newValue))
             {
                 setting.Value = newValue;
+            }
+        }
+
+        foreach (var key in keys)
+        {
+            if (!existingKeys.Contains(key))
+            {
+                var val = request.Settings[key];
+                var group = "General";
+                if (key.StartsWith("Inventory") || key.EndsWith("AccountId") || key == "COGSAccountId")
+                {
+                    group = "Inventory";
+                }
+                else if (key.StartsWith("HR") || key.StartsWith("Payroll"))
+                {
+                    group = "HR";
+                }
+                
+                _context.SystemSettings.Add(new SystemSetting
+                {
+                    Key = key,
+                    Value = val ?? string.Empty,
+                    Group = group
+                });
             }
         }
 

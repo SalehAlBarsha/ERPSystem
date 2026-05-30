@@ -67,22 +67,28 @@
             <MudTabPanel Text="الموارد البشرية" PanelClass="pa-6">
                 <MudGrid>
                     <MudItem xs="12" md="6">
-                        <MudSelect T="string" @bind-Value="settingsModel.PayrollExpenseAccountId" Label="حساب مصروف الرواتب والأجور" Variant="Variant.Outlined" Clearable="true">
-                            <MudSelectItem Value="@("")">اختر حساب المصروف...</MudSelectItem>
-                            @foreach (var acc in accounts.Where(a => !a.IsSummary))
-                            {
-                                <MudSelectItem Value="@(acc.Id.ToString())">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
-                            }
-                        </MudSelect>
+                        <MudAutocomplete T="AccountDto"
+                                         Value="@(accounts.FirstOrDefault(a => a.Id.ToString() == settingsModel.PayrollExpenseAccountId))"
+                                         ValueChanged="@(a => settingsModel.PayrollExpenseAccountId = a?.Id.ToString() ?? string.Empty)"
+                                         SearchFunc="@SearchAccounts"
+                                         ToStringFunc="@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                         Label="حساب مصروف الرواتب والأجور"
+                                         Variant="Variant.Outlined"
+                                         ResetValueOnEmptyText="true"
+                                         CoerceText="true"
+                                         CoerceValue="true" />
                     </MudItem>
                     <MudItem xs="12" md="6">
-                        <MudSelect T="string" @bind-Value="settingsModel.PayrollPayableAccountId" Label="حساب الرواتب والأجور المستحقة" Variant="Variant.Outlined" Clearable="true">
-                            <MudSelectItem Value="@("")">اختر حساب المستحقات...</MudSelectItem>
-                            @foreach (var acc in accounts.Where(a => !a.IsSummary))
-                            {
-                                <MudSelectItem Value="@(acc.Id.ToString())">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
-                            }
-                        </MudSelect>
+                        <MudAutocomplete T="AccountDto"
+                                         Value="@(accounts.FirstOrDefault(a => a.Id.ToString() == settingsModel.PayrollPayableAccountId))"
+                                         ValueChanged="@(a => settingsModel.PayrollPayableAccountId = a?.Id.ToString() ?? string.Empty)"
+                                         SearchFunc="@SearchAccounts"
+                                         ToStringFunc="@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                         Label="حساب الرواتب والأجور المستحقة"
+                                         Variant="Variant.Outlined"
+                                         ResetValueOnEmptyText="true"
+                                         CoerceText="true"
+                                         CoerceValue="true" />
                     </MudItem>
                     <MudItem xs="12" md="6">
                         <MudNumericField @bind-Value="settingsModel.HRAbsenceDeductionRate" Label="عامل خصم الغياب اليومي" Variant="Variant.Outlined" Format="F2" Min="0.0m" Step="0.1m" HelperText="عامل خصم الغياب اليومي (مثال: 1.0 للخصم العادي أو 1.5 للخصم المضاعف)" />
@@ -110,67 +116,91 @@
                 <MudText Typo="Typo.subtitle1" Color="Color.Primary" Class="mb-3">الحسابات المحاسبية الافتراضية</MudText>
                 <MudGrid>
                     <MudItem xs="12" md="6">
-                        <MudSelect T="string" @bind-Value="settingsModel.InventoryAccountId" Label="حساب المخزون الافتراضي" Variant="Variant.Outlined" Clearable="true">
-                            <MudSelectItem Value="@("")">اختر حساب...</MudSelectItem>
-                            @foreach (var acc in accounts.Where(a => !a.IsSummary))
-                            {
-                                <MudSelectItem Value="@(acc.Id.ToString())">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
-                            }
-                        </MudSelect>
+                        <MudAutocomplete T="AccountDto"
+                                         Value="@(accounts.FirstOrDefault(a => a.Id.ToString() == settingsModel.InventoryAccountId))"
+                                         ValueChanged="@(a => settingsModel.InventoryAccountId = a?.Id.ToString() ?? string.Empty)"
+                                         SearchFunc="@SearchAccounts"
+                                         ToStringFunc="@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                         Label="حساب المخزون الافتراضي"
+                                         Variant="Variant.Outlined"
+                                         ResetValueOnEmptyText="true"
+                                         CoerceText="true"
+                                         CoerceValue="true" />
                     </MudItem>
                     <MudItem xs="12" md="6">
-                        <MudSelect T="string" @bind-Value="settingsModel.COGSAccountId" Label="حساب تكلفة البضاعة المباعة" Variant="Variant.Outlined" Clearable="true">
-                            <MudSelectItem Value="@("")">اختر حساب...</MudSelectItem>
-                            @foreach (var acc in accounts.Where(a => !a.IsSummary))
-                            {
-                                <MudSelectItem Value="@(acc.Id.ToString())">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
-                            }
-                        </MudSelect>
+                        <MudAutocomplete T="AccountDto"
+                                         Value="@(accounts.FirstOrDefault(a => a.Id.ToString() == settingsModel.COGSAccountId))"
+                                         ValueChanged="@(a => settingsModel.COGSAccountId = a?.Id.ToString() ?? string.Empty)"
+                                         SearchFunc="@SearchAccounts"
+                                         ToStringFunc="@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                         Label="حساب تكلفة البضاعة المباعة"
+                                         Variant="Variant.Outlined"
+                                         ResetValueOnEmptyText="true"
+                                         CoerceText="true"
+                                         CoerceValue="true" />
                     </MudItem>
                     <MudItem xs="12" md="6">
-                        <MudSelect T="string" @bind-Value="settingsModel.InventoryAdjustmentAccountId" Label="حساب تسوية المخزون" Variant="Variant.Outlined" Clearable="true" HelperText="للعجز والفائض الجردي">
-                            <MudSelectItem Value="@("")">اختر حساب...</MudSelectItem>
-                            @foreach (var acc in accounts.Where(a => !a.IsSummary))
-                            {
-                                <MudSelectItem Value="@(acc.Id.ToString())">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
-                            }
-                        </MudSelect>
+                        <MudAutocomplete T="AccountDto"
+                                         Value="@(accounts.FirstOrDefault(a => a.Id.ToString() == settingsModel.InventoryAdjustmentAccountId))"
+                                         ValueChanged="@(a => settingsModel.InventoryAdjustmentAccountId = a?.Id.ToString() ?? string.Empty)"
+                                         SearchFunc="@SearchAccounts"
+                                         ToStringFunc="@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                         Label="حساب تسوية المخزون"
+                                         HelperText="للعجز والفائض الجردي"
+                                         Variant="Variant.Outlined"
+                                         ResetValueOnEmptyText="true"
+                                         CoerceText="true"
+                                         CoerceValue="true" />
                     </MudItem>
                     <MudItem xs="12" md="6">
-                        <MudSelect T="string" @bind-Value="settingsModel.GoodsInTransitAccountId" Label="حساب بضاعة بالطريق" Variant="Variant.Outlined" Clearable="true" HelperText="للتحويلات بين المستودعات">
-                            <MudSelectItem Value="@("")">اختر حساب...</MudSelectItem>
-                            @foreach (var acc in accounts.Where(a => !a.IsSummary))
-                            {
-                                <MudSelectItem Value="@(acc.Id.ToString())">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
-                            }
-                        </MudSelect>
+                        <MudAutocomplete T="AccountDto"
+                                         Value="@(accounts.FirstOrDefault(a => a.Id.ToString() == settingsModel.GoodsInTransitAccountId))"
+                                         ValueChanged="@(a => settingsModel.GoodsInTransitAccountId = a?.Id.ToString() ?? string.Empty)"
+                                         SearchFunc="@SearchAccounts"
+                                         ToStringFunc="@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                         Label="حساب بضاعة بالطريق"
+                                         HelperText="للتحويلات بين المستودعات"
+                                         Variant="Variant.Outlined"
+                                         ResetValueOnEmptyText="true"
+                                         CoerceText="true"
+                                         CoerceValue="true" />
                     </MudItem>
                     <MudItem xs="12" md="6">
-                        <MudSelect T="string" @bind-Value="settingsModel.PurchaseReturnAccountId" Label="حساب مرتجعات المشتريات" Variant="Variant.Outlined" Clearable="true">
-                            <MudSelectItem Value="@("")">اختر حساب...</MudSelectItem>
-                            @foreach (var acc in accounts.Where(a => !a.IsSummary))
-                            {
-                                <MudSelectItem Value="@(acc.Id.ToString())">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
-                            }
-                        </MudSelect>
+                        <MudAutocomplete T="AccountDto"
+                                         Value="@(accounts.FirstOrDefault(a => a.Id.ToString() == settingsModel.PurchaseReturnAccountId))"
+                                         ValueChanged="@(a => settingsModel.PurchaseReturnAccountId = a?.Id.ToString() ?? string.Empty)"
+                                         SearchFunc="@SearchAccounts"
+                                         ToStringFunc="@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                         Label="حساب مرتجعات المشتريات"
+                                         Variant="Variant.Outlined"
+                                         ResetValueOnEmptyText="true"
+                                         CoerceText="true"
+                                         CoerceValue="true" />
                     </MudItem>
                     <MudItem xs="12" md="6">
-                        <MudSelect T="string" @bind-Value="settingsModel.SalesReturnAccountId" Label="حساب مرتجعات المبيعات" Variant="Variant.Outlined" Clearable="true">
-                            <MudSelectItem Value="@("")">اختر حساب...</MudSelectItem>
-                            @foreach (var acc in accounts.Where(a => !a.IsSummary))
-                            {
-                                <MudSelectItem Value="@(acc.Id.ToString())">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
-                            }
-                        </MudSelect>
+                        <MudAutocomplete T="AccountDto"
+                                         Value="@(accounts.FirstOrDefault(a => a.Id.ToString() == settingsModel.SalesReturnAccountId))"
+                                         ValueChanged="@(a => settingsModel.SalesReturnAccountId = a?.Id.ToString() ?? string.Empty)"
+                                         SearchFunc="@SearchAccounts"
+                                         ToStringFunc="@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                         Label="حساب مرتجعات المبيعات"
+                                         Variant="Variant.Outlined"
+                                         ResetValueOnEmptyText="true"
+                                         CoerceText="true"
+                                         CoerceValue="true" />
                     </MudItem>
                     <MudItem xs="12" md="6">
-                        <MudSelect T="string" @bind-Value="settingsModel.OpeningBalanceEquityAccountId" Label="حساب رأس المال الافتتاحي" Variant="Variant.Outlined" Clearable="true" HelperText="للأرصدة الافتتاحية">
-                            <MudSelectItem Value="@("")">اختر حساب...</MudSelectItem>
-                            @foreach (var acc in accounts.Where(a => !a.IsSummary))
-                            {
-                                <MudSelectItem Value="@(acc.Id.ToString())">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
-                            }
-                        </MudSelect>
+                        <MudAutocomplete T="AccountDto"
+                                         Value="@(accounts.FirstOrDefault(a => a.Id.ToString() == settingsModel.OpeningBalanceEquityAccountId))"
+                                         ValueChanged="@(a => settingsModel.OpeningBalanceEquityAccountId = a?.Id.ToString() ?? string.Empty)"
+                                         SearchFunc="@SearchAccounts"
+                                         ToStringFunc="@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                         Label="حساب رأس المال الافتتاحي"
+                                         HelperText="للأرصدة الافتتاحية"
+                                         Variant="Variant.Outlined"
+                                         ResetValueOnEmptyText="true"
+                                         CoerceText="true"
+                                         CoerceValue="true" />
                     </MudItem>
                 </MudGrid>
             </MudTabPanel>
@@ -294,6 +324,17 @@
         {
             isLoading = false;
         }
+    }
+
+    private Task<IEnumerable<AccountDto>> SearchAccounts(string value, CancellationToken token)
+    {
+        if (string.IsNullOrEmpty(value)) 
+            return Task.FromResult(accounts.Where(a => !a.IsSummary));
+            
+        return Task.FromResult(accounts.Where(a => 
+            !a.IsSummary && 
+            (a.AccountCode.Contains(value, StringComparison.OrdinalIgnoreCase) || 
+             a.AccountNameAr.Contains(value, StringComparison.OrdinalIgnoreCase))));
     }
 
     private async Task SaveSettings()
