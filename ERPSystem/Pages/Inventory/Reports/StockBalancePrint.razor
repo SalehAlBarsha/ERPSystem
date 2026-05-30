@@ -1,0 +1,354 @@
+@page "/inventory/reports/stock-balance/print"
+@layout ERPSystem.Layout.PrintLayout
+@using ERPSystem.Application.Inventory.Reports.Queries
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JS
+@inject ISnackbar Snackbar
+
+<style>
+    /* ===== SCREEN PREVIEW STYLES ===== */
+    .print-page {
+        width: 210mm;
+        min-height: 297mm;
+        margin: 0 auto;
+        padding: 15mm;
+        background: #fff;
+        box-shadow: 0 2px 20px rgba(0,0,0,0.15);
+        font-family: 'Segoe UI', Tahoma, sans-serif;
+        font-size: 13px;
+        color: #111;
+        direction: rtl;
+        box-sizing: border-box;
+    }
+
+    .print-actions {
+        max-width: 210mm;
+        margin: 0 auto 16px auto;
+        display: flex;
+        gap: 10px;
+    }
+
+    .doc-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 2px solid #222;
+        padding-bottom: 12px;
+        margin-bottom: 20px;
+    }
+
+    .company-logo {
+        font-size: 20px;
+        font-weight: 800;
+        color: var(--mud-palette-primary);
+    }
+
+    .doc-title {
+        text-align: center;
+        margin-bottom: 25px;
+    }
+
+    .doc-title h1 {
+        font-size: 22px;
+        font-weight: 800;
+        margin: 0 0 8px 0;
+        color: #222;
+    }
+
+    .doc-title .sub-title {
+        font-size: 13px;
+        color: #666;
+    }
+
+    .items-tbl {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 25px;
+    }
+
+    .items-tbl th {
+        background-color: #f5f5f5;
+        border: 1px solid #ccc;
+        padding: 8px 10px;
+        font-size: 12px;
+        font-weight: 700;
+        text-align: right;
+    }
+
+    .items-tbl td {
+        border: 1px solid #ccc;
+        padding: 8px 10px;
+        font-size: 12px;
+    }
+
+    .category-title {
+        font-size: 16px;
+        font-weight: 700;
+        margin: 20px 0 10px 0;
+        color: #333;
+        border-bottom: 1px solid #ddd;
+        padding-bottom: 5px;
+    }
+
+    .category-page {
+        page-break-inside: avoid;
+    }
+
+    /* ===== PRINT OVERRIDES ===== */
+    @@media print {
+        body {
+            background: #fff !important;
+        }
+
+        .print-page {
+            box-shadow: none !important;
+            padding: 0 !important;
+            width: 100% !important;
+            min-height: auto !important;
+        }
+
+        .no-print {
+            display: none !important;
+        }
+
+        .category-page {
+            page-break-before: always;
+        }
+
+        .category-page:first-of-type {
+            page-break-before: avoid;
+        }
+    }
+</style>
+
+<div class="print-actions no-print">
+    <MudButton StartIcon="@Icons.Material.Filled.ArrowBack" Variant="Variant.Outlined" OnClick="GoBack">رجوع</MudButton>
+    <MudButton StartIcon="@Icons.Material.Filled.Print" Variant="Variant.Filled" Color="Color.Primary" OnClick="Print">طباعة التقرير</MudButton>
+</div>
+
+@if (report == null)
+{
+    <div class="print-page text-center pa-10">
+        <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+        <MudText Class="mt-4">جاري تحميل بيانات أرصدة المخزون...</MudText>
+    </div>
+}
+else
+{
+    <div class="print-page">
+        <!-- Logo and Header -->
+        <div class="doc-header">
+            <div class="company-logo">نظام إدارة الموارد المؤسسية (ERP)</div>
+            <div style="text-align: left; font-size: 11px; color: #555;">
+                <div>التاريخ: @DateTime.Today.ToShortDateString()</div>
+                <div>الوقت: @DateTime.Now.ToString("HH:mm")</div>
+            </div>
+        </div>
+
+        <div class="doc-title">
+            <h1>@GetReportTitle()</h1>
+            <div class="sub-title">
+                <span>المستودع: @WarehouseName</span>
+                @if (groupByCategory)
+                {
+                    <span style="margin-right: 15px;">(مفصل حسب التصنيف)</span>
+                }
+            </div>
+        </div>
+
+        @if (groupByCategory)
+        {
+            @foreach (var group in report.GroupBy(r => r.CategoryName ?? "بدون تصنيف"))
+            {
+                <div class="category-page">
+                    <div class="category-title">تصنيف: @group.Key</div>
+                    @RenderTable(group.ToList())
+                </div>
+            }
+        }
+        else
+        {
+            @RenderTable(report)
+        }
+    </div>
+}
+
+@code {
+    private List<StockBalanceReportItem>? report;
+    private string WarehouseName = "كل المستودعات";
+
+    [Parameter]
+    [SupplyParameterFromQuery]
+    public int? warehouseId { get; set; }
+
+    [Parameter]
+    [SupplyParameterFromQuery]
+    public string printMode { get; set; } = "full"; // full, quantities, inventory
+
+    [Parameter]
+    [SupplyParameterFromQuery]
+    public bool groupByCategory { get; set; } = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var url = "api/inventory/reports/stock-balance";
+            if (warehouseId.HasValue)
+            {
+                url += $"?warehouseId={warehouseId}";
+                try
+                {
+                    var whs = await Http.GetFromJsonAsync<List<ERPSystem.Application.Inventory.Warehouses.DTOs.WarehouseDto>>("api/inventory/warehouses");
+                    var selectedWh = whs?.FirstOrDefault(w => w.Id == warehouseId.Value);
+                    if (selectedWh != null)
+                    {
+                        WarehouseName = selectedWh.NameAr;
+                    }
+                }
+                catch { }
+            }
+            report = await Http.GetFromJsonAsync<List<StockBalanceReportItem>>(url);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"فشل في تحميل أرصدة المخزون: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private string GetReportTitle() => printMode switch
+    {
+        "quantities" => "تقرير كميات المخزون فقط",
+        "inventory" => "تقرير نموذج جرد المخزون",
+        _ => "تقرير أرصدة وقيم المخزون كاملة"
+    };
+
+    private void GoBack()
+    {
+        NavigationManager.NavigateTo("/inventory/reports/stock-balance");
+    }
+
+    private async Task Print()
+    {
+        await JS.InvokeVoidAsync("erpPrint.printPage");
+    }
+
+    private RenderFragment RenderTable(List<StockBalanceReportItem> items) => builder =>
+    {
+        builder.OpenElement(0, "table");
+        builder.AddAttribute(1, "class", "items-tbl");
+
+        // Thead
+        builder.OpenElement(2, "thead");
+        builder.OpenElement(3, "tr");
+        
+        builder.OpenElement(4, "th"); builder.AddAttribute(5, "style", "width: 50px; text-align: center;"); builder.AddContent(6, "#"); builder.CloseElement();
+        builder.OpenElement(7, "th"); builder.AddAttribute(8, "style", "width: 100px;"); builder.AddContent(9, "رمز الصنف"); builder.CloseElement();
+        builder.OpenElement(10, "th"); builder.AddContent(11, "اسم الصنف"); builder.CloseElement();
+        if (!groupByCategory)
+        {
+            builder.OpenElement(12, "th"); builder.AddContent(13, "التصنيف"); builder.CloseElement();
+        }
+        if (!warehouseId.HasValue)
+        {
+            builder.OpenElement(14, "th"); builder.AddContent(15, "المستودع"); builder.CloseElement();
+        }
+        builder.OpenElement(16, "th"); builder.AddAttribute(17, "style", "width: 80px; text-align: center;"); builder.AddContent(18, "الوحدة"); builder.CloseElement();
+        
+        if (printMode == "inventory")
+        {
+            builder.OpenElement(19, "th"); builder.AddAttribute(20, "style", "width: 100px; text-align: center;"); builder.AddContent(21, "الكمية الدفترية"); builder.CloseElement();
+            builder.OpenElement(22, "th"); builder.AddAttribute(23, "style", "width: 120px; text-align: center;"); builder.AddContent(24, "الكمية الفعلية"); builder.CloseElement();
+            builder.OpenElement(25, "th"); builder.AddAttribute(26, "style", "width: 100px; text-align: center;"); builder.AddContent(27, "الفرق (عجز/زيادة)"); builder.CloseElement();
+            builder.OpenElement(28, "th"); builder.AddContent(29, "ملاحظات الفاحص"); builder.CloseElement();
+        }
+        else
+        {
+            builder.OpenElement(30, "th"); builder.AddAttribute(31, "style", "width: 100px; text-align: center;"); builder.AddContent(32, "الكمية"); builder.CloseElement();
+            builder.OpenElement(33, "th"); builder.AddAttribute(34, "style", "width: 100px; text-align: center;"); builder.AddContent(35, "المحجوز"); builder.CloseElement();
+            builder.OpenElement(36, "th"); builder.AddAttribute(37, "style", "width: 100px; text-align: center;"); builder.AddContent(38, "المتاح"); builder.CloseElement();
+            
+            if (printMode == "full")
+            {
+                builder.OpenElement(39, "th"); builder.AddAttribute(40, "style", "width: 100px; text-align: left;"); builder.AddContent(41, "م. التكلفة"); builder.CloseElement();
+                builder.OpenElement(42, "th"); builder.AddAttribute(43, "style", "width: 100px; text-align: left;"); builder.AddContent(44, "القيمة الإجمالية"); builder.CloseElement();
+            }
+        }
+        
+        builder.CloseElement(); // tr
+        builder.CloseElement(); // thead
+
+        // Tbody
+        builder.OpenElement(45, "tbody");
+        for (int i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+            builder.OpenElement(46, "tr");
+            
+            builder.OpenElement(47, "td"); builder.AddAttribute(48, "style", "text-align: center;"); builder.AddContent(49, (i + 1).ToString()); builder.CloseElement();
+            builder.OpenElement(50, "td"); builder.AddContent(51, item.ItemCode); builder.CloseElement();
+            builder.OpenElement(52, "td"); builder.AddContent(53, item.ItemName); builder.CloseElement();
+            if (!groupByCategory)
+            {
+                builder.OpenElement(54, "td"); builder.AddContent(55, item.CategoryName ?? "-"); builder.CloseElement();
+            }
+            if (!warehouseId.HasValue)
+            {
+                builder.OpenElement(56, "td"); builder.AddContent(57, item.WarehouseName); builder.CloseElement();
+            }
+            builder.OpenElement(58, "td"); builder.AddAttribute(59, "style", "text-align: center;"); builder.AddContent(60, item.UOMName); builder.CloseElement();
+
+            if (printMode == "inventory")
+            {
+                builder.OpenElement(61, "td"); builder.AddAttribute(62, "style", "text-align: center; font-weight: bold;"); builder.AddContent(63, item.Quantity.ToString("N2")); builder.CloseElement();
+                builder.OpenElement(64, "td"); builder.AddAttribute(65, "style", "height: 35px;"); builder.CloseElement(); // empty for actual count
+                builder.OpenElement(66, "td"); builder.CloseElement(); // empty for diff
+                builder.OpenElement(67, "td"); builder.CloseElement(); // empty for notes
+            }
+            else
+            {
+                builder.OpenElement(68, "td"); builder.AddAttribute(69, "style", "text-align: center;"); builder.AddContent(70, item.Quantity.ToString("N2")); builder.CloseElement();
+                builder.OpenElement(71, "td"); builder.AddAttribute(72, "style", "text-align: center;"); builder.AddContent(73, item.ReservedQuantity.ToString("N2")); builder.CloseElement();
+                builder.OpenElement(74, "td"); builder.AddAttribute(75, "style", "text-align: center; font-weight: bold;"); builder.AddContent(76, item.AvailableQuantity.ToString("N2")); builder.CloseElement();
+                
+                if (printMode == "full")
+                {
+                    builder.OpenElement(77, "td"); builder.AddAttribute(78, "style", "text-align: left;"); builder.AddContent(79, item.AverageCost.ToString("N2")); builder.CloseElement();
+                    builder.OpenElement(80, "td"); builder.AddAttribute(81, "style", "text-align: left; font-weight: bold;"); builder.AddContent(82, item.TotalValue.ToString("N2")); builder.CloseElement();
+                }
+            }
+            
+            builder.CloseElement(); // tr
+        }
+        builder.CloseElement(); // tbody
+
+        // Tfoot (Totals)
+        if (printMode != "inventory")
+        {
+            builder.OpenElement(83, "tfoot");
+            builder.OpenElement(84, "tr");
+            
+            int colSpan = 3;
+            if (!groupByCategory) colSpan++;
+            if (!warehouseId.HasValue) colSpan++;
+            
+            builder.OpenElement(85, "td"); builder.AddAttribute(86, "colspan", colSpan); builder.AddAttribute(87, "style", "text-align: left; font-weight: bold; background-color: #fafafa;"); builder.AddContent(88, "الإجمالي:"); builder.CloseElement();
+            builder.OpenElement(89, "td"); builder.AddAttribute(90, "style", "text-align: center; font-weight: bold; background-color: #fafafa;"); builder.AddContent(91, items.Sum(x => x.Quantity).ToString("N2")); builder.CloseElement();
+            builder.OpenElement(92, "td"); builder.AddAttribute(93, "style", "text-align: center; font-weight: bold; background-color: #fafafa;"); builder.AddContent(94, items.Sum(x => x.ReservedQuantity).ToString("N2")); builder.CloseElement();
+            builder.OpenElement(95, "td"); builder.AddAttribute(96, "style", "text-align: center; font-weight: bold; background-color: #fafafa;"); builder.AddContent(97, items.Sum(x => x.AvailableQuantity).ToString("N2")); builder.CloseElement();
+            
+            if (printMode == "full")
+            {
+                builder.OpenElement(98, "td"); builder.AddAttribute(99, "style", "background-color: #fafafa;"); builder.CloseElement();
+                builder.OpenElement(100, "td"); builder.AddAttribute(101, "style", "text-align: left; font-weight: bold; background-color: #fafafa;"); builder.AddContent(102, items.Sum(x => x.TotalValue).ToString("N2")); builder.CloseElement();
+            }
+            
+            builder.CloseElement(); // tr
+            builder.CloseElement(); // tfoot
+        }
+
+        builder.CloseElement(); // table
+    };
+}

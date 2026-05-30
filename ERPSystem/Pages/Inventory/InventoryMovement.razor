@@ -491,6 +491,12 @@ else
             var url = string.IsNullOrEmpty(value) 
                 ? "api/inventory/items?pageSize=20" 
                 : $"api/inventory/items?search={Uri.EscapeDataString(value)}&pageSize=20";
+
+            if (movementType == MovementType.StockTransfer && createModel.WarehouseId > 0)
+            {
+                url += $"&warehouseId={createModel.WarehouseId}&onlyWithBalance=true";
+            }
+
             var result = await Http.GetFromJsonAsync<PagedResult<ItemDto>>(url, token);
             if (result?.Items != null)
             {

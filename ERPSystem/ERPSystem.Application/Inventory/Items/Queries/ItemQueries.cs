@@ -118,6 +118,8 @@ public class GetItemsPagedQuery : IRequest<PagedResult<ItemDto>>
     public ItemType? ItemType { get; set; }
     public bool? IsActive { get; set; }
     public string? Search { get; set; }
+    public int? WarehouseId { get; set; }
+    public bool? OnlyWithBalance { get; set; }
     public int PageNumber { get; set; } = 0;
     public int PageSize { get; set; } = 10;
     public string? SortLabel { get; set; }
@@ -145,6 +147,8 @@ public class GetItemsPagedQueryHandler : IRequestHandler<GetItemsPagedQuery, Pag
             query = query.Where(i => i.ItemType == request.ItemType);
         if (request.IsActive.HasValue)
             query = query.Where(i => i.IsActive == request.IsActive);
+        if (request.WarehouseId.HasValue && request.OnlyWithBalance == true)
+            query = query.Where(i => _context.ItemWarehouseBalances.Any(b => b.ItemId == i.Id && b.WarehouseId == request.WarehouseId && b.Quantity > 0));
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
             var searchParts = request.Search.Split('*', StringSplitOptions.RemoveEmptyEntries)
