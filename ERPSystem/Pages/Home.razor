@@ -1,4 +1,4 @@
-﻿@page "/"
+@page "/"
 @attribute [Authorize]
 @using ERPSystem.Application.Accounting.Dashboard.DTOs
 @inject HttpClient Http
@@ -167,31 +167,51 @@ else if (!string.IsNullOrEmpty(errorMessage))
 
     protected override async Task OnInitializedAsync()
     {
-        try
+        await LoadDashboardWithRetry();
+    }
+
+    private async Task LoadDashboardWithRetry()
+    {
+        int maxRetries = 3;
+        int delayMs = 1500;
+        
+        for (int attempt = 1; attempt <= maxRetries; attempt++)
         {
-            errorMessage = null;
-            loading = true;
-            stats = await Http.GetFromJsonAsync<DashboardStatsDto>("api/Dashboard/stats");
-            
-            if (stats != null && stats.MonthlyActivities.Any())
+            try
             {
-                var revSeries = new ChartSeries<double> { Name = "الإيرادات", Data = stats.MonthlyActivities.Select(m => (double)m.Revenue).ToArray() };
-                var expSeries = new ChartSeries<double> { Name = "المصروفات", Data = stats.MonthlyActivities.Select(m => (double)m.Expense).ToArray() };
+                errorMessage = null;
+                loading = true;
+                stats = await Http.GetFromJsonAsync<DashboardStatsDto>("api/Dashboard/stats");
                 
-                series.Add(revSeries);
-                series.Add(expSeries);
-                
-                xAxisLabels = stats.MonthlyActivities.Select(m => m.Month).ToArray();
+                if (stats != null && stats.MonthlyActivities.Any())
+                {
+                    series.Clear();
+                    var revSeries = new ChartSeries<double> { Name = "الإيرادات", Data = stats.MonthlyActivities.Select(m => (double)m.Revenue).ToArray() };
+                    var expSeries = new ChartSeries<double> { Name = "المصروفات", Data = stats.MonthlyActivities.Select(m => (double)m.Expense).ToArray() };
+                    
+                    series.Add(revSeries);
+                    series.Add(expSeries);
+                    
+                    xAxisLabels = stats.MonthlyActivities.Select(m => m.Month).ToArray();
+                }
+                loading = false;
+                StateHasChanged();
+                return; // Successful load
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Dashboard load attempt {attempt} failed: {ex.Message}");
+                if (attempt == maxRetries)
+                {
+                    errorMessage = "حدث خطأ أثناء تحميل بيانات لوحة التحكم: " + ex.Message;
+                }
+                else
+                {
+                    await Task.Delay(delayMs);
+                }
             }
         }
-        catch (Exception ex)
-        {
-            errorMessage = "حدث خطأ أثناء تحميل بيانات لوحة التحكم: " + ex.Message;
-        }
-        finally
-        {
-            loading = false;
-        }
+        loading = false;
     }
 
     private Color GetTransactionColor(string type)
