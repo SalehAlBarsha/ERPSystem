@@ -64,7 +64,7 @@ public class UpdateGoodsReceiptStatusCommandHandler : IRequestHandler<UpdateGood
             if (inspection.Status == ReceiptInspectionStatus.Rejected)
                 throw new Exception("لا يمكن تأكيد محضر الاستلام لأن الفحص الفني مرفوض.");
 
-            if (inspection.Status == ReceiptInspectionStatus.PartiallyAccepted)
+            if (inspection.Status == ReceiptInspectionStatus.PartiallyAccepted || inspection.Status == ReceiptInspectionStatus.FullyAccepted)
             {
                 // Adjust Goods Receipt lines to match accepted quantities from inspection
                 foreach (var line in gr.Lines)
@@ -73,6 +73,39 @@ public class UpdateGoodsReceiptStatusCommandHandler : IRequestHandler<UpdateGood
                     if (inspectionLine != null)
                     {
                         line.ReceivedQuantity = inspectionLine.AcceptedQuantity;
+                    }
+                }
+            }
+
+            // Update Purchase Order received quantities and status immediately upon confirmation
+            if (gr.PurchaseOrderId.HasValue)
+            {
+                var po = await _context.PurchaseOrders
+                    .Include(p => p.Lines)
+                    .FirstOrDefaultAsync(p => p.Id == gr.PurchaseOrderId.Value, cancellationToken);
+                if (po != null)
+                {
+                    foreach (var line in gr.Lines)
+                    {
+                        var poLine = po.Lines.FirstOrDefault(l => l.ItemId == line.ItemId);
+                        if (poLine != null)
+                        {
+                            poLine.ReceivedQuantity += line.ReceivedQuantity;
+                        }
+                    }
+
+                    // Recalculate PO Status based on received quantities
+                    if (po.Lines.All(l => l.ReceivedQuantity >= l.Quantity))
+                    {
+                        po.Status = PurchaseOrderStatus.FullyReceived;
+                    }
+                    else if (po.Lines.Any(l => l.ReceivedQuantity > 0))
+                    {
+                        po.Status = PurchaseOrderStatus.PartiallyReceived;
+                    }
+                    else
+                    {
+                        po.Status = PurchaseOrderStatus.Approved;
                     }
                 }
             }

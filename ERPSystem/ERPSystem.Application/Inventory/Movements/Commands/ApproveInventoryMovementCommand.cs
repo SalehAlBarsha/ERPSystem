@@ -44,38 +44,8 @@ public class ApproveInventoryMovementCommandHandler : IRequestHandler<ApproveInv
         // Update balances
         await UpdateBalances(movement, cancellationToken);
 
-        // Update Purchase Order received quantities if linked
-        if (movement.MovementType == MovementType.GoodsReceipt && movement.PurchaseOrderId.HasValue)
-        {
-            var po = await _context.PurchaseOrders
-                .Include(p => p.Lines)
-                .FirstOrDefaultAsync(p => p.Id == movement.PurchaseOrderId.Value, cancellationToken);
-            if (po != null)
-            {
-                foreach (var line in movement.Lines)
-                {
-                    var poLine = po.Lines.FirstOrDefault(l => l.ItemId == line.ItemId);
-                    if (poLine != null)
-                    {
-                        poLine.ReceivedQuantity += line.Quantity;
-                    }
-                }
-
-                // Recalculate PO Status based on received quantities
-                if (po.Lines.All(l => l.ReceivedQuantity >= l.Quantity))
-                {
-                    po.Status = PurchaseOrderStatus.FullyReceived;
-                }
-                else if (po.Lines.Any(l => l.ReceivedQuantity > 0))
-                {
-                    po.Status = PurchaseOrderStatus.PartiallyReceived;
-                }
-                else
-                {
-                    po.Status = PurchaseOrderStatus.Approved;
-                }
-            }
-        }
+        // Update Purchase Order received quantities is now handled when the Goods Receipt is confirmed
+        // to ensure immediate visibility of receipt in procurement and avoid double updates.
 
         movement.Status = MovementStatus.Approved;
         movement.ApprovedAt = DateTime.UtcNow;

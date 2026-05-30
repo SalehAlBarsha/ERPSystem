@@ -130,13 +130,20 @@ public class UpdatePurchaseOrderStatusCommandHandler : IRequestHandler<UpdatePur
         
         po.Status = request.NewStatus;
 
-        if (request.NewStatus == PurchaseOrderStatus.Approved && po.PurchaseRequestId.HasValue)
+        if (po.PurchaseRequestId.HasValue)
         {
             var pr = await _context.PurchaseRequests
                 .FirstOrDefaultAsync(r => r.Id == po.PurchaseRequestId.Value, cancellationToken);
             if (pr != null)
             {
-                pr.Status = PurchaseRequestStatus.Closed;
+                if (request.NewStatus == PurchaseOrderStatus.Approved || request.NewStatus == PurchaseOrderStatus.SentToVendor)
+                {
+                    pr.Status = PurchaseRequestStatus.Closed;
+                }
+                else if (request.NewStatus == PurchaseOrderStatus.Draft || request.NewStatus == PurchaseOrderStatus.Canceled)
+                {
+                    pr.Status = PurchaseRequestStatus.Approved;
+                }
             }
         }
 

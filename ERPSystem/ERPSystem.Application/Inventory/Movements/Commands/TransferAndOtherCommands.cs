@@ -325,8 +325,11 @@ public class CancelInventoryMovementCommandHandler : IRequestHandler<CancelInven
                         .FirstOrDefaultAsync(b => b.ItemId == line.ItemId && b.WarehouseId == movement.WarehouseId, cancellationToken);
                     if (balance != null)
                     {
-                        balance.Quantity -= line.Quantity;
-                        balance.TotalValue = balance.Quantity * balance.AverageCost;
+                        var oldQty = balance.Quantity - line.Quantity;
+                        var oldValue = balance.TotalValue - (line.Quantity * line.UnitCost);
+                        balance.AverageCost = oldQty > 0 ? oldValue / oldQty : 0;
+                        balance.Quantity = oldQty;
+                        balance.TotalValue = oldQty * balance.AverageCost;
                     }
 
                     // Reverse Batch Balance
@@ -449,6 +452,17 @@ public class CancelInventoryMovementCommandHandler : IRequestHandler<CancelInven
                     else
                     {
                         po.Status = PurchaseOrderStatus.Approved;
+                    }
+                }
+
+                // Also update the associated Goods Receipt status to Canceled
+                if (!string.IsNullOrWhiteSpace(movement.Reference))
+                {
+                    var gr = await _context.GoodsReceipts
+                        .FirstOrDefaultAsync(g => g.ReceiptNumber == movement.Reference, cancellationToken);
+                    if (gr != null)
+                    {
+                        gr.Status = GoodsReceiptStatus.Canceled;
                     }
                 }
             }
