@@ -1,0 +1,370 @@
+@page "/inventory/price-lists"
+@attribute [Authorize(Policy = "PriceLists.View")]
+@inject ERPSystem.Services.PosApiService ApiService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+@inject NavigationManager NavManager
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-6 font-cairo" Style="direction: rtl;">
+    <div class="d-flex align-center justify-between mb-4">
+        <div>
+            <MudText Typo="Typo.h5" Class="bold" Style="color: #60a5fa;">قوائم أسعار البيع (Price Lists)</MudText>
+            <MudText Typo="Typo.body2" Style="color: #94a3b8;">تخصيص وإدارة أسعار الأصناف الثابتة أو الديناميكية وتوجيهها للفروع ونقاط البيع.</MudText>
+        </div>
+        <AuthorizeView Policy="PriceLists.Manage">
+            <MudButton Variant="Variant.Filled" 
+                       Color="Color.Primary" 
+                       StartIcon="@Icons.Material.Filled.Add"
+                       Class="bold"
+                       OnClick="OpenAddDialog">
+                إنشاء قائمة أسعار جديدة
+            </MudButton>
+        </AuthorizeView>
+    </div>
+
+    <MudPaper Elevation="4" Class="pa-4 mb-4" Style="background-color: #111827; border: 1px solid #1e293b; border-radius: 8px;">
+        <div class="d-flex align-center gap-3">
+            <MudSpacer />
+            <MudTextField @bind-Value="_searchString" 
+                           Placeholder="بحث عن قائمة أسعار..." 
+                           Adornment="Adornment.Start" 
+                           AdornmentIcon="@Icons.Material.Filled.Search" 
+                           Style="max-width:300px; color: #fff;" 
+                           Immediate="true" 
+                           Clearable="true" />
+        </div>
+    </MudPaper>
+
+    @if (_loading)
+    {
+        <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-6" />
+    }
+    else if (_priceLists == null || !_priceLists.Any())
+    {
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="font-cairo">لم يتم إضافة أي قوائم أسعار بعد.</MudAlert>
+    }
+    else
+    {
+        <MudTable Items="@_priceLists" Hover="true" Elevation="4" Style="background-color: #111827; color: #f8fafc; border-radius: 8px;" Filter="new Func<PriceListDto, bool>(FilterFunc)">
+            <HeaderContent>
+                <MudTh Class="bold text-right" Style="color: #60a5fa;">الكود</MudTh>
+                <MudTh Class="bold text-right" Style="color: #60a5fa;">الاسم (عربي)</MudTh>
+                <MudTh Class="bold text-center" Style="color: #60a5fa;">النوع</MudTh>
+                <MudTh Class="bold text-center" Style="color: #60a5fa;">افتراضية النظام؟</MudTh>
+                <MudTh Class="bold text-center" Style="color: #60a5fa;">التعديل الديناميكي</MudTh>
+                <MudTh Class="bold text-center" Style="color: #60a5fa;">الحالة</MudTh>
+                <MudTh style="width: 220px;"></MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="الكود" Class="bold">@context.Code</MudTd>
+                <MudTd DataLabel="الاسم">@context.NameAr</MudTd>
+                <MudTd DataLabel="النوع" Class="text-center">
+                    <MudChip T="string" Color="@(context.Type == ERPSystem.Domain.Inventory.Enums.PriceListType.Fixed ? Color.Info : Color.Warning)" Size="Size.Small" Variant="Variant.Filled">
+                        @context.TypeName
+                    </MudChip>
+                </MudTd>
+                <MudTd DataLabel="افتراضية النظام" Class="text-center">
+                    @if (context.IsDefault)
+                    {
+                        <MudChip T="string" Color="Color.Primary" Size="Size.Small" Variant="Variant.Filled">الافتراضية</MudChip>
+                    }
+                </MudTd>
+                <MudTd DataLabel="التعديل الديناميكي" Class="text-center">
+                    @if (context.Type == ERPSystem.Domain.Inventory.Enums.PriceListType.Dynamic)
+                    {
+                        @if (context.MarkupPercentage.HasValue && context.MarkupPercentage > 0)
+                        {
+                            <span style="color: #34d399;">هامش ربح +@(context.MarkupPercentage * 100)%</span>
+                        }
+                        else if (context.DiscountPercentage.HasValue && context.DiscountPercentage > 0)
+                        {
+                            <span style="color: #f87171;">خصم -@(context.DiscountPercentage * 100)%</span>
+                        }
+                        @if (!string.IsNullOrEmpty(context.BasePriceListName))
+                        {
+                            <MudText Typo="Typo.caption" Display="System.String" Class="d-block" Style="color: #64748b;">(مبنية على: @context.BasePriceListName)</MudText>
+                        }
+                    }
+                    else
+                    {
+                        <span style="color: #64748b;">ـ</span>
+                    }
+                </MudTd>
+                <MudTd DataLabel="الحالة" Class="text-center">
+                    @if (context.IsActive)
+                    {
+                        <MudChip T="string" Color="Color.Success" Size="Size.Small" Variant="Variant.Text">نشطة</MudChip>
+                    }
+                    else
+                    {
+                        <MudChip T="string" Color="Color.Error" Size="Size.Small" Variant="Variant.Text">معطلة</MudChip>
+                    }
+                </MudTd>
+                <MudTd Class="text-left">
+                    <MudTooltip Text="تعديل الأسعار والأصناف">
+                        <MudIconButton Icon="@Icons.Material.Filled.ListAlt" 
+                                       Size="Size.Small" 
+                                       Color="Color.Info"
+                                       OnClick="@(() => NavigateToItems(context.Id))" />
+                    </MudTooltip>
+                    <AuthorizeView Policy="PriceLists.Manage" Context="authContext">
+                        <MudTooltip Text="تعديل الإعدادات الأساسية">
+                            <MudIconButton Icon="@Icons.Material.Filled.Edit" 
+                                           Size="Size.Small" 
+                                           Color="Color.Primary"
+                                           OnClick="@(() => OpenEditDialog(context))" />
+                        </MudTooltip>
+                        <MudTooltip Text="حذف">
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" 
+                                           Size="Size.Small" 
+                                           Color="Color.Error"
+                                           OnClick="@(() => DeletePriceList(context))" />
+                        </MudTooltip>
+                    </AuthorizeView>
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
+</MudContainer>
+
+<!-- نافذة إضافة وتعديل قائمة الأسعار -->
+<MudDialog @bind-Visible="_dialogVisible" Style="background-color: #111827; color: #f8fafc; direction: rtl; min-width: 500px;">
+    <TitleContent>
+        <MudText Typo="Typo.h6" Class="bold font-cairo" Style="color: #60a5fa;">
+            @(_isEdit ? "تعديل قائمة الأسعار" : "إنشاء قائمة أسعار جديدة")
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="_form" @bind-IsValid="_isValid">
+            <MudGrid>
+                <MudItem xs="6">
+                    <MudTextField @bind-Value="_model.Code" Label="كود القائمة" Required="true" RequiredError="كود القائمة مطلوب" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo" />
+                </MudItem>
+                <MudItem xs="6">
+                    <MudTextField @bind-Value="_model.NameAr" Label="الاسم (عربي)" Required="true" RequiredError="الاسم العربي مطلوب" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_model.NameEn" Label="الاسم (إنجليزي)" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo" />
+                </MudItem>
+                <MudItem xs="6">
+                    <MudSelect @bind-Value="_model.Type" Label="نوع التسعير" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
+                        <MudSelectItem Value="ERPSystem.Domain.Inventory.Enums.PriceListType.Fixed">أسعار ثابتة للأصناف (Fixed)</MudSelectItem>
+                        <MudSelectItem Value="ERPSystem.Domain.Inventory.Enums.PriceListType.Dynamic">معادلة تسعير ديناميكية (Dynamic)</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="6">
+                    <MudCheckBox T="bool" @bind-Value="_model.IsDefault" Label="قائمة افتراضية للنظام" Class="font-cairo" />
+                </MudItem>
+
+                @if (_model.Type == ERPSystem.Domain.Inventory.Enums.PriceListType.Dynamic)
+                {
+                    <MudItem xs="12">
+                        <MudAlert Severity="Severity.Warning" Dense="true" Class="font-cairo mb-2" Style="font-size: 12px;">
+                            المعادلة تحسب الأسعار تلقائياً بناء على هامش ربح أو خصم مطبق على قائمة أسعار أساسية.
+                        </MudAlert>
+                    </MudItem>
+                    <MudItem xs="12">
+                        <MudSelect T="int?" @bind-Value="_model.BasePriceListId" Label="القائمة الأساسية للبناء" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo" Required="true" RequiredError="يجب اختيار القائمة الأساسية">
+                            @foreach (var pl in _priceLists.Where(p => p.Id != _model.Id))
+                            {
+                                <MudSelectItem T="int?" Value="@((int?)pl.Id)">@pl.NameAr</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <MudNumericField T="decimal?" @bind-Value="_model.MarkupPercentage" Label="نسبة هامش الربح (مثال: 0.15 لـ 15%)" Min="0" Max="2" Step="0.01m" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo" />
+                    </MudItem>
+                    <MudItem xs="6">
+                        <MudNumericField T="decimal?" @bind-Value="_model.DiscountPercentage" Label="نسبة الخصم الممنوح (مثال: 0.05 لـ 5%)" Min="0" Max="1" Step="0.01m" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo" />
+                    </MudItem>
+                }
+
+                @if (_isEdit)
+                {
+                    <MudItem xs="12">
+                        <MudCheckBox T="bool" @bind-Value="_model.IsActive" Label="نشطة ومتاحة للاستخدام" Class="font-cairo" />
+                    </MudItem>
+                }
+            </MudGrid>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _dialogVisible = false)" Class="font-cairo" Style="color: #94a3b8;">إلغاء</MudButton>
+        <MudButton Color="Color.Success" Variant="Variant.Filled" Disabled="!_isValid || _saving" OnClick="SavePriceList" Class="bold font-cairo mr-2" Style="background-color: #10b981; color: #fff;">
+            @(_saving ? "جاري الحفظ..." : "حفظ")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private bool _loading = true;
+    private bool _dialogVisible;
+    private bool _isEdit;
+    private bool _isValid;
+    private bool _saving;
+    private string _searchString = string.Empty;
+
+    private List<PriceListDto> _priceLists = new();
+    private PriceListFormModel _model = new();
+    private MudForm _form = null!;
+
+    private bool FilterFunc(PriceListDto e) =>
+        string.IsNullOrWhiteSpace(_searchString) || 
+        e.Code.Contains(_searchString, StringComparison.OrdinalIgnoreCase) ||
+        e.NameAr.Contains(_searchString, StringComparison.OrdinalIgnoreCase);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDataAsync();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        _loading = true;
+        try
+        {
+            _priceLists = await ApiService.GetPriceListsAsync(onlyActive: false);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في تحميل قوائم الأسعار: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void OpenAddDialog()
+    {
+        _isEdit = false;
+        _model = new PriceListFormModel();
+        _dialogVisible = true;
+    }
+
+    private void OpenEditDialog(PriceListDto dto)
+    {
+        _isEdit = true;
+        _model = new PriceListFormModel
+        {
+            Id = dto.Id,
+            Code = dto.Code,
+            NameAr = dto.NameAr,
+            NameEn = dto.NameEn,
+            Type = dto.Type,
+            IsDefault = dto.IsDefault,
+            IsActive = dto.IsActive,
+            MarkupPercentage = dto.MarkupPercentage,
+            DiscountPercentage = dto.DiscountPercentage,
+            BasePriceListId = dto.BasePriceListId
+        };
+        _dialogVisible = true;
+    }
+
+    private async Task SavePriceList()
+    {
+        await _form.Validate();
+        if (!_isValid) return;
+
+        _saving = true;
+        try
+        {
+            if (_isEdit)
+            {
+                var cmd = new UpdatePriceListCommand
+                {
+                    Id = _model.Id,
+                    Code = _model.Code,
+                    NameAr = _model.NameAr,
+                    NameEn = _model.NameEn,
+                    IsDefault = _model.IsDefault,
+                    IsActive = _model.IsActive,
+                    MarkupPercentage = _model.MarkupPercentage,
+                    DiscountPercentage = _model.DiscountPercentage,
+                    BasePriceListId = _model.BasePriceListId
+                };
+                var success = await ApiService.UpdatePriceListAsync(_model.Id, cmd);
+                if (success)
+                {
+                    Snackbar.Add("تم تحديث قائمة الأسعار بنجاح.", Severity.Success);
+                }
+            }
+            else
+            {
+                var cmd = new CreatePriceListCommand
+                {
+                    Code = _model.Code,
+                    NameAr = _model.NameAr,
+                    NameEn = _model.NameEn,
+                    Type = _model.Type,
+                    IsDefault = _model.IsDefault,
+                    MarkupPercentage = _model.MarkupPercentage,
+                    DiscountPercentage = _model.DiscountPercentage,
+                    BasePriceListId = _model.BasePriceListId
+                };
+                var newId = await ApiService.CreatePriceListAsync(cmd);
+                if (newId > 0)
+                {
+                    Snackbar.Add("تم إنشاء قائمة الأسعار بنجاح.", Severity.Success);
+                }
+            }
+
+            _dialogVisible = false;
+            await LoadDataAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ أثناء حفظ قائمة الأسعار: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task DeletePriceList(PriceListDto dto)
+    {
+        bool? confirm = await DialogService.ShowMessageBoxAsync(
+            "تأكيد الحذف",
+            $"هل أنت متأكد من حذف قائمة الأسعار: {dto.NameAr}؟ لا يمكن التراجع عن هذا الإجراء.",
+            yesText: "حذف نهائي",
+            cancelText: "إلغاء");
+
+        if (confirm == true)
+        {
+            try
+            {
+                var success = await ApiService.DeletePriceListAsync(dto.Id);
+                if (success)
+                {
+                    Snackbar.Add("تم حذف قائمة الأسعار بنجاح.", Severity.Success);
+                    await LoadDataAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"لا يمكن الحذف: {ex.Message}", Severity.Error);
+            }
+        }
+    }
+
+    private void NavigateToItems(int id)
+    {
+        NavManager.NavigateTo($"/inventory/price-lists/{id}");
+    }
+
+    private class PriceListFormModel
+    {
+        public int Id { get; set; }
+        public string Code { get; set; } = string.Empty;
+        public string NameAr { get; set; } = string.Empty;
+        public string? NameEn { get; set; }
+        public ERPSystem.Domain.Inventory.Enums.PriceListType Type { get; set; } = ERPSystem.Domain.Inventory.Enums.PriceListType.Fixed;
+        public bool IsDefault { get; set; }
+        public bool IsActive { get; set; } = true;
+
+        public decimal? MarkupPercentage { get; set; }
+        public decimal? DiscountPercentage { get; set; }
+        public int? BasePriceListId { get; set; }
+    }
+}

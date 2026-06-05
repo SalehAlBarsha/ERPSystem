@@ -1,0 +1,309 @@
+@page "/inventory/price-lists/{Id:int}"
+@attribute [Authorize(Policy = "PriceLists.Manage")]
+@inject ERPSystem.Services.PosApiService ApiService
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+@inject NavigationManager NavManager
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-6 font-cairo" Style="direction: rtl;">
+    <div class="d-flex align-center justify-between mb-4">
+        <div>
+            <MudButton StartIcon="@Icons.Material.Filled.ArrowForward" 
+                       Variant="Variant.Text" 
+                       Color="Color.Info"
+                       OnClick="GoBack"
+                       Class="mb-2 font-cairo">
+                العودة لقوائم الأسعار
+            </MudButton>
+            <div class="d-flex align-center gap-2">
+                <MudText Typo="Typo.h5" Class="bold" Style="color: #60a5fa;">تخصيص أسعار الأصناف لقائمة: </MudText>
+                <MudText Typo="Typo.h5" Class="bold" Style="color: #3b82f6;">@(_priceList?.NameAr ?? "...")</MudText>
+            </div>
+            @if (_priceList != null)
+            {
+                <MudText Typo="Typo.body2" Style="color: #94a3b8;">الكود: @_priceList.Code | النوع: @_priceList.TypeName @(_priceList.Type == ERPSystem.Domain.Inventory.Enums.PriceListType.Dynamic ? $" (مبنية ديناميكياً على: {_priceList.BasePriceListName})" : "")</MudText>
+            }
+        </div>
+        
+        @if (_priceList?.Type == ERPSystem.Domain.Inventory.Enums.PriceListType.Fixed)
+        {
+            <MudButton Variant="Variant.Filled" 
+                       Color="Color.Success" 
+                       StartIcon="@Icons.Material.Filled.Save"
+                       Class="bold py-2 px-6"
+                       Style="background-color: #10b981; color: #fff;"
+                       Disabled="_saving"
+                       OnClick="SaveItemsPrices">
+                @(_saving ? "جاري حفظ الأسعار..." : "حفظ أسعار الأصناف")
+            </MudButton>
+        }
+    </div>
+
+    @if (_loading)
+    {
+        <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-6" />
+    }
+    else if (_priceList == null)
+    {
+        <MudAlert Severity="Severity.Error">قائمة الأسعار المطلوبة غير موجودة.</MudAlert>
+    }
+    else
+    {
+        @if (_priceList.Type == ERPSystem.Domain.Inventory.Enums.PriceListType.Dynamic)
+        {
+            <!-- حالة القائمة الديناميكية (عرض فقط) -->
+            <MudAlert Severity="Severity.Warning" Class="mb-4 font-cairo" Variant="Variant.Outlined">
+                هذه قائمة أسعار ديناميكية. يتم حساب أسعار الأصناف فيها تلقائياً بناءً على القائمة المرجعية المحددة في الإعدادات ولا يمكن تعديل الأسعار الفردية للأصناف هنا.
+            </MudAlert>
+
+            <MudPaper Elevation="4" Class="pa-4 mb-4" Style="background-color: #111827; border: 1px solid #1e293b; border-radius: 8px;">
+                <div class="d-flex align-center gap-3">
+                    <MudSpacer />
+                    <MudTextField @bind-Value="_searchString" 
+                                   Placeholder="بحث في المنتجات..." 
+                                   Adornment="Adornment.Start" 
+                                   AdornmentIcon="@Icons.Material.Filled.Search" 
+                                   Style="max-width:300px; color: #fff;" 
+                                   Immediate="true" 
+                                   Clearable="true" />
+                </div>
+            </MudPaper>
+
+            <MudTable Items="@_itemsGrid" Hover="true" Elevation="4" Style="background-color: #111827; color: #f8fafc; border-radius: 8px;" Filter="new Func<PriceGridRow, bool>(FilterFunc)" PageSize="10">
+                <HeaderContent>
+                    <MudTh Class="bold text-right" Style="color: #60a5fa;">الكود</MudTh>
+                    <MudTh Class="bold text-right" Style="color: #60a5fa;">اسم الصنف</MudTh>
+                    <MudTh Class="bold text-right" Style="color: #60a5fa;">سعر التكلفة الحالي</MudTh>
+                    <MudTh Class="bold text-right" Style="color: #60a5fa;">السعر في القائمة الأساسية</MudTh>
+                    <MudTh Class="bold text-right" Style="color: #60a5fa;">السعر الديناميكي المحسوب</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="الكود">@context.ItemCode</MudTd>
+                    <MudTd DataLabel="اسم الصنف">@context.ItemName</MudTd>
+                    <MudTd DataLabel="التكلفة">@context.CurrentCost.ToString("N2") د.ل</MudTd>
+                    <MudTd DataLabel="السعر الأساسي">@context.BasePrice.ToString("N2") د.ل</MudTd>
+                    <MudTd DataLabel="السعر الديناميكي" Class="bold" Style="color: #10b981;">
+                        @CalculateDynamicPrice(context.BasePrice).ToString("N2") د.ل
+                    </MudTd>
+                </RowTemplate>
+                <PagerContent>
+                    <MudTablePager InfoFormat="عرض {first_item}-{last_item} من أصل {all_items}" RowsPerPageString="الأسطر لكل صفحة:" />
+                </PagerContent>
+            </MudTable>
+        }
+        else
+        {
+            <!-- حالة القائمة الثابتة (تعديل الأسعار يدوياً) -->
+            <MudPaper Elevation="4" Class="pa-4 mb-4" Style="background-color: #111827; border: 1px solid #1e293b; border-radius: 8px;">
+                <div class="d-flex align-center gap-3">
+                    <MudText Typo="Typo.body2" Style="color: #94a3b8;">أدخل الأسعار المخصصة للأصناف. الأصناف التي يبقى سعرها (0.00) لن تضاف لقائمة الأسعار وسيتم استخدام السعر الافتراضي لها.</MudText>
+                    <MudSpacer />
+                    <MudTextField @bind-Value="_searchString" 
+                                   Placeholder="بحث في المنتجات..." 
+                                   Adornment="Adornment.Start" 
+                                   AdornmentIcon="@Icons.Material.Filled.Search" 
+                                   Style="max-width:300px; color: #fff;" 
+                                   Immediate="true" 
+                                   Clearable="true" />
+                </div>
+            </MudPaper>
+
+            <MudTable Items="@_itemsGrid" Hover="true" Elevation="4" Style="background-color: #111827; color: #f8fafc; border-radius: 8px;" Filter="new Func<PriceGridRow, bool>(FilterFunc)" PageSize="20">
+                <HeaderContent>
+                    <MudTh Class="bold text-right" Style="color: #60a5fa; width: 12%;">الكود</MudTh>
+                    <MudTh Class="bold text-right" Style="color: #60a5fa; width: 30%;">اسم الصنف</MudTh>
+                    <MudTh Class="bold text-right" Style="color: #60a5fa; width: 15%;">سعر التكلفة (WAC)</MudTh>
+                    <MudTh Class="bold text-right" Style="color: #60a5fa; width: 15%;">سعر البيع المخصص (د.ل)</MudTh>
+                    <MudTh Class="bold text-right" Style="color: #60a5fa; width: 14%;">أقل كمية للبيع</MudTh>
+                    <MudTh Class="bold text-right" Style="color: #60a5fa; width: 14%;">أقصى نسبة خصم (%)</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="الكود">@context.ItemCode</MudTd>
+                    <MudTd DataLabel="اسم الصنف">@context.ItemName</MudTd>
+                    <MudTd DataLabel="التكلفة">@context.CurrentCost.ToString("N2") د.ل</MudTd>
+                    <MudTd DataLabel="سعر البيع المخصص">
+                        <MudNumericField @bind-Value="context.UnitPrice" 
+                                         Min="0m" 
+                                         Format="N2" 
+                                         Variant="Variant.Outlined" 
+                                         Margin="Margin.Dense" 
+                                         Style="color: #fff;"
+                                         Class="bold-input" />
+                    </MudTd>
+                    <MudTd DataLabel="أقل كمية">
+                        <MudNumericField @bind-Value="context.MinQuantity" 
+                                         Min="0m" 
+                                         Variant="Variant.Outlined" 
+                                         Margin="Margin.Dense" 
+                                         Style="color: #fff;" />
+                    </MudTd>
+                    <MudTd DataLabel="أقصى خصم">
+                        <MudNumericField @bind-Value="context.MaxDiscount" 
+                                         Min="0m" 
+                                         Max="1m" 
+                                         Step="0.01m"
+                                         Variant="Variant.Outlined" 
+                                         Margin="Margin.Dense" 
+                                         Style="color: #fff;" />
+                    </MudTd>
+                </RowTemplate>
+                <PagerContent>
+                    <MudTablePager InfoFormat="عرض {first_item}-{last_item} من أصل {all_items}" RowsPerPageString="الأسطر لكل صفحة:" />
+                </PagerContent>
+            </MudTable>
+        }
+    }
+</MudContainer>
+
+<style>
+    .bold-input input {
+        font-weight: bold;
+        color: #10b981 !important;
+    }
+</style>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private bool _loading = true;
+    private bool _saving;
+    private string _searchString = string.Empty;
+
+    private PriceListDto? _priceList;
+    private List<PriceGridRow> _itemsGrid = new();
+    private List<PriceListItemDto> _basePriceListItems = new();
+
+    private bool FilterFunc(PriceGridRow e) =>
+        string.IsNullOrWhiteSpace(_searchString) || 
+        e.ItemCode.Contains(_searchString, StringComparison.OrdinalIgnoreCase) ||
+        e.ItemName.Contains(_searchString, StringComparison.OrdinalIgnoreCase);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDataAsync();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        _loading = true;
+        try
+        {
+            // 1. جلب بيانات القائمة الحالية بالتفاصيل والبنود المسجلة فيها
+            _priceList = await ApiService.GetPriceListByIdAsync(Id);
+            if (_priceList == null) return;
+
+            // 2. جلب جميع الأصناف المفعلة في نظام المخازن
+            var allItems = await Http.GetFromJsonAsync<List<ERPSystem.Application.Inventory.Items.DTOs.ItemDto>>("api/Items") ?? new();
+
+            // 3. في حالة القائمة ديناميكية، نحتاج لجلب أسعار القائمة المرجعية الأساسية
+            if (_priceList.Type == ERPSystem.Domain.Inventory.Enums.PriceListType.Dynamic && _priceList.BasePriceListId.HasValue)
+            {
+                var baseList = await ApiService.GetPriceListByIdAsync(_priceList.BasePriceListId.Value);
+                if (baseList != null)
+                {
+                    _basePriceListItems = baseList.Items;
+                }
+            }
+
+            // 4. بناء شبكة التعديل والربط
+            _itemsGrid.Clear();
+            foreach (var item in allItems)
+            {
+                var existingItemPrice = _priceList.Items.FirstOrDefault(i => i.ItemId == item.Id);
+                var basePriceItem = _basePriceListItems.FirstOrDefault(i => i.ItemId == item.Id);
+
+                _itemsGrid.Add(new PriceGridRow
+                {
+                    ItemId = item.Id,
+                    ItemCode = item.ItemCode,
+                    ItemName = item.NameAr,
+                    CurrentCost = item.CurrentCost,
+                    BasePrice = basePriceItem?.UnitPrice ?? 0m,
+                    UnitPrice = existingItemPrice?.UnitPrice ?? 0m,
+                    MinQuantity = existingItemPrice?.MinQuantity,
+                    MaxDiscount = existingItemPrice?.MaxDiscount
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ أثناء تحميل البيانات: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private decimal CalculateDynamicPrice(decimal basePrice)
+    {
+        if (_priceList == null) return 0m;
+        
+        var calculated = basePrice;
+        if (_priceList.MarkupPercentage.HasValue)
+        {
+            calculated += basePrice * _priceList.MarkupPercentage.Value;
+        }
+        else if (_priceList.DiscountPercentage.HasValue)
+        {
+            calculated -= basePrice * _priceList.DiscountPercentage.Value;
+        }
+        return Math.Max(0m, calculated);
+    }
+
+    private async Task SaveItemsPrices()
+    {
+        if (_priceList == null || _saving) return;
+
+        _saving = true;
+        try
+        {
+            // تصفية العناصر التي تم إدخال سعر مخصص لها
+            var itemsToSave = _itemsGrid
+                .Where(i => i.UnitPrice > 0)
+                .Select(i => new PriceListItemDto
+                {
+                    ItemId = i.ItemId,
+                    UnitPrice = i.UnitPrice,
+                    MinQuantity = i.MinQuantity,
+                    MaxDiscount = i.MaxDiscount
+                })
+                .ToList();
+
+            var success = await ApiService.SetPriceListItemsAsync(Id, itemsToSave);
+            if (success)
+            {
+                Snackbar.Add("تم حفظ وتحديث أسعار الأصناف لقائمة الأسعار بنجاح.", Severity.Success);
+                await LoadDataAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"فشل حفظ الأسعار: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void GoBack()
+    {
+        NavManager.NavigateTo("/inventory/price-lists");
+    }
+
+    private class PriceGridRow
+    {
+        public int ItemId { get; set; }
+        public string ItemCode { get; set; } = string.Empty;
+        public string ItemName { get; set; } = string.Empty;
+        public decimal CurrentCost { get; set; }
+        public decimal BasePrice { get; set; } // للقوائم الديناميكية
+        
+        // الحقول القابلة للتخصيص
+        public decimal UnitPrice { get; set; }
+        public decimal? MinQuantity { get; set; }
+        public decimal? MaxDiscount { get; set; }
+    }
+}

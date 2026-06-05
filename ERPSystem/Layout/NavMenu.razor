@@ -266,6 +266,28 @@ else if (CurrentModule == "procurement")
         </a>
     </AuthorizeView>
 }
+else if (CurrentModule == "sales")
+{
+    <div class="erp-nav-label">نقاط البيع (POS)</div>
+    <AuthorizeView Policy="POS.Order.Create">
+        <a href="/pos" class="erp-nav-item @IsActive("/pos", true)">
+            <MudIcon Icon="@Icons.Material.Filled.Storefront" class="nav-icon" Size="Size.Small" />
+            <span>شاشة البيع (POS)</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="PosSession.View">
+        <a href="/pos/sessions" class="erp-nav-item @IsActive("/pos/sessions")">
+            <MudIcon Icon="@Icons.Material.Filled.QueryStats" class="nav-icon" Size="Size.Small" />
+            <span>رقابة وجرد الورديات</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="PosConfig.View">
+        <a href="/pos/configs" class="erp-nav-item @IsActive("/pos/configs")">
+            <MudIcon Icon="@Icons.Material.Filled.SettingsInputComponent" class="nav-icon" Size="Size.Small" />
+            <span>إعدادات نقاط البيع</span>
+        </a>
+    </AuthorizeView>
+}
 else if (CurrentModule == "inventory")
 {
     <div class="erp-nav-label">العمليات</div>
@@ -371,6 +393,12 @@ else if (CurrentModule == "inventory")
             <span>الأصناف</span>
         </a>
     </AuthorizeView>
+    <AuthorizeView Policy="PriceLists.View">
+        <a href="/inventory/price-lists" class="erp-nav-item @IsActive("/inventory/price-lists")">
+            <MudIcon Icon="@Icons.Material.Filled.FormatListBulleted" class="nav-icon" Size="Size.Small" />
+            <span>قوائم الأسعار</span>
+        </a>
+    </AuthorizeView>
     <AuthorizeView Policy="ItemCategories.View">
         <a href="/inventory/item-categories" class="erp-nav-item @IsActive("/inventory/item-categories")">
             <MudIcon Icon="@Icons.Material.Filled.Category" class="nav-icon" Size="Size.Small" />
@@ -420,7 +448,7 @@ else
         var query = new Uri(uri).Query.ToLower();
 
         if (CurrentPath.Contains("/accounting")) CurrentModule = "accounting";
-        else if (CurrentPath.Contains("/sales") || query.Contains("module=sales")) CurrentModule = "sales";
+        else if (CurrentPath.Contains("/sales") || query.Contains("module=sales") || CurrentPath.Contains("/pos")) CurrentModule = "sales";
         else if (CurrentPath.Contains("/inventory") || query.Contains("module=inventory")) CurrentModule = "inventory";
         else if (CurrentPath.Contains("/settings")) CurrentModule = "settings";
         else if (CurrentPath.Contains("/hr/attendance") || CurrentPath.Contains("/hr/leaves") || CurrentPath.Contains("/hr/policies")) CurrentModule = "attendance";

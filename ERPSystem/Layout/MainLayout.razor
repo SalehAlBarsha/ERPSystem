@@ -96,10 +96,10 @@
                 <span class="erp-dock-tooltip">لوحة التحكم</span>
                 <MudIcon Icon="@Icons.Material.Filled.GridView" />
             </button>
-            <AuthorizeView Policy="Settings.View">
+            <AuthorizeView Policy="POS.Order.Create">
                 <button class="erp-dock-item @(_selectedModule == "sales" ? "active" : "")"
-                        @onclick='@(() => NavigateTo("under-development?module=sales"))'>
-                    <span class="erp-dock-tooltip">المبيعات</span>
+                        @onclick='@(() => NavigateTo("pos"))'>
+                    <span class="erp-dock-tooltip">المبيعات (POS)</span>
                     <MudIcon Icon="@Icons.Material.Filled.ShoppingCart" />
                 </button>
             </AuthorizeView>
@@ -243,7 +243,7 @@
     {
         uri = uri.ToLower();
         if (uri.Contains("/accounting")) _selectedModule = "accounting";
-        else if (uri.Contains("/sales") || uri.Contains("module=sales")) _selectedModule = "sales";
+        else if (uri.Contains("/sales") || uri.Contains("module=sales") || uri.Contains("/pos")) _selectedModule = "sales";
         else if (uri.Contains("/inventory") || uri.Contains("module=inventory")) _selectedModule = "inventory";
         else if (uri.Contains("/procurement") || uri.Contains("module=procurement")) _selectedModule = "procurement";
         else if (uri.Contains("/settings")) _selectedModule = "settings";

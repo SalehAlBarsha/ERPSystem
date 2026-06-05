@@ -18,14 +18,14 @@ public class PriceListsController : ControllerBase
     public PriceListsController(IMediator mediator) => _mediator = mediator;
 
     [HttpGet]
-    [Authorize(Policy = "PriceList.View")]
+    [Authorize(Policy = "PriceLists.View")]
     public async Task<ActionResult<List<PriceListDto>>> GetAll([FromQuery] bool onlyActive = true)
     {
         return Ok(await _mediator.Send(new GetPriceListsQuery { OnlyActive = onlyActive }));
     }
 
     [HttpGet("{id}")]
-    [Authorize(Policy = "PriceList.View")]
+    [Authorize(Policy = "PriceLists.View")]
     public async Task<ActionResult<PriceListDto>> GetById(int id)
     {
         var result = await _mediator.Send(new GetPriceListByIdQuery { Id = id });
@@ -34,7 +34,7 @@ public class PriceListsController : ControllerBase
     }
 
     [HttpPost]
-    [Authorize(Policy = "PriceList.Create")]
+    [Authorize(Policy = "PriceLists.Manage")]
     public async Task<ActionResult<int>> Create([FromBody] CreatePriceListCommand command)
     {
         try
@@ -49,7 +49,7 @@ public class PriceListsController : ControllerBase
     }
 
     [HttpPut("{id}")]
-    [Authorize(Policy = "PriceList.Edit")]
+    [Authorize(Policy = "PriceLists.Manage")]
     public async Task<ActionResult<bool>> Update(int id, [FromBody] UpdatePriceListCommand command)
     {
         if (id != command.Id) return BadRequest(new { Error = "Id mismatch" });
@@ -65,7 +65,7 @@ public class PriceListsController : ControllerBase
     }
 
     [HttpPost("{id}/items")]
-    [Authorize(Policy = "PriceList.Edit")]
+    [Authorize(Policy = "PriceLists.Manage")]
     public async Task<ActionResult<bool>> SetItems(int id, [FromBody] List<PriceListItemDto> items)
     {
         try
@@ -81,7 +81,7 @@ public class PriceListsController : ControllerBase
     }
 
     [HttpDelete("{id}")]
-    [Authorize(Policy = "PriceList.Delete")]
+    [Authorize(Policy = "PriceLists.Manage")]
     public async Task<ActionResult<bool>> Delete(int id)
     {
         try

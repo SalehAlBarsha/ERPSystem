@@ -8,6 +8,7 @@ using ERPSystem.Application.POS.Commands;
 using ERPSystem.Application.Accounting.Customers;
 using ERPSystem.Application.Inventory.PriceLists.DTOs;
 using ERPSystem.Application.Accounting.PaymentMethods.DTOs;
+using ERPSystem.Application.Inventory.PriceLists.Commands;
 
 namespace ERPSystem.Services;
 
@@ -147,8 +148,46 @@ public class PosApiService
         return await _http.GetFromJsonAsync<List<PriceListDto>>($"api/PriceLists?onlyActive={onlyActive}") 
             ?? new List<PriceListDto>();
     }
+
+    public async Task<PriceListDto?> GetPriceListByIdAsync(int id)
+    {
+        return await _http.GetFromJsonAsync<PriceListDto>($"api/PriceLists/{id}");
+    }
+
+    public async Task<int> CreatePriceListAsync(CreatePriceListCommand command)
+    {
+        var response = await _http.PostAsJsonAsync("api/PriceLists", command);
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<CreateResult>();
+        return result?.Id ?? 0;
+    }
+
+    public async Task<bool> UpdatePriceListAsync(int id, UpdatePriceListCommand command)
+    {
+        var response = await _http.PutAsJsonAsync($"api/PriceLists/{id}", command);
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<SuccessResponse>();
+        return result?.Success ?? false;
+    }
+
+    public async Task<bool> SetPriceListItemsAsync(int id, List<PriceListItemDto> items)
+    {
+        var response = await _http.PostAsJsonAsync($"api/PriceLists/{id}/items", items);
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<SuccessResponse>();
+        return result?.Success ?? false;
+    }
+
+    public async Task<bool> DeletePriceListAsync(int id)
+    {
+        var response = await _http.DeleteAsync($"api/PriceLists/{id}");
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<SuccessResponse>();
+        return result?.Success ?? false;
+    }
 }
 
 // كائنات الاستجابة المساعدة
 internal class OpenSessionResponse { public int SessionId { get; set; } }
 internal class SuccessResponse { public bool Success { get; set; } }
+internal class CreateResult { public int Id { get; set; } }
