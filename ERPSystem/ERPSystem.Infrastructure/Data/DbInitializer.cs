@@ -376,6 +376,22 @@ public static class DbInitializer
             new Permission { Code = "POS.Debt.Collect", NameAr = "تحصيل ديون للعميل", Module = "POS", Group = "POSPayments" },
             new Permission { Code = "POS.CreditSale", NameAr = "بيع آجل", Module = "POS", Group = "POSOrders" },
             
+            // POS Controller Policies Permissions
+            new Permission { Code = "PosConfig.View", NameAr = "عرض إعدادات نقاط البيع", Module = "POS", Group = "POSSettings" },
+            new Permission { Code = "PosConfig.Create", NameAr = "إنشاء إعدادات نقاط البيع", Module = "POS", Group = "POSSettings" },
+            new Permission { Code = "PosConfig.Edit", NameAr = "تعديل إعدادات نقاط البيع", Module = "POS", Group = "POSSettings" },
+            new Permission { Code = "PosSession.View", NameAr = "عرض ورديات نقاط البيع", Module = "POS", Group = "POSSessions" },
+            new Permission { Code = "PosSession.Open", NameAr = "فتح وردية نقاط البيع", Module = "POS", Group = "POSSessions" },
+            new Permission { Code = "PosSession.Close", NameAr = "إغلاق وردية نقاط البيع", Module = "POS", Group = "POSSessions" },
+            new Permission { Code = "PosSession.HardClose", NameAr = "إغلاق نهائي لوردية نقاط البيع", Module = "POS", Group = "POSSessions" },
+            new Permission { Code = "PosOrder.View", NameAr = "عرض فواتير نقاط البيع", Module = "POS", Group = "POSOrders" },
+            new Permission { Code = "PosOrder.Create", NameAr = "إنشاء فاتورة نقاط البيع", Module = "POS", Group = "POSOrders" },
+            new Permission { Code = "PosOrder.Refund", NameAr = "مرتجع فواتير نقاط البيع", Module = "POS", Group = "POSOrders" },
+            new Permission { Code = "PosOrder.Edit", NameAr = "تعديل فواتير نقاط البيع", Module = "POS", Group = "POSOrders" },
+            new Permission { Code = "PosCash.Move", NameAr = "تسجيل حركة نقدية بنقاط البيع", Module = "POS", Group = "POSCash" },
+            new Permission { Code = "PosCash.Drop", NameAr = "تسجيل توريد نقدي بنقاط البيع", Module = "POS", Group = "POSCash" },
+            new Permission { Code = "PosCash.Collect", NameAr = "تحصيل ديون بنقاط البيع", Module = "POS", Group = "POSCash" },
+            
             // PriceLists & PaymentMethods Permissions
             new Permission { Code = "PriceLists.View", NameAr = "عرض قوائم الأسعار", Module = "Inventory", Group = "PriceLists" },
             new Permission { Code = "PriceLists.Manage", NameAr = "إدارة قوائم الأسعار", Module = "Inventory", Group = "PriceLists" },

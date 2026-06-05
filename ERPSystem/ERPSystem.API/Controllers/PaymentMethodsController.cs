@@ -18,14 +18,14 @@ public class PaymentMethodsController : ControllerBase
     public PaymentMethodsController(IMediator mediator) => _mediator = mediator;
 
     [HttpGet]
-    [Authorize(Policy = "PaymentMethod.View")]
+    [Authorize(Policy = "PaymentMethods.View")]
     public async Task<ActionResult<List<PaymentMethodDto>>> GetAll([FromQuery] bool onlyActive = true)
     {
         return Ok(await _mediator.Send(new GetPaymentMethodsQuery { OnlyActive = onlyActive }));
     }
 
     [HttpGet("{id}")]
-    [Authorize(Policy = "PaymentMethod.View")]
+    [Authorize(Policy = "PaymentMethods.View")]
     public async Task<ActionResult<PaymentMethodDto>> GetById(int id)
     {
         var result = await _mediator.Send(new GetPaymentMethodByIdQuery { Id = id });
@@ -34,7 +34,7 @@ public class PaymentMethodsController : ControllerBase
     }
 
     [HttpPost]
-    [Authorize(Policy = "PaymentMethod.Create")]
+    [Authorize(Policy = "PaymentMethods.Manage")]
     public async Task<ActionResult<int>> Create([FromBody] CreatePaymentMethodCommand command)
     {
         try
@@ -49,7 +49,7 @@ public class PaymentMethodsController : ControllerBase
     }
 
     [HttpPut("{id}")]
-    [Authorize(Policy = "PaymentMethod.Edit")]
+    [Authorize(Policy = "PaymentMethods.Manage")]
     public async Task<ActionResult<bool>> Update(int id, [FromBody] UpdatePaymentMethodCommand command)
     {
         if (id != command.Id) return BadRequest(new { Error = "Id mismatch" });

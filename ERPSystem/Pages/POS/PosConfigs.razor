@@ -7,8 +7,8 @@
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-6 font-cairo" Style="direction: rtl;">
     <div class="d-flex align-center justify-between mb-4">
         <div>
-            <MudText Typo="Typo.h5" Class="bold" Style="color: #60a5fa;">إعدادات نقاط البيع (POS Terminals)</MudText>
-            <MudText Typo="Typo.body2" Style="color: #94a3b8;">تهيئة الفروع ومحطات الكاشير والتوجيه المالي وحسابات الضرائب والمخزون.</MudText>
+            <MudText Typo="Typo.h5" Class="bold" Color="Color.Primary">إعدادات نقاط البيع (POS Terminals)</MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">تهيئة الفروع ومحطات الكاشير والتوجيه المالي وحسابات الضرائب والمخزون.</MudText>
         </div>
         <MudButton Variant="Variant.Filled" 
                    Color="Color.Primary" 
@@ -25,14 +25,14 @@
     }
     else
     {
-        <MudTable Items="_configs" Hover="true" Elevation="4" Style="background-color: #111827; color: #f8fafc; border-radius: 8px;">
+        <MudTable Items="_configs" Hover="true" Striped="true" Elevation="2" Class="rounded-lg">
             <HeaderContent>
-                <MudTh Class="bold text-right" Style="color: #60a5fa;">الكود</MudTh>
-                <MudTh Class="bold text-right" Style="color: #60a5fa;">الاسم (عربي)</MudTh>
-                <MudTh Class="bold text-center" Style="color: #60a5fa;">رئيسية؟</MudTh>
-                <MudTh Class="bold Class=text-right" Style="color: #60a5fa;">المستودع الافتراضي</MudTh>
-                <MudTh Class="bold text-right" Style="color: #60a5fa;">وسيلة الدفع الأساسية</MudTh>
-                <MudTh Class="bold text-center" Style="color: #60a5fa;">الحالة</MudTh>
+                <MudTh Class="bold text-right">الكود</MudTh>
+                <MudTh Class="bold text-right">الاسم (عربي)</MudTh>
+                <MudTh Class="bold text-center">رئيسية؟</MudTh>
+                <MudTh Class="bold text-right">المستودع الافتراضي</MudTh>
+                <MudTh Class="bold text-right">وسيلة الدفع الأساسية</MudTh>
+                <MudTh Class="bold text-center">الحالة</MudTh>
                 <MudTh style="width: 120px;"></MudTh>
             </HeaderContent>
             <RowTemplate>
@@ -68,15 +68,15 @@
 </MudContainer>
 
 <!-- نافذة إضافة وتعديل نقطة البيع -->
-<MudDialog @bind-Visible="_dialogVisible" Style="background-color: #111827; color: #f8fafc; direction: rtl; min-width: 700px;">
+<MudDialog @bind-Visible="_dialogVisible" Style="direction: rtl; min-width: 700px;">
     <TitleContent>
-        <MudText Typo="Typo.h6" Class="bold font-cairo" Style="color: #60a5fa;">
+        <MudText Typo="Typo.h6" Class="bold font-cairo" Color="Color.Primary">
             @(_editId == 0 ? "إنشاء نقطة بيع جديدة" : $"تعديل نقطة البيع: {_editModel.Code}")
         </MudText>
     </TitleContent>
     <DialogContent>
         <MudForm @ref="_form" @bind-IsValid="_isValid">
-            <MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-4" Style="color: #fff;">
+            <MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-4">
                 <!-- تبويب المعلومات الأساسية -->
                 <MudTabPanel Text="البيانات الأساسية" Icon="@Icons.Material.Filled.Info" Class="font-cairo">
                     <MudGrid>
@@ -204,8 +204,8 @@
         </MudForm>
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="@(() => _dialogVisible = false)" Class="font-cairo" Style="color: #94a3b8;">إلغاء</MudButton>
-        <MudButton Color="Color.Success" Variant="Variant.Filled" Disabled="!_isValid || _submitting" OnClick="SaveConfig" Class="bold font-cairo mr-2" Style="background-color: #10b981; color: #fff;">
+        <MudButton OnClick="@(() => _dialogVisible = false)" Class="font-cairo">إلغاء</MudButton>
+        <MudButton Color="Color.Success" Variant="Variant.Filled" Disabled="!_isValid || _submitting" OnClick="SaveConfig" Class="bold font-cairo mr-2">
             @(_submitting ? "جاري الحفظ..." : "حفظ الإعدادات")
         </MudButton>
     </DialogActions>

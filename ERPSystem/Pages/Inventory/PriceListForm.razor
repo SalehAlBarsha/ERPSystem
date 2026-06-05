@@ -17,12 +17,12 @@
                 العودة لقوائم الأسعار
             </MudButton>
             <div class="d-flex align-center gap-2">
-                <MudText Typo="Typo.h5" Class="bold" Style="color: #60a5fa;">تخصيص أسعار الأصناف لقائمة: </MudText>
-                <MudText Typo="Typo.h5" Class="bold" Style="color: #3b82f6;">@(_priceList?.NameAr ?? "...")</MudText>
+                <MudText Typo="Typo.h5" Class="bold" Color="Color.Primary">تخصيص أسعار الأصناف لقائمة: </MudText>
+                <MudText Typo="Typo.h5" Class="bold" Color="Color.Secondary">@(_priceList?.NameAr ?? "...")</MudText>
             </div>
             @if (_priceList != null)
             {
-                <MudText Typo="Typo.body2" Style="color: #94a3b8;">الكود: @_priceList.Code | النوع: @_priceList.TypeName @(_priceList.Type == ERPSystem.Domain.Inventory.Enums.PriceListType.Dynamic ? $" (مبنية ديناميكياً على: {_priceList.BasePriceListName})" : "")</MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">الكود: @_priceList.Code | النوع: @_priceList.TypeName @(_priceList.Type == ERPSystem.Domain.Inventory.Enums.PriceListType.Dynamic ? $" (مبنية ديناميكياً على: {_priceList.BasePriceListName})" : "")</MudText>
             }
         </div>
         
@@ -32,7 +32,6 @@
                        Color="Color.Success" 
                        StartIcon="@Icons.Material.Filled.Save"
                        Class="bold py-2 px-6"
-                       Style="background-color: #10b981; color: #fff;"
                        Disabled="_saving"
                        OnClick="SaveItemsPrices">
                 @(_saving ? "جاري حفظ الأسعار..." : "حفظ أسعار الأصناف")
@@ -57,33 +56,33 @@
                 هذه قائمة أسعار ديناميكية. يتم حساب أسعار الأصناف فيها تلقائياً بناءً على القائمة المرجعية المحددة في الإعدادات ولا يمكن تعديل الأسعار الفردية للأصناف هنا.
             </MudAlert>
 
-            <MudPaper Elevation="4" Class="pa-4 mb-4" Style="background-color: #111827; border: 1px solid #1e293b; border-radius: 8px;">
+            <MudPaper Elevation="2" Class="pa-4 mb-4">
                 <div class="d-flex align-center gap-3">
                     <MudSpacer />
                     <MudTextField @bind-Value="_searchString" 
                                    Placeholder="بحث في المنتجات..." 
                                    Adornment="Adornment.Start" 
                                    AdornmentIcon="@Icons.Material.Filled.Search" 
-                                   Style="max-width:300px; color: #fff;" 
+                                   Style="max-width:300px;" 
                                    Immediate="true" 
                                    Clearable="true" />
                 </div>
             </MudPaper>
 
-            <MudTable Items="@_itemsGrid" Hover="true" Elevation="4" Style="background-color: #111827; color: #f8fafc; border-radius: 8px;" Filter="new Func<PriceGridRow, bool>(FilterFunc)" PageSize="10">
+            <MudTable Items="@_itemsGrid" Hover="true" Striped="true" Elevation="2" Class="rounded-lg" Filter="new Func<PriceGridRow, bool>(FilterFunc)" PageSize="10">
                 <HeaderContent>
-                    <MudTh Class="bold text-right" Style="color: #60a5fa;">الكود</MudTh>
-                    <MudTh Class="bold text-right" Style="color: #60a5fa;">اسم الصنف</MudTh>
-                    <MudTh Class="bold text-right" Style="color: #60a5fa;">سعر التكلفة الحالي</MudTh>
-                    <MudTh Class="bold text-right" Style="color: #60a5fa;">السعر في القائمة الأساسية</MudTh>
-                    <MudTh Class="bold text-right" Style="color: #60a5fa;">السعر الديناميكي المحسوب</MudTh>
+                    <MudTh Class="bold text-right">الكود</MudTh>
+                    <MudTh Class="bold text-right">اسم الصنف</MudTh>
+                    <MudTh Class="bold text-right">سعر التكلفة الحالي</MudTh>
+                    <MudTh Class="bold text-right">السعر في القائمة الأساسية</MudTh>
+                    <MudTh Class="bold text-right">السعر الديناميكي المحسوب</MudTh>
                 </HeaderContent>
                 <RowTemplate>
                     <MudTd DataLabel="الكود">@context.ItemCode</MudTd>
                     <MudTd DataLabel="اسم الصنف">@context.ItemName</MudTd>
                     <MudTd DataLabel="التكلفة">@context.CurrentCost.ToString("N2") د.ل</MudTd>
                     <MudTd DataLabel="السعر الأساسي">@context.BasePrice.ToString("N2") د.ل</MudTd>
-                    <MudTd DataLabel="السعر الديناميكي" Class="bold" Style="color: #10b981;">
+                    <MudTd DataLabel="السعر الديناميكي" Class="bold mud-success-text">
                         @CalculateDynamicPrice(context.BasePrice).ToString("N2") د.ل
                     </MudTd>
                 </RowTemplate>
@@ -95,28 +94,28 @@
         else
         {
             <!-- حالة القائمة الثابتة (تعديل الأسعار يدوياً) -->
-            <MudPaper Elevation="4" Class="pa-4 mb-4" Style="background-color: #111827; border: 1px solid #1e293b; border-radius: 8px;">
+            <MudPaper Elevation="2" Class="pa-4 mb-4">
                 <div class="d-flex align-center gap-3">
-                    <MudText Typo="Typo.body2" Style="color: #94a3b8;">أدخل الأسعار المخصصة للأصناف. الأصناف التي يبقى سعرها (0.00) لن تضاف لقائمة الأسعار وسيتم استخدام السعر الافتراضي لها.</MudText>
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">أدخل الأسعار المخصصة للأصناف. الأصناف التي يبقى سعرها (0.00) لن تضاف لقائمة الأسعار وسيتم استخدام السعر الافتراضي لها.</MudText>
                     <MudSpacer />
                     <MudTextField @bind-Value="_searchString" 
                                    Placeholder="بحث في المنتجات..." 
                                    Adornment="Adornment.Start" 
                                    AdornmentIcon="@Icons.Material.Filled.Search" 
-                                   Style="max-width:300px; color: #fff;" 
+                                   Style="max-width:300px;" 
                                    Immediate="true" 
                                    Clearable="true" />
                 </div>
             </MudPaper>
 
-            <MudTable Items="@_itemsGrid" Hover="true" Elevation="4" Style="background-color: #111827; color: #f8fafc; border-radius: 8px;" Filter="new Func<PriceGridRow, bool>(FilterFunc)" PageSize="20">
+            <MudTable Items="@_itemsGrid" Hover="true" Striped="true" Elevation="2" Class="rounded-lg" Filter="new Func<PriceGridRow, bool>(FilterFunc)" PageSize="20">
                 <HeaderContent>
-                    <MudTh Class="bold text-right" Style="color: #60a5fa; width: 12%;">الكود</MudTh>
-                    <MudTh Class="bold text-right" Style="color: #60a5fa; width: 30%;">اسم الصنف</MudTh>
-                    <MudTh Class="bold text-right" Style="color: #60a5fa; width: 15%;">سعر التكلفة (WAC)</MudTh>
-                    <MudTh Class="bold text-right" Style="color: #60a5fa; width: 15%;">سعر البيع المخصص (د.ل)</MudTh>
-                    <MudTh Class="bold text-right" Style="color: #60a5fa; width: 14%;">أقل كمية للبيع</MudTh>
-                    <MudTh Class="bold text-right" Style="color: #60a5fa; width: 14%;">أقصى نسبة خصم (%)</MudTh>
+                    <MudTh Class="bold text-right" style="width: 12%;">الكود</MudTh>
+                    <MudTh Class="bold text-right" style="width: 30%;">اسم الصنف</MudTh>
+                    <MudTh Class="bold text-right" style="width: 15%;">سعر التكلفة (WAC)</MudTh>
+                    <MudTh Class="bold text-right" style="width: 15%;">سعر البيع المخصص (د.ل)</MudTh>
+                    <MudTh Class="bold text-right" style="width: 14%;">أقل كمية للبيع</MudTh>
+                    <MudTh Class="bold text-right" style="width: 14%;">أقصى نسبة خصم (%)</MudTh>
                 </HeaderContent>
                 <RowTemplate>
                     <MudTd DataLabel="الكود">@context.ItemCode</MudTd>
@@ -128,15 +127,13 @@
                                          Format="N2" 
                                          Variant="Variant.Outlined" 
                                          Margin="Margin.Dense" 
-                                         Style="color: #fff;"
                                          Class="bold-input" />
                     </MudTd>
                     <MudTd DataLabel="أقل كمية">
                         <MudNumericField @bind-Value="context.MinQuantity" 
                                          Min="0m" 
                                          Variant="Variant.Outlined" 
-                                         Margin="Margin.Dense" 
-                                         Style="color: #fff;" />
+                                         Margin="Margin.Dense" />
                     </MudTd>
                     <MudTd DataLabel="أقصى خصم">
                         <MudNumericField @bind-Value="context.MaxDiscount" 
@@ -144,8 +141,7 @@
                                          Max="1m" 
                                          Step="0.01m"
                                          Variant="Variant.Outlined" 
-                                         Margin="Margin.Dense" 
-                                         Style="color: #fff;" />
+                                         Margin="Margin.Dense" />
                     </MudTd>
                 </RowTemplate>
                 <PagerContent>

@@ -20,41 +20,60 @@
                 <MudText Typo="Typo.body2" Class="font-cairo" Style="color: #94a3b8;">يرجى تحديد نقطة البيع وإدخال رصيد العهدة الافتتاحي للبدء.</MudText>
             </div>
             
-            <MudForm @ref="_openForm" @bind-IsValid="_isOpenValid">
-                <MudSelect @bind-Value="_selectedConfigId" 
-                           Label="اختر نقطة البيع" 
-                           Required="true" 
-                           RequiredError="يجب اختيار نقطة البيع"
-                           Variant="Variant.Outlined" 
-                           Margin="Margin.Dense" 
-                           Class="font-cairo mb-4" 
-                           Style="color: #fff;">
-                    @foreach (var c in _posConfigs)
-                    {
-                        <MudSelectItem Value="c.Id">@c.NameAr</MudSelectItem>
-                    }
-                </MudSelect>
-
-                <MudNumericField @bind-Value="_openingBalance" 
-                                 Label="عهدة الصندوق الافتتاحية (د.ل)" 
-                                 Min="0m" 
-                                 Required="true" 
-                                 RequiredError="عهدة الصندوق مطلوبة"
-                                 Variant="Variant.Outlined" 
-                                 Margin="Margin.Dense" 
-                                 Class="font-cairo mb-6" />
+            @if (_posConfigs == null || !_posConfigs.Any())
+            {
+                <MudAlert Severity="Severity.Warning" Class="font-cairo mb-4" Variant="Variant.Outlined" Style="color: #fbbf24; border-color: #d97706;">
+                    لم يتم تهيئة أي نقاط بيع في النظام بعد. يرجى إضافة نقطة بيع أولاً لتتمكن من بدء العمليات.
+                </MudAlert>
 
                 <MudButton Variant="Variant.Filled" 
-                           Color="Color.Success" 
+                           Color="Color.Info" 
                            FullWidth="true" 
-                           StartIcon="@Icons.Material.Filled.PlayArrow" 
+                           StartIcon="@Icons.Material.Filled.Settings" 
                            Class="bold font-cairo py-3" 
-                           Style="background-color: #10b981; color: #fff; border-radius: 8px;"
-                           Disabled="!_isOpenValid || _openingSession"
-                           OnClick="OpenSession">
-                    @(_openingSession ? "جاري تهيئة الوردية..." : "بدء وفتح الوردية")
+                           Style="border-radius: 8px;"
+                           Href="/pos/configs">
+                    الذهاب إلى إعدادات نقاط البيع
                 </MudButton>
-            </MudForm>
+            }
+            else
+            {
+                <MudForm @ref="_openForm" @bind-IsValid="_isOpenValid">
+                    <MudSelect @bind-Value="_selectedConfigId" 
+                               Label="اختر نقطة البيع" 
+                               Required="true" 
+                               RequiredError="يجب اختيار نقطة البيع"
+                               Variant="Variant.Outlined" 
+                               Margin="Margin.Dense" 
+                               Class="font-cairo mb-4" 
+                               Style="color: #fff;">
+                        @foreach (var c in _posConfigs)
+                        {
+                            <MudSelectItem Value="c.Id">@c.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+
+                    <MudNumericField @bind-Value="_openingBalance" 
+                                     Label="عهدة الصندوق الافتتاحية (د.ل)" 
+                                     Min="0m" 
+                                     Required="true" 
+                                     RequiredError="عهدة الصندوق مطلوبة"
+                                     Variant="Variant.Outlined" 
+                                     Margin="Margin.Dense" 
+                                     Class="font-cairo mb-6" />
+
+                    <MudButton Variant="Variant.Filled" 
+                               Color="Color.Success" 
+                               FullWidth="true" 
+                               StartIcon="@Icons.Material.Filled.PlayArrow" 
+                               Class="bold font-cairo py-3" 
+                               Style="background-color: #10b981; color: #fff; border-radius: 8px;"
+                               Disabled="!_isOpenValid || _openingSession"
+                               OnClick="OpenSession">
+                        @(_openingSession ? "جاري تهيئة الوردية..." : "بدء وفتح الوردية")
+                    </MudButton>
+                </MudForm>
+            }
         </MudCard>
     </div>
 }

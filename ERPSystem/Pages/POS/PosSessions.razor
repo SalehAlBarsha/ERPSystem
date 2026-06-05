@@ -7,9 +7,18 @@
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-6 font-cairo" Style="direction: rtl;">
     <div class="d-flex align-center justify-between mb-4">
         <div>
-            <MudText Typo="Typo.h5" Class="bold" Style="color: #60a5fa;">مراجعة ورقابة ورديات البيع (Shifts Audit)</MudText>
-            <MudText Typo="Typo.body2" Style="color: #94a3b8;">إدارة دورة حياة ورديات نقاط البيع ومراجعة الفروقات واعتماد الإغلاقات وتوليد القيود.</MudText>
+            <MudText Typo="Typo.h5" Class="bold" Color="Color.Primary">مراجعة ورقابة ورديات البيع (Shifts Audit)</MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">إدارة دورة حياة ورديات نقاط البيع ومراجعة الفروقات واعتماد الإغلاقات وتوليد القيود.</MudText>
         </div>
+        <AuthorizeView Policy="POS.Order.Create">
+            <MudButton Variant="Variant.Filled" 
+                       Color="Color.Primary" 
+                       StartIcon="@Icons.Material.Filled.Storefront"
+                       Class="bold font-cairo"
+                       Href="/pos">
+                الدخول لشاشة البيع (POS Terminal)
+            </MudButton>
+        </AuthorizeView>
     </div>
 
     @if (_loading)
@@ -18,16 +27,16 @@
     }
     else
     {
-        <MudTable Items="_sessions" Hover="true" Elevation="4" Style="background-color: #111827; color: #f8fafc; border-radius: 8px;">
+        <MudTable Items="_sessions" Hover="true" Striped="true" Elevation="2" Class="rounded-lg">
             <HeaderContent>
-                <MudTh Class="bold text-right" Style="color: #60a5fa;">رقم الوردية</MudTh>
-                <MudTh Class="bold text-right" Style="color: #60a5fa;">نقطة البيع</MudTh>
-                <MudTh Class="bold text-right" Style="color: #60a5fa;">الكاشير</MudTh>
-                <MudTh Class="bold text-right" Style="color: #60a5fa;">تاريخ الفتح</MudTh>
-                <MudTh Class="bold text-right" Style="color: #60a5fa;">تاريخ الإغلاق</MudTh>
-                <MudTh Class="bold text-center" Style="color: #60a5fa;">العهدة الافتتاحية</MudTh>
-                <MudTh Class="bold text-center" Style="color: #60a5fa;">الفارق / العجز</MudTh>
-                <MudTh Class="bold text-center" Style="color: #60a5fa;">الحالة</MudTh>
+                <MudTh Class="bold text-right">رقم الوردية</MudTh>
+                <MudTh Class="bold text-right">نقطة البيع</MudTh>
+                <MudTh Class="bold text-right">الكاشير</MudTh>
+                <MudTh Class="bold text-right">تاريخ الفتح</MudTh>
+                <MudTh Class="bold text-right">تاريخ الإغلاق</MudTh>
+                <MudTh Class="bold text-center">العهدة الافتتاحية</MudTh>
+                <MudTh Class="bold text-center">الفارق / العجز</MudTh>
+                <MudTh Class="bold text-center">الحالة</MudTh>
                 <MudTh style="width: 200px;"></MudTh>
             </HeaderContent>
             <RowTemplate>
@@ -40,13 +49,13 @@
                 <MudTd DataLabel="الفارق" Class="text-center">
                     @if (context.Difference.HasValue && context.Difference.Value != 0)
                     {
-                        <span style="color: #f87171;" class="bold">
+                        <span class="bold mud-error-text">
                             @context.Difference.Value.ToString("N2") د.ل
                         </span>
                     }
                     else
                     {
-                        <span style="color: #94a3b8;">متطابق</span>
+                        <span class="mud-text-secondary">متطابق</span>
                     }
                 </MudTd>
                 <MudTd DataLabel="الحالة" Class="text-center">
@@ -68,7 +77,6 @@
                             <MudButton Size="Size.Small" 
                                        Variant="Variant.Filled" 
                                        Color="Color.Success"
-                                       Style="background-color: #10b981; color: #fff;"
                                        OnClick="@(() => HardCloseSession(context.Id))">
                                 ترحيل نهائي
                             </MudButton>
@@ -81,69 +89,70 @@
 </MudContainer>
 
 <!-- تقرير Z-Report للوردية -->
-<MudDialog @bind-Visible="_zReportVisible" Style="background-color: #111827; color: #f8fafc; direction: rtl; min-width: 600px;">
+<MudDialog @bind-Visible="_zReportVisible" Style="direction: rtl; min-width: 600px;">
     <TitleContent>
-        <MudText Typo="Typo.h6" Class="bold font-cairo" Style="color: #60a5fa;">تقرير الإغلاق المالي للوردية (Z-Report)</MudText>
+        <MudText Typo="Typo.h6" Class="bold font-cairo" Color="Color.Primary">تقرير الإغلاق المالي للوردية (Z-Report)</MudText>
     </TitleContent>
     <DialogContent>
         @if (_zReport != null)
         {
             <MudGrid Class="font-cairo">
                 <MudItem xs="6">
-                    <MudText Typo="Typo.caption" Style="color: #94a3b8;">رقم الوردية</MudText>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">رقم الوردية</MudText>
                     <MudText Typo="Typo.body2" Class="bold">@_zReport.SessionNumber</MudText>
                 </MudItem>
                 <MudItem xs="6">
-                    <MudText Typo="Typo.caption" Style="color: #94a3b8;">الكاشير المسؤول</MudText>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">الكاشير المسؤول</MudText>
                     <MudText Typo="Typo.body2" Class="bold">@_zReport.OpenedByUserName</MudText>
                 </MudItem>
                 <MudItem xs="6">
-                    <MudText Typo="Typo.caption" Style="color: #94a3b8;">تاريخ الفتح</MudText>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">تاريخ الفتح</MudText>
                     <MudText Typo="Typo.body2">@_zReport.OpenedAt.ToString("yyyy-MM-dd HH:mm")</MudText>
                 </MudItem>
                 <MudItem xs="6">
-                    <MudText Typo="Typo.caption" Style="color: #94a3b8;">تاريخ الإغلاق</MudText>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">تاريخ الإغلاق</MudText>
                     <MudText Typo="Typo.body2">@(_zReport.ClosedAt?.ToString("yyyy-MM-dd HH:mm") ?? "-")</MudText>
                 </MudItem>
 
                 <MudItem xs="12">
-                    <MudDivider Style="background-color: #334155;" />
+                    <MudDivider />
                 </MudItem>
 
                 <!-- ملخص النقدية والجرد الفعلي -->
                 <MudItem xs="4">
-                    <MudText Typo="Typo.caption" Style="color: #94a3b8;">العهدة الافتتاحية</MudText>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">العهدة الافتتاحية</MudText>
                     <MudText Typo="Typo.subtitle1" Class="bold">@_zReport.OpeningBalance.ToString("N2") د.ل</MudText>
                 </MudItem>
                 <MudItem xs="4">
-                    <MudText Typo="Typo.caption" Style="color: #94a3b8;">الرصيد الدفتري المتوقع</MudText>
-                    <MudText Typo="Typo.subtitle1" Class="bold" Style="color: #60a5fa;">@_zReport.ExpectedBalance.ToString("N2") د.ل</MudText>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">الرصيد الدفتري المتوقع</MudText>
+                    <MudText Typo="Typo.subtitle1" Class="bold" Color="Color.Primary">@_zReport.ExpectedBalance.ToString("N2") د.ل</MudText>
                 </MudItem>
                 <MudItem xs="4">
-                    <MudText Typo="Typo.caption" Style="color: #94a3b8;">الرصيد الفعلي (جرد الكاشير)</MudText>
-                    <MudText Typo="Typo.subtitle1" Class="bold" Style="color: #34d399;">@(_zReport.ClosingBalance?.ToString("N2") ?? "-") د.ل</MudText>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">الرصيد الفعلي (جرد الكاشير)</MudText>
+                    <MudText Typo="Typo.subtitle1" Class="bold" Color="Color.Success">@(_zReport.ClosingBalance?.ToString("N2") ?? "-") د.ل</MudText>
                 </MudItem>
 
                 @if (_zReport.Difference != 0)
                 {
-                    <MudItem xs="12" Class="p-2 rounded" Style="background-color: #7f1d1d; border: 1px solid #b91c1c;">
-                        <MudText Typo="Typo.body2" Class="bold">
+                    <MudItem xs="12">
+                        <MudAlert Severity="Severity.Error" Variant="Variant.Filled" Class="font-cairo">
                             عجز / زيادة في جرد الخزينة: @_zReport.Difference.ToString("N2") د.ل
-                        </MudText>
-                        @if (!string.IsNullOrEmpty(_zReport.DifferenceNotes))
-                        {
-                            <MudText Typo="Typo.caption" Style="color: #fca5a5;">ملاحظات الكاشير: @_zReport.DifferenceNotes</MudText>
-                        }
+                            @if (!string.IsNullOrEmpty(_zReport.DifferenceNotes))
+                            {
+                                <br />
+                                <span>ملاحظات الكاشير: @_zReport.DifferenceNotes</span>
+                            }
+                        </MudAlert>
                     </MudItem>
                 }
 
                 <MudItem xs="12">
-                    <MudDivider Style="background-color: #334155;" />
+                    <MudDivider />
                 </MudItem>
 
                 <!-- إحصائيات المبيعات والمرتجع -->
                 <MudItem xs="6">
-                    <MudText Typo="Typo.subtitle2" Class="bold" Style="color: #60a5fa;">ملخص المقبوضات والمبيعات:</MudText>
+                    <MudText Typo="Typo.subtitle2" Class="bold" Color="Color.Primary">ملخص المقبوضات والمبيعات:</MudText>
                     <div class="d-flex justify-space-between mt-1">
                         <span>إجمالي المبيعات:</span>
                         <span class="bold">@_zReport.TotalSalesAmount.ToString("N2") د.ل</span>
@@ -162,11 +171,11 @@
                     </div>
                 </MudItem>
 
-                <MudItem xs="6" style="border-right: 1px solid #334155;">
-                    <MudText Typo="Typo.subtitle2" Class="bold" Style="color: #f87171;">المرتجعات والمصروفات النقدية:</MudText>
+                <MudItem xs="6" style="border-right: 1px solid var(--mud-palette-divider);">
+                    <MudText Typo="Typo.subtitle2" Class="bold" Color="Color.Error">المرتجعات والمصروفات النقدية:</MudText>
                     <div class="d-flex justify-space-between mt-1">
                         <span>إجمالي المرتجعات:</span>
-                        <span class="bold" style="color: #f87171;">@_zReport.TotalRefundsAmount.ToString("N2") د.ل</span>
+                        <span class="bold mud-error-text">@_zReport.TotalRefundsAmount.ToString("N2") د.ل</span>
                     </div>
                     <div class="d-flex justify-space-between mt-1">
                         <span>سحب وتوريد النقدية:</span>
@@ -178,20 +187,20 @@
                     </div>
                     <div class="d-flex justify-space-between mt-1">
                         <span>تحصيل ديون عملاء:</span>
-                        <span style="color: #34d399;">@_zReport.TotalDebtCollectionAmount.ToString("N2") د.ل</span>
+                        <span class="mud-success-text">@_zReport.TotalDebtCollectionAmount.ToString("N2") د.ل</span>
                     </div>
                 </MudItem>
 
                 <MudItem xs="12">
-                    <MudDivider Style="background-color: #334155;" />
+                    <MudDivider />
                 </MudItem>
 
                 <!-- تفصيل المدفوعات المستلمة -->
                 <MudItem xs="12">
-                    <MudText Typo="Typo.subtitle2" Class="bold mb-2" Style="color: #60a5fa;">صافي المقبوضات حسب وسيلة الدفع التفصيلية:</MudText>
-                    <table class="w-100" style="color: #f8fafc; font-size: 12px; text-align: right;">
+                    <MudText Typo="Typo.subtitle2" Class="bold mb-2" Color="Color.Primary">صافي المقبوضات حسب وسيلة الدفع التفصيلية:</MudText>
+                    <table class="w-100" style="font-size: 12px; text-align: right;">
                         <thead>
-                            <tr style="border-bottom: 1px solid #334155;">
+                            <tr style="border-bottom: 1px solid var(--mud-palette-divider);">
                                 <th class="pb-1">طريقة الدفع</th>
                                 <th class="pb-1 text-center">العمليات</th>
                                 <th class="pb-1 text-left">الصافي المسدد</th>
@@ -203,7 +212,7 @@
                                 <tr>
                                     <td class="py-1">@pm.PaymentMethodName</td>
                                     <td class="py-1 text-center">@pm.TransactionCount</td>
-                                    <td class="py-1 text-left bold" style="color: #34d399;">@pm.TotalAmount.ToString("N2") د.ل</td>
+                                    <td class="py-1 text-left bold mud-success-text">@pm.TotalAmount.ToString("N2") د.ل</td>
                                 </tr>
                             }
                         </tbody>
@@ -213,7 +222,7 @@
         }
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="@(() => _zReportVisible = false)" Color="Color.Primary" Variant="Variant.Filled" Class="font-cairo" Style="background-color: #3b82f6; color: #fff;">إغلاق التقرير</MudButton>
+        <MudButton OnClick="@(() => _zReportVisible = false)" Color="Color.Primary" Variant="Variant.Filled" Class="font-cairo">إغلاق التقرير</MudButton>
     </DialogActions>
 </MudDialog>
 

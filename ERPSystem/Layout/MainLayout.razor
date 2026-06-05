@@ -96,13 +96,14 @@
                 <span class="erp-dock-tooltip">لوحة التحكم</span>
                 <MudIcon Icon="@Icons.Material.Filled.GridView" />
             </button>
-            <AuthorizeView Policy="POS.Order.Create">
+            @if (_hasSalesPermission)
+            {
                 <button class="erp-dock-item @(_selectedModule == "sales" ? "active" : "")"
-                        @onclick='@(() => NavigateTo("pos"))'>
+                        @onclick="NavigateToSales">
                     <span class="erp-dock-tooltip">المبيعات (POS)</span>
                     <MudIcon Icon="@Icons.Material.Filled.ShoppingCart" />
                 </button>
-            </AuthorizeView>
+            }
             <AuthorizeView Policy="JournalEntries.View">
                 <button class="erp-dock-item @(_selectedModule == "accounting" ? "active" : "")"
                         @onclick='@(() => NavigateTo("accounting"))'>
@@ -176,6 +177,39 @@
     private string _selectedModule = "accounting";
     private string _searchText = "";
     private bool _sidebarOpen = false;
+    private bool _hasSalesPermission = false;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+        _hasSalesPermission = user.Identity?.IsAuthenticated == true &&
+                              (user.HasClaim(c => c.Type == "Permission" && (c.Value == "PosSession.View" || c.Value == "POS.Order.Create" || c.Value == "PosConfig.View"))
+                               || user.IsInRole("System Admin") || user.IsInRole("Admin") || user.IsInRole("مدير النظام"));
+    }
+
+    private async Task NavigateToSales()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+        
+        if (user.HasClaim(c => c.Type == "Permission" && c.Value == "PosSession.View") || user.IsInRole("System Admin") || user.IsInRole("Admin") || user.IsInRole("مدير النظام"))
+        {
+            NavigationManager.NavigateTo("/pos/sessions");
+        }
+        else if (user.HasClaim(c => c.Type == "Permission" && c.Value == "PosConfig.View"))
+        {
+            NavigationManager.NavigateTo("/pos/configs");
+        }
+        else if (user.HasClaim(c => c.Type == "Permission" && c.Value == "POS.Order.Create"))
+        {
+            NavigationManager.NavigateTo("/pos");
+        }
+        else
+        {
+            NavigationManager.NavigateTo("/pos");
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {

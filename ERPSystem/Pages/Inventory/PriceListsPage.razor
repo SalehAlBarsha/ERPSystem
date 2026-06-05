@@ -8,8 +8,8 @@
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-6 font-cairo" Style="direction: rtl;">
     <div class="d-flex align-center justify-between mb-4">
         <div>
-            <MudText Typo="Typo.h5" Class="bold" Style="color: #60a5fa;">قوائم أسعار البيع (Price Lists)</MudText>
-            <MudText Typo="Typo.body2" Style="color: #94a3b8;">تخصيص وإدارة أسعار الأصناف الثابتة أو الديناميكية وتوجيهها للفروع ونقاط البيع.</MudText>
+            <MudText Typo="Typo.h5" Class="bold" Color="Color.Primary">قوائم أسعار البيع (Price Lists)</MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">تخصيص وإدارة أسعار الأصناف الثابتة أو الديناميكية وتوجيهها للفروع ونقاط البيع.</MudText>
         </div>
         <AuthorizeView Policy="PriceLists.Manage">
             <MudButton Variant="Variant.Filled" 
@@ -22,14 +22,14 @@
         </AuthorizeView>
     </div>
 
-    <MudPaper Elevation="4" Class="pa-4 mb-4" Style="background-color: #111827; border: 1px solid #1e293b; border-radius: 8px;">
+    <MudPaper Elevation="2" Class="pa-4 mb-4">
         <div class="d-flex align-center gap-3">
             <MudSpacer />
             <MudTextField @bind-Value="_searchString" 
                            Placeholder="بحث عن قائمة أسعار..." 
                            Adornment="Adornment.Start" 
                            AdornmentIcon="@Icons.Material.Filled.Search" 
-                           Style="max-width:300px; color: #fff;" 
+                           Style="max-width:300px;" 
                            Immediate="true" 
                            Clearable="true" />
         </div>
@@ -45,14 +45,14 @@
     }
     else
     {
-        <MudTable Items="@_priceLists" Hover="true" Elevation="4" Style="background-color: #111827; color: #f8fafc; border-radius: 8px;" Filter="new Func<PriceListDto, bool>(FilterFunc)">
+        <MudTable Items="@_priceLists" Hover="true" Striped="true" Elevation="2" Class="rounded-lg" Filter="new Func<PriceListDto, bool>(FilterFunc)">
             <HeaderContent>
-                <MudTh Class="bold text-right" Style="color: #60a5fa;">الكود</MudTh>
-                <MudTh Class="bold text-right" Style="color: #60a5fa;">الاسم (عربي)</MudTh>
-                <MudTh Class="bold text-center" Style="color: #60a5fa;">النوع</MudTh>
-                <MudTh Class="bold text-center" Style="color: #60a5fa;">افتراضية النظام؟</MudTh>
-                <MudTh Class="bold text-center" Style="color: #60a5fa;">التعديل الديناميكي</MudTh>
-                <MudTh Class="bold text-center" Style="color: #60a5fa;">الحالة</MudTh>
+                <MudTh Class="bold text-right">الكود</MudTh>
+                <MudTh Class="bold text-right">الاسم (عربي)</MudTh>
+                <MudTh Class="bold text-center">النوع</MudTh>
+                <MudTh Class="bold text-center">افتراضية النظام؟</MudTh>
+                <MudTh Class="bold text-center">التعديل الديناميكي</MudTh>
+                <MudTh Class="bold text-center">الحالة</MudTh>
                 <MudTh style="width: 220px;"></MudTh>
             </HeaderContent>
             <RowTemplate>
@@ -74,20 +74,20 @@
                     {
                         @if (context.MarkupPercentage.HasValue && context.MarkupPercentage > 0)
                         {
-                            <span style="color: #34d399;">هامش ربح +@(context.MarkupPercentage * 100)%</span>
+                            <span class="mud-success-text bold">هامش ربح +@(context.MarkupPercentage * 100)%</span>
                         }
                         else if (context.DiscountPercentage.HasValue && context.DiscountPercentage > 0)
                         {
-                            <span style="color: #f87171;">خصم -@(context.DiscountPercentage * 100)%</span>
+                            <span class="mud-error-text bold">خصم -@(context.DiscountPercentage * 100)%</span>
                         }
                         @if (!string.IsNullOrEmpty(context.BasePriceListName))
                         {
-                            <MudText Typo="Typo.caption" Display="System.String" Class="d-block" Style="color: #64748b;">(مبنية على: @context.BasePriceListName)</MudText>
+                            <MudText Typo="Typo.caption" Display="System.String" Class="d-block mud-text-secondary">(مبنية على: @context.BasePriceListName)</MudText>
                         }
                     }
                     else
                     {
-                        <span style="color: #64748b;">ـ</span>
+                        <span class="mud-text-secondary">ـ</span>
                     }
                 </MudTd>
                 <MudTd DataLabel="الحالة" Class="text-center">
@@ -128,9 +128,9 @@
 </MudContainer>
 
 <!-- نافذة إضافة وتعديل قائمة الأسعار -->
-<MudDialog @bind-Visible="_dialogVisible" Style="background-color: #111827; color: #f8fafc; direction: rtl; min-width: 500px;">
+<MudDialog @bind-Visible="_dialogVisible" Style="direction: rtl; min-width: 500px;">
     <TitleContent>
-        <MudText Typo="Typo.h6" Class="bold font-cairo" Style="color: #60a5fa;">
+        <MudText Typo="Typo.h6" Class="bold font-cairo" Color="Color.Primary">
             @(_isEdit ? "تعديل قائمة الأسعار" : "إنشاء قائمة أسعار جديدة")
         </MudText>
     </TitleContent>
@@ -189,8 +189,8 @@
         </MudForm>
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="@(() => _dialogVisible = false)" Class="font-cairo" Style="color: #94a3b8;">إلغاء</MudButton>
-        <MudButton Color="Color.Success" Variant="Variant.Filled" Disabled="!_isValid || _saving" OnClick="SavePriceList" Class="bold font-cairo mr-2" Style="background-color: #10b981; color: #fff;">
+        <MudButton OnClick="@(() => _dialogVisible = false)" Class="font-cairo">إلغاء</MudButton>
+        <MudButton Color="Color.Success" Variant="Variant.Filled" Disabled="!_isValid || _saving" OnClick="SavePriceList" Class="bold font-cairo mr-2">
             @(_saving ? "جاري الحفظ..." : "حفظ")
         </MudButton>
     </DialogActions>
