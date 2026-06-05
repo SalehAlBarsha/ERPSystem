@@ -38,5 +38,10 @@ public class PosSessionConfiguration : IEntityTypeConfiguration<PosSession>
                .WithMany()
                .HasForeignKey(e => e.JournalEntryId)
                .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.CogsJournalEntry)
+               .WithMany()
+               .HasForeignKey(e => e.CogsJournalEntryId)
+               .OnDelete(DeleteBehavior.Restrict);
     }
 }

@@ -37,5 +37,10 @@ public class PosOrderLineConfiguration : IEntityTypeConfiguration<PosOrderLine>
                .WithMany()
                .HasForeignKey(e => e.UnitOfMeasureId)
                .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.OriginalLine)
+               .WithMany()
+               .HasForeignKey(e => e.OriginalLineId)
+               .OnDelete(DeleteBehavior.Restrict);
     }
 }

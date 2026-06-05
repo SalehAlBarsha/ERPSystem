@@ -62,7 +62,7 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Pos
 
             if (existing != null)
             {
-                return PosOrderCommandsHelper.MapToDto(existing);
+                return PosOrderMapper.MapToDto(existing);
             }
         }
 
@@ -156,48 +156,50 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Pos
             // إدارة الدفعات (Batches)
             if (item.IsBatchTracked)
             {
-                var batchName = "DEFAULT-BATCH"; // افتراضي إذا لم يرسل الكود
                 var batch = await _context.ItemBatches
-                    .FirstOrDefaultAsync(b => b.ItemId == reqLine.ItemId && b.IsActive, cancellationToken);
+                    .FirstOrDefaultAsync(b => b.ItemId == reqLine.ItemId && b.IsActive, cancellationToken)
+                    ?? throw new Exception($"لا توجد دفعة نشطة متوفرة للصنف {item.NameAr}.");
 
-                if (batch != null)
+                if (batch.IsFrozen)
+                    throw new Exception($"الدفعة {batch.BatchNumber} للصنف {item.NameAr} مجمدة.");
+                
+                var batchBalance = await _context.ItemBatchBalances
+                    .FirstOrDefaultAsync(bb => bb.ItemBatchId == batch.Id && bb.WarehouseId == warehouseId, cancellationToken);
+
+                if (batchBalance == null)
                 {
-                    if (batch.IsFrozen)
-                        throw new Exception($"الدفعة {batch.BatchNumber} للصنف {item.NameAr} مجمدة.");
-                    
-                    var batchBalance = await _context.ItemBatchBalances
-                        .FirstOrDefaultAsync(bb => bb.ItemBatchId == batch.Id && bb.WarehouseId == warehouseId, cancellationToken);
-
-                    if (batchBalance == null)
+                    batchBalance = new ItemBatchBalance
                     {
-                        batchBalance = new ItemBatchBalance
-                        {
-                            ItemBatchId = batch.Id,
-                            WarehouseId = warehouseId,
-                            Quantity = -reqLine.Quantity,
-                            ReservedQuantity = 0
-                        };
-                        _context.ItemBatchBalances.Add(batchBalance);
-                    }
-                    else
-                    {
-                        if (!config.AllowNegativeInventory && batchBalance.Quantity < reqLine.Quantity)
-                            throw new Exception($"رصيد الدفعة {batch.BatchNumber} غير كافٍ للصنف {item.NameAr}.");
-                        batchBalance.Quantity -= reqLine.Quantity;
-                    }
-                    itemBatchId = batch.Id;
+                        ItemBatchId = batch.Id,
+                        WarehouseId = warehouseId,
+                        Quantity = -reqLine.Quantity,
+                        ReservedQuantity = 0
+                    };
+                    _context.ItemBatchBalances.Add(batchBalance);
                 }
+                else
+                {
+                    if (!config.AllowNegativeInventory && batchBalance.Quantity < reqLine.Quantity)
+                        throw new Exception($"رصيد الدفعة {batch.BatchNumber} غير كافٍ للصنف {item.NameAr}.");
+                    batchBalance.Quantity -= reqLine.Quantity;
+                }
+                itemBatchId = batch.Id;
             }
 
             // إدارة الأرقام التسلسلية (Serials)
             var serialLinks = new List<InventoryMovementLineSerial>();
             if (item.IsSerialTracked)
             {
-                // إيجاد الرقم التسلسلي وتحديث حالته
-                var serial = await _context.ItemSerials
-                    .FirstOrDefaultAsync(s => s.ItemId == reqLine.ItemId && s.Status == ItemSerialStatus.Available && s.WarehouseId == warehouseId, cancellationToken);
+                var requiredSerialsCount = (int)reqLine.Quantity;
+                var serials = await _context.ItemSerials
+                    .Where(s => s.ItemId == reqLine.ItemId && s.Status == ItemSerialStatus.Available && s.WarehouseId == warehouseId)
+                    .Take(requiredSerialsCount)
+                    .ToListAsync(cancellationToken);
 
-                if (serial != null)
+                if (serials.Count < requiredSerialsCount)
+                    throw new Exception($"لا توجد أرقام تسلسلية كافية متوفرة للصنف {item.NameAr}. المطلوب: {requiredSerialsCount}، المتوفر: {serials.Count}");
+
+                foreach (var serial in serials)
                 {
                     serial.Status = ItemSerialStatus.Issued;
                     serial.WarehouseId = null;
@@ -249,6 +251,7 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Pos
                 Type = reqPayment.Type,
                 Notes = reqPayment.Notes,
                 PaymentDate = order.OrderDate,
+                SessionId = request.SessionId,
                 CreatedAt = DateTime.UtcNow
             };
             order.Payments.Add(payment);
@@ -285,7 +288,7 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Pos
             .Include(o => o.Payments).ThenInclude(p => p.PaymentMethod)
             .FirstOrDefaultAsync(o => o.Id == order.Id, cancellationToken);
 
-        return PosOrderCommandsHelper.MapToDto(savedOrder!);
+        return PosOrderMapper.MapToDto(savedOrder!);
     }
 }
 
@@ -331,7 +334,7 @@ public class CreateRefundOrderCommandHandler : IRequestHandler<CreateRefundOrder
                 .FirstOrDefaultAsync(o => o.LocalId == request.LocalId, cancellationToken);
 
             if (existing != null)
-                return PosOrderCommandsHelper.MapToDto(existing);
+                return PosOrderMapper.MapToDto(existing);
         }
 
         // 2. التحقق من الوردية الحالية
@@ -434,39 +437,41 @@ public class CreateRefundOrderCommandHandler : IRequestHandler<CreateRefundOrder
             var item = await _context.Items.FindAsync(new object[] { reqLine.ItemId }, cancellationToken);
             if (item != null && item.IsBatchTracked)
             {
-                var batch = await _context.ItemBatches.FirstOrDefaultAsync(b => b.ItemId == reqLine.ItemId && b.IsActive, cancellationToken);
-                if (batch != null)
-                {
-                    var batchBalance = await _context.ItemBatchBalances
-                        .FirstOrDefaultAsync(bb => bb.ItemBatchId == batch.Id && bb.WarehouseId == warehouseId, cancellationToken);
+                var batch = await _context.ItemBatches.FirstOrDefaultAsync(b => b.ItemId == reqLine.ItemId && b.IsActive, cancellationToken)
+                    ?? throw new Exception($"لا توجد دفعة نشطة متوفرة للصنف {item.NameAr} لإرجاع البضاعة إليها.");
+                
+                var batchBalance = await _context.ItemBatchBalances
+                    .FirstOrDefaultAsync(bb => bb.ItemBatchId == batch.Id && bb.WarehouseId == warehouseId, cancellationToken);
 
-                    if (batchBalance == null)
+                if (batchBalance == null)
+                {
+                    batchBalance = new ItemBatchBalance
                     {
-                        batchBalance = new ItemBatchBalance
-                        {
-                            ItemBatchId = batch.Id,
-                            WarehouseId = warehouseId,
-                            Quantity = reqLine.Quantity,
-                            ReservedQuantity = 0
-                        };
-                        _context.ItemBatchBalances.Add(batchBalance);
-                    }
-                    else
-                    {
-                        batchBalance.Quantity += reqLine.Quantity;
-                    }
-                    itemBatchId = batch.Id;
+                        ItemBatchId = batch.Id,
+                        WarehouseId = warehouseId,
+                        Quantity = reqLine.Quantity,
+                        ReservedQuantity = 0
+                    };
+                    _context.ItemBatchBalances.Add(batchBalance);
                 }
+                else
+                {
+                    batchBalance.Quantity += reqLine.Quantity;
+                }
+                itemBatchId = batch.Id;
             }
 
             // إرجاع الرقم التسلسلي كـ متوفر
             var serialLinks = new List<InventoryMovementLineSerial>();
             if (item != null && item.IsSerialTracked)
             {
-                var serial = await _context.ItemSerials
-                    .FirstOrDefaultAsync(s => s.ItemId == reqLine.ItemId && s.Status == ItemSerialStatus.Issued, cancellationToken);
+                var requiredSerialsCount = (int)reqLine.Quantity;
+                var serials = await _context.ItemSerials
+                    .Where(s => s.ItemId == reqLine.ItemId && s.Status == ItemSerialStatus.Issued)
+                    .Take(requiredSerialsCount)
+                    .ToListAsync(cancellationToken);
 
-                if (serial != null)
+                foreach (var serial in serials)
                 {
                     serial.Status = ItemSerialStatus.Available;
                     serial.WarehouseId = warehouseId;
@@ -519,6 +524,7 @@ public class CreateRefundOrderCommandHandler : IRequestHandler<CreateRefundOrder
                 Type = PosPaymentType.Refund,
                 Notes = reqPayment.Notes,
                 PaymentDate = refundOrder.OrderDate,
+                SessionId = request.SessionId,
                 CreatedAt = DateTime.UtcNow
             };
             refundOrder.Payments.Add(payment);
@@ -563,7 +569,7 @@ public class CreateRefundOrderCommandHandler : IRequestHandler<CreateRefundOrder
             .Include(o => o.Payments).ThenInclude(p => p.PaymentMethod)
             .FirstOrDefaultAsync(o => o.Id == refundOrder.Id, cancellationToken);
 
-        return PosOrderCommandsHelper.MapToDto(savedRefund!);
+        return PosOrderMapper.MapToDto(savedRefund!);
     }
 }
 
@@ -607,6 +613,7 @@ public class ProcessPaymentCommandHandler : IRequestHandler<ProcessPaymentComman
             Type = request.Type,
             Notes = request.Notes,
             PaymentDate = DateTime.UtcNow,
+            SessionId = order.SessionId,
             CreatedAt = DateTime.UtcNow
         };
 
@@ -703,79 +710,4 @@ public class SyncOfflineOrdersCommandHandler : IRequestHandler<SyncOfflineOrders
     }
 }
 
-// ========================================================
-// مساعد للخرائط (Mapping Helper)
-// ========================================================
-internal static class PosOrderCommandsHelper
-{
-    public static PosOrderDto MapToDto(PosOrder order)
-    {
-        return new PosOrderDto
-        {
-            Id = order.Id,
-            OrderNumber = order.OrderNumber,
-            SessionId = order.SessionId,
-            SessionNumber = order.Session?.SessionNumber ?? string.Empty,
-            CashierName = order.Session?.OpenedByUser?.FullNameAr ?? order.Session?.OpenedByUser?.Username ?? string.Empty,
-            CustomerId = order.CustomerId,
-            CustomerName = order.Customer?.NameAr ?? order.Customer?.NameEn,
-            CustomerPhone = order.Customer?.Phone,
-            OrderDate = order.OrderDate,
-            SubTotal = order.SubTotal,
-            DiscountAmount = order.DiscountAmount,
-            DiscountPercentage = order.DiscountPercentage,
-            TaxableAmount = order.TaxableAmount,
-            TaxAmount = order.TaxAmount,
-            TotalAmount = order.TotalAmount,
-            PaidAmount = order.PaidAmount,
-            ChangeAmount = order.ChangeAmount,
-            RemainingAmount = order.RemainingAmount,
-            Status = order.Status,
-            Type = order.Type,
-            OriginalOrderId = order.OriginalOrderId,
-            OriginalOrderNumber = order.OriginalOrder?.OrderNumber,
-            LocalId = order.LocalId,
-            IsSynced = order.IsSynced,
-            SyncedAt = order.SyncedAt,
-            Notes = order.Notes,
-            Lines = order.Lines.Select(l => new PosOrderLineDto
-            {
-                Id = l.Id,
-                OrderId = l.OrderId,
-                ItemId = l.ItemId,
-                ItemCode = l.Item?.ItemCode ?? string.Empty,
-                ItemNameAr = l.ItemNameAr,
-                ItemBarcode = l.ItemBarcode,
-                Quantity = l.Quantity,
-                UnitOfMeasureId = l.UnitOfMeasureId,
-                UnitOfMeasureName = l.UnitOfMeasure?.NameAr ?? string.Empty,
-                UnitPrice = l.UnitPrice,
-                UnitCost = l.UnitCost,
-                DiscountPercentage = l.DiscountPercentage,
-                DiscountAmount = l.DiscountAmount,
-                TaxAmount = l.TaxAmount,
-                LineTotal = l.LineTotal,
-                LineOrder = l.LineOrder,
-                Notes = l.Notes,
-                OriginalLineId = l.OriginalLineId,
-                ReturnedQuantity = l.ReturnedQuantity
-            }).ToList(),
-            Payments = order.Payments.Select(p => new PosPaymentDto
-            {
-                Id = p.Id,
-                OrderId = p.OrderId,
-                OrderNumber = order.OrderNumber,
-                PaymentMethodId = p.PaymentMethodId,
-                PaymentMethodName = p.PaymentMethod?.NameAr ?? string.Empty,
-                PaymentMethodCode = p.PaymentMethod?.Code ?? string.Empty,
-                Amount = p.Amount,
-                PaymentDate = p.PaymentDate,
-                Reference = p.Reference,
-                Type = p.Type,
-                Notes = p.Notes,
-                IsUnallocated = p.IsUnallocated,
-                IsAllocated = p.IsAllocated
-            }).ToList()
-        };
-    }
-}
+

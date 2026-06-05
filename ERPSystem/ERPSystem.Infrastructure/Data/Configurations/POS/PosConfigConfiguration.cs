@@ -67,5 +67,20 @@ public class PosConfigConfiguration : IEntityTypeConfiguration<PosConfig>
                .WithMany()
                .HasForeignKey(e => e.CustomerReceivableAccountId)
                .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.DefaultCustomer)
+               .WithMany()
+               .HasForeignKey(e => e.DefaultCustomerId)
+               .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.Safe)
+               .WithMany()
+               .HasForeignKey(e => e.SafeId)
+               .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.CostCenter)
+               .WithMany()
+               .HasForeignKey(e => e.CostCenterId)
+               .OnDelete(DeleteBehavior.Restrict);
     }
 }

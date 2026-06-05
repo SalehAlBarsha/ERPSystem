@@ -10,11 +10,18 @@
     <DialogContent>
         <MudForm @ref="_form" @bind-IsValid="_isValid">
             <MudGrid>
-                <MudItem xs="12">
+                <MudItem xs="12" sm="6">
                     <MudTextField @bind-Value="_nameAr" 
                                   Label="الاسم الكامل للعميل (عربي)" 
                                   Required="true" 
                                   RequiredError="الاسم العربي مطلوب" 
+                                  Variant="Variant.Outlined" 
+                                  Margin="Margin.Dense" 
+                                  Class="font-cairo" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="_nameEn" 
+                                  Label="الاسم الكامل للعميل (إنجليزي)" 
                                   Variant="Variant.Outlined" 
                                   Margin="Margin.Dense" 
                                   Class="font-cairo" />
@@ -73,6 +80,7 @@
     private bool _submitting;
 
     private string _nameAr = string.Empty;
+    private string _nameEn = string.Empty;
     private string _phone = string.Empty;
     private string? _taxNumber;
     private string? _email;
@@ -89,7 +97,7 @@
             var cmd = new ERPSystem.Application.Accounting.Customers.CreateCustomerCommand
             {
                 NameAr = _nameAr,
-                NameEn = string.Empty,
+                NameEn = _nameEn,
                 Phone = _phone,
                 Email = _email,
                 Address = _address,
@@ -101,6 +109,7 @@
                 Id = 0,
                 Code = $"C-TEMP-{Guid.NewGuid().ToString().Substring(0, 4).ToUpper()}",
                 NameAr = _nameAr,
+                NameEn = _nameEn,
                 Phone = _phone,
                 Email = _email,
                 Address = _address,
@@ -112,10 +121,7 @@
             {
                 try
                 {
-                    // حفظ في السيرفر مباشرة
-                    var response = await ApiService.SyncOrdersAsync(new SyncOfflineOrdersCommand()); // Dummy to check connection
-                    // سنطلب المضافة من الـ API
-                    // ولكن لتسهيل الأوفلاين، سنستخدم HttpClient مباشر
+                    // حفظ في السيرفر مباشرة دون اختبار اتصال زائد
                     var id = await SaveCustomerToApiDirectlyAsync(cmd);
                     customerDto.Id = id;
                     customerDto.Code = $"C{id:D6}";

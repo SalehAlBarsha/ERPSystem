@@ -127,7 +127,10 @@
     private int _paymentMethodId;
 
     // حساب المبلغ الإجمالي للمرتجع بناء على الكميات المختارة
-    private decimal RefundTotal => _refundItems.Sum(i => i.RefundQty * i.UnitPrice);
+    private decimal RefundSubTotal => _refundItems.Sum(i => i.RefundQty * i.UnitPrice);
+    private decimal RefundTax => _refundItems.Sum(i => i.RefundQty * (i.OriginalQty > 0 ? i.OriginalTaxAmount / i.OriginalQty : 0m));
+    private bool IsOriginalTaxInclusive => _originalOrder != null && Math.Abs(_originalOrder.SubTotal - _originalOrder.DiscountAmount - _originalOrder.TotalAmount) < 0.05m;
+    private decimal RefundTotal => IsOriginalTaxInclusive ? RefundSubTotal : (RefundSubTotal + RefundTax);
 
     protected override void OnInitialized()
     {
@@ -173,7 +176,8 @@
                 UnitCost = l.UnitCost,
                 OriginalQty = l.Quantity,
                 ReturnedQty = l.ReturnedQuantity ?? 0m,
-                UnitOfMeasureId = l.UnitOfMeasureId
+                UnitOfMeasureId = l.UnitOfMeasureId,
+                OriginalTaxAmount = l.TaxAmount
             }).Where(i => i.MaxRefundableQty > 0).ToList();
 
             if (!_refundItems.Any())
@@ -219,10 +223,10 @@
                 SessionId = SessionId,
                 OriginalOrderId = _originalOrder.Id,
                 OrderDate = DateTime.UtcNow,
-                SubTotal = _refundItems.Sum(i => i.RefundQty * i.UnitPrice),
+                SubTotal = RefundSubTotal,
                 DiscountAmount = 0, // لا خصومات إضافية على المرتجع
                 DiscountPercentage = 0,
-                TaxAmount = 0, // الضرائب محسوبة داخلياً
+                TaxAmount = RefundTax,
                 TotalAmount = RefundTotal,
                 PaidAmount = RefundTotal,
                 ChangeAmount = 0,
@@ -278,6 +282,7 @@
         public decimal OriginalQty { get; set; }
         public decimal ReturnedQty { get; set; }
         public int UnitOfMeasureId { get; set; }
+        public decimal OriginalTaxAmount { get; set; }
 
         public decimal MaxRefundableQty => OriginalQty - ReturnedQty;
         public decimal RefundQty { get; set; }

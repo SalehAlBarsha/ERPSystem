@@ -66,8 +66,7 @@
         </MudTable>
     }
 </MudContainer>
-
-<!-- نافذة إضافة وتعديل نقطة البيع -->
+                    <!-- نافذة إضافة وتعديل نقطة البيع -->
 <MudDialog @bind-Visible="_dialogVisible" Style="direction: rtl; min-width: 700px;">
     <TitleContent>
         <MudText Typo="Typo.h6" Class="bold font-cairo" Color="Color.Primary">
@@ -80,11 +79,14 @@
                 <!-- تبويب المعلومات الأساسية -->
                 <MudTabPanel Text="البيانات الأساسية" Icon="@Icons.Material.Filled.Info" Class="font-cairo">
                     <MudGrid>
-                        <MudItem xs="6">
+                        <MudItem xs="4">
                             <MudTextField @bind-Value="_editModel.Code" Label="كود نقطة البيع" Required="true" RequiredError="الكود مطلوب" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo" />
                         </MudItem>
-                        <MudItem xs="6">
+                        <MudItem xs="4">
                             <MudTextField @bind-Value="_editModel.NameAr" Label="الاسم العربي" Required="true" RequiredError="الاسم العربي مطلوب" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo" />
+                        </MudItem>
+                        <MudItem xs="4">
+                            <MudTextField @bind-Value="_editModel.NameEn" Label="الاسم الإنجليزي" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo" />
                         </MudItem>
                         <MudItem xs="6">
                             <MudSelect @bind-Value="_editModel.DefaultWarehouseId" Label="المستودع الافتراضي للصرف" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
@@ -102,7 +104,7 @@
                                 }
                             </MudSelect>
                         </MudItem>
-                        <MudItem xs="6">
+                        <MudItem xs="4">
                             <MudSelect @bind-Value="_editModel.CashPaymentMethodId" Label="طريقة الدفع النقدي (الصندوق)" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
                                 @foreach (var pm in _paymentMethods)
                                 {
@@ -110,17 +112,35 @@
                                 }
                             </MudSelect>
                         </MudItem>
-                        <MudItem xs="6">
+                        <MudItem xs="4">
                             <MudNumericField @bind-Value="_editModel.TaxRate" Label="ضريبة القيمة المضافة (نسبة مثل 0.05)" Min="0m" Max="1m" Step="0.01m" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo" />
                         </MudItem>
                         <MudItem xs="4">
+                            <MudNumericField @bind-Value="_editModel.RefundDaysLimit" Label="حد أيام الاسترجاع" Min="1" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo" />
+                        </MudItem>
+                        <MudItem xs="6">
+                            <MudNumericField @bind-Value="_editModel.CashDropThreshold" Label="حد تنبيه إيداع النقد (صندوق الكاشير)" Min="0m" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo" />
+                        </MudItem>
+                        <MudItem xs="6">
+                            <MudCheckBox T="bool" @bind-Value="_editModel.TaxInclusive" Label="الأسعار شاملة الضريبة" Class="font-cairo" />
+                        </MudItem>
+                        <MudItem xs="3">
                             <MudCheckBox T="bool" @bind-Value="_editModel.IsActive" Label="نشط ومتاح للعمليات" Class="font-cairo" />
                         </MudItem>
-                        <MudItem xs="4">
+                        <MudItem xs="3">
                             <MudCheckBox T="bool" @bind-Value="_editModel.IsMaster" Label="محطة رئيسية للمزامنة" Class="font-cairo" />
                         </MudItem>
-                        <MudItem xs="4">
+                        <MudItem xs="3">
                             <MudCheckBox T="bool" @bind-Value="_editModel.AllowNegativeInventory" Label="السماح بالبيع بالسالب" Class="font-cairo" />
+                        </MudItem>
+                        <MudItem xs="3">
+                            <MudCheckBox T="bool" @bind-Value="_editModel.AllowMultipleWarehouses" Label="السماح بعدة مستودعات" Class="font-cairo" />
+                        </MudItem>
+                        <MudItem xs="6">
+                            <MudCheckBox T="bool" @bind-Value="_editModel.AllowCreditSale" Label="السماح بالبيع الآجل" Class="font-cairo" />
+                        </MudItem>
+                        <MudItem xs="6">
+                            <MudCheckBox T="bool" @bind-Value="_editModel.RequireCustomerForCredit" Label="إلزام تحديد العميل للمبيعات الآجلة" Class="font-cairo" />
                         </MudItem>
                     </MudGrid>
                 </MudTabPanel>
@@ -176,21 +196,67 @@
                                 }
                             </MudSelect>
                         </MudItem>
+                        <MudItem xs="6">
+                            <MudSelect @bind-Value="_editModel.DefaultCustomerId" Label="العميل الافتراضي (زبون نقدي)" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
+                                <MudSelectItem T="int?" Value="null">-- لا يوجد --</MudSelectItem>
+                                @foreach (var c in _customers)
+                                {
+                                    <MudSelectItem T="int?" Value="(int?)c.Id">@($"{c.Code} - {c.NameAr}")</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudItem>
+                        <MudItem xs="6">
+                            <MudSelect @bind-Value="_editModel.SafeId" Label="الخزينة الافتراضية للترحيل" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
+                                <MudSelectItem T="int?" Value="null">-- لا يوجد --</MudSelectItem>
+                                @foreach (var s in _safes)
+                                {
+                                    <MudSelectItem T="int?" Value="(int?)s.Id">@s.NameAr</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudItem>
+                        <MudItem xs="6">
+                            <MudSelect @bind-Value="_editModel.CostCenterId" Label="مركز التكلفة الافتراضي" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
+                                <MudSelectItem T="int?" Value="null">-- لا يوجد --</MudSelectItem>
+                                @foreach (var cc in _costCenters)
+                                {
+                                    <MudSelectItem T="int?" Value="(int?)cc.Id">@($"{cc.Code} - {cc.NameAr}")</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudItem>
                     </MudGrid>
                 </MudTabPanel>
 
-                <!-- تبويب الصلاحيات والأجهزة -->
+                <!-- تبويب المستودعات والطباعة -->
                 <MudTabPanel Text="المستودعات والطباعة" Icon="@Icons.Material.Filled.Print" Class="font-cairo">
                     <MudGrid>
-                        <MudItem xs="6">
+                        <MudItem xs="4">
                             <MudSelect @bind-Value="_editModel.PrinterType" Label="نوع طابعة الفواتير" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
                                 <MudSelectItem Value="ERPSystem.Domain.POS.Enums.PrinterType.Browser">طباعة المتصفح</MudSelectItem>
                                 <MudSelectItem Value="ERPSystem.Domain.POS.Enums.PrinterType.EscPos58mm">طابعة حرارية 58 ملم (ESC/POS)</MudSelectItem>
                                 <MudSelectItem Value="ERPSystem.Domain.POS.Enums.PrinterType.EscPos80mm">طابعة حرارية 80 ملم (ESC/POS)</MudSelectItem>
                             </MudSelect>
                         </MudItem>
-                        <MudItem xs="6">
+                        <MudItem xs="4">
                             <MudTextField @bind-Value="_editModel.PrinterName" Label="اسم الطابعة في النظام" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo" />
+                        </MudItem>
+                        <MudItem xs="4">
+                            <MudNumericField @bind-Value="_editModel.PrinterWidth" Label="عرض ورق الطباعة (ملم)" Min="50" Max="120" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo" />
+                        </MudItem>
+                        <MudItem xs="6">
+                            <MudSelect T="int" SelectedValues="_selectedWarehouseIds" SelectedValuesChanged="OnSelectedWarehousesChanged" Label="المستودعات المسموحة" MultiSelection="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
+                                @foreach (var w in _warehouses)
+                                {
+                                    <MudSelectItem Value="w.Id">@w.NameAr</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudItem>
+                        <MudItem xs="6">
+                            <MudSelect T="int" SelectedValues="_selectedPaymentMethodIds" SelectedValuesChanged="OnSelectedPaymentMethodsChanged" Label="طرق الدفع المسموحة" MultiSelection="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
+                                @foreach (var pm in _paymentMethods)
+                                {
+                                    <MudSelectItem Value="pm.Id">@pm.NameAr</MudSelectItem>
+                                }
+                            </MudSelect>
                         </MudItem>
                         <MudItem xs="12">
                             <MudTextField @bind-Value="_editModel.ReceiptHeader" Label="ترويسة الفاتورة (Header)" Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo" />
@@ -225,6 +291,22 @@
     [Inject] private HttpClient Http { get; set; } = null!;
     private List<WarehouseLookup> _warehouses = new();
     private List<AccountLookup> _accounts = new();
+    private List<CustomerLookup> _customers = new();
+    private List<SafeLookup> _safes = new();
+    private List<CostCenterLookup> _costCenters = new();
+
+    private IReadOnlyCollection<int> _selectedWarehouseIds = new List<int>();
+    private IReadOnlyCollection<int> _selectedPaymentMethodIds = new List<int>();
+
+    private void OnSelectedWarehousesChanged(IEnumerable<int> values)
+    {
+        _selectedWarehouseIds = values.ToList();
+    }
+
+    private void OnSelectedPaymentMethodsChanged(IEnumerable<int> values)
+    {
+        _selectedPaymentMethodIds = values.ToList();
+    }
 
     private CreatePosConfigCommand _editModel = new();
     private MudForm _form = null!;
@@ -246,6 +328,9 @@
             // جلب البيانات المساعدة من الـ API مباشرة
             _warehouses = await Http.GetFromJsonAsync<List<WarehouseLookup>>("api/Warehouses") ?? new();
             _accounts = await Http.GetFromJsonAsync<List<AccountLookup>>("api/Accounts") ?? new();
+            _customers = await Http.GetFromJsonAsync<List<CustomerLookup>>("api/Customers") ?? new();
+            _safes = await Http.GetFromJsonAsync<List<SafeLookup>>("api/Safes") ?? new();
+            _costCenters = await Http.GetFromJsonAsync<List<CostCenterLookup>>("api/CostCenters") ?? new();
         }
         catch (Exception ex)
         {
@@ -267,6 +352,8 @@
                 AllowedWarehouseIds = _warehouses.Select(w => w.Id).ToList(),
                 AllowedPaymentMethodIds = _paymentMethods.Select(p => p.Id).ToList()
             };
+            _selectedWarehouseIds = _editModel.AllowedWarehouseIds;
+            _selectedPaymentMethodIds = _editModel.AllowedPaymentMethodIds;
         }
         else
         {
@@ -276,6 +363,7 @@
                 Code = dto.Code,
                 NameAr = dto.NameAr,
                 NameEn = dto.NameEn,
+                IsActive = dto.IsActive,
                 IsMaster = dto.IsMaster,
                 DefaultWarehouseId = dto.DefaultWarehouseId,
                 AllowMultipleWarehouses = dto.AllowMultipleWarehouses,
@@ -287,6 +375,9 @@
                 TaxAccountId = dto.TaxAccountId,
                 DiscountAccountId = dto.DiscountAccountId,
                 CustomerReceivableAccountId = dto.CustomerReceivableAccountId,
+                DefaultCustomerId = dto.DefaultCustomerId,
+                SafeId = dto.SafeId,
+                CostCenterId = dto.CostCenterId,
                 TaxRate = dto.TaxRate,
                 TaxInclusive = dto.TaxInclusive,
                 RefundDaysLimit = dto.RefundDaysLimit,
@@ -303,6 +394,9 @@
                 AllowedPaymentMethodIds = dto.PaymentMethods.Select(p => p.PaymentMethodId).ToList()
             };
 
+            _selectedWarehouseIds = _editModel.AllowedWarehouseIds;
+            _selectedPaymentMethodIds = _editModel.AllowedPaymentMethodIds;
+
             // نمرر الـ Id كـ خاصية تابعة للتعديل
             // وللتحايل سنقوم بإرفاق الـ Id في كائن معدل
             _editId = dto.Id;
@@ -317,6 +411,9 @@
     {
         await _form.Validate();
         if (!_isValid) return;
+
+        _editModel.AllowedWarehouseIds = _selectedWarehouseIds.ToList();
+        _editModel.AllowedPaymentMethodIds = _selectedPaymentMethodIds.ToList();
 
         _submitting = true;
         try
@@ -349,6 +446,9 @@
                     TaxAccountId = _editModel.TaxAccountId,
                     DiscountAccountId = _editModel.DiscountAccountId,
                     CustomerReceivableAccountId = _editModel.CustomerReceivableAccountId,
+                    DefaultCustomerId = _editModel.DefaultCustomerId,
+                    SafeId = _editModel.SafeId,
+                    CostCenterId = _editModel.CostCenterId,
                     TaxRate = _editModel.TaxRate,
                     TaxInclusive = _editModel.TaxInclusive,
                     RefundDaysLimit = _editModel.RefundDaysLimit,
@@ -387,4 +487,7 @@
     // كلاسات مساعدة للـ lookup
     private class WarehouseLookup { public int Id { get; set; } public string NameAr { get; set; } = string.Empty; }
     private class AccountLookup { public int Id { get; set; } public string AccountCode { get; set; } = string.Empty; public string AccountNameAr { get; set; } = string.Empty; }
+    private class CustomerLookup { public int Id { get; set; } public string Code { get; set; } = string.Empty; public string NameAr { get; set; } = string.Empty; }
+    private class SafeLookup { public int Id { get; set; } public string NameAr { get; set; } = string.Empty; }
+    private class CostCenterLookup { public int Id { get; set; } public string Code { get; set; } = string.Empty; public string NameAr { get; set; } = string.Empty; }
 }

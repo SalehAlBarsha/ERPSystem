@@ -52,7 +52,7 @@ public class GetOrderDetailsQueryHandler : IRequestHandler<GetOrderDetailsQuery,
 
         if (order == null) return null;
 
-        return PosOrderQueriesHelper.MapToDto(order);
+        return PosOrderMapper.MapToDto(order);
     }
 }
 
@@ -82,7 +82,7 @@ public class GetSessionOrdersQueryHandler : IRequestHandler<GetSessionOrdersQuer
             .OrderByDescending(o => o.OrderDate)
             .ToListAsync(cancellationToken);
 
-        return orders.Select(PosOrderQueriesHelper.MapToDto).ToList();
+        return orders.Select(PosOrderMapper.MapToDto).ToList();
     }
 }
 
@@ -147,7 +147,7 @@ public class SearchOrdersQueryHandler : IRequestHandler<SearchOrdersQuery, List<
         }
 
         var list = await query.OrderByDescending(o => o.OrderDate).Take(100).ToListAsync(cancellationToken);
-        return list.Select(PosOrderQueriesHelper.MapToDto).ToList();
+        return list.Select(PosOrderMapper.MapToDto).ToList();
     }
 }
 
@@ -179,43 +179,47 @@ public class GetSessionSummaryQueryHandler : IRequestHandler<GetSessionSummaryQu
         var sales = orders.Where(o => o.Type == PosOrderType.Sale || o.Type == PosOrderType.CreditSale).ToList();
         var refunds = orders.Where(o => o.Type == PosOrderType.Refund).ToList();
 
-        // 1. مبيعات كاش وكارت وآجل
-        var cashSales = sales.SelectMany(o => o.Payments)
-            .Where(p => p.PaymentMethod.Type == PaymentMethodType.Cash)
+        // 1. جلب جميع مدفوعات هذه الوردية من قاعدة البيانات
+        var allPayments = await _context.PosPayments
+            .Include(p => p.PaymentMethod)
+            .Where(p => p.SessionId == session.Id)
+            .ToListAsync(cancellationToken);
+
+        // 2. مبيعات كاش وكارت وآجل
+        var cashSales = allPayments
+            .Where(p => p.Type == PosPaymentType.Payment && p.PaymentMethod.Type == PaymentMethodType.Cash)
             .Sum(p => p.Amount);
 
-        var cardSales = sales.SelectMany(o => o.Payments)
-            .Where(p => p.PaymentMethod.Type == PaymentMethodType.BankCard)
+        var cardSales = allPayments
+            .Where(p => p.Type == PosPaymentType.Payment && p.PaymentMethod.Type == PaymentMethodType.BankCard)
             .Sum(p => p.Amount);
 
         var creditSales = sales.Where(o => o.Type == PosOrderType.CreditSale).Sum(o => o.RemainingAmount);
 
-        // 2. مرتجعات
+        // 3. مرتجعات إجمالية ونقدية
         var totalRefundsAmount = refunds.Sum(o => o.TotalAmount);
+        var cashRefunds = allPayments
+            .Where(p => p.Type == PosPaymentType.Refund && p.PaymentMethod.Type == PaymentMethodType.Cash)
+            .Sum(p => p.Amount);
 
-        // 3. حركات الخزينة
+        // 4. حركات الخزينة
         var cashIn = session.CashMovements.Where(m => m.Type == PosCashMovementType.CashIn).Sum(m => m.Amount);
         var cashOut = session.CashMovements.Where(m => m.Type == PosCashMovementType.CashOut || m.Type == PosCashMovementType.PettyCash).Sum(m => m.Amount);
         var cashDrop = session.CashMovements.Where(m => m.Type == PosCashMovementType.CashDrop).Sum(m => m.Amount);
 
-        // 4. تحصيلات الديون في الوردية (المرتبطة بتواريخ الوردية)
-        var sessionClosedAt = session.ClosedAt ?? DateTime.UtcNow;
-        var debtCollections = await _context.PosPayments
-            .Where(p => p.Type == PosPaymentType.DebtCollection && 
-                        p.PaymentDate >= session.OpenedAt && 
-                        p.PaymentDate <= sessionClosedAt)
-            .SumAsync(p => p.Amount, cancellationToken);
+        // 5. تحصيلات الديون
+        var debtCollections = allPayments
+            .Where(p => p.Type == PosPaymentType.DebtCollection)
+            .Sum(p => p.Amount);
 
-        // 5. حساب الدفترية المتوقعة
-        var expectedBalance = session.OpeningBalance + cashSales - totalRefundsAmount + cashIn - cashOut - cashDrop + debtCollections;
+        var cashDebtCollections = allPayments
+            .Where(p => p.Type == PosPaymentType.DebtCollection && p.PaymentMethod.Type == PaymentMethodType.Cash)
+            .Sum(p => p.Amount);
 
-        // 6. تفصيل وسائل الدفع (مقبوضات - مرتجعات)
-        var allPayments = await _context.PosPayments
-            .Include(p => p.PaymentMethod)
-            .Where(p => p.Order.SessionId == session.Id || 
-                        (p.Type == PosPaymentType.DebtCollection && p.PaymentDate >= session.OpenedAt && p.PaymentDate <= sessionClosedAt))
-            .ToListAsync(cancellationToken);
+        // 6. حساب الدفترية المتوقعة (الرصيد الدفتري المتوقع في الخزينة)
+        var expectedBalance = session.OpeningBalance + cashSales - cashRefunds + cashDebtCollections + cashIn - cashOut - cashDrop;
 
+        // 7. تفصيل وسائل الدفع (مقبوضات - مرتجعات)
         var breakdown = allPayments
             .GroupBy(p => new { p.PaymentMethod.NameAr, p.PaymentMethod.Code })
             .Select(g => new PaymentMethodSummaryDto
@@ -248,6 +252,7 @@ public class GetSessionSummaryQueryHandler : IRequestHandler<GetSessionSummaryQu
             CreditSalesAmount = creditSales,
             TotalRefundsCount = refunds.Count,
             TotalRefundsAmount = totalRefundsAmount,
+            CashRefundsAmount = cashRefunds,
             TotalCashInAmount = cashIn,
             TotalCashOutAmount = cashOut,
             TotalCashDropAmount = cashDrop,
@@ -298,6 +303,13 @@ public class GetPosProductsQueryHandler : IRequestHandler<GetPosProductsQuery, L
         foreach (var item in items)
         {
             var bal = balances.FirstOrDefault(b => b.ItemId == item.Id);
+            var availableQty = bal != null ? (bal.Quantity - bal.ReservedQuantity) : 0m;
+
+            if (item.TrackInventory && availableQty <= 0 && !config.AllowNegativeInventory)
+            {
+                continue;
+            }
+
             var price = activePriceList != null 
                 ? PosOrderQueriesHelper.CalculatePrice(item, activePriceList, priceListItems, priceLists)
                 : item.LastPurchaseCost;
@@ -316,10 +328,11 @@ public class GetPosProductsQueryHandler : IRequestHandler<GetPosProductsQuery, L
                 PrimaryUOMCode = item.PrimaryUOM.Code,
                 PrimaryUOMName = item.PrimaryUOM.NameAr,
                 UnitPrice = price,
+                UnitCost = bal != null ? bal.AverageCost : (item.CurrentCost > 0 ? item.CurrentCost : item.LastPurchaseCost),
                 TrackInventory = item.TrackInventory,
                 IsBatchTracked = item.IsBatchTracked,
                 IsSerialTracked = item.IsSerialTracked,
-                AvailableQuantity = bal != null ? (bal.Quantity - bal.ReservedQuantity) : 0m
+                AvailableQuantity = availableQty
             });
         }
 
@@ -332,76 +345,6 @@ public class GetPosProductsQueryHandler : IRequestHandler<GetPosProductsQuery, L
 // ========================================================
 internal static class PosOrderQueriesHelper
 {
-    public static PosOrderDto MapToDto(PosOrder order)
-    {
-        return new PosOrderDto
-        {
-            Id = order.Id,
-            OrderNumber = order.OrderNumber,
-            SessionId = order.SessionId,
-            SessionNumber = order.Session?.SessionNumber ?? string.Empty,
-            CashierName = order.Session?.OpenedByUser?.FullNameAr ?? order.Session?.OpenedByUser?.Username ?? string.Empty,
-            CustomerId = order.CustomerId,
-            CustomerName = order.Customer?.NameAr ?? order.Customer?.NameEn,
-            CustomerPhone = order.Customer?.Phone,
-            OrderDate = order.OrderDate,
-            SubTotal = order.SubTotal,
-            DiscountAmount = order.DiscountAmount,
-            DiscountPercentage = order.DiscountPercentage,
-            TaxableAmount = order.TaxableAmount,
-            TaxAmount = order.TaxAmount,
-            TotalAmount = order.TotalAmount,
-            PaidAmount = order.PaidAmount,
-            ChangeAmount = order.ChangeAmount,
-            RemainingAmount = order.RemainingAmount,
-            Status = order.Status,
-            Type = order.Type,
-            OriginalOrderId = order.OriginalOrderId,
-            OriginalOrderNumber = order.OriginalOrder?.OrderNumber,
-            LocalId = order.LocalId,
-            IsSynced = order.IsSynced,
-            SyncedAt = order.SyncedAt,
-            Notes = order.Notes,
-            Lines = order.Lines.Select(l => new PosOrderLineDto
-            {
-                Id = l.Id,
-                OrderId = l.OrderId,
-                ItemId = l.ItemId,
-                ItemCode = l.Item?.ItemCode ?? string.Empty,
-                ItemNameAr = l.ItemNameAr,
-                ItemBarcode = l.ItemBarcode,
-                Quantity = l.Quantity,
-                UnitOfMeasureId = l.UnitOfMeasureId,
-                UnitOfMeasureName = l.UnitOfMeasure?.NameAr ?? string.Empty,
-                UnitPrice = l.UnitPrice,
-                UnitCost = l.UnitCost,
-                DiscountPercentage = l.DiscountPercentage,
-                DiscountAmount = l.DiscountAmount,
-                TaxAmount = l.TaxAmount,
-                LineTotal = l.LineTotal,
-                LineOrder = l.LineOrder,
-                Notes = l.Notes,
-                OriginalLineId = l.OriginalLineId,
-                ReturnedQuantity = l.ReturnedQuantity
-            }).ToList(),
-            Payments = order.Payments.Select(p => new PosPaymentDto
-            {
-                Id = p.Id,
-                OrderId = p.OrderId,
-                OrderNumber = order.OrderNumber,
-                PaymentMethodId = p.PaymentMethodId,
-                PaymentMethodName = p.PaymentMethod?.NameAr ?? string.Empty,
-                PaymentMethodCode = p.PaymentMethod?.Code ?? string.Empty,
-                Amount = p.Amount,
-                PaymentDate = p.PaymentDate,
-                Reference = p.Reference,
-                Type = p.Type,
-                Notes = p.Notes,
-                IsUnallocated = p.IsUnallocated,
-                IsAllocated = p.IsAllocated
-            }).ToList()
-        };
-    }
 
     public static decimal CalculatePrice(Item item, PriceList priceList, List<PriceListItem> allPriceListItems, List<PriceList> allPriceLists)
     {

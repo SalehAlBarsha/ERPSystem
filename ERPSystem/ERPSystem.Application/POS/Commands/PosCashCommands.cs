@@ -134,6 +134,7 @@ public class CollectDebtCommand : IRequest<bool>
     public decimal Amount { get; set; }
     public string? Reference { get; set; }
     public string? Notes { get; set; }
+    public int? PerformedByUserId { get; set; }
 }
 
 public class CollectDebtCommandHandler : IRequestHandler<CollectDebtCommand, bool>
@@ -186,6 +187,7 @@ public class CollectDebtCommandHandler : IRequestHandler<CollectDebtCommand, boo
                 Type = PosPaymentType.DebtCollection,
                 Notes = request.Notes ?? $"تحصيل ذمة من الوردية {session.SessionNumber}",
                 PaymentDate = DateTime.UtcNow,
+                SessionId = request.SessionId,
                 CreatedAt = DateTime.UtcNow
             };
 
@@ -216,6 +218,7 @@ public class CollectDebtCommandHandler : IRequestHandler<CollectDebtCommand, boo
                     Type = PosPaymentType.DebtCollection,
                     Notes = request.Notes ?? "دفعة مقدمة غير مخصصة (تحصيل فائض دين)",
                     PaymentDate = DateTime.UtcNow,
+                    SessionId = request.SessionId,
                     CreatedAt = DateTime.UtcNow,
                     IsUnallocated = true
                 };

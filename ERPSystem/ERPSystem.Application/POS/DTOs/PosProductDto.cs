@@ -16,6 +16,7 @@ public class PosProductDto
     
     // تفاصيل الأسعار
     public decimal UnitPrice { get; set; }
+    public decimal UnitCost { get; set; }
     
     // تفاصيل المخزون
     public bool TrackInventory { get; set; }

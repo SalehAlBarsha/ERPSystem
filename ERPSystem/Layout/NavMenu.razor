@@ -269,7 +269,7 @@ else if (CurrentModule == "procurement")
 else if (CurrentModule == "sales")
 {
     <div class="erp-nav-label">نقاط البيع (POS)</div>
-    <AuthorizeView Policy="POS.Order.Create">
+    <AuthorizeView Policy="PosOrder.Create">
         <a href="/pos" class="erp-nav-item @IsActive("/pos", true)">
             <MudIcon Icon="@Icons.Material.Filled.Storefront" class="nav-icon" Size="Size.Small" />
             <span>شاشة البيع (POS)</span>

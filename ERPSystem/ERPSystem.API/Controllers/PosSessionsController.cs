@@ -1,6 +1,7 @@
 using ERPSystem.Application.POS.Commands;
 using ERPSystem.Application.POS.Queries;
 using ERPSystem.Application.POS.DTOs;
+using ERPSystem.Domain.POS.Enums;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -16,6 +17,18 @@ public class PosSessionsController : ControllerBase
 {
     private readonly IMediator _mediator;
     public PosSessionsController(IMediator mediator) => _mediator = mediator;
+
+    [HttpGet]
+    [Authorize(Policy = "PosSession.View")]
+    public async Task<ActionResult<List<PosSessionDto>>> GetAll([FromQuery] int? posConfigId, [FromQuery] PosSessionStatus? status)
+    {
+        var result = await _mediator.Send(new GetPosSessionsQuery 
+        { 
+            PosConfigId = posConfigId, 
+            Status = status 
+        });
+        return Ok(result);
+    }
 
     [HttpGet("active/{configId}")]
     [Authorize(Policy = "PosSession.View")]

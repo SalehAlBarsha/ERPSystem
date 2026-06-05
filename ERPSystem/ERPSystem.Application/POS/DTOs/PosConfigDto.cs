@@ -37,6 +37,13 @@ public class PosConfigDto
     public int? CustomerReceivableAccountId { get; set; }
     public string? CustomerReceivableAccountName { get; set; }
 
+    public int? DefaultCustomerId { get; set; }
+    public string? DefaultCustomerName { get; set; }
+    public int? SafeId { get; set; }
+    public string? SafeName { get; set; }
+    public int? CostCenterId { get; set; }
+    public string? CostCenterName { get; set; }
+
     // إعدادات التشغيل
     public decimal TaxRate { get; set; }
     public bool TaxInclusive { get; set; }

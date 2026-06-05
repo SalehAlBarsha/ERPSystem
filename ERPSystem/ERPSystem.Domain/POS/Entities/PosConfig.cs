@@ -38,6 +38,14 @@ public class PosConfig : AuditableEntity
     public int? CustomerReceivableAccountId { get; set; } // حساب ذمم العملاء (للآجل)
     public Account? CustomerReceivableAccount { get; set; }
 
+    // الحسابات المحاسبية الإضافية والعميل الافتراضي
+    public int? DefaultCustomerId { get; set; }
+    public Customer? DefaultCustomer { get; set; }
+    public int? SafeId { get; set; }
+    public Safe? Safe { get; set; }
+    public int? CostCenterId { get; set; }
+    public CostCenter? CostCenter { get; set; }
+
     // إعدادات التشغيل
     public decimal TaxRate { get; set; }                // نسبة الضريبة % (حالياً 0)
     public bool TaxInclusive { get; set; }              // الأسعار شاملة الضريبة

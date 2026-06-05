@@ -29,5 +29,6 @@ public class PosOrderLine : BaseEntity
 
     // مرجع المرتجع
     public int? OriginalLineId { get; set; }            // البند الأصلي (في حالة المرتجع)
+    public PosOrderLine? OriginalLine { get; set; }
     public decimal? ReturnedQuantity { get; set; }      // الكمية المرتجعة من هذا البند
 }

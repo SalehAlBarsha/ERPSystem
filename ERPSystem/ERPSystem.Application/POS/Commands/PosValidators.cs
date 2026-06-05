@@ -269,3 +269,48 @@ public class CollectDebtCommandValidator : AbstractValidator<CollectDebtCommand>
             .GreaterThan(0).WithMessage("قيمة التحصيل يجب أن تكون أكبر من الصفر.");
     }
 }
+
+// ========================================================
+// 5. التحقق من العمليات الأخرى المفقودة
+// ========================================================
+public class ProcessPaymentCommandValidator : AbstractValidator<ProcessPaymentCommand>
+{
+    public ProcessPaymentCommandValidator()
+    {
+        RuleFor(c => c.OrderId)
+            .GreaterThan(0).WithMessage("معرف الفاتورة مطلوب.");
+
+        RuleFor(c => c.PaymentMethodId)
+            .GreaterThan(0).WithMessage("طريقة الدفع غير صالحة.");
+
+        RuleFor(c => c.Amount)
+            .GreaterThan(0).WithMessage("مبلغ السداد يجب أن يكون أكبر من الصفر.");
+    }
+}
+
+public class SyncOfflineOrdersCommandValidator : AbstractValidator<SyncOfflineOrdersCommand>
+{
+    public SyncOfflineOrdersCommandValidator()
+    {
+        RuleFor(c => c.SessionId)
+            .GreaterThan(0).WithMessage("معرف الوردية مطلوب للمزامنة.");
+
+        RuleFor(c => c.Orders)
+            .NotEmpty().WithMessage("قائمة الفواتير للمزامنة لا يمكن أن تكون فارغة.");
+    }
+}
+
+public class RecordCashDropCommandValidator : AbstractValidator<RecordCashDropCommand>
+{
+    public RecordCashDropCommandValidator()
+    {
+        RuleFor(c => c.SessionId)
+            .GreaterThan(0).WithMessage("معرف الوردية مطلوب.");
+
+        RuleFor(c => c.Amount)
+            .GreaterThan(0).WithMessage("مبلغ التوريد يجب أن يكون أكبر من الصفر.");
+
+        RuleFor(c => c.PerformedByUserId)
+            .GreaterThan(0).WithMessage("معرف الموظف مطلوب.");
+    }
+}

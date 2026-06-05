@@ -37,6 +37,10 @@ public class PosSession : AuditableEntity
     public int? JournalEntryId { get; set; }
     public JournalEntry? JournalEntry { get; set; }
 
+    // قيد التكلفة المجمع
+    public int? CogsJournalEntryId { get; set; }
+    public JournalEntry? CogsJournalEntry { get; set; }
+
     public ICollection<PosOrder> Orders { get; set; } = new List<PosOrder>();
     public ICollection<PosCashMovement> CashMovements { get; set; } = new List<PosCashMovement>();
 }

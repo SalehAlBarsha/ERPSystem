@@ -184,7 +184,7 @@
         var authState = await AuthStateProvider.GetAuthenticationStateAsync();
         var user = authState.User;
         _hasSalesPermission = user.Identity?.IsAuthenticated == true &&
-                              (user.HasClaim(c => c.Type == "Permission" && (c.Value == "PosSession.View" || c.Value == "POS.Order.Create" || c.Value == "PosConfig.View"))
+                              (user.HasClaim(c => c.Type == "Permission" && (c.Value == "PosSession.View" || c.Value == "PosOrder.Create" || c.Value == "PosConfig.View"))
                                || user.IsInRole("System Admin") || user.IsInRole("Admin") || user.IsInRole("مدير النظام"));
     }
 
@@ -201,7 +201,7 @@
         {
             NavigationManager.NavigateTo("/pos/configs");
         }
-        else if (user.HasClaim(c => c.Type == "Permission" && c.Value == "POS.Order.Create"))
+        else if (user.HasClaim(c => c.Type == "Permission" && c.Value == "PosOrder.Create"))
         {
             NavigationManager.NavigateTo("/pos");
         }

@@ -21,4 +21,7 @@ public class PosPayment : AuditableEntity
     // للدفعات غير المخصصة (تحصيل ديون)
     public bool IsUnallocated { get; set; }
     public bool IsAllocated { get; set; }               // هل تم تخصيصها من المحاسب؟
+
+    public int? SessionId { get; set; }
+    public PosSession? Session { get; set; }
 }

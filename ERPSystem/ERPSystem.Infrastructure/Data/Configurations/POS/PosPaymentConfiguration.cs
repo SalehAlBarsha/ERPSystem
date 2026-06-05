@@ -24,5 +24,10 @@ public class PosPaymentConfiguration : IEntityTypeConfiguration<PosPayment>
                .WithMany()
                .HasForeignKey(e => e.PaymentMethodId)
                .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.Session)
+               .WithMany()
+               .HasForeignKey(e => e.SessionId)
+               .OnDelete(DeleteBehavior.Restrict);
     }
 }

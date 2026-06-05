@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Threading.Tasks;
 using ERPSystem.Application.POS.DTOs;
 using ERPSystem.Application.POS.Commands;
+using ERPSystem.Application.POS.Queries;
 using ERPSystem.Application.Accounting.Customers;
 using ERPSystem.Application.Inventory.PriceLists.DTOs;
 using ERPSystem.Application.Accounting.PaymentMethods.DTOs;
@@ -90,6 +91,51 @@ public class PosApiService
     {
         return await _http.GetFromJsonAsync<List<PosOrderDto>>($"api/PosOrders/session/{sessionId}") 
             ?? new List<PosOrderDto>();
+    }
+
+    public async Task<PosOrderDto?> GetOrderByIdAsync(int id)
+    {
+        try
+        {
+            return await _http.GetFromJsonAsync<PosOrderDto>($"api/PosOrders/{id}");
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public async Task<PosOrderDto?> GetOrderByNumberAsync(string orderNumber)
+    {
+        try
+        {
+            return await _http.GetFromJsonAsync<PosOrderDto>($"api/PosOrders/number/{Uri.EscapeDataString(orderNumber)}");
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public async Task<List<PosOrderDto>> SearchOrdersAsync(SearchOrdersQuery query)
+    {
+        try
+        {
+            var url = $"api/PosOrders/search?searchTerm={Uri.EscapeDataString(query.SearchTerm ?? "")}";
+            if (query.PosConfigId.HasValue) url += $"&posConfigId={query.PosConfigId}";
+            if (query.SessionId.HasValue) url += $"&sessionId={query.SessionId}";
+            if (query.CustomerId.HasValue) url += $"&customerId={query.CustomerId}";
+            if (query.FromDate.HasValue) url += $"&fromDate={query.FromDate.Value.ToString("o")}";
+            if (query.ToDate.HasValue) url += $"&toDate={query.ToDate.Value.ToString("o")}";
+            if (query.Status.HasValue) url += $"&status={query.Status}";
+            if (query.Type.HasValue) url += $"&type={query.Type}";
+
+            return await _http.GetFromJsonAsync<List<PosOrderDto>>(url) ?? new List<PosOrderDto>();
+        }
+        catch
+        {
+            return new List<PosOrderDto>();
+        }
     }
 
     // --- حركات الخزينة والتحصيل (PosCash) ---

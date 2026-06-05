@@ -32,6 +32,10 @@ public class CreatePosConfigCommand : IRequest<int>
     public int? DiscountAccountId { get; set; }
     public int? CustomerReceivableAccountId { get; set; }
 
+    public int? DefaultCustomerId { get; set; }
+    public int? SafeId { get; set; }
+    public int? CostCenterId { get; set; }
+
     public decimal TaxRate { get; set; }
     public bool TaxInclusive { get; set; }
     public int RefundDaysLimit { get; set; } = 30;
@@ -84,6 +88,9 @@ public class CreatePosConfigCommandHandler : IRequestHandler<CreatePosConfigComm
             TaxAccountId = request.TaxAccountId,
             DiscountAccountId = request.DiscountAccountId,
             CustomerReceivableAccountId = request.CustomerReceivableAccountId,
+            DefaultCustomerId = request.DefaultCustomerId,
+            SafeId = request.SafeId,
+            CostCenterId = request.CostCenterId,
             TaxRate = request.TaxRate,
             TaxInclusive = request.TaxInclusive,
             RefundDaysLimit = request.RefundDaysLimit,
@@ -149,6 +156,10 @@ public class UpdatePosConfigCommand : IRequest<bool>
     public int? DiscountAccountId { get; set; }
     public int? CustomerReceivableAccountId { get; set; }
 
+    public int? DefaultCustomerId { get; set; }
+    public int? SafeId { get; set; }
+    public int? CostCenterId { get; set; }
+
     public decimal TaxRate { get; set; }
     public bool TaxInclusive { get; set; }
     public int RefundDaysLimit { get; set; }
@@ -204,6 +215,9 @@ public class UpdatePosConfigCommandHandler : IRequestHandler<UpdatePosConfigComm
         entity.TaxAccountId = request.TaxAccountId;
         entity.DiscountAccountId = request.DiscountAccountId;
         entity.CustomerReceivableAccountId = request.CustomerReceivableAccountId;
+        entity.DefaultCustomerId = request.DefaultCustomerId;
+        entity.SafeId = request.SafeId;
+        entity.CostCenterId = request.CostCenterId;
         entity.TaxRate = request.TaxRate;
         entity.TaxInclusive = request.TaxInclusive;
         entity.RefundDaysLimit = request.RefundDaysLimit;

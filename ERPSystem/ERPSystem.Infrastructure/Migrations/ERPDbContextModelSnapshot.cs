@@ -3001,6 +3001,9 @@ namespace ERPSystem.Infrastructure.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<int?>("CostCenterId")
+                        .HasColumnType("int");
+
                     b.Property<int>("CostOfGoodsAccountId")
                         .HasColumnType("int");
 
@@ -3011,6 +3014,9 @@ namespace ERPSystem.Infrastructure.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<int?>("CustomerReceivableAccountId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("DefaultCustomerId")
                         .HasColumnType("int");
 
                     b.Property<int>("DefaultPriceListId")
@@ -3067,6 +3073,9 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Property<int>("RevenueAccountId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("SafeId")
+                        .HasColumnType("int");
+
                     b.Property<int?>("TaxAccountId")
                         .HasColumnType("int");
 
@@ -3090,9 +3099,13 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.HasIndex("Code")
                         .IsUnique();
 
+                    b.HasIndex("CostCenterId");
+
                     b.HasIndex("CostOfGoodsAccountId");
 
                     b.HasIndex("CustomerReceivableAccountId");
+
+                    b.HasIndex("DefaultCustomerId");
 
                     b.HasIndex("DefaultPriceListId");
 
@@ -3103,6 +3116,8 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.HasIndex("InventoryAccountId");
 
                     b.HasIndex("RevenueAccountId");
+
+                    b.HasIndex("SafeId");
 
                     b.HasIndex("TaxAccountId");
 
@@ -3349,6 +3364,8 @@ namespace ERPSystem.Infrastructure.Migrations
 
                     b.HasIndex("OrderId");
 
+                    b.HasIndex("OriginalLineId");
+
                     b.HasIndex("UnitOfMeasureId");
 
                     b.ToTable("PosOrderLines");
@@ -3395,6 +3412,9 @@ namespace ERPSystem.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<int?>("SessionId")
+                        .HasColumnType("int");
+
                     b.Property<int>("Type")
                         .HasColumnType("int");
 
@@ -3409,6 +3429,8 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.HasIndex("OrderId");
 
                     b.HasIndex("PaymentMethodId");
+
+                    b.HasIndex("SessionId");
 
                     b.ToTable("PosPayments");
                 });
@@ -3430,6 +3452,9 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Property<decimal?>("ClosingBalance")
                         .HasPrecision(18, 4)
                         .HasColumnType("decimal(18,4)");
+
+                    b.Property<int?>("CogsJournalEntryId")
+                        .HasColumnType("int");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -3488,6 +3513,8 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ClosedByUserId");
+
+                    b.HasIndex("CogsJournalEntryId");
 
                     b.HasIndex("JournalEntryId");
 
@@ -4955,6 +4982,11 @@ namespace ERPSystem.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.CostCenter", "CostCenter")
+                        .WithMany()
+                        .HasForeignKey("CostCenterId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ERPSystem.Domain.Accounting.Entities.Account", "CostOfGoodsAccount")
                         .WithMany()
                         .HasForeignKey("CostOfGoodsAccountId")
@@ -4964,6 +4996,11 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.HasOne("ERPSystem.Domain.Accounting.Entities.Account", "CustomerReceivableAccount")
                         .WithMany()
                         .HasForeignKey("CustomerReceivableAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.Customer", "DefaultCustomer")
+                        .WithMany()
+                        .HasForeignKey("DefaultCustomerId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("ERPSystem.Domain.Inventory.Entities.PriceList", "DefaultPriceList")
@@ -4995,6 +5032,11 @@ namespace ERPSystem.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.Safe", "Safe")
+                        .WithMany()
+                        .HasForeignKey("SafeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ERPSystem.Domain.Accounting.Entities.Account", "TaxAccount")
                         .WithMany()
                         .HasForeignKey("TaxAccountId")
@@ -5002,9 +5044,13 @@ namespace ERPSystem.Infrastructure.Migrations
 
                     b.Navigation("CashPaymentMethod");
 
+                    b.Navigation("CostCenter");
+
                     b.Navigation("CostOfGoodsAccount");
 
                     b.Navigation("CustomerReceivableAccount");
+
+                    b.Navigation("DefaultCustomer");
 
                     b.Navigation("DefaultPriceList");
 
@@ -5015,6 +5061,8 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Navigation("InventoryAccount");
 
                     b.Navigation("RevenueAccount");
+
+                    b.Navigation("Safe");
 
                     b.Navigation("TaxAccount");
                 });
@@ -5096,6 +5144,11 @@ namespace ERPSystem.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("ERPSystem.Domain.POS.Entities.PosOrderLine", "OriginalLine")
+                        .WithMany()
+                        .HasForeignKey("OriginalLineId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ERPSystem.Domain.Inventory.Entities.UnitOfMeasure", "UnitOfMeasure")
                         .WithMany()
                         .HasForeignKey("UnitOfMeasureId")
@@ -5105,6 +5158,8 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Navigation("Item");
 
                     b.Navigation("Order");
+
+                    b.Navigation("OriginalLine");
 
                     b.Navigation("UnitOfMeasure");
                 });
@@ -5123,9 +5178,16 @@ namespace ERPSystem.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ERPSystem.Domain.POS.Entities.PosSession", "Session")
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Order");
 
                     b.Navigation("PaymentMethod");
+
+                    b.Navigation("Session");
                 });
 
             modelBuilder.Entity("ERPSystem.Domain.POS.Entities.PosSession", b =>
@@ -5133,6 +5195,11 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.HasOne("ERPSystem.Domain.Identity.Entities.AppUser", "ClosedByUser")
                         .WithMany()
                         .HasForeignKey("ClosedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.JournalEntry", "CogsJournalEntry")
+                        .WithMany()
+                        .HasForeignKey("CogsJournalEntryId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("ERPSystem.Domain.Accounting.Entities.JournalEntry", "JournalEntry")
@@ -5153,6 +5220,8 @@ namespace ERPSystem.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("ClosedByUser");
+
+                    b.Navigation("CogsJournalEntry");
 
                     b.Navigation("JournalEntry");
 

@@ -19,6 +19,12 @@ public class PosSyncService
     // أحداث لتنبيه الواجهات عند تغير الاتصال أو مزامنة فاتورة
     public event Action<bool>? ConnectionChanged;
     public event Action<string, bool, string?>? OrderSynced; // LocalId, Success, ErrorMessage
+    public event Action? CatalogRefreshRequested;
+
+    public void RequestCatalogRefresh()
+    {
+        CatalogRefreshRequested?.Invoke();
+    }
 
     public PosSyncService(IJSRuntime js, PosLocalStorageService localStorage, PosApiService api)
     {

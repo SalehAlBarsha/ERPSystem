@@ -30,6 +30,7 @@ public class PosSessionSummaryDto
     // إحصائيات المرتجعات
     public int TotalRefundsCount { get; set; }
     public decimal TotalRefundsAmount { get; set; }
+    public decimal CashRefundsAmount { get; set; }
 
     // إحصائيات الخزينة
     public decimal TotalCashInAmount { get; set; }
@@ -38,7 +39,7 @@ public class PosSessionSummaryDto
     public decimal TotalDebtCollectionAmount { get; set; }
 
     // النقد المتوقع في الدرج
-    public decimal ExpectedCashInDrawer => OpeningBalance + CashSalesAmount - TotalRefundsAmount + TotalCashInAmount - TotalCashOutAmount - TotalCashDropAmount + TotalDebtCollectionAmount;
+    public decimal ExpectedCashInDrawer => OpeningBalance + CashSalesAmount - CashRefundsAmount + TotalCashInAmount - TotalCashOutAmount - TotalCashDropAmount + TotalDebtCollectionAmount;
 
     // المبيعات مقسمة حسب طريقة الدفع التفصيلية
     public List<PaymentMethodSummaryDto> PaymentMethodsBreakdown { get; set; } = new();

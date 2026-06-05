@@ -10,7 +10,7 @@
             <MudText Typo="Typo.h5" Class="bold" Color="Color.Primary">مراجعة ورقابة ورديات البيع (Shifts Audit)</MudText>
             <MudText Typo="Typo.body2" Class="mud-text-secondary">إدارة دورة حياة ورديات نقاط البيع ومراجعة الفروقات واعتماد الإغلاقات وتوليد القيود.</MudText>
         </div>
-        <AuthorizeView Policy="POS.Order.Create">
+        <AuthorizeView Policy="PosOrder.Create">
             <MudButton Variant="Variant.Filled" 
                        Color="Color.Primary" 
                        StartIcon="@Icons.Material.Filled.Storefront"
@@ -245,12 +245,8 @@
         _loading = true;
         try
         {
-            // جلب قائمة الورديات مباشرة من الـ API
-            _sessions = await Http.GetFromJsonAsync<List<PosSessionDto>>("api/PosSessions/active/0") ?? new();
-            // بما أن endpoint active/0 قد يعيد فقط المفتوحة، سنقوم بجلبها عبر HTTP مباشر
-            _sessions = await Http.GetFromJsonAsync<List<PosSessionDto>>("api/PosSessions/active/0?all=true") 
-                         ?? await Http.GetFromJsonAsync<List<PosSessionDto>>("api/PosSessions/active/0") 
-                         ?? new List<PosSessionDto>();
+            // جلب قائمة الورديات من الـ API الجديد
+            _sessions = await Http.GetFromJsonAsync<List<PosSessionDto>>("api/PosSessions") ?? new();
         }
         catch (Exception ex)
         {

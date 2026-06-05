@@ -58,8 +58,12 @@ public class PosCashController : ControllerBase
     [Authorize(Policy = "PosCash.Collect")]
     public async Task<ActionResult<bool>> CollectDebt([FromBody] CollectDebtCommand command)
     {
+        var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
+        if (userIdClaim == null) return Unauthorized();
+
         try
         {
+            command.PerformedByUserId = int.Parse(userIdClaim.Value);
             var result = await _mediator.Send(command);
             return Ok(new { Success = result });
         }

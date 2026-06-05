@@ -38,4 +38,6 @@ public class PosSessionDto
     public DateTime? SyncedAt { get; set; }
     public int? JournalEntryId { get; set; }
     public string? JournalEntryNumber { get; set; }
+    public int? CogsJournalEntryId { get; set; }
+    public string? CogsJournalEntryNumber { get; set; }
 }

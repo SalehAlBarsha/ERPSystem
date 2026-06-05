@@ -96,6 +96,7 @@ public class GetActiveSessionQueryHandler : IRequestHandler<GetActiveSessionQuer
             .Include(s => s.OpenedByUser)
             .Include(s => s.ClosedByUser)
             .Include(s => s.JournalEntry)
+            .Include(s => s.CogsJournalEntry)
             .Where(s => s.PosConfigId == request.PosConfigId && s.Status == PosSessionStatus.Open);
 
         if (request.UserId.HasValue)
@@ -127,8 +128,76 @@ public class GetActiveSessionQueryHandler : IRequestHandler<GetActiveSessionQuer
             IsSynced = session.IsSynced,
             SyncedAt = session.SyncedAt,
             JournalEntryId = session.JournalEntryId,
-            JournalEntryNumber = session.JournalEntry?.EntryNumber
+            JournalEntryNumber = session.JournalEntry?.EntryNumber,
+            CogsJournalEntryId = session.CogsJournalEntryId,
+            CogsJournalEntryNumber = session.CogsJournalEntry?.EntryNumber
         };
+    }
+}
+
+// ========================================================
+// 4. استعلام جلب كافة الورديات/الجلسات
+// ========================================================
+public class GetPosSessionsQuery : IRequest<List<PosSessionDto>>
+{
+    public int? PosConfigId { get; set; }
+    public PosSessionStatus? Status { get; set; }
+}
+
+public class GetPosSessionsQueryHandler : IRequestHandler<GetPosSessionsQuery, List<PosSessionDto>>
+{
+    private readonly IERPDbContext _context;
+    public GetPosSessionsQueryHandler(IERPDbContext context) => _context = context;
+
+    public async Task<List<PosSessionDto>> Handle(GetPosSessionsQuery request, CancellationToken cancellationToken)
+    {
+        var query = _context.PosSessions
+            .Include(s => s.PosConfig)
+            .Include(s => s.OpenedByUser)
+            .Include(s => s.ClosedByUser)
+            .Include(s => s.JournalEntry)
+            .Include(s => s.CogsJournalEntry)
+            .AsQueryable();
+
+        if (request.PosConfigId.HasValue && request.PosConfigId.Value > 0)
+        {
+            query = query.Where(s => s.PosConfigId == request.PosConfigId.Value);
+        }
+
+        if (request.Status.HasValue)
+        {
+            query = query.Where(s => s.Status == request.Status.Value);
+        }
+
+        var list = await query
+            .OrderByDescending(s => s.OpenedAt)
+            .ToListAsync(cancellationToken);
+
+        return list.Select(session => new PosSessionDto
+        {
+            Id = session.Id,
+            SessionNumber = session.SessionNumber,
+            PosConfigId = session.PosConfigId,
+            PosConfigName = session.PosConfig.NameAr,
+            OpenedByUserId = session.OpenedByUserId,
+            OpenedByUserName = session.OpenedByUser?.FullNameAr ?? session.OpenedByUser?.Username ?? string.Empty,
+            ClosedByUserId = session.ClosedByUserId,
+            ClosedByUserName = session.ClosedByUser?.FullNameAr ?? session.ClosedByUser?.Username,
+            OpenedAt = session.OpenedAt,
+            ClosedAt = session.ClosedAt,
+            OpeningBalance = session.OpeningBalance,
+            ClosingBalance = session.ClosingBalance,
+            ExpectedBalance = session.ExpectedBalance,
+            Difference = session.Difference,
+            DifferenceNotes = session.DifferenceNotes,
+            Status = session.Status,
+            IsSynced = session.IsSynced,
+            SyncedAt = session.SyncedAt,
+            JournalEntryId = session.JournalEntryId,
+            JournalEntryNumber = session.JournalEntry?.EntryNumber,
+            CogsJournalEntryId = session.CogsJournalEntryId,
+            CogsJournalEntryNumber = session.CogsJournalEntry?.EntryNumber
+        }).ToList();
     }
 }
 
@@ -160,6 +229,9 @@ internal static class PosQueriesHelper
         var taxAcc = config.TaxAccountId.HasValue ? await context.Accounts.Where(a => a.Id == config.TaxAccountId.Value).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken) : null;
         var discAcc = config.DiscountAccountId.HasValue ? await context.Accounts.Where(a => a.Id == config.DiscountAccountId.Value).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken) : null;
         var recAcc = config.CustomerReceivableAccountId.HasValue ? await context.Accounts.Where(a => a.Id == config.CustomerReceivableAccountId.Value).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken) : null;
+        var custName = config.DefaultCustomerId.HasValue ? await context.Customers.Where(c => c.Id == config.DefaultCustomerId.Value).Select(c => c.NameAr).FirstOrDefaultAsync(cancellationToken) : null;
+        var safeName = config.SafeId.HasValue ? await context.Safes.Where(s => s.Id == config.SafeId.Value).Select(s => s.NameAr).FirstOrDefaultAsync(cancellationToken) : null;
+        var ccName = config.CostCenterId.HasValue ? await context.CostCenters.Where(c => c.Id == config.CostCenterId.Value).Select(c => c.NameAr).FirstOrDefaultAsync(cancellationToken) : null;
 
         var dto = new PosConfigDto
         {
@@ -188,6 +260,12 @@ internal static class PosQueriesHelper
             DiscountAccountName = discAcc,
             CustomerReceivableAccountId = config.CustomerReceivableAccountId,
             CustomerReceivableAccountName = recAcc,
+            DefaultCustomerId = config.DefaultCustomerId,
+            DefaultCustomerName = custName,
+            SafeId = config.SafeId,
+            SafeName = safeName,
+            CostCenterId = config.CostCenterId,
+            CostCenterName = ccName,
             TaxRate = config.TaxRate,
             TaxInclusive = config.TaxInclusive,
             RefundDaysLimit = config.RefundDaysLimit,

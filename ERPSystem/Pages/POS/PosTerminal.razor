@@ -1,5 +1,7 @@
 @page "/pos"
 @layout ERPSystem.Layout.PosLayout
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = "PosOrder.Create")]
+@implements IDisposable
 @inject ERPSystem.Services.PosOfflineService OfflineService
 @inject ERPSystem.Services.PosLocalStorageService LocalStorage
 @inject ERPSystem.Services.PosApiService ApiService
@@ -149,13 +151,26 @@ else
                                     </div>
                                     <div class="d-flex justify-space-between align-end">
                                         <MudText Typo="Typo.subtitle2" Class="bold" Style="color: #60a5fa;">@p.UnitPrice.ToString("N2") د.ل</MudText>
-                                        <MudChip T="string" Size="Size.Small" 
-                                                 Color="@(p.AvailableQuantity > 0 ? Color.Success : Color.Error)" 
-                                                 Variant="Variant.Text" 
-                                                 Class="px-1"
-                                                 Style="font-size: 10px;">
-                                            رصيد: @p.AvailableQuantity.ToString("N0")
-                                        </MudChip>
+                                        @if (p.TrackInventory)
+                                        {
+                                            <MudChip T="string" Size="Size.Small" 
+                                                     Color="@(p.AvailableQuantity > 0 ? Color.Success : Color.Error)" 
+                                                     Variant="Variant.Text" 
+                                                     Class="px-1"
+                                                     Style="font-size: 10px;">
+                                                رصيد: @p.AvailableQuantity.ToString("N0")
+                                            </MudChip>
+                                        }
+                                        else
+                                        {
+                                            <MudChip T="string" Size="Size.Small" 
+                                                     Color="Color.Info" 
+                                                     Variant="Variant.Text" 
+                                                     Class="px-1"
+                                                     Style="font-size: 10px;">
+                                                خدمي / غير مخزني
+                                            </MudChip>
+                                        }
                                     </div>
                                 </div>
                             </MudCard>
@@ -174,7 +189,7 @@ else
                                  @bind-Value="_selectedCustomer"
                                  SearchFunc="@SearchCustomers"
                                  Label="بحث عن عميل"
-                                 ToStringFunc="@(c => c == null ? "" : $"{c.NameAr} - {c.Phone}")"
+                                 ToStringFunc="@(c => c == null ? "" : (string.IsNullOrEmpty(c.Phone) ? (c.NameAr ?? "") : $"{c.NameAr} - {c.Phone}"))"
                                  Variant="Variant.Outlined"
                                  Margin="Margin.Dense"
                                  Dense="true"
@@ -360,6 +375,7 @@ else
     {
         get
         {
+            if (_products == null) return Enumerable.Empty<PosProductDto>();
             var query = _products.AsEnumerable();
             if (!string.IsNullOrEmpty(_selectedCategory))
             {
@@ -368,7 +384,7 @@ else
             if (!string.IsNullOrEmpty(_searchTerm))
             {
                 var term = _searchTerm.Trim().ToLower();
-                query = query.Where(p => p.NameAr.ToLower().Contains(term) || p.ItemCode.ToLower().Contains(term));
+                query = query.Where(p => (p.NameAr != null && p.NameAr.ToLower().Contains(term)) || (p.ItemCode != null && p.ItemCode.ToLower().Contains(term)));
             }
             return query;
         }
@@ -376,6 +392,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        SyncService.CatalogRefreshRequested += HandleCatalogRefresh;
         // 1. جلب إعدادات نقاط البيع
         try
         {
@@ -450,8 +467,13 @@ else
         }
 
         // تحميل الكتالوج والعملاء
-        _products = await OfflineService.GetProductsCatalogAsync(configId);
+        _products = await OfflineService.GetProductsCatalogAsync(configId, forceRefresh: true);
         _customers = await OfflineService.GetCustomersCatalogAsync();
+
+        if (_config != null && _config.DefaultCustomerId.HasValue && _customers != null)
+        {
+            _selectedCustomer = _customers.FirstOrDefault(c => c.Id == _config.DefaultCustomerId.Value);
+        }
 
         // استخراج التصنيفات
         _categories = _products
@@ -482,7 +504,7 @@ else
                 Quantity = 1,
                 UnitOfMeasureId = product.PrimaryUOMId,
                 LineTotal = product.UnitPrice,
-                UnitCost = product.UnitPrice * 0.7m // افتراضي للتكلفة
+                UnitCost = product.UnitCost
             });
         }
         RecalculateCartTotals();
@@ -555,7 +577,7 @@ else
     {
         var dialog = await DialogService.ShowAsync<QuickCustomerDialog>("");
         var result = await dialog.Result;
-        if (!result.Canceled && result.Data is CustomerDto customer)
+        if (result != null && !result.Canceled && result.Data is CustomerDto customer)
         {
             _selectedCustomer = customer;
             _customers = await OfflineService.GetCustomersCatalogAsync(true);
@@ -607,7 +629,7 @@ else
         var dialog = await DialogService.ShowAsync<PaymentDialog>("", parameters);
         var result = await dialog.Result;
 
-        if (!result.Canceled && result.Data is PaymentDialog.PaymentResult payRes)
+        if (result != null && !result.Canceled && result.Data is PaymentDialog.PaymentResult payRes)
         {
             try
             {
@@ -750,19 +772,40 @@ else
         await HardwareService.OpenCashDrawerAsync();
     }
 
-    private Task<IEnumerable<CustomerDto>> SearchCustomers(string value, CancellationToken token)
+        private Task<IEnumerable<CustomerDto>> SearchCustomers(string value, CancellationToken token)
     {
+        if (_customers == null)
+            return Task.FromResult<IEnumerable<CustomerDto>>(Enumerable.Empty<CustomerDto>());
+
         if (string.IsNullOrEmpty(value))
             return Task.FromResult<IEnumerable<CustomerDto>>(_customers.Take(10));
 
         var term = value.Trim().ToLower();
         var result = _customers
-            .Where(c => c.NameAr.ToLower().Contains(term) || 
-                         c.Code.ToLower().Contains(term) || 
-                         (c.Phone != null && c.Phone.Contains(term)))
+            .Where(c => (c.NameAr != null && c.NameAr.ToLower().Contains(term)) || 
+                          (c.Code != null && c.Code.ToLower().Contains(term)) || 
+                          (c.Phone != null && c.Phone.Contains(term)))
             .Take(15);
 
         return Task.FromResult(result);
+    }
+
+    private async void HandleCatalogRefresh()
+    {
+        await InvokeAsync(async () =>
+        {
+            if (_activeSession != null)
+            {
+                await LoadSessionConfigAndCatalogAsync(_activeSession.PosConfigId);
+                StateHasChanged();
+                Snackbar.Add("تم تحديث كتالوج المنتجات والعملاء بنجاح.", Severity.Success);
+            }
+        });
+    }
+
+    public void Dispose()
+    {
+        SyncService.CatalogRefreshRequested -= HandleCatalogRefresh;
     }
 
     // كلاس داخلي لتمثيل بنود السلة

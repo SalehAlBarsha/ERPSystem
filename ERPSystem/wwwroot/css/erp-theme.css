@@ -898,4 +898,71 @@ html, body {
     font-weight: 800;
 }
 
+/* ========================================
+   POS Terminal Theme Overrides (Always Dark & Premium)
+   ======================================== */
+.pos-layout {
+    background-color: #0b0f19 !important;
+    color: #f8fafc !important;
+    height: 100vh;
+    overflow: hidden;
+}
 
+.pos-layout .mud-paper, 
+.pos-layout .mud-card {
+    background-color: #111827 !important;
+    color: #f8fafc !important;
+    border: 1px solid #1e293b !important;
+}
+
+.pos-layout .mud-dialog {
+    background-color: #111827 !important;
+    color: #f8fafc !important;
+    border: 1px solid #1e3a8a !important;
+}
+
+.pos-layout .mud-dialog-title {
+    color: #60a5fa !important;
+}
+
+.pos-layout .mud-input, 
+.pos-layout .mud-input > input,
+.pos-layout .mud-table-cell {
+    color: #f8fafc !important;
+}
+
+.pos-layout .mud-input-label {
+    color: #94a3b8 !important;
+}
+
+.pos-layout .mud-chip {
+    color: #f8fafc !important;
+}
+
+.pos-layout .mud-chip-text {
+    color: inherit !important;
+}
+
+.pos-layout ::placeholder {
+    color: #64748b !important;
+    opacity: 0.8;
+}
+
+.pos-layout .mud-popover {
+    background-color: #111827 !important;
+    color: #f8fafc !important;
+    border: 1px solid #1e293b !important;
+}
+
+.pos-layout .mud-list-item {
+    color: #f8fafc !important;
+}
+
+.pos-layout .mud-list-item:hover {
+    background-color: #1e293b !important;
+}
+
+.pos-layout .mud-selected {
+    background-color: rgba(59, 130, 246, 0.2) !important;
+    color: #60a5fa !important;
+}

@@ -90,24 +90,24 @@ public class SoftCloseSessionCommandHandler : IRequestHandler<SoftCloseSessionCo
         if (session.Status != PosSessionStatus.Open)
             throw new Exception("الوردية ليست مفتوحة لتتمكن من إغلاقها.");
 
+        // جلب جميع مدفوعات هذه الوردية من قاعدة البيانات
+        var sessionPayments = await _context.PosPayments
+            .Include(p => p.PaymentMethod)
+            .Where(p => p.SessionId == session.Id)
+            .ToListAsync(cancellationToken);
+
         // حساب المبيعات النقدية الفعلية في هذه الوردية
-        var cashSales = session.Orders
-            .Where(o => o.Status == PosOrderStatus.Completed && (o.Type == PosOrderType.Sale || o.Type == PosOrderType.CreditSale))
-            .SelectMany(o => o.Payments)
-            .Where(p => p.PaymentMethod.Type == PaymentMethodType.Cash)
+        var cashSales = sessionPayments
+            .Where(p => p.Type == PosPaymentType.Payment && p.PaymentMethod.Type == PaymentMethodType.Cash)
             .Sum(p => p.Amount);
 
         // حساب المرتجعات النقدية
-        var cashRefunds = session.Orders
-            .Where(o => o.Status == PosOrderStatus.Completed && o.Type == PosOrderType.Refund)
-            .SelectMany(o => o.Payments)
-            .Where(p => p.PaymentMethod.Type == PaymentMethodType.Cash)
+        var cashRefunds = sessionPayments
+            .Where(p => p.Type == PosPaymentType.Refund && p.PaymentMethod.Type == PaymentMethodType.Cash)
             .Sum(p => p.Amount);
 
         // حساب تحصيلات الديون النقدية
-        var cashDebtCollections = session.Orders
-            .Where(o => o.Status == PosOrderStatus.Completed)
-            .SelectMany(o => o.Payments)
+        var cashDebtCollections = sessionPayments
             .Where(p => p.Type == PosPaymentType.DebtCollection && p.PaymentMethod.Type == PaymentMethodType.Cash)
             .Sum(p => p.Amount);
 
@@ -146,8 +146,13 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
     private readonly IERPDbContext _context;
     public HardCloseSessionCommandHandler(IERPDbContext context) => _context = context;
 
+    private static readonly SemaphoreSlim _jeLock = new SemaphoreSlim(1, 1);
+
     public async Task<bool> Handle(HardCloseSessionCommand request, CancellationToken cancellationToken)
     {
+        await _jeLock.WaitAsync(cancellationToken);
+        try
+        {
         var session = await _context.PosSessions
             .Include(s => s.PosConfig)
             .Include(s => s.Orders).ThenInclude(o => o.Payments).ThenInclude(p => p.PaymentMethod)
@@ -189,10 +194,14 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
         var netTax = totalSalesTax - totalRefundTax;
         var netDiscount = totalSalesDiscount - totalRefundDiscount;
 
+        // جلب جميع مدفوعات هذه الوردية من قاعدة البيانات
+        var dbPayments = await _context.PosPayments
+            .Include(p => p.PaymentMethod)
+            .Where(p => p.SessionId == session.Id)
+            .ToListAsync(cancellationToken);
+
         // تجميع المدفوعات المستلمة بالوردية حسب الحساب المحاسبي لطريقة الدفع (باستثناء الآجل)
-        var allPayments = session.Orders
-            .Where(o => o.Status == PosOrderStatus.Completed)
-            .SelectMany(o => o.Payments)
+        var allPayments = dbPayments
             .Where(p => p.PaymentMethod.Type != PaymentMethodType.Credit)
             .GroupBy(p => p.PaymentMethod.AccountId)
             .Select(g => new
@@ -204,10 +213,11 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
             .ToList();
 
         // حساب إجمالي البيع الآجل (ذمم العملاء)
-        // وهو عبارة عن المبالغ المتبقية غير المدفوعة للفواتير الآجلة ناقص المرتجعات الآجلة
+        // وهو عبارة عن المبالغ المتبقية غير المدفوعة للفواتير الآجلة ناقص المرتجعات الآجلة ناقص تحصيلات الديون بالوردية
         var totalCreditSaleAmount = salesOrders.Where(o => o.Type == PosOrderType.CreditSale).Sum(o => o.RemainingAmount);
         var totalCreditRefundAmount = refundOrders.Where(o => o.Type == PosOrderType.CreditSale).Sum(o => o.RemainingAmount); // إن وجد جزء آجل مرتجع
-        var netReceivables = totalCreditSaleAmount - totalCreditRefundAmount;
+        var totalDebtCollectionAmount = dbPayments.Where(p => p.Type == PosPaymentType.DebtCollection).Sum(p => p.Amount);
+        var netReceivables = totalCreditSaleAmount - totalCreditRefundAmount - totalDebtCollectionAmount;
 
         // حساب أرقام تسلسل القيود
         var lastEntry = await _context.JournalEntries.OrderByDescending(j => j.Id).FirstOrDefaultAsync(cancellationToken);
@@ -386,9 +396,16 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
             });
 
             _context.JournalEntries.Add(cogsJournalEntry);
+            await _context.SaveChangesAsync(cancellationToken);
+            session.CogsJournalEntryId = cogsJournalEntry.Id;
         }
 
         await _context.SaveChangesAsync(cancellationToken);
         return true;
+        }
+        finally
+        {
+            _jeLock.Release();
+        }
     }
 }
