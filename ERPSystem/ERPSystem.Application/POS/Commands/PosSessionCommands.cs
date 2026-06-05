@@ -1,0 +1,394 @@
+using ERPSystem.Application.Common.Interfaces;
+using ERPSystem.Application.POS.DTOs;
+using ERPSystem.Domain.POS.Entities;
+using ERPSystem.Domain.POS.Enums;
+using ERPSystem.Domain.Accounting.Entities;
+using ERPSystem.Domain.Accounting.Enums;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using System;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace ERPSystem.Application.POS.Commands;
+
+// 1. فتح الوردية
+public class OpenSessionCommand : IRequest<int>
+{
+    public int PosConfigId { get; set; }
+    public int OpenedByUserId { get; set; }
+    public decimal OpeningBalance { get; set; }
+}
+
+public class OpenSessionCommandHandler : IRequestHandler<OpenSessionCommand, int>
+{
+    private readonly IERPDbContext _context;
+    public OpenSessionCommandHandler(IERPDbContext context) => _context = context;
+
+    public async Task<int> Handle(OpenSessionCommand request, CancellationToken cancellationToken)
+    {
+        // 1. التأكد من أن نقطة البيع مفعلة
+        var config = await _context.PosConfigs.FindAsync(new object[] { request.PosConfigId }, cancellationToken)
+            ?? throw new Exception("نقطة البيع غير موجودة.");
+
+        if (!config.IsActive)
+            throw new Exception("نقطة البيع هذه غير مفعلة.");
+
+        // 2. التأكد من عدم وجود وردية مفتوحة لنفس نقطة البيع
+        if (await _context.PosSessions.AnyAsync(s => s.PosConfigId == request.PosConfigId && s.Status == PosSessionStatus.Open, cancellationToken))
+            throw new Exception("توجد وردية مفتوحة بالفعل لنقطة البيع هذه.");
+
+        // 3. التأكد من عدم وجود وردية مفتوحة لنفس الكاشير
+        if (await _context.PosSessions.AnyAsync(s => s.OpenedByUserId == request.OpenedByUserId && s.Status == PosSessionStatus.Open, cancellationToken))
+            throw new Exception("لديك وردية مفتوحة بالفعل في نقطة بيع أخرى. يرجى إغلاقها أولاً.");
+
+        // 4. توليد رقم الوردية
+        var todayStr = DateTime.Today.ToString("yyyyMMdd");
+        var count = await _context.PosSessions.CountAsync(s => s.SessionNumber.StartsWith($"SESS-{todayStr}"), cancellationToken);
+        var sessionNumber = $"SESS-{todayStr}-{(count + 1):D3}";
+
+        var session = new PosSession
+        {
+            SessionNumber = sessionNumber,
+            PosConfigId = request.PosConfigId,
+            OpenedByUserId = request.OpenedByUserId,
+            OpenedAt = DateTime.UtcNow,
+            OpeningBalance = request.OpeningBalance,
+            Status = PosSessionStatus.Open,
+            IsSynced = true,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        _context.PosSessions.Add(session);
+        await _context.SaveChangesAsync(cancellationToken);
+        return session.Id;
+    }
+}
+
+// 2. إغلاق مؤقت (جرد الكاشير)
+public class SoftCloseSessionCommand : IRequest<bool>
+{
+    public int SessionId { get; set; }
+    public decimal ClosingBalance { get; set; }
+    public string? DifferenceNotes { get; set; }
+}
+
+public class SoftCloseSessionCommandHandler : IRequestHandler<SoftCloseSessionCommand, bool>
+{
+    private readonly IERPDbContext _context;
+    public SoftCloseSessionCommandHandler(IERPDbContext context) => _context = context;
+
+    public async Task<bool> Handle(SoftCloseSessionCommand request, CancellationToken cancellationToken)
+    {
+        var session = await _context.PosSessions
+            .Include(s => s.Orders).ThenInclude(o => o.Payments).ThenInclude(p => p.PaymentMethod)
+            .Include(s => s.CashMovements)
+            .FirstOrDefaultAsync(s => s.Id == request.SessionId, cancellationToken)
+            ?? throw new Exception("الوردية غير موجودة.");
+
+        if (session.Status != PosSessionStatus.Open)
+            throw new Exception("الوردية ليست مفتوحة لتتمكن من إغلاقها.");
+
+        // حساب المبيعات النقدية الفعلية في هذه الوردية
+        var cashSales = session.Orders
+            .Where(o => o.Status == PosOrderStatus.Completed && (o.Type == PosOrderType.Sale || o.Type == PosOrderType.CreditSale))
+            .SelectMany(o => o.Payments)
+            .Where(p => p.PaymentMethod.Type == PaymentMethodType.Cash)
+            .Sum(p => p.Amount);
+
+        // حساب المرتجعات النقدية
+        var cashRefunds = session.Orders
+            .Where(o => o.Status == PosOrderStatus.Completed && o.Type == PosOrderType.Refund)
+            .SelectMany(o => o.Payments)
+            .Where(p => p.PaymentMethod.Type == PaymentMethodType.Cash)
+            .Sum(p => p.Amount);
+
+        // حساب تحصيلات الديون النقدية
+        var cashDebtCollections = session.Orders
+            .Where(o => o.Status == PosOrderStatus.Completed)
+            .SelectMany(o => o.Payments)
+            .Where(p => p.Type == PosPaymentType.DebtCollection && p.PaymentMethod.Type == PaymentMethodType.Cash)
+            .Sum(p => p.Amount);
+
+        // حساب حركات الخزينة
+        var cashIn = session.CashMovements.Where(m => m.Type == PosCashMovementType.CashIn).Sum(m => m.Amount);
+        var cashOut = session.CashMovements.Where(m => m.Type == PosCashMovementType.CashOut || m.Type == PosCashMovementType.PettyCash).Sum(m => m.Amount);
+        var cashDrop = session.CashMovements.Where(m => m.Type == PosCashMovementType.CashDrop).Sum(m => m.Amount);
+
+        // الرصيد الدفتري المتوقع = العهدة الافتتاحية + المبيعات نقدية - المرتجعات نقدية + تحصيل ديون نقدية + إدخال نقدية - سحوبات/نثريات نقدية - توريد نقدية
+        var expectedBalance = session.OpeningBalance + cashSales - cashRefunds + cashDebtCollections + cashIn - cashOut - cashDrop;
+
+        var difference = request.ClosingBalance - expectedBalance;
+
+        session.ClosingBalance = request.ClosingBalance;
+        session.ExpectedBalance = expectedBalance;
+        session.Difference = difference;
+        session.DifferenceNotes = request.DifferenceNotes;
+        session.Status = PosSessionStatus.SoftClosed;
+        session.ClosedAt = DateTime.UtcNow;
+        session.UpdatedAt = DateTime.UtcNow;
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+}
+
+// 3. إغلاق نهائي وترحيل محاسبي (من المشرف / المدير)
+public class HardCloseSessionCommand : IRequest<bool>
+{
+    public int SessionId { get; set; }
+    public int ClosedByUserId { get; set; }
+}
+
+public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCommand, bool>
+{
+    private readonly IERPDbContext _context;
+    public HardCloseSessionCommandHandler(IERPDbContext context) => _context = context;
+
+    public async Task<bool> Handle(HardCloseSessionCommand request, CancellationToken cancellationToken)
+    {
+        var session = await _context.PosSessions
+            .Include(s => s.PosConfig)
+            .Include(s => s.Orders).ThenInclude(o => o.Payments).ThenInclude(p => p.PaymentMethod)
+            .Include(s => s.Orders).ThenInclude(o => o.Lines)
+            .FirstOrDefaultAsync(s => s.Id == request.SessionId, cancellationToken)
+            ?? throw new Exception("الوردية غير موجودة.");
+
+        if (session.Status != PosSessionStatus.SoftClosed)
+            throw new Exception("يجب إغلاق الوردية مؤقتاً (جرد الكاشير) أولاً قبل الإغلاق النهائي والترحيل.");
+
+        session.ClosedByUserId = request.ClosedByUserId;
+        session.Status = PosSessionStatus.HardClosed;
+        session.UpdatedAt = DateTime.UtcNow;
+
+        // ==========================================
+        // 1. توليد القيد المحاسبي المجمع للوردية
+        // ==========================================
+        
+        // جلب العملة الأساسية والفترة المالية المفتوحة
+        var baseCurr = await _context.Currencies.FirstOrDefaultAsync(c => c.IsBaseCurrency, cancellationToken)
+            ?? throw new Exception("العملة الأساسية غير معرفة.");
+        var fiscalPeriod = await _context.FiscalPeriods.FirstOrDefaultAsync(p => !p.IsClosed, cancellationToken)
+            ?? throw new Exception("لا توجد فترة مالية مفتوحة.");
+
+        // حساب إجمالي المبيعات، المرتجعات، الضرائب، الخصومات
+        var salesOrders = session.Orders.Where(o => o.Status == PosOrderStatus.Completed && (o.Type == PosOrderType.Sale || o.Type == PosOrderType.CreditSale)).ToList();
+        var refundOrders = session.Orders.Where(o => o.Status == PosOrderStatus.Completed && o.Type == PosOrderType.Refund).ToList();
+
+        var totalSalesSubTotal = salesOrders.Sum(o => o.SubTotal);
+        var totalSalesTax = salesOrders.Sum(o => o.TaxAmount);
+        var totalSalesDiscount = salesOrders.Sum(o => o.DiscountAmount);
+
+        var totalRefundSubTotal = refundOrders.Sum(o => o.SubTotal);
+        var totalRefundTax = refundOrders.Sum(o => o.TaxAmount);
+        var totalRefundDiscount = refundOrders.Sum(o => o.DiscountAmount);
+
+        // القيم الصافية للترحيل
+        var netRevenue = totalSalesSubTotal - totalRefundSubTotal;
+        var netTax = totalSalesTax - totalRefundTax;
+        var netDiscount = totalSalesDiscount - totalRefundDiscount;
+
+        // تجميع المدفوعات المستلمة بالوردية حسب الحساب المحاسبي لطريقة الدفع (باستثناء الآجل)
+        var allPayments = session.Orders
+            .Where(o => o.Status == PosOrderStatus.Completed)
+            .SelectMany(o => o.Payments)
+            .Where(p => p.PaymentMethod.Type != PaymentMethodType.Credit)
+            .GroupBy(p => p.PaymentMethod.AccountId)
+            .Select(g => new
+            {
+                AccountId = g.Key ?? session.PosConfig.RevenueAccountId, // الاحتياطي
+                Amount = g.Sum(p => p.Type == PosPaymentType.Refund ? -p.Amount : p.Amount)
+            })
+            .Where(g => g.Amount != 0)
+            .ToList();
+
+        // حساب إجمالي البيع الآجل (ذمم العملاء)
+        // وهو عبارة عن المبالغ المتبقية غير المدفوعة للفواتير الآجلة ناقص المرتجعات الآجلة
+        var totalCreditSaleAmount = salesOrders.Where(o => o.Type == PosOrderType.CreditSale).Sum(o => o.RemainingAmount);
+        var totalCreditRefundAmount = refundOrders.Where(o => o.Type == PosOrderType.CreditSale).Sum(o => o.RemainingAmount); // إن وجد جزء آجل مرتجع
+        var netReceivables = totalCreditSaleAmount - totalCreditRefundAmount;
+
+        // حساب أرقام تسلسل القيود
+        var lastEntry = await _context.JournalEntries.OrderByDescending(j => j.Id).FirstOrDefaultAsync(cancellationToken);
+        int nextNum = 1;
+        if (lastEntry != null && int.TryParse(lastEntry.EntryNumber.Replace("JE-", ""), out int parsed))
+            nextNum = parsed + 1;
+
+        var jeNumber = $"JE-{nextNum:D6}";
+        var journalEntry = new JournalEntry
+        {
+            EntryNumber = jeNumber,
+            EntryDate = DateTime.Today,
+            Description = $"قيد مبيعات مجمع لنقاط البيع - الوردية {session.SessionNumber}",
+            Status = JournalEntryStatus.Posted, // ترحيل مباشر عند الإغلاق النهائي
+            FiscalPeriodId = fiscalPeriod.Id,
+            CurrencyId = baseCurr.Id,
+            ExchangeRate = 1m,
+            CreatedAt = DateTime.UtcNow,
+            PostedAt = DateTime.UtcNow
+        };
+
+        int lineOrder = 1;
+
+        // أسطر المدين:
+        // 1. حسابات الصندوق والبنوك (المدفوعات)
+        foreach (var p in allPayments)
+        {
+            journalEntry.Lines.Add(new JournalEntryLine
+            {
+                AccountId = p.AccountId,
+                DebitAmount = p.Amount > 0 ? p.Amount : 0m,
+                CreditAmount = p.Amount < 0 ? Math.Abs(p.Amount) : 0m,
+                BaseDebitAmount = p.Amount > 0 ? p.Amount : 0m,
+                BaseCreditAmount = p.Amount < 0 ? Math.Abs(p.Amount) : 0m,
+                Description = $"مقبوضات مبيعات الوردية {session.SessionNumber}",
+                LineOrder = lineOrder++
+            });
+        }
+
+        // 2. حساب ذمم العملاء (البيع الآجل)
+        if (netReceivables != 0)
+        {
+            var receivableAccountId = session.PosConfig.CustomerReceivableAccountId 
+                ?? throw new Exception("حساب ذمم العملاء غير معرف في إعدادات نقطة البيع.");
+            journalEntry.Lines.Add(new JournalEntryLine
+            {
+                AccountId = receivableAccountId,
+                DebitAmount = netReceivables > 0 ? netReceivables : 0m,
+                CreditAmount = netReceivables < 0 ? Math.Abs(netReceivables) : 0m,
+                BaseDebitAmount = netReceivables > 0 ? netReceivables : 0m,
+                BaseCreditAmount = netReceivables < 0 ? Math.Abs(netReceivables) : 0m,
+                Description = $"ذمم مبيعات آجلة الوردية {session.SessionNumber}",
+                LineOrder = lineOrder++
+            });
+        }
+
+        // 3. حساب الخصومات الممنوحة (المدين بالخصم الصافي)
+        if (netDiscount != 0)
+        {
+            var discountAccountId = session.PosConfig.DiscountAccountId 
+                ?? throw new Exception("حساب الخصومات غير معرف في إعدادات نقطة البيع.");
+            journalEntry.Lines.Add(new JournalEntryLine
+            {
+                AccountId = discountAccountId,
+                DebitAmount = netDiscount > 0 ? netDiscount : 0m,
+                CreditAmount = netDiscount < 0 ? Math.Abs(netDiscount) : 0m,
+                BaseDebitAmount = netDiscount > 0 ? netDiscount : 0m,
+                BaseCreditAmount = netDiscount < 0 ? Math.Abs(netDiscount) : 0m,
+                Description = $"صافي الخصومات الممنوحة الوردية {session.SessionNumber}",
+                LineOrder = lineOrder++
+            });
+        }
+
+        // أسطر الدائن:
+        // 4. حساب الإيرادات (المبيعات)
+        if (netRevenue != 0)
+        {
+            journalEntry.Lines.Add(new JournalEntryLine
+            {
+                AccountId = session.PosConfig.RevenueAccountId,
+                DebitAmount = netRevenue < 0 ? Math.Abs(netRevenue) : 0m,
+                CreditAmount = netRevenue > 0 ? netRevenue : 0m,
+                BaseDebitAmount = netRevenue < 0 ? Math.Abs(netRevenue) : 0m,
+                BaseCreditAmount = netRevenue > 0 ? netRevenue : 0m,
+                Description = $"صافي إيرادات مبيعات الوردية {session.SessionNumber}",
+                LineOrder = lineOrder++
+            });
+        }
+
+        // 5. حساب الضريبة
+        if (netTax != 0)
+        {
+            var taxAccountId = session.PosConfig.TaxAccountId 
+                ?? throw new Exception("حساب الضريبة غير معرف في إعدادات نقطة البيع.");
+            journalEntry.Lines.Add(new JournalEntryLine
+            {
+                AccountId = taxAccountId,
+                DebitAmount = netTax < 0 ? Math.Abs(netTax) : 0m,
+                CreditAmount = netTax > 0 ? netTax : 0m,
+                BaseDebitAmount = netTax < 0 ? Math.Abs(netTax) : 0m,
+                BaseCreditAmount = netTax > 0 ? netTax : 0m,
+                Description = $"صافي ضريبة مبيعات الوردية {session.SessionNumber}",
+                LineOrder = lineOrder++
+            });
+        }
+
+        // موازنة القيد وتدقيقه
+        var jeTotalDebit = journalEntry.Lines.Sum(l => l.DebitAmount);
+        var jeTotalCredit = journalEntry.Lines.Sum(l => l.CreditAmount);
+
+        if (Math.Round(jeTotalDebit, 2) != Math.Round(jeTotalCredit, 2))
+        {
+            // إذا وجد فرق طفيف جداً بسبب التقريب العشري، نقوم بتعديل طفيف على الإيرادات
+            var diff = jeTotalDebit - jeTotalCredit;
+            var revLine = journalEntry.Lines.FirstOrDefault(l => l.AccountId == session.PosConfig.RevenueAccountId);
+            if (revLine != null)
+            {
+                if (revLine.CreditAmount > 0) revLine.CreditAmount += diff;
+                else revLine.DebitAmount -= diff;
+                revLine.BaseCreditAmount = revLine.CreditAmount;
+                revLine.BaseDebitAmount = revLine.DebitAmount;
+            }
+        }
+
+        _context.JournalEntries.Add(journalEntry);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        session.JournalEntryId = journalEntry.Id;
+
+        // ==========================================
+        // 2. توليد قيد التكلفة (COGS) المنفصل
+        // ==========================================
+        var salesCost = salesOrders.SelectMany(o => o.Lines).Sum(l => l.Quantity * l.UnitCost);
+        var refundCost = refundOrders.SelectMany(o => o.Lines).Sum(l => l.Quantity * l.UnitCost);
+        var netCOGS = salesCost - refundCost;
+
+        if (netCOGS != 0)
+        {
+            nextNum++;
+            var cogsJeNumber = $"JE-{nextNum:D6}";
+            var cogsJournalEntry = new JournalEntry
+            {
+                EntryNumber = cogsJeNumber,
+                EntryDate = DateTime.Today,
+                Description = $"قيد تكلفة البضاعة المباعة للوردية {session.SessionNumber}",
+                Status = JournalEntryStatus.Posted,
+                FiscalPeriodId = fiscalPeriod.Id,
+                CurrencyId = baseCurr.Id,
+                ExchangeRate = 1m,
+                CreatedAt = DateTime.UtcNow,
+                PostedAt = DateTime.UtcNow
+            };
+
+            // مدين: حساب تكلفة البضاعة المباعة (COGS)
+            cogsJournalEntry.Lines.Add(new JournalEntryLine
+            {
+                AccountId = session.PosConfig.CostOfGoodsAccountId,
+                DebitAmount = netCOGS > 0 ? netCOGS : 0m,
+                CreditAmount = netCOGS < 0 ? Math.Abs(netCOGS) : 0m,
+                BaseDebitAmount = netCOGS > 0 ? netCOGS : 0m,
+                BaseCreditAmount = netCOGS < 0 ? Math.Abs(netCOGS) : 0m,
+                Description = $"تكلفة مبيعات الوردية {session.SessionNumber}",
+                LineOrder = 1
+            });
+
+            // دائن: حساب المخزون
+            cogsJournalEntry.Lines.Add(new JournalEntryLine
+            {
+                AccountId = session.PosConfig.InventoryAccountId,
+                DebitAmount = netCOGS < 0 ? Math.Abs(netCOGS) : 0m,
+                CreditAmount = netCOGS > 0 ? netCOGS : 0m,
+                BaseDebitAmount = netCOGS < 0 ? Math.Abs(netCOGS) : 0m,
+                BaseCreditAmount = netCOGS > 0 ? netCOGS : 0m,
+                Description = $"مخزون مبيعات الوردية {session.SessionNumber}",
+                LineOrder = 2
+            });
+
+            _context.JournalEntries.Add(cogsJournalEntry);
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+}

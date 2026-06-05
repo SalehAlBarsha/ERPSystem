@@ -4,6 +4,7 @@ using ERPSystem.Domain.Identity.Entities;
 using ERPSystem.Domain.Inventory.Entities;
 using ERPSystem.Domain.System.Entities;
 using ERPSystem.Domain.Procurement.Entities;
+using ERPSystem.Domain.POS.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERPSystem.Application.Common.Interfaces;
@@ -75,6 +76,23 @@ public interface IERPDbContext
     DbSet<ItemBatchBalance> ItemBatchBalances { get; }
     DbSet<ItemSerial> ItemSerials { get; }
     DbSet<InventoryMovementLineSerial> InventoryMovementLineSerials { get; }
+    
+    // PriceList DbSets
+    DbSet<PriceList> PriceLists { get; }
+    DbSet<PriceListItem> PriceListItems { get; }
+    
+    // PaymentMethod DbSets
+    DbSet<PaymentMethod> PaymentMethods { get; }
+
+    // POS DbSets
+    DbSet<PosConfig> PosConfigs { get; }
+    DbSet<PosConfigWarehouse> PosConfigWarehouses { get; }
+    DbSet<PosConfigPaymentMethod> PosConfigPaymentMethods { get; }
+    DbSet<PosSession> PosSessions { get; }
+    DbSet<PosOrder> PosOrders { get; }
+    DbSet<PosOrderLine> PosOrderLines { get; }
+    DbSet<PosPayment> PosPayments { get; }
+    DbSet<PosCashMovement> PosCashMovements { get; }
     
     // Procurement DbSets
     DbSet<PurchaseRequest> PurchaseRequests { get; }

@@ -1,0 +1,249 @@
+using ERPSystem.Application.Common.Interfaces;
+using ERPSystem.Application.POS.DTOs;
+using ERPSystem.Domain.POS.Entities;
+using ERPSystem.Domain.POS.Enums;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace ERPSystem.Application.POS.Queries;
+
+// ========================================================
+// 1. استعلام جلب نقطة بيع محددة بالمعرف
+// ========================================================
+public class GetPosConfigQuery : IRequest<PosConfigDto?>
+{
+    public int Id { get; set; }
+}
+
+public class GetPosConfigQueryHandler : IRequestHandler<GetPosConfigQuery, PosConfigDto?>
+{
+    private readonly IERPDbContext _context;
+    public GetPosConfigQueryHandler(IERPDbContext context) => _context = context;
+
+    public async Task<PosConfigDto?> Handle(GetPosConfigQuery request, CancellationToken cancellationToken)
+    {
+        var config = await _context.PosConfigs
+            .Include(c => c.Warehouses)
+            .Include(c => c.PaymentMethods)
+            .FirstOrDefaultAsync(c => c.Id == request.Id, cancellationToken);
+
+        if (config == null) return null;
+
+        return await PosQueriesHelper.MapToDtoAsync(_context, config, cancellationToken);
+    }
+}
+
+// ========================================================
+// 2. استعلام جلب كافة نقاط البيع
+// ========================================================
+public class GetAllPosConfigsQuery : IRequest<List<PosConfigDto>>
+{
+    public bool OnlyActive { get; set; } = true;
+}
+
+public class GetAllPosConfigsQueryHandler : IRequestHandler<GetAllPosConfigsQuery, List<PosConfigDto>>
+{
+    private readonly IERPDbContext _context;
+    public GetAllPosConfigsQueryHandler(IERPDbContext context) => _context = context;
+
+    public async Task<List<PosConfigDto>> Handle(GetAllPosConfigsQuery request, CancellationToken cancellationToken)
+    {
+        var query = _context.PosConfigs
+            .Include(c => c.Warehouses)
+            .Include(c => c.PaymentMethods)
+            .AsQueryable();
+
+        if (request.OnlyActive)
+        {
+            query = query.Where(c => c.IsActive);
+        }
+
+        var list = await query.ToListAsync(cancellationToken);
+        var dtos = new List<PosConfigDto>();
+
+        foreach (var config in list)
+        {
+            dtos.Add(await PosQueriesHelper.MapToDtoAsync(_context, config, cancellationToken));
+        }
+
+        return dtos;
+    }
+}
+
+// ========================================================
+// 3. استعلام جلب الجلسة/الوردية النشطة لنقطة بيع معينة
+// ========================================================
+public class GetActiveSessionQuery : IRequest<PosSessionDto?>
+{
+    public int PosConfigId { get; set; }
+    public int? UserId { get; set; }
+}
+
+public class GetActiveSessionQueryHandler : IRequestHandler<GetActiveSessionQuery, PosSessionDto?>
+{
+    private readonly IERPDbContext _context;
+    public GetActiveSessionQueryHandler(IERPDbContext context) => _context = context;
+
+    public async Task<PosSessionDto?> Handle(GetActiveSessionQuery request, CancellationToken cancellationToken)
+    {
+        var query = _context.PosSessions
+            .Include(s => s.PosConfig)
+            .Include(s => s.OpenedByUser)
+            .Include(s => s.ClosedByUser)
+            .Include(s => s.JournalEntry)
+            .Where(s => s.PosConfigId == request.PosConfigId && s.Status == PosSessionStatus.Open);
+
+        if (request.UserId.HasValue)
+        {
+            query = query.Where(s => s.OpenedByUserId == request.UserId.Value);
+        }
+
+        var session = await query.FirstOrDefaultAsync(cancellationToken);
+        if (session == null) return null;
+
+        return new PosSessionDto
+        {
+            Id = session.Id,
+            SessionNumber = session.SessionNumber,
+            PosConfigId = session.PosConfigId,
+            PosConfigName = session.PosConfig.NameAr,
+            OpenedByUserId = session.OpenedByUserId,
+            OpenedByUserName = session.OpenedByUser?.FullNameAr ?? session.OpenedByUser?.Username ?? string.Empty,
+            ClosedByUserId = session.ClosedByUserId,
+            ClosedByUserName = session.ClosedByUser?.FullNameAr ?? session.ClosedByUser?.Username,
+            OpenedAt = session.OpenedAt,
+            ClosedAt = session.ClosedAt,
+            OpeningBalance = session.OpeningBalance,
+            ClosingBalance = session.ClosingBalance,
+            ExpectedBalance = session.ExpectedBalance,
+            Difference = session.Difference,
+            DifferenceNotes = session.DifferenceNotes,
+            Status = session.Status,
+            IsSynced = session.IsSynced,
+            SyncedAt = session.SyncedAt,
+            JournalEntryId = session.JournalEntryId,
+            JournalEntryNumber = session.JournalEntry?.EntryNumber
+        };
+    }
+}
+
+// ========================================================
+// مساعد الاستعلامات (Helper)
+// ========================================================
+internal static class PosQueriesHelper
+{
+    public static async Task<PosConfigDto> MapToDtoAsync(IERPDbContext context, PosConfig config, CancellationToken cancellationToken)
+    {
+        var whNames = await context.Warehouses
+            .Where(w => config.DefaultWarehouseId == w.Id)
+            .Select(w => new { w.Id, w.NameAr })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var pmNames = await context.PaymentMethods
+            .Where(p => config.CashPaymentMethodId == p.Id)
+            .Select(p => new { p.Id, p.NameAr })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var plNames = await context.PriceLists
+            .Where(p => config.DefaultPriceListId == p.Id)
+            .Select(p => new { p.Id, p.NameAr })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var revAcc = await context.Accounts.Where(a => a.Id == config.RevenueAccountId).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken);
+        var cogsAcc = await context.Accounts.Where(a => a.Id == config.CostOfGoodsAccountId).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken);
+        var invAcc = await context.Accounts.Where(a => a.Id == config.InventoryAccountId).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken);
+        var taxAcc = config.TaxAccountId.HasValue ? await context.Accounts.Where(a => a.Id == config.TaxAccountId.Value).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken) : null;
+        var discAcc = config.DiscountAccountId.HasValue ? await context.Accounts.Where(a => a.Id == config.DiscountAccountId.Value).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken) : null;
+        var recAcc = config.CustomerReceivableAccountId.HasValue ? await context.Accounts.Where(a => a.Id == config.CustomerReceivableAccountId.Value).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken) : null;
+
+        var dto = new PosConfigDto
+        {
+            Id = config.Id,
+            Code = config.Code,
+            NameAr = config.NameAr,
+            NameEn = config.NameEn,
+            IsActive = config.IsActive,
+            IsMaster = config.IsMaster,
+            DefaultWarehouseId = config.DefaultWarehouseId,
+            DefaultWarehouseName = whNames?.NameAr ?? string.Empty,
+            AllowMultipleWarehouses = config.AllowMultipleWarehouses,
+            DefaultPriceListId = config.DefaultPriceListId,
+            DefaultPriceListName = plNames?.NameAr ?? string.Empty,
+            CashPaymentMethodId = config.CashPaymentMethodId,
+            CashPaymentMethodName = pmNames?.NameAr ?? string.Empty,
+            RevenueAccountId = config.RevenueAccountId,
+            RevenueAccountName = revAcc ?? string.Empty,
+            CostOfGoodsAccountId = config.CostOfGoodsAccountId,
+            CostOfGoodsAccountName = cogsAcc ?? string.Empty,
+            InventoryAccountId = config.InventoryAccountId,
+            InventoryAccountName = invAcc ?? string.Empty,
+            TaxAccountId = config.TaxAccountId,
+            TaxAccountName = taxAcc,
+            DiscountAccountId = config.DiscountAccountId,
+            DiscountAccountName = discAcc,
+            CustomerReceivableAccountId = config.CustomerReceivableAccountId,
+            CustomerReceivableAccountName = recAcc,
+            TaxRate = config.TaxRate,
+            TaxInclusive = config.TaxInclusive,
+            RefundDaysLimit = config.RefundDaysLimit,
+            CashDropThreshold = config.CashDropThreshold,
+            AllowNegativeInventory = config.AllowNegativeInventory,
+            AllowCreditSale = config.AllowCreditSale,
+            RequireCustomerForCredit = config.RequireCustomerForCredit,
+            ReceiptHeader = config.ReceiptHeader,
+            ReceiptFooter = config.ReceiptFooter,
+            PrinterName = config.PrinterName,
+            PrinterType = config.PrinterType,
+            PrinterWidth = config.PrinterWidth
+        };
+
+        // تعبئة طرق الدفع المرتبطة
+        var allowedPmIds = config.PaymentMethods.Select(pm => pm.PaymentMethodId).ToList();
+        var allowedPms = await context.PaymentMethods
+            .Where(pm => allowedPmIds.Contains(pm.Id))
+            .ToListAsync(cancellationToken);
+
+        foreach (var link in config.PaymentMethods)
+        {
+            var pm = allowedPms.FirstOrDefault(p => p.Id == link.PaymentMethodId);
+            if (pm != null)
+            {
+                dto.PaymentMethods.Add(new PosConfigPaymentMethodDto
+                {
+                    PaymentMethodId = pm.Id,
+                    PaymentMethodName = pm.NameAr,
+                    PaymentMethodCode = pm.Code,
+                    IsDefault = link.IsDefault,
+                    SortOrder = link.SortOrder
+                });
+            }
+        }
+
+        // تعبئة المستودعات المرتبطة
+        var allowedWhIds = config.Warehouses.Select(w => w.WarehouseId).ToList();
+        var allowedWhs = await context.Warehouses
+            .Where(w => allowedWhIds.Contains(w.Id))
+            .ToListAsync(cancellationToken);
+
+        foreach (var link in config.Warehouses)
+        {
+            var wh = allowedWhs.FirstOrDefault(w => w.Id == link.WarehouseId);
+            if (wh != null)
+            {
+                dto.Warehouses.Add(new PosConfigWarehouseDto
+                {
+                    WarehouseId = wh.Id,
+                    WarehouseName = wh.NameAr,
+                    IsDefault = link.IsDefault
+                });
+            }
+        }
+
+        return dto;
+    }
+}

@@ -3,6 +3,7 @@ using ERPSystem.Domain.Accounting.Enums;
 using ERPSystem.Domain.Identity.Entities;
 using ERPSystem.Domain.Inventory.Entities;
 using ERPSystem.Domain.System.Entities;
+using ERPSystem.Domain.POS.Entities;
 using BCrypt.Net;
 
 namespace ERPSystem.Infrastructure.Data;
@@ -359,6 +360,27 @@ public static class DbInitializer
 
             // Inventory Module - Reports
             new Permission { Code = "InventoryReports.View", NameAr = "عرض تقارير المخزون", Module = "Inventory", Group = "InventoryReports" },
+
+            // POS Permissions
+            new Permission { Code = "POS.View", NameAr = "عرض إعدادات POS", Module = "POS", Group = "POSSettings" },
+            new Permission { Code = "POS.Manage", NameAr = "إدارة إعدادات POS", Module = "POS", Group = "POSSettings" },
+            new Permission { Code = "POS.Session.Open", NameAr = "فتح وردية", Module = "POS", Group = "POSSessions" },
+            new Permission { Code = "POS.Session.Close", NameAr = "إغلاق وردية", Module = "POS", Group = "POSSessions" },
+            new Permission { Code = "POS.Order.Create", NameAr = "إنشاء فاتورة بيع", Module = "POS", Group = "POSOrders" },
+            new Permission { Code = "POS.Order.Refund", NameAr = "إنشاء مرتجع", Module = "POS", Group = "POSOrders" },
+            new Permission { Code = "POS.Order.Cancel", NameAr = "إلغاء فاتورة", Module = "POS", Group = "POSOrders" },
+            new Permission { Code = "POS.Order.Discount", NameAr = "منح خصومات", Module = "POS", Group = "POSOrders" },
+            new Permission { Code = "POS.Cash.Movement", NameAr = "حركات نقدية", Module = "POS", Group = "POSCash" },
+            new Permission { Code = "POS.Cash.Drop", NameAr = "توريد نقدية", Module = "POS", Group = "POSCash" },
+            new Permission { Code = "POS.Report.View", NameAr = "عرض تقارير POS", Module = "POS", Group = "POSReports" },
+            new Permission { Code = "POS.Debt.Collect", NameAr = "تحصيل ديون للعميل", Module = "POS", Group = "POSPayments" },
+            new Permission { Code = "POS.CreditSale", NameAr = "بيع آجل", Module = "POS", Group = "POSOrders" },
+            
+            // PriceLists & PaymentMethods Permissions
+            new Permission { Code = "PriceLists.View", NameAr = "عرض قوائم الأسعار", Module = "Inventory", Group = "PriceLists" },
+            new Permission { Code = "PriceLists.Manage", NameAr = "إدارة قوائم الأسعار", Module = "Inventory", Group = "PriceLists" },
+            new Permission { Code = "PaymentMethods.View", NameAr = "عرض طرق الدفع", Module = "Accounting", Group = "PaymentMethods" },
+            new Permission { Code = "PaymentMethods.Manage", NameAr = "إدارة طرق الدفع", Module = "Accounting", Group = "PaymentMethods" },
         };
 
         var existingPermissions = context.Permissions.ToDictionary(p => p.Code);
@@ -454,6 +476,38 @@ public static class DbInitializer
             }
         }
         context.SaveChanges();
+
+        // Seed default Payment Methods
+        if (!context.PaymentMethods.Any())
+        {
+            var pmCash = new ERPSystem.Domain.POS.Entities.PaymentMethod
+            {
+                Code = "CASH",
+                NameAr = "نقدي",
+                NameEn = "Cash",
+                Type = PaymentMethodType.Cash,
+                IsActive = true,
+                RequiresReference = false,
+                AllowRefund = true,
+                CreatedAt = DateTime.UtcNow
+            };
+            
+            var pmCard = new ERPSystem.Domain.POS.Entities.PaymentMethod
+            {
+                Code = "CARD",
+                NameAr = "بطاقة مصرفية",
+                NameEn = "Bank Card",
+                Type = PaymentMethodType.BankCard,
+                IsActive = true,
+                RequiresReference = true,
+                AllowRefund = true,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            context.PaymentMethods.Add(pmCash);
+            context.PaymentMethods.Add(pmCard);
+            context.SaveChanges();
+        }
     }
 }
 

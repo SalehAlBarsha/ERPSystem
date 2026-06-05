@@ -1,0 +1,154 @@
+using System;
+using System.Collections.Generic;
+using System.Net.Http;
+using System.Net.Http.Json;
+using System.Threading.Tasks;
+using ERPSystem.Application.POS.DTOs;
+using ERPSystem.Application.POS.Commands;
+using ERPSystem.Application.Accounting.Customers;
+using ERPSystem.Application.Inventory.PriceLists.DTOs;
+using ERPSystem.Application.Accounting.PaymentMethods.DTOs;
+
+namespace ERPSystem.Services;
+
+public class PosApiService
+{
+    private readonly HttpClient _http;
+    public PosApiService(HttpClient http) => _http = http;
+
+    // --- إعدادات نقاط البيع (PosConfigs) ---
+    public async Task<List<PosConfigDto>> GetConfigsAsync(bool onlyActive = true)
+    {
+        return await _http.GetFromJsonAsync<List<PosConfigDto>>($"api/PosConfigs?onlyActive={onlyActive}") 
+            ?? new List<PosConfigDto>();
+    }
+
+    public async Task<PosConfigDto?> GetConfigByIdAsync(int id)
+    {
+        return await _http.GetFromJsonAsync<PosConfigDto>($"api/PosConfigs/{id}");
+    }
+
+    // --- إدارة الورديات والجلسات (PosSessions) ---
+    public async Task<PosSessionDto?> GetActiveSessionAsync(int configId)
+    {
+        try
+        {
+            return await _http.GetFromJsonAsync<PosSessionDto>($"api/PosSessions/active/{configId}");
+        }
+        catch
+        {
+            return null; // عدم وجود جلسة نشطة
+        }
+    }
+
+    public async Task<PosSessionSummaryDto?> GetSessionSummaryAsync(int sessionId)
+    {
+        return await _http.GetFromJsonAsync<PosSessionSummaryDto>($"api/PosSessions/{sessionId}/summary");
+    }
+
+    public async Task<int> OpenSessionAsync(OpenSessionCommand command)
+    {
+        var response = await _http.PostAsJsonAsync("api/PosSessions/open", command);
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<OpenSessionResponse>();
+        return result?.SessionId ?? 0;
+    }
+
+    public async Task<bool> SoftCloseSessionAsync(int sessionId, SoftCloseSessionCommand command)
+    {
+        var response = await _http.PostAsJsonAsync($"api/PosSessions/{sessionId}/soft-close", command);
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<SuccessResponse>();
+        return result?.Success ?? false;
+    }
+
+    public async Task<bool> HardCloseSessionAsync(int sessionId)
+    {
+        var response = await _http.PostAsJsonAsync($"api/PosSessions/{sessionId}/hard-close", new { });
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<SuccessResponse>();
+        return result?.Success ?? false;
+    }
+
+    // --- إدارة المبيعات والفواتير (PosOrders) ---
+    public async Task<PosOrderDto?> CreateOrderAsync(CreateOrderCommand command)
+    {
+        var response = await _http.PostAsJsonAsync("api/PosOrders", command);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<PosOrderDto>();
+    }
+
+    public async Task<PosOrderDto?> CreateRefundOrderAsync(CreateRefundOrderCommand command)
+    {
+        var response = await _http.PostAsJsonAsync("api/PosOrders/refund", command);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<PosOrderDto>();
+    }
+
+    public async Task<List<PosOrderDto>> GetSessionOrdersAsync(int sessionId)
+    {
+        return await _http.GetFromJsonAsync<List<PosOrderDto>>($"api/PosOrders/session/{sessionId}") 
+            ?? new List<PosOrderDto>();
+    }
+
+    // --- حركات الخزينة والتحصيل (PosCash) ---
+    public async Task<PosCashMovementDto?> RecordCashMovementAsync(RecordCashMovementCommand command)
+    {
+        var response = await _http.PostAsJsonAsync("api/PosCash/movement", command);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<PosCashMovementDto>();
+    }
+
+    public async Task<PosCashMovementDto?> RecordCashDropAsync(RecordCashDropCommand command)
+    {
+        var response = await _http.PostAsJsonAsync("api/PosCash/drop", command);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<PosCashMovementDto>();
+    }
+
+    public async Task<bool> CollectDebtAsync(CollectDebtCommand command)
+    {
+        var response = await _http.PostAsJsonAsync("api/PosCash/collect-debt", command);
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<SuccessResponse>();
+        return result?.Success ?? false;
+    }
+
+    // --- المزامنة والكتالوج والعملاء (PosSync) ---
+    public async Task<List<PosProductDto>> GetCatalogAsync(int configId)
+    {
+        return await _http.GetFromJsonAsync<List<PosProductDto>>($"api/PosSync/catalog/{configId}") 
+            ?? new List<PosProductDto>();
+    }
+
+    public async Task<List<CustomerDto>> GetCustomersAsync()
+    {
+        return await _http.GetFromJsonAsync<List<CustomerDto>>("api/PosSync/customers") 
+            ?? new List<CustomerDto>();
+    }
+
+    public async Task<List<PosOrderSyncResult>> SyncOrdersAsync(SyncOfflineOrdersCommand command)
+    {
+        var response = await _http.PostAsJsonAsync("api/PosSync/sync-orders", command);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<List<PosOrderSyncResult>>() 
+            ?? new List<PosOrderSyncResult>();
+    }
+
+    // --- طرق الدفع وقوائم الأسعار ---
+    public async Task<List<PaymentMethodDto>> GetPaymentMethodsAsync(bool onlyActive = true)
+    {
+        return await _http.GetFromJsonAsync<List<PaymentMethodDto>>($"api/PaymentMethods?onlyActive={onlyActive}") 
+            ?? new List<PaymentMethodDto>();
+    }
+
+    public async Task<List<PriceListDto>> GetPriceListsAsync(bool onlyActive = true)
+    {
+        return await _http.GetFromJsonAsync<List<PriceListDto>>($"api/PriceLists?onlyActive={onlyActive}") 
+            ?? new List<PriceListDto>();
+    }
+}
+
+// كائنات الاستجابة المساعدة
+internal class OpenSessionResponse { public int SessionId { get; set; } }
+internal class SuccessResponse { public bool Success { get; set; } }

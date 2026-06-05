@@ -369,6 +369,9 @@ erDiagram
    - كشف حساب
    - لوحة التحكم
 7. الاختبار والتحقق
+```
+
+---
 
 ## 🔍 المرحلة الثانية (الحالية): إدارة الموظفين (HR Module - Employees)
 
@@ -450,7 +453,7 @@ erDiagram
    - `SupplierFollowUp` (تاريخ المتابعة، المورد، مرتبط بأمر شراء، نوع التواصل: هاتف/إيميل/اجتماع، النتيجة، الملاحظات، تاريخ المتابعة القادم)
 
 6. **محضر استلام (Goods Receipt)**
-   - سيتم إنشاء كيان منفصل `GoodsReceipt` (رقم المحضر، أمر الشراء المرتبط، التاريخ، المورد، المستلم، الملاحظات) و `GoodsReceiptLine` لتوثيق استلام البضاعة كمستند مشتريات فقط. بناءً على توجيهاتك، لن يؤثر هذا المستند على المخزون حالياً، وسيتم ترحيل تأثيره على المخزون لاحقاً عند اكتمال موديول المخازن.
+   - سيتم إنشاء كيان منفصل `GoodsReceipt` (رقم المحضر، أمر الشراء المرتبط، التاريخ، المورد، المستلم، الملاحظات) و `GoodsReceiptLine` لتوثيق استلام البضاعة كمستند مشتريات فقط. بناءً على توجيهاتك، لن يؤثر هذا مستند على المخزون حالياً، وسيتم ترحيل تأثيره على المخزون لاحقاً عند اكتمال موديول المخازن.
 
 7. **تقرير فحص استلام (Receipt Inspection Report)**
    - `ReceiptInspection` (رقم التقرير، الفاحص، التاريخ، مرتبط بمحضر الاستلام `GoodsReceiptId` وأمر الشراء، الحالة: مقبول كلياً، مقبول جزئياً، مرفوض)
@@ -464,6 +467,7 @@ erDiagram
      - إعدادات تسلسل الأرقام التلقائية لطلبات وأوامر الشراء.
      - **وقت الفحص**: خيار يحدد هل الفحص يتم "قبل" الاستلام أم "بعد" الاستلام (القيمة الافتراضية: قبل).
      - **سلاسل الموافقات**: إعداد وتلخيص دورات الموافقة (Approval Chains) على طلبات وأوامر الشراء.
+
 ### 3. تقارير المشتريات (Procurement Reports)
 سيتم توفير تقارير شاملة تشمل:
 - مشتريات فترة (حسب المورد أو الصنف).
@@ -495,3 +499,953 @@ erDiagram
 - النظام سيدعم تسلسل الموافقات للطلبات والأوامر ويمكن إدارته عبر شاشة الإعدادات.
 - وقت الفحص يتم تحديده من الإعدادات بمرونة (قبل/بعد) مع جعل "قبل" هو الافتراضي.
 - **تطبيق نظام صلاحيات كامل** على جميع وظائف وشاشات المشتريات لضمان أمن وسرية العمليات.
+
+---
+
+## 🔍 المرحلة الرابعة: مديول نقاط البيع (POS Module)
+
+### ملخص المشروع
+بناء مديول نقاط بيع (POS) متكامل لنظام ERP القائم على .NET 10 / Blazor WebAssembly. يدعم المديول العمل دون اتصال (Offline-First PWA)، السداد المتعدد، المرتجعات، البيع الآجل، إدارة الجلسات والخزينة، مع تكامل كامل مع مديولات المخازن والمحاسبة وإدارة العملاء.
+
+### تحليل البنية القائمة
+| العنصر | الوصع الحالي |
+|--------|-------------|
+| **الإطار** | .NET 10, Blazor WASM (Client), ASP.NET Core Web API |
+| **المعمارية** | Clean Architecture + CQRS (MediatR) + FluentValidation + Mapster |
+| **قاعدة البيانات** | SQL Server (LocalDB) + EF Core 10 |
+| **المكونات الأمامية** | MudBlazor 9.4.0 (Material Design, RTL) |
+| **المصادقة** | JWT Bearer مخصص + BCrypt + صلاحيات دقيقة |
+| **المديولات الناضجة** | المحاسبة (22 كيان)، المخازن (13 كيان)، الموارد البشرية (14)، المشتريات (12)، الهوية (6) |
+| **وحدة POS** | ❌ غير موجودة — يوجد زر "المبيعات" يشير لصفحة "قيد التطوير" |
+
+### القرارات المعتمدة ✅
+> [!NOTE]
+> ### قرارات التصميم — تمت الموافقة عليها
+>
+> 1. ✅ **قوائم الأسعار** → في مديول المخازن لدعم مديولات مبيعات مستقبلية
+> 2. ✅ **طريقة الدفع** → جدول `PaymentMethod` مستقل ومشترك (بدلاً من Enum)
+> 3. ✅ **البيع الآجل** → مدعوم بدون نظام حد ائتماني (لا `CreditLimit` على العميل)
+> 4. ✅ **المستودعات** → خيار قابل للضبط في الإعدادات (واحد أو متعدد)
+> 5. ✅ **الضريبة** → نسبة موحدة على مستوى نقطة البيع (حالياً 0% مع دعم تغييرها مستقبلاً)
+> 6. ✅ **الباركود** → ماسح USB فقط (keyboard input) — لا دعم كاميرا
+> 7. ✅ **الطباعة** → دعم أنواع متعددة من الطابعات (ESC/POS حرارية 58mm/80mm + طباعة المتصفح)
+> 8. ✅ **العملة** → الدينار الليبي فقط (LYD)
+> 9. ✅ **الفروع** → عدة فروع مدعومة
+> 10. ✅ **نقاط البيع** → 2-3 نقاط بيع مع **نقطة ماستر واحدة** دائماً
+> 11. ✅ **لا تعديل على كيان Customer** — البيع الآجل يُرحّل لحساب العميل المحاسبي الموجود
+
+> [!IMPORTANT]
+> ### مفهوم نقطة البيع الماستر (Master POS)
+>
+> نقطة البيع الماستر تتميز بـ:
+> - القدرة على إغلاق ورديات النقاط الأخرى (Hard Close)
+> - عرض تقارير جميع النقاط
+> - إدارة الإعدادات المركزية
+> - إعطاء صلاحية `IsMaster = true` في `PosConfig`
+
+### المراحل المقترحة
+```mermaid
+gantt
+    title مراحل تنفيذ مديول POS
+    dateFormat  YYYY-MM-DD
+    axisFormat %d/%m
+
+    section المرحلة 1
+    طبقة المجال - الكيانات والعلاقات    :m1, 2026-06-06, 5d
+
+    section المرحلة 2
+    طبقة التطبيق - CQRS والمنطق         :m2, after m1, 7d
+
+    section المرحلة 3
+    طبقة API والمزامنة                   :m3, after m2, 4d
+
+    section المرحلة 4
+    البنية التحتية للعمل دون اتصال       :m4, after m2, 5d
+
+    section المرحلة 5
+    واجهات المستخدم - شاشات POS          :m5, after m3, 10d
+
+    section المرحلة 6
+    التكامل والاختبار                    :m6, after m5, 5d
+```
+
+### المرحلة 1: طبقة المجال (Domain Layer)
+إنشاء جميع كيانات POS والكيانات المشتركة (قوائم الأسعار، طرق الدفع) مع العلاقات والقواعد التجارية.
+
+#### 1.1 الكيانات المشتركة (تضاف لمديولات قائمة)
+
+##### PriceList — يضاف في `ERPSystem.Domain/Entities/Inventory/`
+```csharp
+public class PriceList : AuditableEntity
+{
+    public string Code { get; set; }           // "RETAIL", "WHOLESALE"
+    public string NameAr { get; set; }
+    public string? NameEn { get; set; }
+    public PriceListType Type { get; set; }    // Fixed, Dynamic
+    public bool IsActive { get; set; } = true;
+    public bool IsDefault { get; set; }
+
+    // للقوائم الديناميكية
+    public decimal? MarkupPercentage { get; set; }     // هامش الربح %
+    public decimal? DiscountPercentage { get; set; }    // خصم %
+    public int? BasePriceListId { get; set; }           // القائمة الأساسية
+    public PriceList? BasePriceList { get; set; }
+
+    public DateTime? ValidFrom { get; set; }
+    public DateTime? ValidTo { get; set; }
+
+    public ICollection<PriceListItem> Items { get; set; }
+}
+```
+
+##### PriceListItem — يضاف في `ERPSystem.Domain/Entities/Inventory/`
+```csharp
+public class PriceListItem : AuditableEntity
+{
+    public int PriceListId { get; set; }
+    public PriceList PriceList { get; set; }
+    public int ItemId { get; set; }
+    public Item Item { get; set; }
+    public decimal UnitPrice { get; set; }
+    public decimal? MinQuantity { get; set; }   // سعر الكمية
+    public decimal? MaxDiscount { get; set; }    // أقصى خصم مسموح
+}
+```
+
+##### PaymentMethod — يضاف في `ERPSystem.Domain/Entities/`
+```csharp
+public class PaymentMethod : AuditableEntity
+{
+    public string Code { get; set; }            // "CASH", "VISA", "MADA"
+    public string NameAr { get; set; }
+    public string? NameEn { get; set; }
+    public PaymentMethodType Type { get; set; } // Cash, BankCard, BankTransfer, Credit
+    public bool IsActive { get; set; } = true;
+
+    // ربط محاسبي
+    public int? AccountId { get; set; }         // الحساب المحاسبي المرتبط
+    public Account? Account { get; set; }
+    public int? BankId { get; set; }            // للبطاقات البنكية
+    public Bank? Bank { get; set; }
+    public int? SafeId { get; set; }            // للنقدي
+    public Safe? Safe { get; set; }
+
+    public bool RequiresReference { get; set; }  // يتطلب رقم مرجعي (رقم العملية)
+    public bool AllowRefund { get; set; } = true;
+}
+```
+
+> [!NOTE]
+> **لا تعديل على كيان `Customer`** — البيع الآجل يتم بربط الفاتورة بالعميل وترحيل المبلغ المتبقي
+> لحسابه المحاسبي (`AccountId` الموجود حالياً في `Customer`). لا حاجة لحقل `CreditLimit`.
+
+#### 1.2 كيانات POS الأساسية
+جميع الكيانات التالية تُنشأ في `ERPSystem.Domain/Entities/POS/`
+
+##### PosConfig — إعدادات نقطة البيع
+```csharp
+public class PosConfig : AuditableEntity
+{
+    public string Code { get; set; }                // "POS-001"
+    public string NameAr { get; set; }
+    public string? NameEn { get; set; }
+    public bool IsActive { get; set; } = true;
+    public bool IsMaster { get; set; }              // نقطة البيع الماستر
+
+    // المستودع والموقع
+    public int DefaultWarehouseId { get; set; }     // المستودع الافتراضي
+    public Warehouse DefaultWarehouse { get; set; }
+    public bool AllowMultipleWarehouses { get; set; } // السماح باختيار مستودعات أخرى
+
+    // الإعدادات المالية
+    public int DefaultPriceListId { get; set; }
+    public PriceList DefaultPriceList { get; set; }
+    public int CashPaymentMethodId { get; set; }       // طريقة الدفع النقدي الافتراضية
+    public PaymentMethod CashPaymentMethod { get; set; }
+
+    // الحسابات المحاسبية
+    public int RevenueAccountId { get; set; }          // حساب إيرادات المبيعات
+    public Account RevenueAccount { get; set; }
+    public int CostOfGoodsAccountId { get; set; }      // حساب تكلفة البضاعة المباعة
+    public Account CostOfGoodsAccount { get; set; }
+    public int InventoryAccountId { get; set; }         // حساب المخزون
+    public Account InventoryAccount { get; set; }
+    public int? TaxAccountId { get; set; }              // حساب الضريبة
+    public Account? TaxAccount { get; set; }
+    public int? DiscountAccountId { get; set; }         // حساب الخصومات
+    public Account? DiscountAccount { get; set; }
+    public int? CustomerReceivableAccountId { get; set; } // حساب ذمم العملاء (للآجل)
+    public Account? CustomerReceivableAccount { get; set; }
+
+    // إعدادات التشغيل
+    public decimal TaxRate { get; set; }                // نسبة الضريبة % (حالياً 0)
+    public bool TaxInclusive { get; set; }              // الأسعار شاملة الضريبة
+    public int RefundDaysLimit { get; set; } = 30;      // مدة صلاحية المرتجع بالأيام
+    public decimal CashDropThreshold { get; set; }      // حد التنبيه لسحب النقدية
+    public bool AllowNegativeInventory { get; set; }    // السماح بالمخزون السالب (للأوفلاين)
+    public bool AllowCreditSale { get; set; }           // السماح بالبيع الآجل
+    public bool RequireCustomerForCredit { get; set; } = true; // إلزام اختيار عميل للآجل
+
+    // طباعة
+    public string? ReceiptHeader { get; set; }          // رأس الإيصال
+    public string? ReceiptFooter { get; set; }          // ذيل الإيصال
+    public string? PrinterName { get; set; }            // اسم الطابعة
+    public PrinterType PrinterType { get; set; }        // نوع الطابعة
+    public int PrinterWidth { get; set; } = 80;         // عرض الطباعة (58mm أو 80mm)
+
+    public ICollection<PosConfigPaymentMethod> PaymentMethods { get; set; }
+    public ICollection<PosConfigWarehouse> Warehouses { get; set; }  // المستودعات المسموحة
+    public ICollection<PosSession> Sessions { get; set; }
+}
+```
+
+##### PosConfigWarehouse — المستودعات المسموحة لنقطة البيع
+```csharp
+public class PosConfigWarehouse : BaseEntity
+{
+    public int PosConfigId { get; set; }
+    public PosConfig PosConfig { get; set; }
+    public int WarehouseId { get; set; }
+    public Warehouse Warehouse { get; set; }
+    public bool IsDefault { get; set; }
+}
+```
+
+##### PosConfigPaymentMethod — طرق الدفع المعتمدة لنقطة البيع
+```csharp
+public class PosConfigPaymentMethod : BaseEntity
+{
+    public int PosConfigId { get; set; }
+    public PosConfig PosConfig { get; set; }
+    public int PaymentMethodId { get; set; }
+    public PaymentMethod PaymentMethod { get; set; }
+    public bool IsDefault { get; set; }
+    public int SortOrder { get; set; }
+}
+```
+
+##### PosSession — الوردية / الجلسة
+```csharp
+public class PosSession : AuditableEntity
+{
+    public string SessionNumber { get; set; }           // رقم تسلسلي فريد
+    public int PosConfigId { get; set; }
+    public PosConfig PosConfig { get; set; }
+
+    // معلومات الكاشير
+    public int OpenedByUserId { get; set; }
+    public AppUser OpenedByUser { get; set; }
+    public int? ClosedByUserId { get; set; }
+    public AppUser? ClosedByUser { get; set; }
+
+    // التوقيتات
+    public DateTime OpenedAt { get; set; }
+    public DateTime? ClosedAt { get; set; }
+
+    // الأرصدة
+    public decimal OpeningBalance { get; set; }         // العهدة الافتتاحية
+    public decimal? ClosingBalance { get; set; }        // الرصيد الفعلي عند الإغلاق
+    public decimal? ExpectedBalance { get; set; }       // الرصيد الدفتري المتوقع
+    public decimal? Difference { get; set; }            // العجز / الزيادة
+    public string? DifferenceNotes { get; set; }        // ملاحظات العجز
+
+    // الحالة
+    public PosSessionStatus Status { get; set; }        // Open, SoftClosed, HardClosed
+    public bool IsSynced { get; set; }                  // هل تمت المزامنة؟
+    public DateTime? SyncedAt { get; set; }
+
+    // القيد المحاسبي المجمع
+    public int? JournalEntryId { get; set; }
+    public JournalEntry? JournalEntry { get; set; }
+
+    public ICollection<PosOrder> Orders { get; set; }
+    public ICollection<PosCashMovement> CashMovements { get; set; }
+}
+```
+
+##### PosOrder — الفاتورة (رأس الطلب)
+```csharp
+public class PosOrder : AuditableEntity
+{
+    public string OrderNumber { get; set; }             // رقم فريد
+    public int SessionId { get; set; }
+    public PosSession Session { get; set; }
+
+    // العميل (اختياري)
+    public int? CustomerId { get; set; }
+    public Customer? Customer { get; set; }
+
+    // التاريخ والوقت
+    public DateTime OrderDate { get; set; }
+
+    // المبالغ
+    public decimal SubTotal { get; set; }               // الإجمالي قبل الضريبة والخصم
+    public decimal DiscountAmount { get; set; }         // قيمة الخصم الإجمالي
+    public decimal DiscountPercentage { get; set; }     // نسبة الخصم على الفاتورة
+    public decimal TaxableAmount { get; set; }          // المبلغ الخاضع للضريبة
+    public decimal TaxAmount { get; set; }              // قيمة الضريبة
+    public decimal TotalAmount { get; set; }            // الإجمالي النهائي
+    public decimal PaidAmount { get; set; }             // المبلغ المدفوع
+    public decimal ChangeAmount { get; set; }           // الباقي (الفكة)
+    public decimal RemainingAmount { get; set; }        // المبلغ المتبقي (للآجل)
+
+    // الحالة والنوع
+    public PosOrderStatus Status { get; set; }          // Draft, Completed, Refunded, PartiallyRefunded, Cancelled
+    public PosOrderType Type { get; set; }              // Sale, Refund, CreditSale
+
+    // مرجع المرتجع
+    public int? OriginalOrderId { get; set; }           // الفاتورة الأصلية (في حالة المرتجع)
+    public PosOrder? OriginalOrder { get; set; }
+
+    // المزامنة
+    public string? LocalId { get; set; }                // المعرف المحلي (للأوفلاين)
+    public bool IsSynced { get; set; }
+    public DateTime? SyncedAt { get; set; }
+
+    // ملاحظات
+    public string? Notes { get; set; }
+
+    public ICollection<PosOrderLine> Lines { get; set; }
+    public ICollection<PosPayment> Payments { get; set; }
+    public ICollection<PosOrder> RefundOrders { get; set; }
+}
+```
+
+##### PosOrderLine — بنود الفاتورة
+```csharp
+public class PosOrderLine : BaseEntity
+{
+    public int OrderId { get; set; }
+    public PosOrder Order { get; set; }
+    public int ItemId { get; set; }
+    public Item Item { get; set; }
+
+    public string ItemNameAr { get; set; }              // نسخة ثابتة من اسم المنتج
+    public string? ItemBarcode { get; set; }            // الباركود المستخدم
+
+    public decimal Quantity { get; set; }
+    public int UnitOfMeasureId { get; set; }
+    public UnitOfMeasure UnitOfMeasure { get; set; }
+    public decimal UnitPrice { get; set; }              // سعر الوحدة
+    public decimal UnitCost { get; set; }               // تكلفة الوحدة (WAC)
+
+    public decimal DiscountPercentage { get; set; }     // نسبة الخصم على البند
+    public decimal DiscountAmount { get; set; }         // قيمة الخصم
+    public decimal TaxAmount { get; set; }              // الضريبة
+    public decimal LineTotal { get; set; }              // الإجمالي النهائي للبند
+
+    public int LineOrder { get; set; }                  // ترتيب البند
+    public string? Notes { get; set; }
+
+    // مرجع المرتجع
+    public int? OriginalLineId { get; set; }            // البند الأصلي (في حالة المرتجع)
+    public decimal? ReturnedQuantity { get; set; }      // الكمية المرتجعة من هذا البند
+}
+```
+
+##### PosPayment — المدفوعات (يدعم السداد المتعدد)
+```csharp
+public class PosPayment : AuditableEntity
+{
+    public int OrderId { get; set; }
+    public PosOrder Order { get; set; }
+    public int PaymentMethodId { get; set; }
+    public PaymentMethod PaymentMethod { get; set; }
+
+    public decimal Amount { get; set; }                 // المبلغ المدفوع
+    public DateTime PaymentDate { get; set; }
+    public string? Reference { get; set; }              // رقم العملية / المرجع
+
+    public PosPaymentType Type { get; set; }            // Payment, Refund, DebtCollection
+    public string? Notes { get; set; }
+
+    // للدفعات غير المخصصة (تحصيل ديون)
+    public bool IsUnallocated { get; set; }
+    public bool IsAllocated { get; set; }               // هل تم تخصيصها من المحاسب؟
+}
+```
+
+##### PosCashMovement — حركات الخزينة
+```csharp
+public class PosCashMovement : AuditableEntity
+{
+    public int SessionId { get; set; }
+    public PosSession Session { get; set; }
+
+    public PosCashMovementType Type { get; set; }       // CashIn, CashOut, CashDrop, PettyCash
+    public decimal Amount { get; set; }
+    public string Reason { get; set; }
+    public string? Reference { get; set; }
+    public string? Notes { get; set; }
+    public DateTime MovementDate { get; set; }
+
+    // الموظف المسؤول
+    public int PerformedByUserId { get; set; }
+    public AppUser PerformedByUser { get; set; }
+}
+```
+
+#### 1.3 التعدادات (Enums)
+##### `ERPSystem.Domain/Enums/POS/`
+```csharp
+public enum PriceListType { Fixed, Dynamic }
+
+public enum PaymentMethodType { Cash, BankCard, BankTransfer, Credit, Other }
+
+public enum PosSessionStatus { Open, SoftClosed, HardClosed }
+
+public enum PosOrderStatus { Draft, Completed, Refunded, PartiallyRefunded, Cancelled }
+
+public enum PosOrderType { Sale, Refund, CreditSale }
+
+public enum PosPaymentType { Payment, Refund, DebtCollection }
+
+public enum PosCashMovementType { CashIn, CashOut, CashDrop, PettyCash }
+
+public enum PrinterType { Browser, EscPos58mm, EscPos80mm }  // أنواع الطابعات المدعومة
+```
+
+#### 1.4 مخطط العلاقات (ERD)
+```mermaid
+erDiagram
+    PosConfig ||--o{ PosSession : "has sessions"
+    PosConfig ||--o{ PosConfigPaymentMethod : "has payment methods"
+    PosConfig }o--|| Warehouse : "linked to warehouse"
+    PosConfig }o--|| PriceList : "default price list"
+    PosConfig }o--|| Account : "revenue account"
+    PosConfig }o--|| Account : "COGS account"
+
+    PosSession ||--o{ PosOrder : "contains orders"
+    PosSession ||--o{ PosCashMovement : "cash movements"
+    PosSession }o--o| JournalEntry : "closing journal entry"
+    PosSession }o--|| AppUser : "opened by"
+
+    PosOrder ||--o{ PosOrderLine : "has lines"
+    PosOrder ||--o{ PosPayment : "has payments"
+    PosOrder }o--o| Customer : "sold to"
+    PosOrder }o--o| PosOrder : "refund of original"
+
+    PosOrderLine }o--|| Item : "product"
+    PosOrderLine }o--|| UnitOfMeasure : "unit"
+
+    PosPayment }o--|| PaymentMethod : "paid via"
+
+    PosConfigPaymentMethod }o--|| PaymentMethod : "method"
+
+    PosConfig ||--o{ PosConfigWarehouse : "allowed warehouses"
+    PosConfigWarehouse }o--|| Warehouse : "warehouse"
+
+    PriceList ||--o{ PriceListItem : "has items"
+    PriceListItem }o--|| Item : "for item"
+
+    PaymentMethod }o--o| Account : "linked account"
+    PaymentMethod }o--o| Bank : "linked bank"
+    PaymentMethod }o--o| Safe : "linked safe"
+```
+
+#### المخرجات — ملفات المرحلة 1
+
+##### المجال (Domain)
+| الملف | الحالة | المسار |
+|-------|--------|--------|
+| PriceList.cs | [NEW] | `Entities/Inventory/` |
+| PriceListItem.cs | [NEW] | `Entities/Inventory/` |
+| PaymentMethod.cs | [NEW] | `Entities/` |
+| PosConfig.cs | [NEW] | `Entities/POS/` |
+| PosConfigPaymentMethod.cs | [NEW] | `Entities/POS/` |
+| PosSession.cs | [NEW] | `Entities/POS/` |
+| PosOrder.cs | [NEW] | `Entities/POS/` |
+| PosOrderLine.cs | [NEW] | `Entities/POS/` |
+| PosPayment.cs | [NEW] | `Entities/POS/` |
+| PosCashMovement.cs | [NEW] | `Entities/POS/` |
+| PosConfigWarehouse.cs | [NEW] | `Entities/POS/` |
+
+##### التعدادات (Enums)
+| الملف | الحالة | المسار |
+|-------|--------|--------|
+| PriceListType.cs | [NEW] | `Enums/` |
+| PaymentMethodType.cs | [NEW] | `Enums/` |
+| PosSessionStatus.cs | [NEW] | `Enums/POS/` |
+| PosOrderStatus.cs | [NEW] | `Enums/POS/` |
+| PosOrderType.cs | [NEW] | `Enums/POS/` |
+| PosPaymentType.cs | [NEW] | `Enums/POS/` |
+| PosCashMovementType.cs | [NEW] | `Enums/POS/` |
+| PrinterType.cs | [NEW] | `Enums/POS/` |
+
+##### البنية التحتية (Infrastructure) — تكوينات EF Core
+| الملف | الحالة | المسار |
+|-------|--------|--------|
+| PriceListConfiguration.cs | [NEW] | `Data/Configurations/Inventory/` |
+| PriceListItemConfiguration.cs | [NEW] | `Data/Configurations/Inventory/` |
+| PaymentMethodConfiguration.cs | [NEW] | `Data/Configurations/` |
+| PosConfigConfiguration.cs | [NEW] | `Data/Configurations/POS/` |
+| PosSessionConfiguration.cs | [NEW] | `Data/Configurations/POS/` |
+| PosOrderConfiguration.cs | [NEW] | `Data/Configurations/POS/` |
+| PosPaymentConfiguration.cs | [NEW] | `Data/Configurations/POS/` |
+| PosCashMovementConfiguration.cs | [NEW] | `Data/Configurations/POS/` |
+| ERPDbContext.cs | [MODIFY] | إضافة DbSets الجديدة |
+| IERPDbContext.cs | [MODIFY] | إضافة DbSets الجديدة |
+| DbInitializer.cs | [MODIFY] | بيانات أولية لطرق الدفع والأذونات |
+
+### المرحلة 2: طبقة التطبيق (Application Layer — CQRS)
+بناء أوامر واستعلامات MediatR لجميع عمليات POS مع التحقق من الصحة والتحويل.
+
+#### 2.1 هيكل المجلدات
+```
+ERPSystem.Application/
+├── POS/
+│   ├── DTOs/
+│   │   ├── PosConfigDto.cs
+│   │   ├── PosSessionDto.cs
+│   │   ├── PosOrderDto.cs
+│   │   ├── PosOrderLineDto.cs
+│   │   ├── PosPaymentDto.cs
+│   │   ├── PosCashMovementDto.cs
+│   │   ├── PosSessionSummaryDto.cs        # Z-Report
+│   │   ├── PosDashboardDto.cs             # لوحة بيانات POS
+│   │   └── CreatePosOrderRequest.cs       # طلب إنشاء فاتورة
+│   │
+│   ├── Commands/
+│   │   ├── Config/
+│   │   │   ├── CreatePosConfig.cs
+│   │   │   └── UpdatePosConfig.cs
+│   │   ├── Sessions/
+│   │   │   ├── OpenSession.cs
+│   │   │   ├── SoftCloseSession.cs        # إغلاق محلي
+│   │   │   └── HardCloseSession.cs        # إغلاق مركزي + قيد محاسبي
+│   │   ├── Orders/
+│   │   │   ├── CreateOrder.cs             # إنشاء فاتورة بيع
+│   │   │   ├── CreateRefundOrder.cs       # فاتورة مرتجع
+│   │   │   ├── CancelOrder.cs
+│   │   │   └── SyncOfflineOrders.cs       # مزامنة الفواتير المعلقة
+│   │   ├── Payments/
+│   │   │   ├── ProcessPayment.cs          # معالجة الدفع المتعدد
+│   │   │   └── CollectDebt.cs             # تحصيل دين (دفعة غير مخصصة)
+│   │   └── Cash/
+│   │       ├── RecordCashMovement.cs      # إضافة/سحب نقدي
+│   │       └── RecordCashDrop.cs          # توريد نقدية
+│   │
+│   ├── Queries/
+│   │   ├── GetPosConfig.cs
+│   │   ├── GetAllPosConfigs.cs
+│   │   ├── GetActiveSession.cs
+│   │   ├── GetSessionSummary.cs           # Z-Report
+│   │   ├── GetSessionOrders.cs
+│   │   ├── GetOrderDetails.cs
+│   │   ├── SearchOrders.cs                # بحث بالرقم/العميل/التاريخ
+│   │   ├── GetPosProducts.cs              # منتجات للشاشة (مع أسعار وأرصدة)
+│   │   └── GetPosDashboard.cs            # إحصائيات
+│   │
+│   └── Validators/
+│       ├── CreateOrderValidator.cs
+│       ├── ProcessPaymentValidator.cs
+│       ├── OpenSessionValidator.cs
+│       └── SoftCloseSessionValidator.cs
+│
+├── PriceLists/
+│   ├── DTOs/
+│   │   ├── PriceListDto.cs
+│   │   └── PriceListItemDto.cs
+│   ├── Commands/
+│   │   ├── CreatePriceList.cs
+│   │   ├── UpdatePriceList.cs
+│   │   ├── SetPriceListItems.cs
+│   │   └── DeletePriceList.cs
+│   └── Queries/
+│       ├── GetAllPriceLists.cs
+│       ├── GetPriceList.cs
+│       └── GetItemPrice.cs               # حساب السعر حسب القائمة
+│
+└── PaymentMethods/
+    ├── DTOs/
+    │   └── PaymentMethodDto.cs
+    ├── Commands/
+    │   ├── CreatePaymentMethod.cs
+    │   └── UpdatePaymentMethod.cs
+    └── Queries/
+        └── GetAllPaymentMethods.cs
+```
+
+#### 2.2 المنطق التجاري الحرج (Core Business Logic)
+
+##### إنشاء الفاتورة (`CreateOrder`)
+```
+1. التحقق من وجود جلسة مفتوحة
+2. التحقق من أرصدة المنتجات (أو تجاوزها إذا AllowNegativeInventory)
+3. حساب الأسعار من قائمة الأسعار (العميل أولاً → الافتراضية)
+4. حجز مؤقت للمخزون (Reservation) → تحديث ReservedQuantity في ItemWarehouseBalance
+5. حساب الضريبة والخصومات
+6. إنشاء PosOrder + PosOrderLines
+```
+
+##### معالجة الدفع (`ProcessPayment`)
+```
+1. التحقق من أن المبلغ المدفوع ≥ الإجمالي (أو السماح بالآجل إذا مفعّل + عميل محدد)
+2. إنشاء سجلات PosPayment (واحد أو أكثر = سداد متعدد)
+3. في حالة البيع الآجل: لا تحقق من حد ائتماني — فقط التأكد من اختيار عميل
+4. تحويل الحجز المؤقت إلى خصم نهائي → تحديث Quantity في ItemWarehouseBalance
+5. تحديث حالة الفاتورة إلى Completed
+6. إنشاء InventoryMovement من نوع GoodsIssue (مبيعات)
+```
+
+##### الإغلاق المركزي (`HardCloseSession`)
+```
+1. حساب ملخص الوردية:
+   - إجمالي المبيعات النقدية
+   - إجمالي مبيعات البطاقات (مفصلة بالبنك)
+   - إجمالي البيع الآجل
+   - إجمالي المرتجعات
+   - إجمالي المصروفات النثرية
+   - إجمالي تحصيل الديون
+   - التوريدات النقدية
+2. إنشاء القيد المحاسبي المجمع (Compound Journal Entry):
+   مدين:
+     - حساب الصندوق (النقدي الصافي)
+     - حسابات البنوك المعلقة (البطاقات)
+     - ذمم العملاء (الآجل)
+   دائن:
+     - إيرادات المبيعات
+     - حساب الضريبة
+3. قيد التكلفة:
+   مدين: تكلفة البضاعة المباعة (COGS)
+   دائن: المخزون
+4. تحديث حالة الجلسة إلى HardClosed
+```
+
+### المرحلة 3: طبقة API
+إنشاء نقاط نهاية RESTful API ونقاط مزامنة خاصة بالـ Offline.
+
+#### 3.1 المتحكمات (Controllers)
+##### `ERPSystem.API/Controllers/POS/`
+
+| المتحكم | نقاط النهاية الرئيسية |
+|---------|---------------------|
+| **PosConfigsController** | `GET /api/pos/configs` · `GET /api/pos/configs/{id}` · `POST /api/pos/configs` · `PUT /api/pos/configs/{id}` |
+| **PosSessionsController** | `POST /api/pos/sessions/open` · `POST /api/pos/sessions/{id}/soft-close` · `POST /api/pos/sessions/{id}/hard-close` · `GET /api/pos/sessions/{id}/summary` |
+| **PosOrdersController** | `POST /api/pos/orders` · `POST /api/pos/orders/{id}/refund` · `POST /api/pos/orders/{id}/cancel` · `GET /api/pos/orders/{id}` · `GET /api/pos/orders/search` |
+| **PosPaymentsController** | `POST /api/pos/orders/{orderId}/payments` · `POST /api/pos/payments/collect-debt` |
+| **PosCashController** | `POST /api/pos/sessions/{id}/cash-movements` · `POST /api/pos/sessions/{id}/cash-drop` |
+| **PosSyncController** | `POST /api/pos/sync/orders` (مزامنة مجمعة) · `GET /api/pos/sync/products` (لقطة المنتجات) · `GET /api/pos/sync/customers` (لقطة العملاء) |
+| **PosDashboardController** | `GET /api/pos/dashboard` · `GET /api/pos/reports/z-report/{sessionId}` |
+
+##### `ERPSystem.API/Controllers/PriceListsController.cs`
+| نقطة النهاية | الوصف |
+|-------------|-------|
+| `GET /api/price-lists` | جميع قوائم الأسعار |
+| `GET /api/price-lists/{id}` | قائمة بالتفاصيل والأصناف |
+| `POST /api/price-lists` | إنشاء قائمة جديدة |
+| `PUT /api/price-lists/{id}` | تعديل قائمة |
+| `PUT /api/price-lists/{id}/items` | تحديث أصناف القائمة |
+
+##### `ERPSystem.API/Controllers/PaymentMethodsController.cs`
+| نقطة النهاية | الوصف |
+|-------------|-------|
+| `GET /api/payment-methods` | جميع طرق الدفع |
+| `POST /api/payment-methods` | إنشاء طريقة دفع |
+| `PUT /api/payment-methods/{id}` | تعديل طريقة دفع |
+
+#### 3.2 الصلاحيات (Permissions)
+```csharp
+// أذونات POS الجديدة
+"POS.View"                  // عرض إعدادات POS
+"POS.Manage"                // إدارة إعدادات POS
+"POS.Session.Open"          // فتح وردية
+"POS.Session.Close"         // إغلاق وردية
+"POS.Order.Create"          // إنشاء فاتورة بيع
+"POS.Order.Refund"          // إنشاء مرتجع
+"POS.Order.Cancel"          // إلغاء فاتورة
+"POS.Order.Discount"        // منح خصومات
+"POS.Cash.Movement"         // حركات نقدية
+"POS.Cash.Drop"             // توريد نقدية
+"POS.Report.View"           // عرض التقارير
+"POS.Debt.Collect"          // تحصيل ديون
+"POS.CreditSale"            // بيع آجل
+
+// أذونات قوائم الأسعار
+"PriceLists.View"
+"PriceLists.Manage"
+
+// أذونات طرق الدفع
+"PaymentMethods.View"
+"PaymentMethods.Manage"
+```
+
+### المرحلة 4: البنية التحتية للعمل دون اتصال (Offline Infrastructure)
+تمكين POS من العمل بدون اتصال بالإنترنت مع مزامنة تلقائية عند عودة الاتصال.
+
+#### 4.1 خدمات JavaScript Interop
+
+##### `wwwroot/js/pos-indexeddb.js` — تخزين محلي
+```
+المسؤوليات:
+- إنشاء قاعدة بيانات IndexedDB محلية (POS_LocalDB)
+- تخزين لقطة المنتجات (الأسعار، الأرصدة، الباركودات)
+- تخزين لقطة العملاء (الاسم، الهاتف، الحساب)
+- تخزين الفواتير المعلقة (Pending Orders)
+- تخزين حركات الخزينة المعلقة
+- قراءة/كتابة/حذف البيانات المحلية
+
+Object Stores:
+  - products: { id, itemCode, nameAr, barcode, price, stock, categoryId, uomId }
+  - customers: { id, code, nameAr, phone, accountId }
+  - pendingOrders: { localId, orderData, createdAt, syncStatus }
+  - pendingCashMovements: { localId, movementData, createdAt }
+  - sessionState: { configId, sessionId, openingBalance, cashBalance }
+  - syncMeta: { lastSyncTime, productsVersion, customersVersion }
+```
+
+##### `wwwroot/js/pos-sync.js` — المزامنة
+```
+المسؤوليات:
+- فحص حالة الاتصال (navigator.onLine)
+- مزامنة فورية في الخلفية (Background Sync API)
+- مزامنة مجمعة يدوية (Batch Upload)
+- تحديث اللقطة المحلية عند الاتصال
+- معالجة التعارضات (Conflict Resolution)
+- تسجيل Service Worker للعمل الخلفي
+```
+
+##### `wwwroot/js/pos-hardware.js` — الأجهزة
+```
+المسؤوليات:
+- طباعة الإيصال — دعم أنواع متعددة:
+  * طباعة المتصفح (window.print) — للطابعات العادية
+  * Raw ESC/POS عبر WebUSB — للطابعات الحرارية 58mm و 80mm
+  * طباعة عبر خادم طباعة محلي (Print Server) كخيار متقدم
+- فتح درج النقدية (ESC/POS command)
+- صوت التنبيه (Beep on scan)
+- اكتشاف الطابعات المتصلة تلقائياً
+```
+
+##### `wwwroot/js/pos-backup.js` — النسخ الاحتياطي
+```
+المسؤوليات:
+- تصدير JSON مشفر تلقائياً عند الإغلاق بدون اتصال
+- Persistent Storage API لمنع حذف البيانات
+- استعادة البيانات من ملف احتياطي
+```
+
+#### 4.2 خدمات Blazor (C# Interop Wrappers)
+| الملف | المسؤولية |
+|-------|-----------|
+| `Services/POS/PosLocalStorageService.cs` | غلاف C# لـ IndexedDB JS interop |
+| `Services/POS/PosSyncService.cs` | إدارة المزامنة والحالة |
+| `Services/POS/PosHardwareService.cs` | التحكم بالطابعة والدرج |
+| `Services/POS/PosApiService.cs` | استدعاءات API (HTTP client) |
+| `Services/POS/PosOfflineService.cs` | المنطق التجاري للعمل دون اتصال |
+
+### المرحلة 5: واجهات المستخدم (Blazor UI)
+بناء شاشات POS سريعة وعملية مع دعم اللمس والعمل دون اتصال.
+
+#### 5.1 شاشة البيع الرئيسية
+##### `Pages/POS/PosTerminal.razor` — الشاشة الرئيسية
+```
+التخطيط (Layout):
+┌────────────────────────────────────────────────────┐
+│  شريط علوي: [اسم الكاشير] [الوردية] [حالة الاتصال]│
+├──────────────────────┬─────────────────────────────┤
+│                      │                             │
+│   شبكة المنتجات     │      السلة (Cart)           │
+│   (Product Grid)     │                             │
+│                      │  ┌─────────────────────┐    │
+│  ┌───┐ ┌───┐ ┌───┐  │  │ منتج 1   3×10 = 30 │    │
+│  │   │ │   │ │   │  │  │ منتج 2   1×25 = 25 │    │
+│  └───┘ └───┘ └───┘  │  │ منتج 3   2×15 = 30 │    │
+│                      │  └─────────────────────┘    │
+│  ┌───┐ ┌───┐ ┌───┐  │                             │
+│  │   │ │   │ │   │  │  المجموع:          85.00    │
+│  └───┘ └───┘ └───┘  │  الخصم:           -5.00    │
+│                      │  الضريبة:          0.00    │
+│  [بحث / باركود]     │  ─────────────────────     │
+│  [التصنيفات]        │  الإجمالي:         80.00    │
+│                      │                             │
+│                      │  [اختيار عميل]    [خصم]    │
+│                      │  [الدفع]  [تعليق] [إلغاء]  │
+└──────────────────────┴─────────────────────────────┘
+```
+**الميزات:**
+- بحث بالباركود (مسح أو إدخال يدوي)
+- بحث بالاسم أو الكود
+- شبكة منتجات مع صور مصغرة
+- فلترة بالتصنيف
+- تعديل الكمية والسعر والخصم مباشرة
+- اختيار عميل سريع
+- أزرار اختصار للعمليات الشائعة
+
+#### 5.2 نافذة الدفع
+##### `Pages/POS/Dialogs/PaymentDialog.razor`
+```
+┌─────────────────────────────────────┐
+│         شاشة الدفع                 │
+│                                     │
+│  الإجمالي المطلوب:     80.00 د.ل   │
+│  ─────────────────────────────      │
+│                                     │
+│  ┌────────┐ ┌────────┐ ┌────────┐  │
+│  │  نقدي  │ │  فيزا  │ │  آجل   │  │
+│  └────────┘ └────────┘ └────────┘  │
+│                                     │
+│  ┌──────────────────────────────┐   │
+│  │ المبلغ: [        80.00    ] │   │
+│  │ المرجع: [                 ] │   │
+│  └──────────────────────────────┘   │
+│                                     │
+│  المدفوعات:                         │
+│  ├─ نقدي:    50.00                  │
+│  ├─ فيزا:    30.00  (ref: 1234)     │
+│  │                                  │
+│  المتبقي:     0.00                  │
+│  الباقي:      0.00                  │
+│                                     │
+│      [إتمام الدفع]   [إلغاء]       │
+└─────────────────────────────────────┘
+```
+**الميزات:**
+- سداد متعدد (Split Payment)
+- لوحة أرقام للإدخال السريع
+- حساب الباقي تلقائياً
+- البيع الآجل بدون حد ائتماني (يتطلب اختيار عميل فقط)
+- طباعة الإيصال تلقائياً بعد الدفع (حسب نوع الطابعة المضبوط)
+
+#### 5.3 شاشات إدارية أخرى
+
+| الشاشة | المسار | الوصف |
+|--------|--------|-------|
+| PosTerminal.razor | `/pos` | شاشة البيع الرئيسية |
+| PosSessionOpen.razor | `/pos/open-session` | فتح وردية جديدة |
+| PosSessionClose.razor | `/pos/close-session` | إغلاق الوردية (جرد الدرج) |
+| PosOrders.razor | `/pos/orders` | سجل الفواتير |
+| PosRefund.razor | `/pos/refund` | شاشة المرتجعات |
+| PosConfigs.razor | `/pos/admin/configs` | إدارة نقاط البيع |
+| PosConfigForm.razor | `/pos/admin/configs/{id}` | نموذج إعدادات نقطة البيع |
+| PosSessions.razor | `/pos/admin/sessions` | سجل الورديات |
+| PosZReport.razor | `/pos/reports/z-report/{id}` | تقرير Z (ملخص الوردية) |
+| PriceListsPage.razor | `/inventory/price-lists` | إدارة قوائم الأسعار |
+| PriceListForm.razor | `/inventory/price-lists/{id}` | نموذج قائمة الأسعار |
+| PaymentMethodsPage.razor | `/settings/payment-methods` | إدارة طرق الدفع |
+
+#### 5.4 المكونات المشتركة (Dialogs & Components)
+
+| المكون | الوصف |
+|--------|-------|
+| Dialogs/QuickCustomerDialog.razor | إضافة عميل سريعة (هاتف + اسم فقط) |
+| Dialogs/PaymentDialog.razor | نافذة الدفع المتعدد |
+| Dialogs/RefundDialog.razor | نافذة اختيار بنود المرتجع |
+| Dialogs/CashMovementDialog.razor | نافذة حركة نقدية |
+| Dialogs/CashDropDialog.razor | نافذة توريد نقدية |
+| Dialogs/DebtCollectionDialog.razor | نافذة تحصيل ديون |
+| Dialogs/DiscountDialog.razor | نافذة الخصم (بند أو فاتورة) |
+| Components/ProductGrid.razor | شبكة المنتجات (بحث + فلترة) |
+| Components/CartPanel.razor | لوحة السلة |
+| Components/CartItem.razor | بند السلة |
+| Components/NumPad.razor | لوحة أرقام للشاشات اللمسية |
+| Components/ConnectionStatus.razor | مؤشر حالة الاتصال |
+| Components/PosTopBar.razor | الشريط العلوي لـ POS |
+
+#### 5.5 تخطيط POS مخصص
+##### `Layout/PosLayout.razor`
+تخطيط منفصل عن `MainLayout` بدون الشريط الجانبي — شاشة كاملة مُحسنة للبيع:
+- لا يوجد sidebar أو navigation
+- شريط علوي مصغر مع معلومات الوردية
+- تحسين للشاشات اللمسية (touch-friendly)
+- ألوان ومقاسات خطوط أكبر
+
+### المرحلة 6: التكامل والتوجيه المحاسبي
+
+#### 6.1 التكامل مع المخازن
+```
+عند إتمام فاتورة بيع:
+1. إنشاء InventoryMovement (نوع: GoodsIssue, سبب: مبيعات POS)
+2. خصم الكمية من ItemWarehouseBalance.Quantity
+3. تحديث ItemWarehouseBalance.AverageCost و TotalValue
+4. في حالة الأوفلاين: تأجيل حركة المخزون حتى المزامنة
+
+عند مرتجع:
+1. إنشاء InventoryMovement (نوع: SalesReturn)
+2. إضافة الكمية إلى ItemWarehouseBalance
+```
+
+#### 6.2 التكامل مع المحاسبة
+```
+عند HardCloseSession:
+═══════════════════════════════════════════════════
+القيد المجمع - وردية POS #{SessionNumber}
+═══════════════════════════════════════════════════
+
+مدين:
+  ├─ حساب الصندوق (Safe)           xxx  (صافي النقدي)
+  ├─ حساب بنك فيزا المعلق          xxx  (مبيعات البطاقات)
+  ├─ حساب بنك مدى المعلق           xxx
+  └─ ذمم مدينة - عملاء              xxx  (البيع الآجل)
+
+دائن:
+  ├─ إيرادات المبيعات               xxx
+  └─ ضريبة القيمة المضافة           xxx  (إن وجدت)
+
+─────────────────────────────────────────────────
+قيد التكلفة (منفصل):
+─────────────────────────────────────────────────
+
+مدين:
+  └─ تكلفة البضاعة المباعة (COGS)   xxx
+
+دائن:
+  └─ المخزون                        xxx
+═══════════════════════════════════════════════════
+```
+
+#### 6.3 التكامل مع CRM (العملاء)
+```
+- اختيار العميل → تطبيق قائمة أسعار POS الافتراضية
+- البيع الآجل → يتطلب اختيار عميل فقط (لا حد ائتماني)
+- المبلغ المتبقي يُرحّل لحساب العميل المحاسبي (Customer.AccountId)
+- إضافة عميل سريعة → إنشاء Customer مبسط (هاتف + اسم) → مزامنة لاحقة
+- تحصيل ديون → PosPayment(IsUnallocated=true) → ترحيل لحساب العميل
+```
+
+---
+
+### خطة التحقق (Verification Plan)
+
+#### اختبارات آلية
+```bash
+# بناء المشروع بنجاح
+dotnet build ERPSystem.API/ERPSystem.API.csproj
+
+# تطبيق Migration جديد
+dotnet ef migrations add AddPosModule --project ERPSystem.Infrastructure --startup-project ERPSystem.API
+
+# تحديث قاعدة البيانات
+dotnet ef database update --project ERPSystem.Infrastructure --startup-project ERPSystem.API
+
+# تشغيل الخادم والعميل
+dotnet run --project ERPSystem.API
+```
+
+#### تحقق يدوي
+1. **دورة حياة كاملة**: فتح وردية → بيع → مرتجع → إغلاق → التحقق من القيد المحاسبي
+2. **سداد متعدد**: فاتورة بدفع نقدي + بطاقة
+3. **بيع آجل**: اختيار عميل → بيع آجل بدون حد ائتماني → التحقق من ترحيل الرصيد لحساب العميل
+4. **العمل بدون اتصال**: قطع الإنترنت → إنشاء فواتير → إعادة الاتصال → مزامنة
+5. **Z-Report**: مطابقة الأرقام في تقرير الوردية مع الحركات الفعلية
+6. **الأداء**: تحميل 1000+ منتج في الشاشة بسرعة
+
+---
+
+### ملخص الحجم التقديري
+
+| العنصر | العدد |
+|--------|-------|
+| كيانات جديدة (Domain) | 11 (+ PosConfigWarehouse) |
+| تعدادات جديدة (Enums) | 8 (+ PrinterType) |
+| تعديلات على كيانات قائمة | 2 (ERPDbContext, IERPDbContext) |
+| تكوينات EF Core | 8 |
+| أوامر CQRS (Commands) | ~14 |
+| استعلامات CQRS (Queries) | ~10 |
+| متحكمات API | 7 |
+| صفحات Blazor | 12 |
+| مكونات/حوارات | 13 |
+| ملفات JavaScript | 4 |
+| خدمات Blazor | 5 |
+| أذونات جديدة | 16 |
+| **الإجمالي التقريبي** | **~109 ملف** |

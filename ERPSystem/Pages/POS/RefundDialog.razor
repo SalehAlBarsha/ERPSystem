@@ -1,0 +1,285 @@
+@inject ERPSystem.Services.PosApiService ApiService
+@inject ERPSystem.Services.PosSyncService SyncService
+@inject ISnackbar Snackbar
+
+<MudDialog Style="background-color: #111827; color: #f8fafc; direction: rtl; min-width: 550px;">
+    <TitleContent>
+        <MudText Typo="Typo.h6" Class="bold font-cairo" Style="color: #60a5fa;">عمليات مرتجعات المبيعات</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_originalOrder == null)
+        {
+            <!-- خطوة البحث عن الفاتورة -->
+            <MudForm @ref="_searchForm" @bind-IsValid="_isSearchValid">
+                <MudText Typo="Typo.body2" Class="font-cairo mb-3" Style="color: #94a3b8;">يرجى إدخال رقم الفاتورة الأصلية للبحث عنها والتحقق من صلاحية الإرجاع.</MudText>
+                <MudTextField @bind-Value="_searchOrderNumber" 
+                              Label="رقم الفاتورة (مثال: ORD-...)" 
+                              Required="true" 
+                              RequiredError="رقم الفاتورة مطلوب للبحث" 
+                              Variant="Variant.Outlined" 
+                              Margin="Margin.Dense" 
+                              Class="font-cairo mb-4" />
+                
+                <MudButton Variant="Variant.Filled" 
+                           Color="Color.Info" 
+                           StartIcon="@Icons.Material.Filled.Search" 
+                           Class="bold font-cairo" 
+                           Style="width: 100%; background-color: #3b82f6; color: #fff;"
+                           Disabled="!_isSearchValid || _searching"
+                           OnClick="SearchOrder">
+                    @(_searching ? "جاري البحث والتحقق..." : "بحث عن الفاتورة")
+                </MudButton>
+            </MudForm>
+        }
+        else
+        {
+            <!-- خطوة اختيار المنتجات وطريقة الرد -->
+            <MudText Typo="Typo.subtitle2" Class="bold font-cairo" Style="color: #60a5fa;">الفاتورة المكتشفة: @_originalOrder.OrderNumber</MudText>
+            <MudText Typo="Typo.caption" Class="font-cairo" Style="color: #94a3b8;">التاريخ: @_originalOrder.OrderDate.ToString("yyyy-MM-dd HH:mm") | العميل: @(_originalOrder.CustomerName ?? "زبون نقدي")</MudText>
+            
+            <MudDivider Class="my-3" Style="background-color: #334155;" />
+
+            <MudText Typo="Typo.body2" Class="bold font-cairo mb-2" Style="color: #f8fafc;">العناصر المتاحة للإرجاع:</MudText>
+            <div style="max-height: 200px; overflow-y: auto;">
+                @foreach (var line in _refundItems)
+                {
+                    <div class="d-flex align-center justify-space-between mb-3 p-2 rounded" style="background-color: #1f2937;">
+                        <div style="width: 50%;">
+                            <MudText Typo="Typo.body2" Class="bold font-cairo">@line.ItemNameAr</MudText>
+                            <MudText Typo="Typo.caption" Style="color: #94a3b8;">
+                                تم الشراء: @line.OriginalQty | المرتجع سابقاً: @line.ReturnedQty
+                            </MudText>
+                        </div>
+                        <div style="width: 20%; text-align: center;">
+                            <MudText Typo="Typo.body2" Style="color: #10b981;">@line.UnitPrice.ToString("N2") د.ل</MudText>
+                        </div>
+                        <div style="width: 30%;">
+                            <MudNumericField @bind-Value="line.RefundQty" 
+                                             Label="الكمية المرتجعة" 
+                                             Min="0m" 
+                                             Max="line.MaxRefundableQty" 
+                                             Variant="Variant.Outlined" 
+                                             Margin="Margin.Dense" 
+                                             Class="font-cairo" />
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <MudDivider Class="my-3" Style="background-color: #334155;" />
+
+            <MudGrid>
+                <!-- طريقة رد الأموال -->
+                <MudItem xs="6">
+                    <MudSelect @bind-Value="_paymentMethodId" 
+                               Label="طريقة رد المبلغ" 
+                               Variant="Variant.Outlined" 
+                               Margin="Margin.Dense" 
+                               Class="font-cairo">
+                        @foreach (var pm in AllowedPaymentMethods.Where(p => p.PaymentMethodCode != "CREDIT"))
+                        {
+                            <MudSelectItem Value="pm.PaymentMethodId">@pm.PaymentMethodName</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="6">
+                    <MudTextField Label="إجمالي مبلغ الرد" 
+                                  Value="@RefundTotal.ToString("N2")" 
+                                  ReadOnly="true" 
+                                  Suffix="د.ل"
+                                  Variant="Variant.Outlined" 
+                                  Margin="Margin.Dense" 
+                                  Class="font-cairo bold" 
+                                  Style="color: #f87171;" />
+                </MudItem>
+            </MudGrid>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Class="font-cairo" Style="color: #94a3b8;">إلغاء</MudButton>
+        @if (_originalOrder != null)
+        {
+            <MudButton Color="Color.Error" 
+                       Variant="Variant.Filled" 
+                       Disabled="RefundTotal <= 0 || _submitting" 
+                       OnClick="SubmitRefund" 
+                       Class="bold font-cairo mr-2" 
+                       Style="background-color: #ef4444; color: #fff;">
+                @(_submitting ? "جاري تنفيذ المرتجع..." : "تأكيد وإرجاع الفاتورة")
+            </MudButton>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = null!;
+    [Parameter] public int SessionId { get; set; }
+    [Parameter] public List<PosConfigPaymentMethodDto> AllowedPaymentMethods { get; set; } = new();
+
+    private MudForm _searchForm = null!;
+    private bool _isSearchValid;
+    private bool _searching;
+    private bool _submitting;
+
+    private string _searchOrderNumber = string.Empty;
+    private PosOrderDto? _originalOrder;
+    private List<RefundLineInput> _refundItems = new();
+    private int _paymentMethodId;
+
+    // حساب المبلغ الإجمالي للمرتجع بناء على الكميات المختارة
+    private decimal RefundTotal => _refundItems.Sum(i => i.RefundQty * i.UnitPrice);
+
+    protected override void OnInitialized()
+    {
+        if (AllowedPaymentMethods.Any())
+        {
+            var defaultPm = AllowedPaymentMethods.FirstOrDefault(p => p.IsDefault) ?? AllowedPaymentMethods.First();
+            _paymentMethodId = defaultPm.PaymentMethodId;
+        }
+    }
+
+    private async Task SearchOrder()
+    {
+        await _searchForm.Validate();
+        if (!_isSearchValid) return;
+
+        if (!SyncService.IsOnline)
+        {
+            Snackbar.Add("يجب أن تكون متصلاً بالإنترنت لتتمكن من البحث عن الفواتير الأصلية وتنفيذ المرتجعات.", Severity.Warning);
+            return;
+        }
+
+        _searching = true;
+        try
+        {
+            // جلب تفاصيل الفاتورة عبر رقمها
+            var order = await ApiService.GetSessionOrdersAsync(0); // Dummy fallback call
+            // سنبحث عن الفاتورة المحددة بدقة
+            _originalOrder = await GetOrderDetailsDirectlyAsync(_searchOrderNumber);
+
+            if (_originalOrder == null)
+            {
+                Snackbar.Add("الفاتورة غير موجودة أو ليست مكتملة.", Severity.Error);
+                return;
+            }
+
+            // التحضير لبنود الإرجاع
+            _refundItems = _originalOrder.Lines.Select(l => new RefundLineInput
+            {
+                LineId = l.Id,
+                ItemId = l.ItemId,
+                ItemNameAr = l.ItemNameAr,
+                UnitPrice = l.UnitPrice,
+                UnitCost = l.UnitCost,
+                OriginalQty = l.Quantity,
+                ReturnedQty = l.ReturnedQuantity ?? 0m,
+                UnitOfMeasureId = l.UnitOfMeasureId
+            }).Where(i => i.MaxRefundableQty > 0).ToList();
+
+            if (!_refundItems.Any())
+            {
+                Snackbar.Add("هذه الفاتورة تم إرجاع جميع عناصرها بالفعل.", Severity.Warning);
+                _originalOrder = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"حدث خطأ أثناء البحث عن الفاتورة: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _searching = false;
+        }
+    }
+
+    // جلب الفاتورة عن طريق HttpClient مباشر
+    [Inject] private HttpClient Http { get; set; } = null!;
+    private async Task<PosOrderDto?> GetOrderDetailsDirectlyAsync(string number)
+    {
+        try
+        {
+            return await Http.GetFromJsonAsync<PosOrderDto>($"api/PosOrders/number/{number}");
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task SubmitRefund()
+    {
+        if (_originalOrder == null || RefundTotal <= 0) return;
+
+        _submitting = true;
+        try
+        {
+            // صياغة أمر إنشاء المرتجع
+            var cmd = new CreateRefundOrderCommand
+            {
+                SessionId = SessionId,
+                OriginalOrderId = _originalOrder.Id,
+                OrderDate = DateTime.UtcNow,
+                SubTotal = _refundItems.Sum(i => i.RefundQty * i.UnitPrice),
+                DiscountAmount = 0, // لا خصومات إضافية على المرتجع
+                DiscountPercentage = 0,
+                TaxAmount = 0, // الضرائب محسوبة داخلياً
+                TotalAmount = RefundTotal,
+                PaidAmount = RefundTotal,
+                ChangeAmount = 0,
+                Notes = $"مرتجع فاتورة نقاط البيع رقم {_originalOrder.OrderNumber}",
+                Lines = _refundItems.Where(i => i.RefundQty > 0).Select(i => new CreatePosOrderLineRequest
+                {
+                    ItemId = i.ItemId,
+                    ItemNameAr = i.ItemNameAr,
+                    Quantity = i.RefundQty,
+                    UnitPrice = i.UnitPrice,
+                    UnitCost = i.UnitCost,
+                    UnitOfMeasureId = i.UnitOfMeasureId,
+                    LineTotal = i.RefundQty * i.UnitPrice
+                }).ToList(),
+                Payments = new List<CreatePosPaymentRequest>
+                {
+                    new CreatePosPaymentRequest
+                    {
+                        PaymentMethodId = _paymentMethodId,
+                        Amount = RefundTotal,
+                        Type = ERPSystem.Domain.POS.Enums.PosPaymentType.Refund
+                    }
+                }
+            };
+
+            var refundDto = await ApiService.CreateRefundOrderAsync(cmd);
+            if (refundDto != null)
+            {
+                Snackbar.Add($"تم إرجاع الفاتورة بنجاح. رقم المرتجع: {refundDto.OrderNumber}", Severity.Success);
+                MudDialog.Close(DialogResult.Ok(refundDto));
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"فشل تنفيذ المرتجع: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _submitting = false;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    // كلاس مساعد لأسطر الإرجاع
+    private class RefundLineInput
+    {
+        public int LineId { get; set; }
+        public int ItemId { get; set; }
+        public string ItemNameAr { get; set; } = string.Empty;
+        public decimal UnitPrice { get; set; }
+        public decimal UnitCost { get; set; }
+        public decimal OriginalQty { get; set; }
+        public decimal ReturnedQty { get; set; }
+        public int UnitOfMeasureId { get; set; }
+
+        public decimal MaxRefundableQty => OriginalQty - ReturnedQty;
+        public decimal RefundQty { get; set; }
+    }
+}

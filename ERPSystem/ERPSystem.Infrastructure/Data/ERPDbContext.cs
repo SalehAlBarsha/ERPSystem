@@ -5,6 +5,7 @@ using ERPSystem.Domain.Identity.Entities;
 using ERPSystem.Domain.Inventory.Entities;
 using ERPSystem.Domain.System.Entities;
 using ERPSystem.Domain.Procurement.Entities;
+using ERPSystem.Domain.POS.Entities;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Linq;
@@ -83,6 +84,23 @@ public class ERPDbContext : DbContext, IERPDbContext
     public DbSet<ItemBatchBalance> ItemBatchBalances => Set<ItemBatchBalance>();
     public DbSet<ItemSerial> ItemSerials => Set<ItemSerial>();
     public DbSet<InventoryMovementLineSerial> InventoryMovementLineSerials => Set<InventoryMovementLineSerial>();
+
+    // PriceList DbSets
+    public DbSet<PriceList> PriceLists => Set<PriceList>();
+    public DbSet<PriceListItem> PriceListItems => Set<PriceListItem>();
+
+    // PaymentMethod DbSets
+    public DbSet<PaymentMethod> PaymentMethods => Set<PaymentMethod>();
+
+    // POS DbSets
+    public DbSet<PosConfig> PosConfigs => Set<PosConfig>();
+    public DbSet<PosConfigWarehouse> PosConfigWarehouses => Set<PosConfigWarehouse>();
+    public DbSet<PosConfigPaymentMethod> PosConfigPaymentMethods => Set<PosConfigPaymentMethod>();
+    public DbSet<PosSession> PosSessions => Set<PosSession>();
+    public DbSet<PosOrder> PosOrders => Set<PosOrder>();
+    public DbSet<PosOrderLine> PosOrderLines => Set<PosOrderLine>();
+    public DbSet<PosPayment> PosPayments => Set<PosPayment>();
+    public DbSet<PosCashMovement> PosCashMovements => Set<PosCashMovement>();
 
     // Procurement DbSets
     public DbSet<PurchaseRequest> PurchaseRequests => Set<PurchaseRequest>();

@@ -1,0 +1,177 @@
+@inject ERPSystem.Services.PosApiService ApiService
+@inject ERPSystem.Services.PosOfflineService OfflineService
+@inject ERPSystem.Services.PosSyncService SyncService
+@inject ISnackbar Snackbar
+
+<MudDialog Style="background-color: #111827; color: #f8fafc; direction: rtl; min-width: 450px;">
+    <TitleContent>
+        <MudText Typo="Typo.h6" Class="bold font-cairo" Style="color: #60a5fa;">تحصيل مديونية عميل (ذمة)</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="_form" @bind-IsValid="_isValid">
+            <MudGrid>
+                <MudItem xs="12">
+                    <MudAutocomplete T="ERPSystem.Application.Accounting.Customers.CustomerDto"
+                                     @bind-Value="_selectedCustomer"
+                                     SearchFunc="@SearchCustomers"
+                                     Label="بحث واختيار العميل"
+                                     ToStringFunc="@(c => c == null ? "" : $"{c.NameAr} - {c.Phone}")"
+                                     Variant="Variant.Outlined"
+                                     Margin="Margin.Dense"
+                                     Required="true"
+                                     RequiredError="يجب اختيار العميل"
+                                     Class="font-cairo" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudSelect @bind-Value="_paymentMethodId" 
+                               Label="طريقة التحصيل" 
+                               Variant="Variant.Outlined" 
+                               Margin="Margin.Dense" 
+                               Class="font-cairo">
+                        @foreach (var pm in _allowedPaymentMethods)
+                        {
+                            <MudSelectItem Value="pm.PaymentMethodId">@pm.PaymentMethodName</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudNumericField @bind-Value="_amount" 
+                                     Label="المبلغ المدفوع (د.ل)" 
+                                     Min="0.01m" 
+                                     Required="true" 
+                                     RequiredError="المبلغ مطلوب" 
+                                     Variant="Variant.Outlined" 
+                                     Margin="Margin.Dense" 
+                                     Class="font-cairo" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_reference" 
+                                  Label="رقم العملية / المرجع" 
+                                  Variant="Variant.Outlined" 
+                                  Margin="Margin.Dense" 
+                                  Class="font-cairo" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_notes" 
+                                  Label="ملاحظات التحصيل" 
+                                  Lines="2" 
+                                  Variant="Variant.Outlined" 
+                                  Margin="Margin.Dense" 
+                                  Class="font-cairo" />
+                </MudItem>
+            </MudGrid>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Class="font-cairo" Style="color: #94a3b8;">إلغاء</MudButton>
+        <MudButton Color="Color.Success" 
+                   Variant="Variant.Filled" 
+                   Disabled="!_isValid || _submitting" 
+                   OnClick="Submit" 
+                   Class="bold font-cairo mr-2" 
+                   Style="background-color: #10b981; color: #fff;">
+            @(_submitting ? "جاري تسجيل المقبوضات..." : "تأكيد التحصيل")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = null!;
+    [Parameter] public int SessionId { get; set; }
+    [Parameter] public List<PosConfigPaymentMethodDto> AllowedPaymentMethods { get; set; } = new();
+
+    private MudForm _form = null!;
+    private bool _isValid;
+    private bool _submitting;
+
+    private ERPSystem.Application.Accounting.Customers.CustomerDto? _selectedCustomer;
+    private List<ERPSystem.Application.Accounting.Customers.CustomerDto> _customers = new();
+    private List<PosConfigPaymentMethodDto> _allowedPaymentMethods = new();
+    
+    private int _paymentMethodId;
+    private decimal _amount;
+    private string? _reference;
+    private string? _notes;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // تصفية طرق الدفع لاستثناء الآجل (Credit) لأنه لا يمكن التحصيل بوسيلة دفع آجلة
+        _allowedPaymentMethods = AllowedPaymentMethods
+            .Where(pm => pm.PaymentMethodCode != "CREDIT")
+            .ToList();
+
+        if (_allowedPaymentMethods.Any())
+        {
+            var cashPm = _allowedPaymentMethods.FirstOrDefault(pm => pm.IsDefault) ?? _allowedPaymentMethods.First();
+            _paymentMethodId = cashPm.PaymentMethodId;
+        }
+
+        // تحميل قائمة العملاء من الكاش
+        try
+        {
+            _customers = await OfflineService.GetCustomersCatalogAsync();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading customers in debt collection dialog: {ex.Message}");
+        }
+    }
+
+    private Task<IEnumerable<ERPSystem.Application.Accounting.Customers.CustomerDto>> SearchCustomers(string value, CancellationToken token)
+    {
+        if (string.IsNullOrEmpty(value))
+            return Task.FromResult<IEnumerable<ERPSystem.Application.Accounting.Customers.CustomerDto>>(_customers.Take(10));
+
+        var term = value.Trim().ToLower();
+        var result = _customers
+            .Where(c => c.NameAr.ToLower().Contains(term) || 
+                         c.Code.ToLower().Contains(term) || 
+                         (c.Phone != null && c.Phone.Contains(term)))
+            .Take(15);
+
+        return Task.FromResult(result);
+    }
+
+    private async Task Submit()
+    {
+        await _form.Validate();
+        if (!_isValid || _selectedCustomer == null) return;
+
+        if (!SyncService.IsOnline)
+        {
+            Snackbar.Add("تسوية مديونيات العملاء تتطلب اتصالاً مباشراً بالإنترنت لتوزيع المبالغ محاسبياً.", Severity.Warning);
+            return;
+        }
+
+        _submitting = true;
+        try
+        {
+            var cmd = new ERPSystem.Application.POS.Commands.CollectDebtCommand
+            {
+                SessionId = SessionId,
+                CustomerId = _selectedCustomer.Id,
+                PaymentMethodId = _paymentMethodId,
+                Amount = _amount,
+                Reference = _reference,
+                Notes = _notes
+            };
+
+            var success = await ApiService.CollectDebtAsync(cmd);
+            if (success)
+            {
+                Snackbar.Add("تم تسجيل التحصيل وتحديث أرصدة العملاء بنجاح.", Severity.Success);
+                MudDialog.Close(DialogResult.Ok(true));
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ أثناء تسجيل التحصيل: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _submitting = false;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

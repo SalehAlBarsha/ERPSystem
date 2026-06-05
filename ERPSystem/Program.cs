@@ -21,6 +21,14 @@ builder.Services.AddScoped(sp => sp.GetRequiredService<IHttpClientFactory>().Cre
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<AuthenticationStateProvider, CustomAuthStateProvider>();
 builder.Services.AddScoped<ERPSystem.Services.Procurement.IProcurementService, ERPSystem.Services.Procurement.ProcurementService>();
+
+// Register POS Services
+builder.Services.AddScoped<PosLocalStorageService>();
+builder.Services.AddScoped<PosHardwareService>();
+builder.Services.AddScoped<PosApiService>();
+builder.Services.AddScoped<PosSyncService>();
+builder.Services.AddScoped<PosOfflineService>();
+
 builder.Services.AddAuthorizationCore();
 
 // Register Custom Authorization Providers

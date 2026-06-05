@@ -1,0 +1,181 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using ERPSystem.Application.POS.DTOs;
+using ERPSystem.Application.POS.Commands;
+using ERPSystem.Application.Accounting.Customers;
+using ERPSystem.Domain.POS.Enums;
+
+namespace ERPSystem.Services;
+
+public class PosOfflineService
+{
+    private readonly PosApiService _api;
+    private readonly PosLocalStorageService _local;
+    private readonly PosSyncService _sync;
+
+    public PosOfflineService(PosApiService api, PosLocalStorageService local, PosSyncService sync)
+    {
+        _api = api;
+        _local = local;
+        _sync = sync;
+    }
+
+    // 1. جلب كتالوج المنتجات مع دعم الكاش المحلي
+    public async Task<List<PosProductDto>> GetProductsCatalogAsync(int configId, bool forceRefresh = false)
+    {
+        if (_sync.IsOnline && forceRefresh)
+        {
+            try
+            {
+                var catalog = await _api.GetCatalogAsync(configId);
+                await _local.SaveProductsAsync(catalog);
+                return catalog;
+            }
+            catch
+            {
+                // تجاوز الخطأ واستخدم الكاش المحلي عند فشل السيرفر
+            }
+        }
+
+        var localCatalog = await _local.GetProductsAsync();
+        if ((localCatalog == null || !localCatalog.Any()) && _sync.IsOnline)
+        {
+            try
+            {
+                var catalog = await _api.GetCatalogAsync(configId);
+                await _local.SaveProductsAsync(catalog);
+                return catalog;
+            }
+            catch
+            {
+                // تجاهل
+            }
+        }
+
+        return localCatalog ?? new List<PosProductDto>();
+    }
+
+    // 2. جلب قائمة العملاء مع دعم الكاش المحلي
+    public async Task<List<CustomerDto>> GetCustomersCatalogAsync(bool forceRefresh = false)
+    {
+        if (_sync.IsOnline && forceRefresh)
+        {
+            try
+            {
+                var customers = await _api.GetCustomersAsync();
+                await _local.SaveCustomersAsync(customers);
+                return customers;
+            }
+            catch
+            {
+                // تجاوز الخطأ واستخدم الكاش المحلي
+            }
+        }
+
+        var localCustomers = await _local.GetCustomersAsync();
+        if ((localCustomers == null || !localCustomers.Any()) && _sync.IsOnline)
+        {
+            try
+            {
+                var customers = await _api.GetCustomersAsync();
+                await _local.SaveCustomersAsync(customers);
+                return customers;
+            }
+            catch
+            {
+                // تجاهل
+            }
+        }
+
+        return localCustomers ?? new List<CustomerDto>();
+    }
+
+    // 3. إرسال الفاتورة مع التبديل التلقائي للأوفلاين عند الانقطاع
+    public async Task<PosOrderDto> SubmitOrderAsync(CreateOrderCommand command)
+    {
+        if (string.IsNullOrEmpty(command.LocalId))
+        {
+            command.LocalId = Guid.NewGuid().ToString();
+        }
+
+        if (_sync.IsOnline)
+        {
+            try
+            {
+                var dto = await _api.CreateOrderAsync(command);
+                if (dto != null) return dto;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Direct order submission failed. Falling back to offline. Error: {ex.Message}");
+            }
+        }
+
+        // أوفلاين: حفظ محلي في IndexedDB وإرجاع فاتورة وهمية مكتملة للواجهة لتطبع وتمرر العميل
+        await _local.SaveOfflineOrderAsync(command);
+
+        // محاكاة كائن PosOrderDto لتسهيل الطباعة والاستلام بالكاشير
+        return new PosOrderDto
+        {
+            Id = 0, // 0 يعني مخزنة محلياً أوفلاين
+            OrderNumber = $"OFF-{DateTime.Now:yyyyMMddHHmm}-{command.LocalId.Substring(0, 4).ToUpper()}",
+            SessionId = command.SessionId,
+            OrderDate = command.OrderDate == default ? DateTime.Now : command.OrderDate,
+            SubTotal = command.SubTotal,
+            DiscountAmount = command.DiscountAmount,
+            DiscountPercentage = command.DiscountPercentage,
+            TaxableAmount = command.SubTotal - command.DiscountAmount,
+            TaxAmount = command.TaxAmount,
+            TotalAmount = command.TotalAmount,
+            PaidAmount = command.PaidAmount,
+            ChangeAmount = command.ChangeAmount,
+            RemainingAmount = command.RemainingAmount,
+            Status = PosOrderStatus.Completed,
+            Type = command.Type,
+            LocalId = command.LocalId,
+            IsSynced = false,
+            Notes = command.Notes,
+            Lines = command.Lines.Select((l, idx) => new PosOrderLineDto
+            {
+                Id = 0,
+                ItemId = l.ItemId,
+                ItemNameAr = l.ItemNameAr,
+                ItemBarcode = l.ItemBarcode,
+                Quantity = l.Quantity,
+                UnitOfMeasureId = l.UnitOfMeasureId,
+                UnitPrice = l.UnitPrice,
+                UnitCost = l.UnitCost,
+                DiscountPercentage = l.DiscountPercentage,
+                DiscountAmount = l.DiscountAmount,
+                TaxAmount = l.TaxAmount,
+                LineTotal = l.LineTotal,
+                LineOrder = l.LineOrder > 0 ? l.LineOrder : idx + 1,
+                Notes = l.Notes
+            }).ToList(),
+            Payments = command.Payments.Select(p => new PosPaymentDto
+            {
+                Id = 0,
+                PaymentMethodId = p.PaymentMethodId,
+                Amount = p.Amount,
+                Reference = p.Reference,
+                Type = p.Type,
+                Notes = p.Notes,
+                PaymentDate = DateTime.Now
+            }).ToList()
+        };
+    }
+
+    // 4. إرسال المرتجع (يتطلب أونلاين فقط للتدقيق)
+    public async Task<PosOrderDto> SubmitRefundOrderAsync(CreateRefundOrderCommand command)
+    {
+        if (!_sync.IsOnline)
+        {
+            throw new InvalidOperationException("عمليات إرجاع الفواتير تتطلب اتصالاً نشطاً بالشبكة للتحقق من الفاتورة الأصلية ومطابقتها.");
+        }
+
+        var result = await _api.CreateRefundOrderAsync(command);
+        return result ?? throw new Exception("فشل السيرفر في تنفيذ عملية المرتجع.");
+    }
+}

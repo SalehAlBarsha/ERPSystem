@@ -1,0 +1,149 @@
+@inject ERPSystem.Services.PosApiService ApiService
+@inject ERPSystem.Services.PosSyncService SyncService
+@inject ISnackbar Snackbar
+
+<MudDialog Style="background-color: #111827; color: #f8fafc; direction: rtl; min-width: 400px;">
+    <TitleContent>
+        <MudText Typo="Typo.h6" Class="bold font-cairo" Style="color: #60a5fa;">عمليات حركة الخزينة والعهد</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="_form" @bind-IsValid="_isValid">
+            <MudGrid>
+                <MudItem xs="12">
+                    <MudSelect @bind-Value="_type" 
+                               Label="نوع الحركة" 
+                               Variant="Variant.Outlined" 
+                               Margin="Margin.Dense" 
+                               Class="font-cairo">
+                        <MudSelectItem Value="ERPSystem.Domain.POS.Enums.PosCashMovementType.CashIn">إدخال عهدة نقدية (Cash In)</MudSelectItem>
+                        <MudSelectItem Value="ERPSystem.Domain.POS.Enums.PosCashMovementType.CashOut">مصروفات خارجية (Cash Out)</MudSelectItem>
+                        <MudSelectItem Value="ERPSystem.Domain.POS.Enums.PosCashMovementType.PettyCash">نثريات الكاشير (Petty Cash)</MudSelectItem>
+                        <MudSelectItem Value="ERPSystem.Domain.POS.Enums.PosCashMovementType.CashDrop">سحب وتوريد للخزنة الرئيسية (Cash Drop)</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudNumericField @bind-Value="_amount" 
+                                     Label="المبلغ (د.ل)" 
+                                     Min="0.01m" 
+                                     Required="true" 
+                                     RequiredError="المبلغ مطلوب" 
+                                     Variant="Variant.Outlined" 
+                                     Margin="Margin.Dense" 
+                                     Class="font-cairo" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="_reference" 
+                                  Label="رقم المرجع / السند" 
+                                  Variant="Variant.Outlined" 
+                                  Margin="Margin.Dense" 
+                                  Class="font-cairo" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_reason" 
+                                  Label="سبب الحركة / البيان" 
+                                  Required="true" 
+                                  RequiredError="السبب مطلوب" 
+                                  Variant="Variant.Outlined" 
+                                  Margin="Margin.Dense" 
+                                  Class="font-cairo" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_notes" 
+                                  Label="ملاحظات إضافية" 
+                                  Lines="2" 
+                                  Variant="Variant.Outlined" 
+                                  Margin="Margin.Dense" 
+                                  Class="font-cairo" />
+                </MudItem>
+            </MudGrid>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Class="font-cairo" Style="color: #94a3b8;">إلغاء</MudButton>
+        <MudButton Color="Color.Primary" 
+                   Variant="Variant.Filled" 
+                   Disabled="!_isValid || _submitting" 
+                   OnClick="Submit" 
+                   Class="bold font-cairo mr-2" 
+                   Style="background-color: #3b82f6; color: #fff;">
+            @(_submitting ? "جاري التسجيل..." : "تأكيد وتسجيل")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = null!;
+    [Parameter] public int SessionId { get; set; }
+
+    private MudForm _form = null!;
+    private bool _isValid;
+    private bool _submitting;
+
+    private ERPSystem.Domain.POS.Enums.PosCashMovementType _type = ERPSystem.Domain.POS.Enums.PosCashMovementType.CashOut;
+    private decimal _amount;
+    private string _reason = string.Empty;
+    private string? _reference;
+    private string? _notes;
+
+    private async Task Submit()
+    {
+        await _form.Validate();
+        if (!_isValid) return;
+
+        if (!SyncService.IsOnline)
+        {
+            Snackbar.Add("تسجيل حركات الخزينة يتطلب اتصالاً نشطاً بالشبكة لتحديث الأرصدة الفورية.", Severity.Warning);
+            return;
+        }
+
+        _submitting = true;
+        try
+        {
+            if (_type == ERPSystem.Domain.POS.Enums.PosCashMovementType.CashDrop)
+            {
+                var cmd = new ERPSystem.Application.POS.Commands.RecordCashDropCommand
+                {
+                    SessionId = SessionId,
+                    Amount = _amount,
+                    Reason = _reason,
+                    Reference = _reference,
+                    Notes = _notes
+                };
+                var result = await ApiService.RecordCashDropAsync(cmd);
+                if (result != null)
+                {
+                    Snackbar.Add("تم تسجيل توريد النقدية بنجاح.", Severity.Success);
+                    MudDialog.Close(DialogResult.Ok(true));
+                }
+            }
+            else
+            {
+                var cmd = new ERPSystem.Application.POS.Commands.RecordCashMovementCommand
+                {
+                    SessionId = SessionId,
+                    Type = _type,
+                    Amount = _amount,
+                    Reason = _reason,
+                    Reference = _reference,
+                    Notes = _notes
+                };
+                var result = await ApiService.RecordCashMovementAsync(cmd);
+                if (result != null)
+                {
+                    Snackbar.Add("تم تسجيل الحركة النقدية بنجاح.", Severity.Success);
+                    MudDialog.Close(DialogResult.Ok(true));
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ أثناء تسجيل الحركة: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _submitting = false;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

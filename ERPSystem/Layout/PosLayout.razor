@@ -1,0 +1,136 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject ERPSystem.Services.PosSyncService SyncService
+@inject ERPSystem.Services.PosHardwareService HardwareService
+@inject ERPSystem.Services.PosLocalStorageService LocalStorage
+@inject ISnackbar Snackbar
+@inject NavigationManager NavManager
+
+<MudThemeProvider Theme="_theme" />
+<MudRTLProvider RightToLeft="true">
+    <MudDialogProvider />
+    <MudSnackbarProvider />
+
+    <MudLayout>
+        <!-- شريط علوي مخصص لنقاط البيع -->
+        <MudAppBar Elevation="3" Dense="true" Class="pos-appbar" Style="background-color: #0f172a; color: #f8fafc;">
+            <MudIconButton Icon="@Icons.Material.Filled.Storefront" Color="Color.Inherit" Edge="Edge.Start" Class="mr-2" />
+            
+            <MudText Typo="Typo.h6" Class="bold font-cairo mr-3">محطة البيع السريعة</MudText>
+            
+            @if (_activeSession != null)
+            {
+                <MudChip T="string" Color="Color.Info" Size="Size.Small" Variant="Variant.Text" Class="ml-2 px-3 font-cairo" Style="color: #60a5fa; border: 1px solid #1e3a8a;">
+                    الوردية: @_activeSession.SessionNumber
+                </MudChip>
+                <MudChip T="string" Icon="@Icons.Material.Filled.Person" Color="Color.Default" Size="Size.Small" Variant="Variant.Text" Class="ml-2 font-cairo" Style="color: #94a3b8;">
+                    الكاشير: @_cashierName
+                </MudChip>
+            }
+
+            <MudSpacer />
+
+            <!-- حالة الاتصال بالشبكة -->
+            <MudTooltip Text="@(_isOnline ? "متصل بقاعدة البيانات الرئيسية" : "يعمل دون اتصال - يتم الحفظ محلياً")">
+                <MudChip T="string"
+                         Icon="@(_isOnline ? Icons.Material.Filled.Wifi : Icons.Material.Filled.WifiOff)" 
+                         Color="@(_isOnline ? Color.Success : Color.Error)" 
+                         Size="Size.Small" 
+                         Variant="Variant.Filled" 
+                         Class="ml-3 px-3 bold font-cairo">
+                    @(_isOnline ? "متصل أونلاين" : "أوفلاين (محلي)")
+                </MudChip>
+            </MudTooltip>
+
+            <!-- أزرار الاختصارات السريعة -->
+            <MudIconButton Icon="@Icons.Material.Filled.Lock" Color="Color.Inherit" Tooltip="فتح درج النقدية" OnClick="OpenCashDrawer" Class="mr-2" />
+            <MudIconButton Icon="@Icons.Material.Filled.Refresh" Color="Color.Inherit" Tooltip="تحديث البيانات يدوياً" OnClick="ForceRefreshCatalog" Class="mr-2" />
+            
+            <MudDivider Vertical="true" FlexItem="true" Class="mx-3" Style="border-color: #334155;" />
+
+            <!-- زر الخروج والعودة للـ ERP -->
+            <MudButton Variant="Variant.Outlined" 
+                       Color="Color.Error" 
+                       Size="Size.Small" 
+                       StartIcon="@Icons.Material.Filled.ExitToApp" 
+                       Class="bold font-cairo" 
+                       Style="border-color: #ef4444; color: #f87171;"
+                       OnClick="ExitToErp">
+                العودة للنظام
+            </MudButton>
+        </MudAppBar>
+
+        <!-- المحتوى الأساسي للشاشة -->
+        <MudMainContent Style="padding-top: 56px; height: 100vh; overflow: hidden; background-color: #0b0f19;">
+            @Body
+        </MudMainContent>
+    </MudLayout>
+</MudRTLProvider>
+
+@code {
+    private bool _isOnline = true;
+    private ERPSystem.Application.POS.DTOs.PosSessionDto? _activeSession;
+    private string _cashierName = string.Empty;
+
+    private MudTheme _theme = new MudTheme()
+    {
+        PaletteLight = new PaletteLight()
+        {
+            Primary = "#3b82f6", // أزرق ناصع
+            Secondary = "#10b981", // أخضر حيوي
+            Background = "#0b0f19", // خلفية داكنة جداً فخمة
+            Surface = "#111827", // أسطح داكنة
+            AppbarBackground = "#0f172a",
+            DrawerBackground = "#0f172a",
+            TextPrimary = "#f8fafc",
+            TextSecondary = "#94a3b8",
+            ActionDefault = "#94a3b8",
+            Divider = "#1e293b"
+        }
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        _isOnline = SyncService.IsOnline;
+        SyncService.ConnectionChanged += OnConnectionChanged;
+
+        // محاولة تحميل الجلسة الحالية المخزنة محلياً
+        _activeSession = await LocalStorage.GetSessionStateAsync();
+        if (_activeSession != null)
+        {
+            _cashierName = _activeSession.OpenedByUserName;
+        }
+    }
+
+    private void OnConnectionChanged(bool isOnline)
+    {
+        InvokeAsync(() =>
+        {
+            _isOnline = isOnline;
+            StateHasChanged();
+        });
+    }
+
+    private async Task OpenCashDrawer()
+    {
+        await HardwareService.OpenCashDrawerAsync();
+        Snackbar.Add("تم إرسال أمر فتح درج النقدية.", Severity.Info);
+    }
+
+    private void ForceRefreshCatalog()
+    {
+        // سنرسل حدثاً عبر الـ State أو نطلب من الصفحة التحديث
+        Snackbar.Add("جاري تحديث كتالوج المنتجات...", Severity.Info);
+        NavManager.NavigateTo(NavManager.Uri, forceLoad: true);
+    }
+
+    private void ExitToErp()
+    {
+        NavManager.NavigateTo("/");
+    }
+
+    public void Dispose()
+    {
+        SyncService.ConnectionChanged -= OnConnectionChanged;
+    }
+}

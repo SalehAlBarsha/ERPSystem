@@ -1,0 +1,760 @@
+@page "/pos"
+@layout ERPSystem.Layout.PosLayout
+@inject ERPSystem.Services.PosOfflineService OfflineService
+@inject ERPSystem.Services.PosLocalStorageService LocalStorage
+@inject ERPSystem.Services.PosApiService ApiService
+@inject ERPSystem.Services.PosSyncService SyncService
+@inject ERPSystem.Services.PosHardwareService HardwareService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+@inject NavigationManager NavManager
+
+@if (_activeSession == null)
+{
+    <!-- شاشة فتح الوردية إذا لم توجد جلسة مفتوحة -->
+    <div class="d-flex align-center justify-center" style="height: 80vh; direction: rtl;">
+        <MudCard Width="400px" Elevation="10" Style="background-color: #111827; border: 1px solid #1e3a8a; border-radius: 12px; color: #f8fafc; padding: 24px;">
+            <div class="text-center mb-4">
+                <MudIcon Icon="@Icons.Material.Filled.Storefront" Style="font-size: 48px; color: #60a5fa;" />
+                <MudText Typo="Typo.h5" Class="bold font-cairo mt-2" Style="color: #60a5fa;">فتح وردية مبيعات جديدة</MudText>
+                <MudText Typo="Typo.body2" Class="font-cairo" Style="color: #94a3b8;">يرجى تحديد نقطة البيع وإدخال رصيد العهدة الافتتاحي للبدء.</MudText>
+            </div>
+            
+            <MudForm @ref="_openForm" @bind-IsValid="_isOpenValid">
+                <MudSelect @bind-Value="_selectedConfigId" 
+                           Label="اختر نقطة البيع" 
+                           Required="true" 
+                           RequiredError="يجب اختيار نقطة البيع"
+                           Variant="Variant.Outlined" 
+                           Margin="Margin.Dense" 
+                           Class="font-cairo mb-4" 
+                           Style="color: #fff;">
+                    @foreach (var c in _posConfigs)
+                    {
+                        <MudSelectItem Value="c.Id">@c.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+
+                <MudNumericField @bind-Value="_openingBalance" 
+                                 Label="عهدة الصندوق الافتتاحية (د.ل)" 
+                                 Min="0m" 
+                                 Required="true" 
+                                 RequiredError="عهدة الصندوق مطلوبة"
+                                 Variant="Variant.Outlined" 
+                                 Margin="Margin.Dense" 
+                                 Class="font-cairo mb-6" />
+
+                <MudButton Variant="Variant.Filled" 
+                           Color="Color.Success" 
+                           FullWidth="true" 
+                           StartIcon="@Icons.Material.Filled.PlayArrow" 
+                           Class="bold font-cairo py-3" 
+                           Style="background-color: #10b981; color: #fff; border-radius: 8px;"
+                           Disabled="!_isOpenValid || _openingSession"
+                           OnClick="OpenSession">
+                    @(_openingSession ? "جاري تهيئة الوردية..." : "بدء وفتح الوردية")
+                </MudButton>
+            </MudForm>
+        </MudCard>
+    </div>
+}
+else
+{
+    <!-- شاشة البيع الرئيسية (PosTerminal) -->
+    <div class="d-flex flex-row" style="height: calc(100vh - 56px); overflow: hidden; direction: rtl;">
+        
+        <!-- القسم الأيمن: الكتالوج والبحث والتصنيفات (65% من العرض) -->
+        <div class="d-flex flex-column" style="width: 63%; border-left: 1px solid #1e293b; background-color: #0b0f19; padding: 12px; height: 100%;">
+            
+            <!-- شريط البحث والباركود السريع -->
+            <div class="d-flex align-center gap-2 mb-3">
+                <MudTextField @bind-Value="_searchTerm"
+                              Placeholder="ابحث باسم المنتج أو كوده..."
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              Adornment="Adornment.Start"
+                              AdornmentIcon="@Icons.Material.Filled.Search"
+                              OnKeyDown="HandleSearchKey"
+                              Class="font-cairo"
+                              Style="background-color: #111827;"
+                              Immediate="true" />
+
+                <MudTextField @ref="_barcodeInput"
+                              @bind-Value="_barcodeScanTerm"
+                              Placeholder="مسح باركود (قارئ باركود)..."
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              Adornment="Adornment.Start"
+                              AdornmentIcon="@Icons.Material.Filled.QrCodeScanner"
+                              OnKeyDown="HandleBarcodeKey"
+                              Class="font-cairo"
+                              Style="background-color: #111827; max-width: 200px;"
+                              Immediate="true" />
+            </div>
+
+            <!-- قائمة التصنيفات الأفقية -->
+            <div class="d-flex gap-2 overflow-x-auto pb-2 mb-3" style="white-space: nowrap; max-width: 100%;">
+                <MudChip T="string"
+                         Color="@(string.IsNullOrEmpty(_selectedCategory) ? Color.Primary : Color.Default)"
+                         Variant="Variant.Filled"
+                         Class="font-cairo bold"
+                         OnClick="@(() => SetCategory(null))">
+                    الكل
+                </MudChip>
+                @foreach (var cat in _categories)
+                {
+                    <MudChip T="string"
+                             Color="@(_selectedCategory == cat ? Color.Primary : Color.Default)"
+                             Variant="Variant.Filled"
+                             Class="font-cairo"
+                             OnClick="@(() => SetCategory(cat))">
+                        @cat
+                    </MudChip>
+                }
+            </div>
+
+            <!-- شبكة المنتجات -->
+            <div class="flex-grow-1 overflow-y-auto" style="height: 0;">
+                <MudGrid Spacing="2">
+                    @foreach (var p in FilteredProducts)
+                    {
+                        <MudItem xs="12" sm="4" md="3">
+                            <MudCard Elevation="4" 
+                                     Style="background-color: #111827; border: 1px solid #1e293b; border-radius: 8px; cursor: pointer; transition: 0.2s;"
+                                     Class="pos-product-card hover-glow"
+                                     @onclick="@(() => AddToCart(p))">
+                                <div style="padding: 12px; height: 110px;" class="d-flex flex-column justify-space-between">
+                                    <div>
+                                        <MudText Typo="Typo.body2" Class="bold font-cairo truncate-2" Style="color: #f8fafc; font-size: 13px;">@p.NameAr</MudText>
+                                        <MudText Typo="Typo.caption" Style="color: #64748b;">@p.ItemCode</MudText>
+                                    </div>
+                                    <div class="d-flex justify-space-between align-end">
+                                        <MudText Typo="Typo.subtitle2" Class="bold" Style="color: #60a5fa;">@p.UnitPrice.ToString("N2") د.ل</MudText>
+                                        <MudChip T="string" Size="Size.Small" 
+                                                 Color="@(p.AvailableQuantity > 0 ? Color.Success : Color.Error)" 
+                                                 Variant="Variant.Text" 
+                                                 Class="px-1"
+                                                 Style="font-size: 10px;">
+                                            رصيد: @p.AvailableQuantity.ToString("N0")
+                                        </MudChip>
+                                    </div>
+                                </div>
+                            </MudCard>
+                        </MudItem>
+                    }
+                </MudGrid>
+            </div>
+        </div>
+
+        <!-- القسم الأيسر: سلة المشتريات ومجموع الفاتورة والدفع (37% من العرض) -->
+        <div class="d-flex flex-column justify-space-between" style="width: 37%; background-color: #0f172a; padding: 12px; height: 100%;">
+            
+            <!-- اختيار العميل السريع -->
+            <div class="d-flex align-center gap-2 mb-3">
+                <MudAutocomplete T="ERPSystem.Application.Accounting.Customers.CustomerDto"
+                                 @bind-Value="_selectedCustomer"
+                                 SearchFunc="@SearchCustomers"
+                                 Label="بحث عن عميل"
+                                 ToStringFunc="@(c => c == null ? "" : $"{c.NameAr} - {c.Phone}")"
+                                 Variant="Variant.Outlined"
+                                 Margin="Margin.Dense"
+                                 Dense="true"
+                                 Class="font-cairo flex-grow-1"
+                                 Style="background-color: #111827;" />
+
+                <MudIconButton Icon="@Icons.Material.Filled.PersonAdd" 
+                               Variant="Variant.Filled" 
+                               Color="Color.Info" 
+                               Size="Size.Medium" 
+                               Style="border-radius: 8px;"
+                               OnClick="OpenQuickCustomerDialog" />
+            </div>
+
+            <!-- سلة المنتجات -->
+            <div class="flex-grow-1 overflow-y-auto mb-3" style="height: 0; background-color: #0b0f19; border: 1px solid #1e293b; border-radius: 8px;">
+                @if (!_cart.Any())
+                {
+                    <div class="d-flex flex-column align-center justify-center" style="height: 100%; color: #475569;">
+                        <MudIcon Icon="@Icons.Material.Filled.ShoppingCart" Style="font-size: 48px;" />
+                        <MudText Typo="Typo.body2" Class="font-cairo mt-2">السلة فارغة، أضف عناصر للبيع</MudText>
+                    </div>
+                }
+                else
+                {
+                    <table class="w-100 font-cairo" style="color: #f8fafc; border-collapse: collapse;">
+                        <thead>
+                            <tr style="border-bottom: 1px solid #1e293b; background-color: #111827;">
+                                <th class="p-2 text-right">الصنف</th>
+                                <th class="p-2 text-center" style="width: 25%;">الكمية</th>
+                                <th class="p-2 text-left" style="width: 25%;">المجموع</th>
+                                <th style="width: 10%;"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in _cart)
+                            {
+                                <tr style="border-bottom: 1px solid #1e293b;">
+                                    <td class="p-2 text-right">
+                                        <MudText Typo="Typo.body2" Class="bold truncate-1" Style="font-size: 12px;">@item.Name</MudText>
+                                        <MudText Typo="Typo.caption" Style="color: #64748b;">@item.UnitPrice.ToString("N2") د.ل</MudText>
+                                    </td>
+                                    <td class="p-2 text-center">
+                                        <div class="d-flex align-center justify-center gap-1">
+                                            <MudIconButton Icon="@Icons.Material.Filled.Remove" Size="Size.Small" OnClick="@(() => UpdateQuantity(item, -1))" Style="color: #f87171;" />
+                                            <span style="font-size: 13px; font-weight: bold; min-width: 20px;">@item.Quantity.ToString("N0")</span>
+                                            <MudIconButton Icon="@Icons.Material.Filled.Add" Size="Size.Small" OnClick="@(() => UpdateQuantity(item, 1))" Style="color: #34d399;" />
+                                        </div>
+                                    </td>
+                                    <td class="p-2 text-left bold" style="color: #60a5fa; font-size: 13px;">
+                                        @item.LineTotal.ToString("N2")
+                                    </td>
+                                    <td class="p-1 text-center">
+                                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => RemoveFromCart(item))" />
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+
+            <!-- إجمالي المطلوب ولوحة التحكم -->
+            <div class="p-3 rounded mb-3" style="background-color: #0b0f19; border: 1px solid #1e293b;">
+                <div class="d-flex justify-space-between mb-1">
+                    <MudText Typo="Typo.body2" Class="font-cairo" Style="color: #64748b;">الإجمالي قبل الخصم</MudText>
+                    <MudText Typo="Typo.body2" Class="bold">@CartSubTotal.ToString("N2") د.ل</MudText>
+                </div>
+                <div class="d-flex justify-space-between align-center mb-1">
+                    <MudText Typo="Typo.body2" Class="font-cairo" Style="color: #64748b;">الخصم الممنوح</MudText>
+                    <div class="d-flex align-center gap-1" style="max-width: 120px;">
+                        <MudNumericField @bind-Value="_discountValue" 
+                                         Min="0m" 
+                                         Variant="Variant.Text" 
+                                         Margin="Margin.Dense" 
+                                         Class="font-cairo bold"
+                                         OnBlur="RecalculateCartTotals" />
+                        <MudSelect @bind-Value="_discountType" 
+                                   Variant="Variant.Text" 
+                                   Margin="Margin.Dense" 
+                                   Class="font-cairo">
+                            <MudSelectItem Value="0">%</MudSelectItem>
+                            <MudSelectItem Value="1">د.ل</MudSelectItem>
+                        </MudSelect>
+                    </div>
+                </div>
+                <div class="d-flex justify-space-between mb-1">
+                    <MudText Typo="Typo.body2" Class="font-cairo" Style="color: #64748b;">ضريبة القيمة المضافة (@(_taxRate * 100)%)</MudText>
+                    <MudText Typo="Typo.body2" Class="bold">@CartTax.ToString("N2") د.ل</MudText>
+                </div>
+                <div class="d-flex justify-space-between align-center mt-2 pt-2" style="border-top: 1px dashed #1e293b;">
+                    <MudText Typo="Typo.subtitle1" Class="font-cairo bold" Style="color: #f8fafc;">إجمالي الحساب</MudText>
+                    <MudText Typo="Typo.h5" Class="bold" Style="color: #10b981;">@CartTotal.ToString("N2") د.ل</MudText>
+                </div>
+            </div>
+
+            <!-- أزرار الإجراءات وطلب الدفع -->
+            <MudGrid Spacing="1">
+                <MudItem xs="4">
+                    <MudButton Variant="Variant.Outlined" 
+                               Color="Color.Default" 
+                               FullWidth="true" 
+                               OnClick="OpenCashMovementDialog"
+                               Class="font-cairo py-2" 
+                               Style="border-color: #334155; color: #94a3b8; font-size: 11px;">
+                        حركة نقدية
+                    </MudButton>
+                </MudItem>
+                <MudItem xs="4">
+                    <MudButton Variant="Variant.Outlined" 
+                               Color="Color.Default" 
+                               FullWidth="true" 
+                               OnClick="OpenDebtCollectionDialog"
+                               Class="font-cairo py-2" 
+                               Style="border-color: #334155; color: #94a3b8; font-size: 11px;">
+                        تحصيل ذمة
+                    </MudButton>
+                </MudItem>
+                <MudItem xs="4">
+                    <MudButton Variant="Variant.Outlined" 
+                               Color="Color.Default" 
+                               FullWidth="true" 
+                               OnClick="OpenRefundDialog"
+                               Class="font-cairo py-2" 
+                               Style="border-color: #334155; color: #94a3b8; font-size: 11px;">
+                        مرتجع فاتورة
+                    </MudButton>
+                </MudItem>
+                
+                <MudItem xs="12">
+                    <MudButton Variant="Variant.Filled" 
+                               Color="Color.Success" 
+                               FullWidth="true" 
+                               StartIcon="@Icons.Material.Filled.Payment"
+                               OnClick="Checkout"
+                               Disabled="!_cart.Any()"
+                               Class="bold font-cairo py-3" 
+                               Style="background-color: #10b981; color: #fff; font-size: 15px; border-radius: 8px;">
+                        تأكيد ودفع الفاتورة
+                    </MudButton>
+                </MudItem>
+            </MudGrid>
+        </div>
+    </div>
+}
+
+@code {
+    private bool _isOpenValid;
+    private bool _openingSession;
+    private int _selectedConfigId;
+    private decimal _openingBalance = 100m; // قيمة افتراضية للعهدة
+    private MudForm _openForm = null!;
+
+    private string _searchTerm = string.Empty;
+    private string _barcodeScanTerm = string.Empty;
+    private MudTextField<string> _barcodeInput = null!;
+    private string? _selectedCategory;
+
+    private List<PosConfigDto> _posConfigs = new();
+    private PosConfigDto? _config;
+    private PosSessionDto? _activeSession;
+
+    private List<PosProductDto> _products = new();
+    private List<CustomerDto> _customers = new();
+    private List<string> _categories = new();
+    private List<CartItem> _cart = new();
+    private CustomerDto? _selectedCustomer;
+
+    private decimal _discountValue;
+    private int _discountType; // 0 = %, 1 = Fixed LYD
+    private decimal _taxRate;
+    private bool _taxInclusive;
+
+    // المجاميع
+    private decimal CartSubTotal => _cart.Sum(i => i.LineTotal);
+    private decimal DiscountAmount => _discountType == 0 ? (CartSubTotal * (_discountValue / 100m)) : _discountValue;
+    private decimal TaxableAmount => Math.Max(0, CartSubTotal - DiscountAmount);
+    private decimal CartTax => _taxInclusive ? 0m : (TaxableAmount * _taxRate);
+    private decimal CartTotal => TaxableAmount + CartTax;
+
+    // فلترة المنتجات حسب فئة الفلتر والبحث
+    private IEnumerable<PosProductDto> FilteredProducts
+    {
+        get
+        {
+            var query = _products.AsEnumerable();
+            if (!string.IsNullOrEmpty(_selectedCategory))
+            {
+                query = query.Where(p => p.CategoryName == _selectedCategory);
+            }
+            if (!string.IsNullOrEmpty(_searchTerm))
+            {
+                var term = _searchTerm.Trim().ToLower();
+                query = query.Where(p => p.NameAr.ToLower().Contains(term) || p.ItemCode.ToLower().Contains(term));
+            }
+            return query;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        // 1. جلب إعدادات نقاط البيع
+        try
+        {
+            _posConfigs = await ApiService.GetConfigsAsync();
+            if (_posConfigs.Any())
+            {
+                var master = _posConfigs.FirstOrDefault(c => c.IsMaster) ?? _posConfigs.First();
+                _selectedConfigId = master.Id;
+            }
+
+            // 2. التحقق من وجود جلسة مخزنة محلياً
+            await LocalStorage.InitializeAsync();
+            _activeSession = await LocalStorage.GetSessionStateAsync();
+            if (_activeSession != null)
+            {
+                await LoadSessionConfigAndCatalogAsync(_activeSession.PosConfigId);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"حدث خطأ أثناء تحميل التهيئة: {ex.Message}", Severity.Error);
+        }
+    }
+
+    // فتح الجلسة
+    private async Task OpenSession()
+    {
+        _openingSession = true;
+        try
+        {
+            if (!SyncService.IsOnline)
+            {
+                Snackbar.Add("يجب فتح الوردية أثناء الاتصال الفعال بالشبكة لتوثيق الجلسة.", Severity.Warning);
+                return;
+            }
+
+            var cmd = new OpenSessionCommand
+            {
+                PosConfigId = _selectedConfigId,
+                OpeningBalance = _openingBalance
+            };
+
+            var sessionId = await ApiService.OpenSessionAsync(cmd);
+            
+            // جلب تفاصيل الجلسة النشطة
+            _activeSession = await ApiService.GetActiveSessionAsync(_selectedConfigId);
+            if (_activeSession != null)
+            {
+                await LocalStorage.SaveSessionStateAsync(_activeSession);
+                await LoadSessionConfigAndCatalogAsync(_selectedConfigId);
+                Snackbar.Add($"تم فتح الوردية {_activeSession.SessionNumber} بنجاح.", Severity.Success);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"فشل فتح الوردية: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _openingSession = false;
+        }
+    }
+
+    private async Task LoadSessionConfigAndCatalogAsync(int configId)
+    {
+        // جلب الإعدادات المحددة
+        _config = await ApiService.GetConfigByIdAsync(configId);
+        if (_config != null)
+        {
+            _taxRate = _config.TaxRate;
+            _taxInclusive = _config.TaxInclusive;
+        }
+
+        // تحميل الكتالوج والعملاء
+        _products = await OfflineService.GetProductsCatalogAsync(configId);
+        _customers = await OfflineService.GetCustomersCatalogAsync();
+
+        // استخراج التصنيفات
+        _categories = _products
+            .Select(p => p.CategoryName)
+            .Where(name => !string.IsNullOrEmpty(name))
+            .Distinct()
+            .ToList();
+    }
+
+    private void SetCategory(string? cat) => _selectedCategory = cat;
+
+    // إضافة منتج للسلة
+    private void AddToCart(PosProductDto product)
+    {
+        var existing = _cart.FirstOrDefault(i => i.ItemId == product.Id);
+        if (existing != null)
+        {
+            existing.Quantity++;
+            existing.LineTotal = existing.Quantity * existing.UnitPrice;
+        }
+        else
+        {
+            _cart.Add(new CartItem
+            {
+                ItemId = product.Id,
+                Name = product.NameAr,
+                UnitPrice = product.UnitPrice,
+                Quantity = 1,
+                UnitOfMeasureId = product.PrimaryUOMId,
+                LineTotal = product.UnitPrice,
+                UnitCost = product.UnitPrice * 0.7m // افتراضي للتكلفة
+            });
+        }
+        RecalculateCartTotals();
+    }
+
+    private void UpdateQuantity(CartItem item, decimal qtyChange)
+    {
+        item.Quantity += qtyChange;
+        if (item.Quantity <= 0)
+        {
+            _cart.Remove(item);
+        }
+        else
+        {
+            item.LineTotal = item.Quantity * item.UnitPrice;
+        }
+        RecalculateCartTotals();
+    }
+
+    private void RemoveFromCart(CartItem item)
+    {
+        _cart.Remove(item);
+        RecalculateCartTotals();
+    }
+
+    private void RecalculateCartTotals()
+    {
+        StateHasChanged();
+    }
+
+    // إدارة قراء الباركود والبحث
+    private void HandleSearchKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            // عند الضغط على Enter، إذا كان هناك منتج وحيد مطابق، أضفه تلقائياً
+            var matched = FilteredProducts.ToList();
+            if (matched.Count == 1)
+            {
+                AddToCart(matched.First());
+                _searchTerm = string.Empty;
+            }
+        }
+    }
+
+    private void HandleBarcodeKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !string.IsNullOrEmpty(_barcodeScanTerm))
+        {
+            var barcode = _barcodeScanTerm.Trim();
+            var product = _products.FirstOrDefault(p => p.Barcode == barcode);
+            
+            if (product != null)
+            {
+                AddToCart(product);
+                Snackbar.Add($"تم إضافة {product.NameAr}", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add("المنتج غير موجود بالباركود المدخل.", Severity.Warning);
+            }
+            
+            _barcodeScanTerm = string.Empty;
+            _barcodeInput.FocusAsync();
+        }
+    }
+
+    // فتح نوافذ الحوارات المساعدة
+    private async Task OpenQuickCustomerDialog()
+    {
+        var dialog = await DialogService.ShowAsync<QuickCustomerDialog>("");
+        var result = await dialog.Result;
+        if (!result.Canceled && result.Data is CustomerDto customer)
+        {
+            _selectedCustomer = customer;
+            _customers = await OfflineService.GetCustomersCatalogAsync(true);
+            StateHasChanged();
+        }
+    }
+
+    private async Task OpenCashMovementDialog()
+    {
+        if (_activeSession == null) return;
+        var parameters = new DialogParameters { ["SessionId"] = _activeSession.Id };
+        await DialogService.ShowAsync<CashMovementDialog>("", parameters);
+    }
+
+    private async Task OpenDebtCollectionDialog()
+    {
+        if (_activeSession == null || _config == null) return;
+        var parameters = new DialogParameters 
+        { 
+            ["SessionId"] = _activeSession.Id,
+            ["AllowedPaymentMethods"] = _config.PaymentMethods
+        };
+        await DialogService.ShowAsync<DebtCollectionDialog>("", parameters);
+    }
+
+    private async Task OpenRefundDialog()
+    {
+        if (_activeSession == null || _config == null) return;
+        var parameters = new DialogParameters 
+        { 
+            ["SessionId"] = _activeSession.Id,
+            ["AllowedPaymentMethods"] = _config.PaymentMethods
+        };
+        await DialogService.ShowAsync<RefundDialog>("", parameters);
+    }
+
+    // إتمام ودفع الفاتورة
+    private async Task Checkout()
+    {
+        if (!_cart.Any() || _activeSession == null || _config == null) return;
+
+        var parameters = new DialogParameters
+        {
+            ["TotalAmount"] = CartTotal,
+            ["CustomerId"] = _selectedCustomer?.Id,
+            ["AllowedPaymentMethods"] = _config.PaymentMethods
+        };
+
+        var dialog = await DialogService.ShowAsync<PaymentDialog>("", parameters);
+        var result = await dialog.Result;
+
+        if (!result.Canceled && result.Data is PaymentDialog.PaymentResult payRes)
+        {
+            try
+            {
+                // بناء أمر الإرسال
+                var cmd = new CreateOrderCommand
+                {
+                    SessionId = _activeSession.Id,
+                    CustomerId = _selectedCustomer?.Id,
+                    OrderDate = DateTime.UtcNow,
+                    SubTotal = CartSubTotal,
+                    DiscountAmount = DiscountAmount,
+                    DiscountPercentage = _discountType == 0 ? _discountValue : 0m,
+                    TaxAmount = CartTax,
+                    TotalAmount = CartTotal,
+                    PaidAmount = payRes.PaidAmount,
+                    ChangeAmount = payRes.ChangeAmount,
+                    RemainingAmount = payRes.RemainingAmount,
+                    Type = payRes.RemainingAmount > 0 ? PosOrderType.CreditSale : PosOrderType.Sale,
+                    Lines = _cart.Select(i => new CreatePosOrderLineRequest
+                    {
+                        ItemId = i.ItemId,
+                        ItemNameAr = i.Name,
+                        Quantity = i.Quantity,
+                        UnitOfMeasureId = i.UnitOfMeasureId,
+                        UnitPrice = i.UnitPrice,
+                        UnitCost = i.UnitCost,
+                        LineTotal = i.LineTotal
+                    }).ToList(),
+                    Payments = payRes.Payments
+                };
+
+                // إتمام الطلب مع دعم الأوفلاين التلقائي
+                var completedOrder = await OfflineService.SubmitOrderAsync(cmd);
+
+                // طباعة الإيصال محلياً
+                await PrintReceiptLocalAsync(completedOrder);
+
+                Snackbar.Add($"تم إتمام الفاتورة بنجاح. رقم الفاتورة: {completedOrder.OrderNumber}", Severity.Success);
+                
+                // تصفير سلة المبيعات
+                _cart.Clear();
+                _selectedCustomer = null;
+                _discountValue = 0;
+                StateHasChanged();
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"خطأ أثناء تسجيل الفاتورة: {ex.Message}", Severity.Error);
+            }
+        }
+    }
+
+    private async Task PrintReceiptLocalAsync(PosOrderDto order)
+    {
+        // توليد قالب الإيصال الحراري HTML
+        var html = $@"
+            <div class='text-center'>
+                <div class='header-title'>محطة المبيعات السريعة</div>
+                <div>رقم الإيصال: {order.OrderNumber}</div>
+                <div>التاريخ: {order.OrderDate.ToString("yyyy-MM-dd HH:mm")}</div>
+                <div>الكاشير: {order.CashierName}</div>
+            </div>
+            <div class='divider'></div>
+            <table>
+                <thead>
+                    <tr>
+                        <th class='text-right'>الصنف</th>
+                        <th class='text-center'>الكمية</th>
+                        <th class='text-left'>المجموع</th>
+                    </tr>
+                </thead>
+                <tbody>";
+
+        foreach (var line in order.Lines)
+        {
+            html += $@"
+                <tr>
+                    <td class='text-right'>{line.ItemNameAr}</td>
+                    <td class='text-center'>{line.Quantity:N0}</td>
+                    <td class='text-left'>{line.LineTotal:N2}</td>
+                </tr>";
+        }
+
+        html += $@"
+                </tbody>
+            </table>
+            <div class='divider'></div>
+            <div class='bold'>
+                <div class='d-flex justify-space-between'>
+                    <span>المجموع الفرعي:</span>
+                    <span>{order.SubTotal:N2} د.ل</span>
+                </div>
+                <div class='d-flex justify-space-between'>
+                    <span>الخصم الممنوح:</span>
+                    <span>{order.DiscountAmount:N2} د.ل</span>
+                </div>
+                <div class='d-flex justify-space-between'>
+                    <span>ضريبة القيمة المضافة:</span>
+                    <span>{order.TaxAmount:N2} د.ل</span>
+                </div>
+                <div class='divider'></div>
+                <div class='d-flex justify-space-between' style='font-size: 14px;'>
+                    <span>المطلوب الكلي:</span>
+                    <span>{order.TotalAmount:N2} د.ل</span>
+                </div>
+                <div class='divider'></div>
+                <div class='d-flex justify-space-between' style='color: #10b981;'>
+                    <span>المدفوع:</span>
+                    <span>{order.PaidAmount:N2} د.ل</span>
+                </div>";
+
+        if (order.ChangeAmount > 0)
+        {
+            html += $@"
+                <div class='d-flex justify-space-between' style='color: #3b82f6;'>
+                    <span>الباقي (الفكة):</span>
+                    <span>{order.ChangeAmount:N2} د.ل</span>
+                </div>";
+        }
+
+        if (order.RemainingAmount > 0)
+        {
+            html += $@"
+                <div class='d-flex justify-space-between' style='color: #ef4444;'>
+                    <span>المتبقي (الذمة):</span>
+                    <span>{order.RemainingAmount:N2} د.ل</span>
+                </div>";
+        }
+
+        html += $@"
+            </div>
+            <div class='divider'></div>
+            <div class='text-center bold' style='margin-top: 10px; font-size: 10px;'>
+                شكرًا لزيارتكم! يرجى الاحتفاظ بالإيصال
+            </div>";
+
+        // إرسال للطباعة الفورية
+        await HardwareService.PrintReceiptAsync(html);
+        // فتح درج النقدية
+        await HardwareService.OpenCashDrawerAsync();
+    }
+
+    private Task<IEnumerable<CustomerDto>> SearchCustomers(string value, CancellationToken token)
+    {
+        if (string.IsNullOrEmpty(value))
+            return Task.FromResult<IEnumerable<CustomerDto>>(_customers.Take(10));
+
+        var term = value.Trim().ToLower();
+        var result = _customers
+            .Where(c => c.NameAr.ToLower().Contains(term) || 
+                         c.Code.ToLower().Contains(term) || 
+                         (c.Phone != null && c.Phone.Contains(term)))
+            .Take(15);
+
+        return Task.FromResult(result);
+    }
+
+    // كلاس داخلي لتمثيل بنود السلة
+    private class CartItem
+    {
+        public int ItemId { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public decimal UnitPrice { get; set; }
+        public decimal Quantity { get; set; }
+        public int UnitOfMeasureId { get; set; }
+        public decimal LineTotal { get; set; }
+        public decimal UnitCost { get; set; }
+    }
+}
