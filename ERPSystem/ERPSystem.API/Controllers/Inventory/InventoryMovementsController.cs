@@ -209,6 +209,14 @@ public class InventoryMovementsController : ControllerBase
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
 
+    [HttpPost("{id}/recall")]
+    [Authorize(Policy = "JournalEntries.Unpost")]
+    public async Task<IActionResult> Recall(int id)
+    {
+        try { await _mediator.Send(new RecallInventoryMovementCommand { Id = id }); return Ok(new { Success = true }); }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
+
     [HttpPost("{id}/cancel")]
     public async Task<IActionResult> Cancel(int id)
     {

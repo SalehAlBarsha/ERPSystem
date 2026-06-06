@@ -80,6 +80,14 @@
                                        OnClick="@(() => HardCloseSession(context.Id))">
                                 ترحيل نهائي
                             </MudButton>
+                            <AuthorizeView Policy="PosSession.Close" Context="authContext">
+                                <MudButton Size="Size.Small" 
+                                           Variant="Variant.Outlined" 
+                                           Color="Color.Warning"
+                                           OnClick="@(() => ReopenSession(context.Id))">
+                                    إعادة فتح الوردية
+                                </MudButton>
+                            </AuthorizeView>
                         }
                         @if (context.Status == ERPSystem.Domain.POS.Enums.PosSessionStatus.Open)
                         {
@@ -89,6 +97,41 @@
                                        OnClick="@(() => CloseSessionFromAudit(context.Id))">
                                 إغلاق الوردية
                             </MudButton>
+                        }
+                        @if (context.Status == ERPSystem.Domain.POS.Enums.PosSessionStatus.HardClosed)
+                        {
+                            <AuthorizeView Policy="PosSession.HardClose" Context="authContext">
+                                <MudButton Size="Size.Small" 
+                                           Variant="Variant.Outlined" 
+                                           Color="Color.Warning"
+                                           OnClick="@(() => RevertHardCloseSession(context.Id))">
+                                    استرجاع الترحيل
+                                </MudButton>
+                            </AuthorizeView>
+                            @if (context.JournalEntryId.HasValue)
+                            {
+                                <AuthorizeView Policy="JournalEntries.View" Context="authContext">
+                                    <MudButton Size="Size.Small" 
+                                               Variant="Variant.Outlined" 
+                                               Color="Color.Secondary"
+                                               StartIcon="@Icons.Material.Filled.Print"
+                                               Href="@($"/accounting/journal-entries/{context.JournalEntryId}/print?returnUrl=/pos/sessions")">
+                                        قيد المبيعات
+                                    </MudButton>
+                                </AuthorizeView>
+                            }
+                            @if (context.CogsJournalEntryId.HasValue)
+                            {
+                                <AuthorizeView Policy="JournalEntries.View" Context="authContext">
+                                    <MudButton Size="Size.Small" 
+                                               Variant="Variant.Outlined" 
+                                               Color="Color.Secondary"
+                                               StartIcon="@Icons.Material.Filled.Print"
+                                               Href="@($"/accounting/journal-entries/{context.CogsJournalEntryId}/print?returnUrl=/pos/sessions")">
+                                        قيد التكلفة
+                                    </MudButton>
+                                </AuthorizeView>
+                            }
                         }
                     </div>
                 </MudTd>
@@ -332,6 +375,66 @@
         if (result != null && !result.Canceled)
         {
             await LoadSessionsAsync();
+        }
+    }
+
+    private async Task ReopenSession(int sessionId)
+    {
+        var parameters = new DialogParameters
+        {
+            ["ContentText"] = "هل أنت متأكد من إعادة فتح الوردية؟ سيتم إعادتها للحالة المفتوحة ومسح كافة مدخلات جرد الإغلاق السابقة.",
+            ["ButtonText"] = "تأكيد إعادة الفتح",
+            ["Color"] = Color.Warning
+        };
+
+        var dialog = await DialogService.ShowAsync<ERPSystem.Pages.Accounting.Components.ConfirmDialog>("تأكيد إعادة فتح الوردية", parameters);
+        var result = await dialog.Result;
+
+        if (!result.Canceled)
+        {
+            try
+            {
+                var success = await ApiService.ReopenSessionAsync(sessionId);
+                if (success)
+                {
+                    Snackbar.Add("تم إعادة فتح الوردية بنجاح.", Severity.Success);
+                    await LoadSessionsAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"فشل إعادة فتح الوردية: {ex.Message}", Severity.Error);
+            }
+        }
+    }
+
+    private async Task RevertHardCloseSession(int sessionId)
+    {
+        var parameters = new DialogParameters
+        {
+            ["ContentText"] = "تحذير: هل أنت متأكد من إلغاء ترحيل واسترجاع إغلاق الوردية؟ سيتم إعادتها للحالة المغلقة مؤقتاً وحذف القيود المالية المرتبطة نهائياً من شاشة الحسابات.",
+            ["ButtonText"] = "استرجاع وإلغاء الترحيل",
+            ["Color"] = Color.Error
+        };
+
+        var dialog = await DialogService.ShowAsync<ERPSystem.Pages.Accounting.Components.ConfirmDialog>("تأكيد استرجاع الإغلاق", parameters);
+        var result = await dialog.Result;
+
+        if (!result.Canceled)
+        {
+            try
+            {
+                var success = await ApiService.RevertHardCloseSessionAsync(sessionId);
+                if (success)
+                {
+                    Snackbar.Add("تم استرجاع الترحيل وحذف القيود المرتبطة بنجاح.", Severity.Success);
+                    await LoadSessionsAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"فشل استرجاع الترحيل: {ex.Message}", Severity.Error);
+            }
         }
     }
 }

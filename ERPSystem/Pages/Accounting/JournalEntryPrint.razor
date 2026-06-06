@@ -1,4 +1,4 @@
-﻿@page "/accounting/journal-entries/{Id:int}/print"
+@page "/accounting/journal-entries/{Id:int}/print"
 @layout ERPSystem.Layout.PrintLayout
 @using ERPSystem.Application.Accounting.JournalEntries.DTOs
 @using ERPSystem.Domain.Accounting.Enums
@@ -152,11 +152,12 @@ else
             <colgroup>
                 <col style="width:5%" />
                 <col style="width:12%" />
-                <col style="width:22%" />
                 <col style="width:20%" />
-                <col style="width:15%" />
-                <col style="width:13%" />
-                <col style="width:13%" />
+                <col style="width:18%" />
+                <col style="width:12%" />
+                <col style="width:12%" />
+                <col style="width:11%" />
+                <col style="width:10%" />
             </colgroup>
             <thead>
                 <tr>
@@ -164,6 +165,7 @@ else
                     <th>رمز الحساب</th>
                     <th>اسم الحساب</th>
                     <th>البيان</th>
+                    <th>العميل/المورد</th>
                     <th>مركز التكلفة</th>
                     <th class="num">مدين</th>
                     <th class="num">دائن</th>
@@ -177,13 +179,27 @@ else
                         <td>@line.AccountCode</td>
                         <td>@line.AccountNameAr</td>
                         <td>@(line.Description ?? string.Empty)</td>
+                        <td>
+                            @if (!string.IsNullOrEmpty(line.CustomerName))
+                            {
+                                <span>@line.CustomerName (عميل)</span>
+                            }
+                            else if (!string.IsNullOrEmpty(line.VendorName))
+                            {
+                                <span>@line.VendorName (مورد)</span>
+                            }
+                            else
+                            {
+                                <span>-</span>
+                            }
+                        </td>
                         <td>@(line.CostCenterName ?? string.Empty)</td>
                         <td class="num debit">@(line.DebitAmount > 0 ? line.DebitAmount.ToString("N") : "")</td>
                         <td class="num credit">@(line.CreditAmount > 0 ? line.CreditAmount.ToString("N") : "")</td>
                     </tr>
                 }
                 <tr class="total-row">
-                    <td colspan="5" style="text-align:left;">الإجمالي</td>
+                    <td colspan="6" style="text-align:left;">الإجمالي</td>
                     <td class="num debit" style="font-size:13px;">@entry.TotalDebit.ToString("N")</td>
                     <td class="num credit" style="font-size:13px;">@entry.TotalCredit.ToString("N")</td>
                 </tr>

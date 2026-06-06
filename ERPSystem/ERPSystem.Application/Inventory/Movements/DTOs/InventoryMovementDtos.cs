@@ -54,6 +54,9 @@ public class InventoryMovementDto
     public int? JournalEntryId { get; set; }
     public string? JournalEntryNumber { get; set; }
 
+    public int? CostCenterId { get; set; }
+    public string? CostCenterName { get; set; }
+
     public DateTime? ApprovedAt { get; set; }
     public string? ApprovedBy { get; set; }
     public DateTime? RejectedAt { get; set; }

@@ -72,9 +72,25 @@ public class CreateVoucherCommandHandler : IRequestHandler<CreateVoucherCommand,
         if (activeFiscalPeriod == null)
             throw new Exception("لا توجد فترة مالية معرفة في النظام. يرجى تعريف فترة مالية أولاً للحفظ.");
         
+        // حساب أرقام تسلسل القيود (لضمان تسلسل موحد لجميع القيود في النظام)
+        var lastEntry = await _context.JournalEntries
+            .Where(j => j.EntryNumber.StartsWith("JE-"))
+            .OrderByDescending(j => j.EntryNumber)
+            .FirstOrDefaultAsync(cancellationToken);
+        int nextNum = 1;
+        if (lastEntry != null)
+        {
+            // استخراج الجزء الرقمي الأخير (يدعم كلا التنسيقين JE-000001 و JE-20260606-0001)
+            var parts = lastEntry.EntryNumber.Split('-');
+            if (parts.Length > 0 && int.TryParse(parts[^1], out int parsed))
+            {
+                nextNum = parsed + 1;
+            }
+        }
+        
         var journalEntry = new JournalEntry
         {
-            EntryNumber = $"JE-{DateTime.Now:yyyyMMdd}-{(await _context.JournalEntries.CountAsync(cancellationToken) + 1):D4}",
+            EntryNumber = $"JE-{nextNum:D6}",
             EntryDate = request.VoucherDate,
             Description = request.Description,
             Status = request.PostEntry ? JournalEntryStatus.Posted : JournalEntryStatus.Draft,

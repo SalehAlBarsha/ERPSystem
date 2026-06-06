@@ -10,75 +10,171 @@
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
 @inject NavigationManager NavManager
+@inject HttpClient Http
 
 @if (_activeSession == null)
 {
     <!-- شاشة فتح الوردية إذا لم توجد جلسة مفتوحة -->
-    <div class="d-flex align-center justify-center" style="height: 80vh; direction: rtl;">
-        <MudCard Width="400px" Elevation="10" Style="background-color: #111827; border: 1px solid #1e3a8a; border-radius: 12px; color: #f8fafc; padding: 24px;">
-            <div class="text-center mb-4">
-                <MudIcon Icon="@Icons.Material.Filled.Storefront" Style="font-size: 48px; color: #60a5fa;" />
-                <MudText Typo="Typo.h5" Class="bold font-cairo mt-2" Style="color: #60a5fa;">فتح وردية مبيعات جديدة</MudText>
-                <MudText Typo="Typo.body2" Class="font-cairo" Style="color: #94a3b8;">يرجى تحديد نقطة البيع وإدخال رصيد العهدة الافتتاحي للبدء.</MudText>
-            </div>
-            
-            @if (_posConfigs == null || !_posConfigs.Any())
-            {
-                <MudAlert Severity="Severity.Warning" Class="font-cairo mb-4" Variant="Variant.Outlined" Style="color: #fbbf24; border-color: #d97706;">
-                    لم يتم تهيئة أي نقاط بيع في النظام بعد. يرجى إضافة نقطة بيع أولاً لتتمكن من بدء العمليات.
-                </MudAlert>
+    <div class="d-flex align-center justify-center font-cairo" style="min-height: 80vh; padding: 24px; direction: rtl;">
+        <MudGrid Justify="Justify.Center" Style="max-width: 1200px;">
+            <MudItem xs="12" md="5" Class="d-flex justify-center">
+                <MudCard Width="400px" Elevation="10" Style="background-color: #111827; border: 1px solid #1e3a8a; border-radius: 12px; color: #f8fafc; padding: 24px; height: 100%;">
+                    <div class="text-center mb-4">
+                        <MudIcon Icon="@Icons.Material.Filled.Storefront" Style="font-size: 48px; color: #60a5fa;" />
+                        <MudText Typo="Typo.h5" Class="bold font-cairo mt-2" Style="color: #60a5fa;">فتح وردية مبيعات جديدة</MudText>
+                        <MudText Typo="Typo.body2" Class="font-cairo" Style="color: #94a3b8;">يرجى تحديد نقطة البيع وإدخال رصيد العهدة الافتتاحي للبدء.</MudText>
+                    </div>
+                    
+                    @if (_posConfigs == null || !_posConfigs.Any())
+                    {
+                        <MudAlert Severity="Severity.Warning" Class="font-cairo mb-4" Variant="Variant.Outlined" Style="color: #fbbf24; border-color: #d97706;">
+                            لم يتم تهيئة أي نقاط بيع في النظام بعد. يرجى إضافة نقطة بيع أولاً لتتمكن من بدء العمليات.
+                        </MudAlert>
 
-                <MudButton Variant="Variant.Filled" 
-                           Color="Color.Info" 
-                           FullWidth="true" 
-                           StartIcon="@Icons.Material.Filled.Settings" 
-                           Class="bold font-cairo py-3" 
-                           Style="border-radius: 8px;"
-                           Href="/pos/configs">
-                    الذهاب إلى إعدادات نقاط البيع
-                </MudButton>
-            }
-            else
-            {
-                <MudForm @ref="_openForm" @bind-IsValid="_isOpenValid">
-                    <MudSelect T="int"
-                               Value="_selectedConfigId" 
-                               ValueChanged="OnConfigChanged"
-                               Label="اختر نقطة البيع" 
-                               Required="true" 
-                               RequiredError="يجب اختيار نقطة البيع"
-                               Variant="Variant.Outlined" 
-                               Margin="Margin.Dense" 
-                               Class="font-cairo mb-4" 
-                               Style="color: #fff;">
-                        @foreach (var c in _posConfigs)
-                        {
-                            <MudSelectItem T="int" Value="c.Id">@c.NameAr</MudSelectItem>
-                        }
-                    </MudSelect>
+                        <MudButton Variant="Variant.Filled" 
+                                   Color="Color.Info" 
+                                   FullWidth="true" 
+                                   StartIcon="@Icons.Material.Filled.Settings" 
+                                   Class="bold font-cairo py-3" 
+                                   Style="border-radius: 8px;"
+                                   Href="/pos/configs">
+                            الذهاب إلى إعدادات نقاط البيع
+                        </MudButton>
+                    }
+                    else
+                    {
+                        <MudForm @ref="_openForm" @bind-IsValid="_isOpenValid">
+                            <MudSelect T="int"
+                                       Value="_selectedConfigId" 
+                                       ValueChanged="OnConfigChanged"
+                                       Label="اختر نقطة البيع" 
+                                       Required="true" 
+                                       RequiredError="يجب اختيار نقطة البيع"
+                                       Variant="Variant.Outlined" 
+                                       Margin="Margin.Dense" 
+                                       Class="font-cairo mb-4" 
+                                       Style="color: #fff;">
+                                @foreach (var c in _posConfigs)
+                                {
+                                    <MudSelectItem T="int" Value="c.Id">@c.NameAr</MudSelectItem>
+                                }
+                            </MudSelect>
 
-                    <MudNumericField @bind-Value="_openingBalance" 
-                                     Label="عهدة الصندوق الافتتاحية (د.ل)" 
-                                     Min="0m" 
-                                     Required="true" 
-                                     RequiredError="عهدة الصندوق مطلوبة"
-                                     Variant="Variant.Outlined" 
-                                     Margin="Margin.Dense" 
-                                     Class="font-cairo mb-6" />
+                            <MudNumericField @bind-Value="_openingBalance" 
+                                             Label="عهدة الصندوق الافتتاحية (د.ل)" 
+                                             Min="0m" 
+                                             Required="true" 
+                                             RequiredError="عهدة الصندوق مطلوبة"
+                                             Variant="Variant.Outlined" 
+                                             Margin="Margin.Dense" 
+                                             Class="font-cairo mb-6" />
 
-                    <MudButton Variant="Variant.Filled" 
-                               Color="Color.Success" 
-                               FullWidth="true" 
-                               StartIcon="@Icons.Material.Filled.PlayArrow" 
-                               Class="bold font-cairo py-3" 
-                               Style="background-color: #10b981; color: #fff; border-radius: 8px;"
-                               Disabled="!_isOpenValid || _openingSession"
-                               OnClick="OpenSession">
-                        @(_openingSession ? "جاري تهيئة الوردية..." : "بدء وفتح الوردية")
-                    </MudButton>
-                </MudForm>
-            }
-        </MudCard>
+                            <MudButton Variant="Variant.Filled" 
+                                       Color="Color.Success" 
+                                       FullWidth="true" 
+                                       StartIcon="@Icons.Material.Filled.PlayArrow" 
+                                       Class="bold font-cairo py-3" 
+                                       Style="background-color: #10b981; color: #fff; border-radius: 8px;"
+                                       Disabled="!_isOpenValid || _openingSession"
+                                       OnClick="OpenSession">
+                                @(_openingSession ? "جاري تهيئة الوردية..." : "بدء وفتح الوردية")
+                            </MudButton>
+                        </MudForm>
+                    }
+                </MudCard>
+            </MudItem>
+
+            <!-- الورديات السابقة لنقطة البيع المحددة -->
+            <AuthorizeView Policy="PosSession.View">
+                <Authorized>
+                    @if (_selectedConfigId > 0)
+                    {
+                        <MudItem xs="12" md="7">
+                            <MudCard Elevation="10" Style="background-color: #111827; border: 1px solid #1e3a8a; border-radius: 12px; color: #f8fafc; padding: 24px; min-height: 380px;">
+                                <div class="d-flex align-center justify-between mb-4">
+                                    <MudText Typo="Typo.h6" Class="bold" Style="color: #60a5fa;">الورديات الأخيرة لنقطة البيع</MudText>
+                                    <MudIconButton Icon="@Icons.Material.Filled.Refresh" Color="Color.Inherit" OnClick="LoadRecentSessionsAsync" />
+                                </div>
+
+                                @if (_loadingRecentSessions)
+                                {
+                                    <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-4" />
+                                }
+                                else if (_recentSessions == null || !_recentSessions.Any())
+                                {
+                                    <div class="text-center py-8" style="color: #64748b;">
+                                        <MudIcon Icon="@Icons.Material.Filled.History" Style="font-size: 48px;" />
+                                        <MudText Typo="Typo.body2" Class="mt-2">لا توجد ورديات سابقة مسجلة لنقطة البيع هذه.</MudText>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <table class="w-100 font-cairo" style="font-size: 12px; color: #f8fafc; border-collapse: collapse;">
+                                        <thead>
+                                            <tr style="border-bottom: 1px solid #1e293b; color: #60a5fa;">
+                                                <th class="pb-2 text-right">رقم الوردية / الكاشير</th>
+                                                <th class="pb-2 text-center">الفترة</th>
+                                                <th class="pb-2 text-center">الحالة</th>
+                                                <th class="pb-2 text-left" style="width: 280px;">الإجراءات</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var sess in _recentSessions)
+                                            {
+                                                <tr style="border-bottom: 1px solid #1e293b;">
+                                                    <td class="py-2 text-right">
+                                                        <span class="bold">@sess.SessionNumber</span>
+                                                        <br />
+                                                        <span style="color: #94a3b8; font-size: 11px;">@sess.OpenedByUserName</span>
+                                                    </td>
+                                                    <td class="py-2 text-center">
+                                                        <span>@sess.OpenedAt.ToString("MM-dd HH:mm")</span>
+                                                        <br />
+                                                        <span style="color: #94a3b8;">@(sess.ClosedAt?.ToString("MM-dd HH:mm") ?? "نشطة")</span>
+                                                    </td>
+                                                    <td class="py-2 text-center">
+                                                        <MudChip T="string" Color="@GetSessionStatusColor(sess.Status)" Size="Size.Small" Variant="Variant.Text">
+                                                            @sess.StatusName
+                                                        </MudChip>
+                                                    </td>
+                                                    <td class="py-2 text-left">
+                                                        <div class="d-flex gap-1 justify-end">
+                                                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Info" OnClick="@(() => ViewZReport(sess.Id))" Style="font-size: 10px;">تقرير Z</MudButton>
+                                                            
+                                                            @if (sess.Status == ERPSystem.Domain.POS.Enums.PosSessionStatus.SoftClosed)
+                                                            {
+                                                                <AuthorizeView Policy="PosSession.HardClose" Context="authContext">
+                                                                    <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success" OnClick="@(() => HardCloseSessionFromTerminal(sess.Id))" Style="font-size: 10px;">ترحيل</MudButton>
+                                                                </AuthorizeView>
+                                                                <AuthorizeView Policy="PosSession.Close" Context="authContext">
+                                                                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning" OnClick="@(() => ReopenSessionFromTerminal(sess.Id))" Style="font-size: 10px;">فتح</MudButton>
+                                                                </AuthorizeView>
+                                                            }
+                                                            @if (sess.Status == ERPSystem.Domain.POS.Enums.PosSessionStatus.HardClosed)
+                                                            {
+                                                                <AuthorizeView Policy="PosSession.HardClose" Context="authContext">
+                                                                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning" OnClick="@(() => RevertHardCloseSessionFromTerminal(sess.Id))" Style="font-size: 10px;">استرجاع</MudButton>
+                                                                </AuthorizeView>
+                                                                @if (sess.JournalEntryId.HasValue)
+                                                                {
+                                                                    <AuthorizeView Policy="JournalEntries.View" Context="authContext">
+                                                                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Print" Href="@($"/accounting/journal-entries/{sess.JournalEntryId}/print?returnUrl=/pos")" Style="font-size: 10px;">قيد البيع</MudButton>
+                                                                    </AuthorizeView>
+                                                                }
+                                                            }
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                }
+                            </MudCard>
+                        </MudItem>
+                    }
+                </Authorized>
+            </AuthorizeView>
+        </MudGrid>
     </div>
 }
 else
@@ -347,12 +443,155 @@ else
     </div>
 }
 
+<!-- تقرير Z-Report للوردية -->
+<MudDialog @bind-Visible="_zReportVisible" Style="background-color: #111827; color: #f8fafc; direction: rtl; min-width: 600px;">
+    <TitleContent>
+        <MudText Typo="Typo.h6" Class="bold font-cairo" Color="Color.Primary">تقرير الإغلاق المالي للوردية (Z-Report)</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_zReport != null)
+        {
+            <MudGrid Class="font-cairo">
+                <MudItem xs="6">
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">رقم الوردية</MudText>
+                    <MudText Typo="Typo.body2" Class="bold">@_zReport.SessionNumber</MudText>
+                </MudItem>
+                <MudItem xs="6">
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">الكاشير المسؤول</MudText>
+                    <MudText Typo="Typo.body2" Class="bold">@_zReport.OpenedByUserName</MudText>
+                </MudItem>
+                <MudItem xs="6">
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">تاريخ الفتح</MudText>
+                    <MudText Typo="Typo.body2">@_zReport.OpenedAt.ToString("yyyy-MM-dd HH:mm")</MudText>
+                </MudItem>
+                <MudItem xs="6">
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">تاريخ الإغلاق</MudText>
+                    <MudText Typo="Typo.body2">@(_zReport.ClosedAt?.ToString("yyyy-MM-dd HH:mm") ?? "-")</MudText>
+                </MudItem>
+
+                <MudItem xs="12">
+                    <MudDivider Style="background-color: #1e293b;" />
+                </MudItem>
+
+                <!-- ملخص النقدية والجرد الفعلي -->
+                <MudItem xs="4">
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">العهدة الافتتاحية</MudText>
+                    <MudText Typo="Typo.subtitle1" Class="bold">@_zReport.OpeningBalance.ToString("N2") د.ل</MudText>
+                </MudItem>
+                <MudItem xs="4">
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">الرصيد الدفتري المتوقع</MudText>
+                    <MudText Typo="Typo.subtitle1" Class="bold" Color="Color.Primary">@_zReport.ExpectedBalance.ToString("N2") د.ل</MudText>
+                </MudItem>
+                <MudItem xs="4">
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">الرصيد الفعلي (جرد الكاشير)</MudText>
+                    <MudText Typo="Typo.subtitle1" Class="bold" Color="Color.Success">@(_zReport.ClosingBalance?.ToString("N2") ?? "-") د.ل</MudText>
+                </MudItem>
+
+                @if (_zReport.Difference != 0)
+                {
+                    <MudItem xs="12">
+                        <MudAlert Severity="Severity.Error" Variant="Variant.Filled" Class="font-cairo">
+                            عجز / زيادة في جرد الخزينة: @_zReport.Difference.ToString("N2") د.ل
+                            @if (!string.IsNullOrEmpty(_zReport.DifferenceNotes))
+                            {
+                                <br />
+                                <span>ملاحظات الكاشير: @_zReport.DifferenceNotes</span>
+                            }
+                        </MudAlert>
+                    </MudItem>
+                }
+
+                <MudItem xs="12">
+                    <MudDivider Style="background-color: #1e293b;" />
+                </MudItem>
+
+                <!-- إحصائيات المبيعات والمرتجع -->
+                <MudItem xs="6">
+                    <MudText Typo="Typo.subtitle2" Class="bold" Color="Color.Primary">ملخص المقبوضات والمبيعات:</MudText>
+                    <div class="d-flex justify-space-between mt-1">
+                        <span>إجمالي المبيعات:</span>
+                        <span class="bold">@_zReport.TotalSalesAmount.ToString("N2") د.ل</span>
+                    </div>
+                    <div class="d-flex justify-space-between mt-1">
+                        <span>مبيعات نقدي (كاش):</span>
+                        <span>@_zReport.CashSalesAmount.ToString("N2") د.ل</span>
+                    </div>
+                    <div class="d-flex justify-space-between mt-1">
+                        <span>مبيعات كارت:</span>
+                        <span>@_zReport.CardSalesAmount.ToString("N2") د.ل</span>
+                    </div>
+                    <div class="d-flex justify-space-between mt-1">
+                        <span>مبيعات آجلة (ذمم عملاء):</span>
+                        <span>@_zReport.CreditSalesAmount.ToString("N2") د.ل</span>
+                    </div>
+                </MudItem>
+
+                <MudItem xs="6" style="border-right: 1px solid #1e293b;">
+                    <MudText Typo="Typo.subtitle2" Class="bold" Color="Color.Error">المرتجعات والمصروفات النقدية:</MudText>
+                    <div class="d-flex justify-space-between mt-1">
+                        <span>إجمالي المرتجعات:</span>
+                        <span class="bold mud-error-text">@_zReport.TotalRefundsAmount.ToString("N2") د.ل</span>
+                    </div>
+                    <div class="d-flex justify-space-between mt-1">
+                        <span>سحب وتوريد النقدية:</span>
+                        <span>@_zReport.TotalCashDropAmount.ToString("N2") د.ل</span>
+                    </div>
+                    <div class="d-flex justify-space-between mt-1">
+                        <span>مصروفات ونثريات:</span>
+                        <span>@_zReport.TotalCashOutAmount.ToString("N2") د.ل</span>
+                    </div>
+                    <div class="d-flex justify-space-between mt-1">
+                        <span>تحصيل ديون عملاء:</span>
+                        <span class="mud-success-text">@_zReport.TotalDebtCollectionAmount.ToString("N2") د.ل</span>
+                    </div>
+                </MudItem>
+
+                <MudItem xs="12">
+                    <MudDivider Style="background-color: #1e293b;" />
+                </MudItem>
+
+                <!-- تفصيل المدفوعات المستلمة -->
+                <MudItem xs="12">
+                    <MudText Typo="Typo.subtitle2" Class="bold mb-2" Color="Color.Primary">صافي المقبوضات حسب وسيلة الدفع التفصيلية:</MudText>
+                    <table class="w-100" style="font-size: 12px; text-align: right;">
+                        <thead>
+                            <tr style="border-bottom: 1px solid #1e293b;">
+                                <th class="pb-1">طريقة الدفع</th>
+                                <th class="pb-1 text-center">العمليات</th>
+                                <th class="pb-1 text-left">الصافي المسدد</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var pm in _zReport.PaymentMethodsBreakdown)
+                            {
+                                <tr>
+                                    <td class="py-1">@pm.PaymentMethodName</td>
+                                    <td class="py-1 text-center">@pm.TransactionCount</td>
+                                    <td class="py-1 text-left bold mud-success-text">@pm.TotalAmount.ToString("N2") د.ل</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </MudItem>
+            </MudGrid>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _zReportVisible = false)" Color="Color.Primary" Variant="Variant.Filled" Class="font-cairo">إغلاق التقرير</MudButton>
+    </DialogActions>
+</MudDialog>
+
 @code {
     private bool _isOpenValid;
     private bool _openingSession;
     private int _selectedConfigId;
     private decimal _openingBalance = 100m; // قيمة افتراضية للعهدة
     private MudForm _openForm = null!;
+
+    private List<PosSessionDto> _recentSessions = new();
+    private bool _loadingRecentSessions;
+    private bool _zReportVisible;
+    private PosSessionSummaryDto? _zReport;
 
     private string _searchTerm = string.Empty;
     private string _barcodeScanTerm = string.Empty;
@@ -424,6 +663,10 @@ else
             else if (_selectedConfigId > 0)
             {
                 await CheckActiveSessionOnServerAsync(_selectedConfigId);
+                if (_activeSession == null)
+                {
+                    await LoadRecentSessionsAsync();
+                }
             }
         }
         catch (Exception ex)
@@ -887,6 +1130,10 @@ else
     {
         _selectedConfigId = newConfigId;
         await CheckActiveSessionOnServerAsync(newConfigId);
+        if (_activeSession == null)
+        {
+            await LoadRecentSessionsAsync();
+        }
     }
 
     private async Task CheckActiveSessionOnServerAsync(int configId)
@@ -913,6 +1160,138 @@ else
     public void Dispose()
     {
         SyncService.CatalogRefreshRequested -= HandleCatalogRefresh;
+    }
+
+    private async Task LoadRecentSessionsAsync()
+    {
+        if (_selectedConfigId <= 0) return;
+        _loadingRecentSessions = true;
+        try
+        {
+            var sessions = await Http.GetFromJsonAsync<List<PosSessionDto>>($"api/PosSessions?posConfigId={_selectedConfigId}");
+            _recentSessions = sessions?.Take(5).ToList() ?? new();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading recent sessions: {ex.Message}");
+        }
+        finally
+        {
+            _loadingRecentSessions = false;
+        }
+    }
+
+    private async Task ReopenSessionFromTerminal(int sessionId)
+    {
+        var parameters = new DialogParameters
+        {
+            ["ContentText"] = "هل أنت متأكد من إعادة فتح الوردية؟ سيتم إعادتها للحالة المفتوحة ومسح كافة مدخلات جرد الإغلاق السابقة.",
+            ["ButtonText"] = "تأكيد إعادة الفتح",
+            ["Color"] = Color.Warning
+        };
+
+        var dialog = await DialogService.ShowAsync<ERPSystem.Pages.Accounting.Components.ConfirmDialog>("تأكيد إعادة فتح الوردية", parameters);
+        var result = await dialog.Result;
+
+        if (!result.Canceled)
+        {
+            try
+            {
+                var success = await ApiService.ReopenSessionAsync(sessionId);
+                if (success)
+                {
+                    Snackbar.Add("تم إعادة فتح الوردية بنجاح ونقل الحالة إلى مفتوحة.", Severity.Success);
+                    await CheckActiveSessionOnServerAsync(_selectedConfigId);
+                    await LoadRecentSessionsAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"فشل إعادة فتح الوردية: {ex.Message}", Severity.Error);
+            }
+        }
+    }
+
+    private async Task RevertHardCloseSessionFromTerminal(int sessionId)
+    {
+        var parameters = new DialogParameters
+        {
+            ["ContentText"] = "تحذير: هل أنت متأكد من إلغاء ترحيل واسترجاع إغلاق الوردية؟ سيتم إعادتها للحالة المغلقة مؤقتاً وحذف القيود المالية المرتبطة نهائياً من شاشة الحسابات.",
+            ["ButtonText"] = "استرجاع وإلغاء الترحيل",
+            ["Color"] = Color.Error
+        };
+
+        var dialog = await DialogService.ShowAsync<ERPSystem.Pages.Accounting.Components.ConfirmDialog>("تأكيد استرجاع الإغلاق", parameters);
+        var result = await dialog.Result;
+
+        if (!result.Canceled)
+        {
+            try
+            {
+                var success = await ApiService.RevertHardCloseSessionAsync(sessionId);
+                if (success)
+                {
+                    Snackbar.Add("تم استرجاع الترحيل وحذف القيود المرتبطة بنجاح.", Severity.Success);
+                    await LoadRecentSessionsAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"فشل استرجاع الترحيل: {ex.Message}", Severity.Error);
+            }
+        }
+    }
+
+    private async Task HardCloseSessionFromTerminal(int sessionId)
+    {
+        var parameters = new DialogParameters
+        {
+            ["ContentText"] = "هل أنت متأكد من ترحيل وإغلاق الوردية نهائياً؟ سيتم ترحيل كافة الحسابات تلقائياً وتوليد قيود تسوية الأرصدة وقيد تكلفة البضاعة المباعة (COGS) في الأستاذ العام.",
+            ["ButtonText"] = "ترحيل وإغلاق نهائي",
+            ["Color"] = Color.Success
+        };
+
+        var dialog = await DialogService.ShowAsync<ERPSystem.Pages.Accounting.Components.ConfirmDialog>("تأكيد الإغلاق والترحيل", parameters);
+        var result = await dialog.Result;
+
+        if (!result.Canceled)
+        {
+            try
+            {
+                var success = await ApiService.HardCloseSessionAsync(sessionId);
+                if (success)
+                {
+                    Snackbar.Add("تم إغلاق الوردية نهائياً بنجاح وتوليد القيود المحاسبية الترحيلية.", Severity.Success);
+                    await LoadRecentSessionsAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"فشل الإغلاق النهائي: {ex.Message}", Severity.Error);
+            }
+        }
+    }
+
+    private Color GetSessionStatusColor(ERPSystem.Domain.POS.Enums.PosSessionStatus status) => status switch
+    {
+        ERPSystem.Domain.POS.Enums.PosSessionStatus.Open => Color.Success,
+        ERPSystem.Domain.POS.Enums.PosSessionStatus.SoftClosed => Color.Warning,
+        ERPSystem.Domain.POS.Enums.PosSessionStatus.HardClosed => Color.Info,
+        _ => Color.Default
+    };
+
+    private async Task ViewZReport(int sessionId)
+    {
+        try
+        {
+            _zReport = await ApiService.GetSessionSummaryAsync(sessionId);
+            _zReportVisible = true;
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ أثناء استخراج تقرير الوردية: {ex.Message}", Severity.Error);
+        }
     }
 
     // كلاس داخلي لتمثيل بنود السلة

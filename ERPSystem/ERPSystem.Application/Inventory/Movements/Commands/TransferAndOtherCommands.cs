@@ -489,6 +489,7 @@ public class UpdateInventoryMovementCommand : IRequest<bool>
     public string? Reference { get; set; }
     public string? BinLocation { get; set; }
     public string? DestinationBinLocation { get; set; }
+    public int? CostCenterId { get; set; }
     public List<InventoryMovementLineInput> Lines { get; set; } = new();
 }
 
@@ -507,11 +508,21 @@ public class UpdateInventoryMovementCommandHandler : IRequestHandler<UpdateInven
         if (movement.Status is not (MovementStatus.Draft or MovementStatus.Pending))
             throw new Exception("يمكن تعديل المسودات والمعلقات فقط.");
 
+        // Validate cost center requirement for Goods Issue
+        var settings = await _context.SystemSettings
+            .Where(s => s.Group == "Inventory")
+            .ToDictionaryAsync(s => s.Key, s => s.Value, cancellationToken);
+        var requireCostCenter = settings.TryGetValue("InventoryRequireCostCenter", out var reqVal) ? reqVal == "true" : true;
+
+        if (movement.MovementType == MovementType.GoodsIssue && requireCostCenter && !request.CostCenterId.HasValue)
+            throw new Exception("يجب تحديد مركز التكلفة لإذن الصرف.");
+
         movement.MovementDate = request.MovementDate;
         movement.Description = request.Description;
         movement.Reference = request.Reference;
         movement.BinLocation = request.BinLocation;
         movement.DestinationBinLocation = request.DestinationBinLocation;
+        movement.CostCenterId = request.CostCenterId;
         movement.UpdatedAt = DateTime.UtcNow;
 
         // Remove old serials created by this draft movement
@@ -708,6 +719,207 @@ public class DeleteInventoryMovementCommandHandler : IRequestHandler<DeleteInven
 
         _context.InventoryMovementLines.RemoveRange(movement.Lines);
         _context.InventoryMovements.Remove(movement);
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+}
+
+// =================== Recall Movement (Posted/Approved only) ===================
+public class RecallInventoryMovementCommand : IRequest<bool>
+{
+    public int Id { get; set; }
+}
+
+public class RecallInventoryMovementCommandHandler : IRequestHandler<RecallInventoryMovementCommand, bool>
+{
+    private readonly IERPDbContext _context;
+    public RecallInventoryMovementCommandHandler(IERPDbContext context) => _context = context;
+
+    public async Task<bool> Handle(RecallInventoryMovementCommand request, CancellationToken cancellationToken)
+    {
+        var movement = await _context.InventoryMovements
+            .Include(m => m.Lines)
+                .ThenInclude(l => l.SerialLinks)
+                    .ThenInclude(s => s.ItemSerial)
+            .FirstOrDefaultAsync(m => m.Id == request.Id, cancellationToken)
+            ?? throw new Exception("الحركة غير موجودة.");
+
+        if (movement.Status is not (MovementStatus.Approved or MovementStatus.Posted))
+            throw new Exception("يمكن استرجاع الحركات المعتمدة أو المرحّلة فقط.");
+
+        // Reverse balances
+        foreach (var line in movement.Lines)
+        {
+            var isIncoming = movement.MovementType is MovementType.GoodsReceipt or MovementType.StockAddition
+                or MovementType.SalesReturn or MovementType.OverageAdjustment or MovementType.OpeningBalance;
+
+            var item = await _context.Items.FindAsync(new object[] { line.ItemId }, cancellationToken)
+                ?? throw new Exception("الصنف غير موجود.");
+
+            if (isIncoming)
+            {
+                var balance = await _context.ItemWarehouseBalances
+                    .FirstOrDefaultAsync(b => b.ItemId == line.ItemId && b.WarehouseId == movement.WarehouseId, cancellationToken);
+                if (balance != null)
+                {
+                    var oldQty = balance.Quantity - line.Quantity;
+                    var oldValue = balance.TotalValue - (line.Quantity * line.UnitCost);
+                    balance.AverageCost = oldQty > 0 ? oldValue / oldQty : 0;
+                    balance.Quantity = oldQty;
+                    balance.TotalValue = oldQty * balance.AverageCost;
+                }
+
+                // Reverse Batch Balance
+                if (item.IsBatchTracked && line.ItemBatchId.HasValue)
+                {
+                    var batchBalance = await _context.ItemBatchBalances
+                        .FirstOrDefaultAsync(b => b.ItemBatchId == line.ItemBatchId.Value && b.WarehouseId == movement.WarehouseId, cancellationToken);
+                    if (batchBalance != null)
+                        batchBalance.Quantity -= line.Quantity;
+                }
+
+                // Reverse Serials: delete newly created incoming serials
+                if (item.IsSerialTracked)
+                {
+                    foreach (var sl in line.SerialLinks)
+                    {
+                        _context.ItemSerials.Remove(sl.ItemSerial);
+                    }
+                }
+            }
+            else if (movement.MovementType is MovementType.GoodsIssue or MovementType.PurchaseReturn or MovementType.ShortageAdjustment)
+            {
+                var balance = await _context.ItemWarehouseBalances
+                    .FirstOrDefaultAsync(b => b.ItemId == line.ItemId && b.WarehouseId == movement.WarehouseId, cancellationToken);
+                if (balance != null)
+                {
+                    balance.Quantity += line.Quantity;
+                    balance.TotalValue = balance.Quantity * balance.AverageCost;
+                }
+
+                // Reverse Batch Balance
+                if (item.IsBatchTracked && line.ItemBatchId.HasValue)
+                {
+                    var batchBalance = await _context.ItemBatchBalances
+                        .FirstOrDefaultAsync(b => b.ItemBatchId == line.ItemBatchId.Value && b.WarehouseId == movement.WarehouseId, cancellationToken);
+                    if (batchBalance != null)
+                        batchBalance.Quantity += line.Quantity;
+                }
+
+                // Reverse Serials: make Available and place back in source warehouse
+                if (item.IsSerialTracked)
+                {
+                    foreach (var sl in line.SerialLinks)
+                    {
+                        sl.ItemSerial.Status = ItemSerialStatus.Available;
+                        sl.ItemSerial.WarehouseId = movement.WarehouseId;
+                    }
+                }
+            }
+            else if (movement.MovementType == MovementType.StockTransfer)
+            {
+                // Reverse: add back to source, remove from destination
+                var sourceBalance = await _context.ItemWarehouseBalances
+                    .FirstOrDefaultAsync(b => b.ItemId == line.ItemId && b.WarehouseId == movement.WarehouseId, cancellationToken);
+                if (sourceBalance != null)
+                {
+                    sourceBalance.Quantity += line.Quantity;
+                    sourceBalance.TotalValue = sourceBalance.Quantity * sourceBalance.AverageCost;
+                }
+                var destBalance = await _context.ItemWarehouseBalances
+                    .FirstOrDefaultAsync(b => b.ItemId == line.ItemId && b.WarehouseId == movement.DestinationWarehouseId, cancellationToken);
+                if (destBalance != null)
+                {
+                    destBalance.Quantity -= line.Quantity;
+                    destBalance.TotalValue = destBalance.Quantity * destBalance.AverageCost;
+                }
+
+                // Reverse Batch Balance
+                if (item.IsBatchTracked && line.ItemBatchId.HasValue)
+                {
+                    var sourceBatch = await _context.ItemBatchBalances
+                        .FirstOrDefaultAsync(b => b.ItemBatchId == line.ItemBatchId.Value && b.WarehouseId == movement.WarehouseId, cancellationToken);
+                    if (sourceBatch != null)
+                        sourceBatch.Quantity += line.Quantity;
+
+                    var destBatch = await _context.ItemBatchBalances
+                        .FirstOrDefaultAsync(b => b.ItemBatchId == line.ItemBatchId.Value && b.WarehouseId == movement.DestinationWarehouseId, cancellationToken);
+                    if (destBatch != null)
+                        destBatch.Quantity -= line.Quantity;
+                }
+
+                // Reverse Serials: move back to source warehouse
+                if (item.IsSerialTracked)
+                {
+                    foreach (var sl in line.SerialLinks)
+                    {
+                        sl.ItemSerial.WarehouseId = movement.WarehouseId;
+                    }
+                }
+            }
+        }
+
+        // Reverse Purchase Order received quantities if linked
+        if (movement.MovementType == MovementType.GoodsReceipt && movement.PurchaseOrderId.HasValue)
+        {
+            var po = await _context.PurchaseOrders
+                .Include(p => p.Lines)
+                .FirstOrDefaultAsync(p => p.Id == movement.PurchaseOrderId.Value, cancellationToken);
+            if (po != null)
+            {
+                foreach (var line in movement.Lines)
+                {
+                    var poLine = po.Lines.FirstOrDefault(l => l.ItemId == line.ItemId);
+                    if (poLine != null)
+                    {
+                        poLine.ReceivedQuantity -= line.Quantity;
+                        if (poLine.ReceivedQuantity < 0) poLine.ReceivedQuantity = 0;
+                    }
+                }
+
+                // Recalculate PO Status
+                if (po.Lines.All(l => l.ReceivedQuantity >= l.Quantity))
+                {
+                    po.Status = PurchaseOrderStatus.FullyReceived;
+                }
+                else if (po.Lines.Any(l => l.ReceivedQuantity > 0))
+                {
+                    po.Status = PurchaseOrderStatus.PartiallyReceived;
+                }
+                else
+                {
+                    po.Status = PurchaseOrderStatus.Approved;
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(movement.Reference))
+            {
+                var gr = await _context.GoodsReceipts
+                    .FirstOrDefaultAsync(g => g.ReceiptNumber == movement.Reference, cancellationToken);
+                if (gr != null)
+                {
+                    gr.Status = GoodsReceiptStatus.Canceled;
+                }
+            }
+        }
+
+        // Delete associated Journal Entry if exists
+        if (movement.JournalEntryId.HasValue)
+        {
+            var je = await _context.JournalEntries
+                .Include(j => j.Lines)
+                .FirstOrDefaultAsync(j => j.Id == movement.JournalEntryId.Value, cancellationToken);
+            if (je != null)
+            {
+                _context.JournalEntryLines.RemoveRange(je.Lines);
+                _context.JournalEntries.Remove(je);
+            }
+            movement.JournalEntryId = null;
+        }
+
+        movement.Status = MovementStatus.Draft;
+        movement.ApprovedAt = null;
+        movement.ApprovedBy = null;
         await _context.SaveChangesAsync(cancellationToken);
         return true;
     }

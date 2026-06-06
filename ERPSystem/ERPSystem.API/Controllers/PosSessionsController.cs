@@ -120,4 +120,34 @@ public class PosSessionsController : ControllerBase
             return BadRequest(new { Error = $"{ex.Message}{innerMsg}" });
         }
     }
+
+    [HttpPost("{id}/reopen")]
+    [Authorize(Policy = "PosSession.Close")]
+    public async Task<ActionResult<bool>> Reopen(int id)
+    {
+        try
+        {
+            var result = await _mediator.Send(new ReopenSessionCommand { SessionId = id });
+            return Ok(new { Success = result });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
+    }
+
+    [HttpPost("{id}/revert-hard-close")]
+    [Authorize(Policy = "PosSession.HardClose")]
+    public async Task<ActionResult<bool>> RevertHardClose(int id)
+    {
+        try
+        {
+            var result = await _mediator.Send(new RevertHardCloseSessionCommand { SessionId = id });
+            return Ok(new { Success = result });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
+    }
 }

@@ -111,6 +111,9 @@
                     <MudItem xs="12" md="6">
                         <MudSwitch @bind-Value="settingsModel.InventoryAutoPostJournal" Label="ترحيل القيود تلقائياً عند الاعتماد" Color="Color.Primary" />
                     </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudSwitch @bind-Value="settingsModel.InventoryRequireCostCenter" Label="إلزامية مركز التكلفة لأذونات الصرف" Color="Color.Primary" />
+                    </MudItem>
                 </MudGrid>
                 <MudDivider Class="my-4" />
                 <MudText Typo="Typo.subtitle1" Color="Color.Primary" Class="mb-3">الحسابات المحاسبية الافتراضية</MudText>
@@ -248,6 +251,7 @@
         // Inventory Settings
         public string InventoryCostingMethod { get; set; } = "WAC";
         public bool InventoryAutoPostJournal { get; set; } = true;
+        public bool InventoryRequireCostCenter { get; set; } = true;
         public string InventoryAccountId { get; set; } = string.Empty;
         public string COGSAccountId { get; set; } = string.Empty;
         public string InventoryAdjustmentAccountId { get; set; } = string.Empty;
@@ -307,6 +311,7 @@
                 // Inventory Settings
                 settingsModel.InventoryCostingMethod = dict.GetValueOrDefault("InventoryCostingMethod", "WAC");
                 settingsModel.InventoryAutoPostJournal = dict.GetValueOrDefault("InventoryAutoPostJournal", "true") == "true";
+                settingsModel.InventoryRequireCostCenter = dict.GetValueOrDefault("InventoryRequireCostCenter", "true") == "true";
                 settingsModel.InventoryAccountId = dict.GetValueOrDefault("InventoryAccountId", "");
                 settingsModel.COGSAccountId = dict.GetValueOrDefault("COGSAccountId", "");
                 settingsModel.InventoryAdjustmentAccountId = dict.GetValueOrDefault("InventoryAdjustmentAccountId", "");
@@ -360,6 +365,7 @@
                 // Inventory Settings
                 { "InventoryCostingMethod", settingsModel.InventoryCostingMethod },
                 { "InventoryAutoPostJournal", settingsModel.InventoryAutoPostJournal ? "true" : "false" },
+                { "InventoryRequireCostCenter", settingsModel.InventoryRequireCostCenter ? "true" : "false" },
                 { "InventoryAccountId", settingsModel.InventoryAccountId ?? string.Empty },
                 { "COGSAccountId", settingsModel.COGSAccountId ?? string.Empty },
                 { "InventoryAdjustmentAccountId", settingsModel.InventoryAdjustmentAccountId ?? string.Empty },

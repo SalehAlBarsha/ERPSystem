@@ -45,6 +45,7 @@ else
             <MudTh>التاريخ</MudTh>
             <MudTh>المستودع</MudTh>
             @if (movementType == MovementType.StockTransfer) { <MudTh>المستودع الوجهة</MudTh> }
+            @if (movementType == MovementType.GoodsIssue) { <MudTh>مركز التكلفة</MudTh> }
             <MudTh Style="text-align:left">الكمية</MudTh>
             <MudTh Style="text-align:left">التكلفة</MudTh>
             <MudTh>الحالة</MudTh>
@@ -55,12 +56,16 @@ else
             <MudTd>@context.MovementDate.ToString("yyyy-MM-dd")</MudTd>
             <MudTd>@context.WarehouseName</MudTd>
             @if (movementType == MovementType.StockTransfer) { <MudTd>@context.DestinationWarehouseName</MudTd> }
+            @if (movementType == MovementType.GoodsIssue) { <MudTd>@context.CostCenterName</MudTd> }
             <MudTd Style="text-align:left">@context.TotalQuantity.ToString("N2")</MudTd>
             <MudTd Style="text-align:left">@context.TotalCost.ToString("N2")</MudTd>
             <MudTd><MudChip T="string" Size="Size.Small" Color="@GetStatusColor(context.Status)">@context.StatusName</MudChip></MudTd>
             <MudTd>
                 @if (context.Status == MovementStatus.Draft)
                 {
+                    <MudTooltip Text="تعديل">
+                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEditDialog(context))" />
+                    </MudTooltip>
                     <MudTooltip Text="اعتماد">
                         <MudIconButton Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" Color="Color.Success" OnClick="@(() => Approve(context))" />
                     </MudTooltip>
@@ -76,8 +81,19 @@ else
                 }
                 @if (context.JournalEntryId.HasValue)
                 {
-                    <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Text">JE#@context.JournalEntryNumber</MudChip>
+                    <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Text" OnClick="@(() => Nav.NavigateTo($"/accounting/journal-entries/{context.JournalEntryId}/print?returnUrl={Uri.EscapeDataString(Nav.Uri)}"))" Style="cursor: pointer;">JE#@context.JournalEntryNumber</MudChip>
                 }
+                <AuthorizeView Policy="JournalEntries.Unpost" Context="authContext">
+                    @if (context.Status == MovementStatus.Posted || context.Status == MovementStatus.Approved)
+                    {
+                        <MudTooltip Text="استرجاع وتعديل">
+                            <MudIconButton Icon="@Icons.Material.Filled.Undo" Size="Size.Small" Color="Color.Warning" OnClick="@(() => RecallMovement(context))" />
+                        </MudTooltip>
+                    }
+                </AuthorizeView>
+                <MudTooltip Text="طباعة">
+                    <MudIconButton Icon="@Icons.Material.Filled.Print" Size="Size.Small" Color="Color.Default" OnClick="@(() => PrintMovement(context))" />
+                </MudTooltip>
             </MudTd>
         </RowTemplate>
     </MudTable>
@@ -138,6 +154,18 @@ else
                                      ResetValueOnEmptyText="true"
                                      CoerceText="true"
                                      CoerceValue="true" />
+                </MudItem>
+            }
+            @if (movementType == MovementType.GoodsIssue)
+            {
+                <MudItem xs="12" md="4">
+                    <MudSelect T="int?" @bind-Value="createModel.CostCenterId" Label="مركز التكلفة" Variant="Variant.Outlined" Required="true">
+                        <MudSelectItem T="int?" Value="@((int?)null)">-- اختر مركز تكلفة --</MudSelectItem>
+                        @foreach (var cc in costCenters.Where(c => c.IsActive))
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)cc.Id)">@cc.Code - @cc.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
                 </MudItem>
             }
             <MudItem xs="12" md="4"><MudTextField @bind-Value="createModel.Reference" Label="المرجع" Variant="Variant.Outlined" /></MudItem>
@@ -243,7 +271,8 @@ else
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="@(() => createDialogVisible = false)">إلغاء</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveMovement" Disabled="@saving">@(saving ? "جاري الحفظ..." : "حفظ كمسودة")</MudButton>
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => SaveMovement(postImmediately: false))" Disabled="@saving">حفظ كمسودة</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => SaveMovement(postImmediately: true))" Disabled="@saving">@(saving ? "جاري الحفظ والترحيل..." : "حفظ وترحيل القيد")</MudButton>
     </DialogActions>
 </MudDialog>
 
@@ -256,7 +285,9 @@ else
     private Dictionary<int, ItemDto> _itemCache = new();
     private List<VendorDto> vendors = new();
     private List<CustomerDto> customers = new();
+    private List<ERPSystem.Application.Accounting.CostCenters.CostCenterDto> costCenters = new();
     private CreateModel createModel = new();
+    private int? editingId = null;
     private DialogOptions createDialogOptions = new() { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Large, FullWidth = true };
 
     private ItemDto? GetCachedItem(int id)
@@ -292,6 +323,7 @@ else
         public int? CustomerId { get; set; }
         public string? Reference { get; set; }
         public string? Description { get; set; }
+        public int? CostCenterId { get; set; }
         public List<InventoryMovementLineInput> Lines { get; set; } = new();
     }
 
@@ -303,6 +335,7 @@ else
             warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses") ?? new();
             vendors = await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors") ?? new();
             customers = await Http.GetFromJsonAsync<List<CustomerDto>>("api/Customers") ?? new();
+            costCenters = await Http.GetFromJsonAsync<List<ERPSystem.Application.Accounting.CostCenters.CostCenterDto>>("api/CostCenters") ?? new();
         }
         catch { }
     }
@@ -353,8 +386,53 @@ else
 
     private void OpenCreateDialog()
     {
+        editingId = null;
         createModel = new() { MovementDate = DateTime.Today, WarehouseId = warehouses.FirstOrDefault()?.Id ?? 0 };
         createModel.Lines.Add(new());
+        createDialogVisible = true;
+    }
+
+    private async Task OpenEditDialog(InventoryMovementDto m)
+    {
+        var detailed = await Http.GetFromJsonAsync<InventoryMovementDto>($"api/inventory/movements/{m.Id}");
+        if (detailed == null) return;
+
+        editingId = m.Id;
+        createModel = new CreateModel
+        {
+            MovementDate = detailed.MovementDate,
+            WarehouseId = detailed.WarehouseId,
+            DestinationWarehouseId = detailed.DestinationWarehouseId,
+            VendorId = detailed.VendorId,
+            CustomerId = detailed.CustomerId,
+            CostCenterId = detailed.CostCenterId,
+            Reference = detailed.Reference,
+            Description = detailed.Description,
+            Lines = detailed.Lines.Select(l => new InventoryMovementLineInput
+            {
+                ItemId = l.ItemId,
+                Quantity = l.Quantity,
+                UnitCost = l.UnitCost,
+                BinLocation = l.BinLocation,
+                Notes = l.Notes,
+                BatchNumber = l.BatchNumber,
+                ExpiryDate = l.ExpiryDate,
+                SerialNumbers = l.SerialNumbers
+            }).ToList()
+        };
+
+        foreach (var line in detailed.Lines)
+        {
+            _itemCache[line.ItemId] = new ItemDto
+            {
+                Id = line.ItemId,
+                ItemCode = line.ItemCode,
+                NameAr = line.ItemName,
+                IsBatchTracked = !string.IsNullOrEmpty(line.BatchNumber),
+                IsSerialTracked = line.SerialNumbers.Any()
+            };
+        }
+
         createDialogVisible = true;
     }
 
@@ -514,8 +592,14 @@ else
         }
     }
 
-    private async Task SaveMovement()
+    private async Task SaveMovement(bool postImmediately)
     {
+        if (movementType == MovementType.GoodsIssue && !createModel.CostCenterId.HasValue)
+        {
+            Snackbar.Add("يجب تحديد مركز التكلفة لإذن الصرف.", Severity.Warning);
+            return;
+        }
+
         if (!createModel.Lines.Any(l => l.ItemId > 0 && l.Quantity > 0))
         {
             Snackbar.Add("يجب إضافة سطر واحد على الأقل بصنف وكمية.", Severity.Warning);
@@ -524,25 +608,118 @@ else
         saving = true;
         try
         {
-            var cmd = new CreateInventoryMovementCommand
+            if (editingId.HasValue)
             {
-                MovementType = movementType,
-                MovementDate = createModel.MovementDate ?? DateTime.Today,
-                WarehouseId = createModel.WarehouseId,
-                DestinationWarehouseId = createModel.DestinationWarehouseId,
-                VendorId = createModel.VendorId,
-                CustomerId = createModel.CustomerId,
-                Reference = createModel.Reference,
-                Description = createModel.Description,
-                Lines = createModel.Lines.Where(l => l.ItemId > 0 && l.Quantity > 0).ToList()
-            };
+                var cmd = new UpdateInventoryMovementCommand
+                {
+                    Id = editingId.Value,
+                    MovementDate = createModel.MovementDate ?? DateTime.Today,
+                    Description = createModel.Description,
+                    Reference = createModel.Reference,
+                    CostCenterId = createModel.CostCenterId,
+                    Lines = createModel.Lines.Where(l => l.ItemId > 0 && l.Quantity > 0).ToList()
+                };
 
-            var response = await Http.PostAsJsonAsync("api/inventory/movements", cmd);
-            if (response.IsSuccessStatusCode) { Snackbar.Add("تم الإنشاء بنجاح", Severity.Success); createDialogVisible = false; await LoadData(); }
-            else { var errorMsg = await response.GetErrorMessageAsync(); Snackbar.Add(errorMsg, Severity.Error); }
+                var response = await Http.PutAsJsonAsync($"api/inventory/movements/{editingId.Value}", cmd);
+                if (response.IsSuccessStatusCode)
+                {
+                    if (postImmediately)
+                    {
+                        var approveResponse = await Http.PostAsJsonAsync($"api/inventory/movements/{editingId.Value}/approve", new { PostJournalEntry = true });
+                        if (approveResponse.IsSuccessStatusCode)
+                        {
+                            Snackbar.Add("تم تعديل الحركة وترحيلها بنجاح", Severity.Success);
+                        }
+                        else
+                        {
+                            var errorMsg = await approveResponse.GetErrorMessageAsync();
+                            Snackbar.Add($"تم تعديل الحركة كمسودة ولكن فشل الترحيل: {errorMsg}", Severity.Warning);
+                        }
+                    }
+                    else
+                    {
+                        Snackbar.Add("تم التعديل بنجاح", Severity.Success);
+                    }
+                    createDialogVisible = false;
+                    await LoadData();
+                }
+                else
+                {
+                    var errorMsg = await response.GetErrorMessageAsync();
+                    Snackbar.Add(errorMsg, Severity.Error);
+                }
+            }
+            else
+            {
+                var cmd = new CreateInventoryMovementCommand
+                {
+                    MovementType = movementType,
+                    MovementDate = createModel.MovementDate ?? DateTime.Today,
+                    WarehouseId = createModel.WarehouseId,
+                    DestinationWarehouseId = createModel.DestinationWarehouseId,
+                    VendorId = createModel.VendorId,
+                    CustomerId = createModel.CustomerId,
+                    CostCenterId = createModel.CostCenterId,
+                    Reference = createModel.Reference,
+                    Description = createModel.Description,
+                    Lines = createModel.Lines.Where(l => l.ItemId > 0 && l.Quantity > 0).ToList()
+                };
+
+                var response = await Http.PostAsJsonAsync("api/inventory/movements", cmd);
+                if (response.IsSuccessStatusCode) 
+                { 
+                    var result = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+                    var createdId = result.GetProperty("id").GetInt32();
+
+                    if (postImmediately)
+                    {
+                        var approveResponse = await Http.PostAsJsonAsync($"api/inventory/movements/{createdId}/approve", new { PostJournalEntry = true });
+                        if (approveResponse.IsSuccessStatusCode)
+                        {
+                            Snackbar.Add("تم الحفظ والترحيل بنجاح", Severity.Success);
+                        }
+                        else
+                        {
+                            var errorMsg = await approveResponse.GetErrorMessageAsync();
+                            Snackbar.Add($"تم حفظ الحركة كمسودة ولكن فشل الترحيل: {errorMsg}", Severity.Warning);
+                        }
+                    }
+                    else
+                    {
+                        Snackbar.Add("تم الإنشاء بنجاح", Severity.Success); 
+                    }
+                    createDialogVisible = false; 
+                    await LoadData(); 
+                }
+                else { var errorMsg = await response.GetErrorMessageAsync(); Snackbar.Add(errorMsg, Severity.Error); }
+            }
         }
         catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
         finally { saving = false; }
+    }
+
+    private void PrintMovement(InventoryMovementDto m)
+    {
+        Nav.NavigateTo($"/inventory/movements/{m.Id}/print?returnUrl={Uri.EscapeDataString(Nav.Uri)}");
+    }
+
+    private async Task RecallMovement(InventoryMovementDto m)
+    {
+        bool? confirm = await DialogService.ShowMessageBoxAsync("استرجاع السند", $"هل أنت متأكد من استرجاع السند {m.MovementNumber}؟ سيتم حذف قيد اليومية المرتبط به وإعادة السند إلى حالة مسودة لتتمكن من تعديله.", yesText: "استرجاع", cancelText: "إلغاء");
+        if (confirm == true)
+        {
+            var response = await Http.PostAsJsonAsync($"api/inventory/movements/{m.Id}/recall", new { });
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم استرجاع السند بنجاح وهو الآن مسودة قابلة للتعديل.", Severity.Success);
+                await LoadData();
+            }
+            else
+            {
+                var errorMsg = await response.GetErrorMessageAsync();
+                Snackbar.Add($"فشل استرجاع السند: {errorMsg}", Severity.Error);
+            }
+        }
     }
 
     private async Task Approve(InventoryMovementDto m)

@@ -79,55 +79,55 @@ public static class InventoryJournalEntryHelper
         {
             case MovementType.GoodsReceipt:
                 // Dr: Inventory, Cr: Vendor Payable (or temporary clearing account)
-                journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), totalCost, 0, movement.Description ?? "", lineOrder++));
+                journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), totalCost, 0, movement.Description ?? "", lineOrder++, movement.CostCenterId));
                 if (movement.VendorId.HasValue)
                 {
                     var vendor = await context.Vendors.FindAsync(new object[] { movement.VendorId.Value }, cancellationToken);
                     if (vendor?.AccountId > 0)
-                        journalEntry.Lines.Add(CreateJELine(vendor.AccountId.Value, 0, totalCost, movement.Description ?? "", lineOrder++));
+                        journalEntry.Lines.Add(CreateJELine(vendor.AccountId.Value, 0, totalCost, movement.Description ?? "", lineOrder++, movement.CostCenterId));
                     else
-                        journalEntry.Lines.Add(CreateJELine(GetAccountId("GoodsInTransitAccountId"), 0, totalCost, movement.Description ?? "", lineOrder++));
+                        journalEntry.Lines.Add(CreateJELine(GetAccountId("GoodsInTransitAccountId"), 0, totalCost, movement.Description ?? "", lineOrder++, movement.CostCenterId));
                 }
                 else
-                    journalEntry.Lines.Add(CreateJELine(GetAccountId("GoodsInTransitAccountId"), 0, totalCost, movement.Description ?? "", lineOrder++));
+                    journalEntry.Lines.Add(CreateJELine(GetAccountId("GoodsInTransitAccountId"), 0, totalCost, movement.Description ?? "", lineOrder++, movement.CostCenterId));
                 break;
             case MovementType.StockAddition:
                 // Dr: Inventory, Cr: Gain
-                journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), totalCost, 0, movement.Description ?? "", lineOrder++));
-                journalEntry.Lines.Add(CreateJELine(GetAccountId("InventoryAdjustmentAccountId"), 0, totalCost, movement.Description ?? "", lineOrder++));
+                journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), totalCost, 0, movement.Description ?? "", lineOrder++, movement.CostCenterId));
+                journalEntry.Lines.Add(CreateJELine(GetAccountId("InventoryAdjustmentAccountId"), 0, totalCost, movement.Description ?? "", lineOrder++, movement.CostCenterId));
                 break;
             case MovementType.GoodsIssue:
                 // Dr: COGS/Expense, Cr: Inventory
-                journalEntry.Lines.Add(CreateJELine(GetAccountId("COGSAccountId"), totalCost, 0, movement.Description ?? "", lineOrder++));
-                journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), 0, totalCost, movement.Description ?? "", lineOrder++));
+                journalEntry.Lines.Add(CreateJELine(GetAccountId("COGSAccountId"), totalCost, 0, movement.Description ?? "", lineOrder++, movement.CostCenterId));
+                journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), 0, totalCost, movement.Description ?? "", lineOrder++, movement.CostCenterId));
                 break;
             case MovementType.StockTransfer:
                 // Transfers use AcceptTransferCommand for JE creation
                 break;
             case MovementType.ShortageAdjustment:
                 // Dr: Loss, Cr: Inventory
-                journalEntry.Lines.Add(CreateJELine(GetAccountId("InventoryAdjustmentAccountId"), totalCost, 0, movement.Description ?? "", lineOrder++));
-                journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), 0, totalCost, movement.Description ?? "", lineOrder++));
+                journalEntry.Lines.Add(CreateJELine(GetAccountId("InventoryAdjustmentAccountId"), totalCost, 0, movement.Description ?? "", lineOrder++, movement.CostCenterId));
+                journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), 0, totalCost, movement.Description ?? "", lineOrder++, movement.CostCenterId));
                 break;
             case MovementType.OverageAdjustment:
                 // Dr: Inventory, Cr: Gain
-                journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), totalCost, 0, movement.Description ?? "", lineOrder++));
-                journalEntry.Lines.Add(CreateJELine(GetAccountId("InventoryAdjustmentAccountId"), 0, totalCost, movement.Description ?? "", lineOrder++));
+                journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), totalCost, 0, movement.Description ?? "", lineOrder++, movement.CostCenterId));
+                journalEntry.Lines.Add(CreateJELine(GetAccountId("InventoryAdjustmentAccountId"), 0, totalCost, movement.Description ?? "", lineOrder++, movement.CostCenterId));
                 break;
             case MovementType.OpeningBalance:
                 // Dr: Inventory, Cr: Opening Balance equity
-                journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), totalCost, 0, movement.Description ?? "", lineOrder++));
-                journalEntry.Lines.Add(CreateJELine(GetAccountId("OpeningBalanceEquityAccountId"), 0, totalCost, movement.Description ?? "", lineOrder++));
+                journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), totalCost, 0, movement.Description ?? "", lineOrder++, movement.CostCenterId));
+                journalEntry.Lines.Add(CreateJELine(GetAccountId("OpeningBalanceEquityAccountId"), 0, totalCost, movement.Description ?? "", lineOrder++, movement.CostCenterId));
                 break;
             case MovementType.PurchaseReturn:
                 // Dr: Vendor/Payable, Cr: Inventory
-                journalEntry.Lines.Add(CreateJELine(GetAccountId("PurchaseReturnAccountId"), totalCost, 0, movement.Description ?? "", lineOrder++));
-                journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), 0, totalCost, movement.Description ?? "", lineOrder++));
+                journalEntry.Lines.Add(CreateJELine(GetAccountId("PurchaseReturnAccountId"), totalCost, 0, movement.Description ?? "", lineOrder++, movement.CostCenterId));
+                journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), 0, totalCost, movement.Description ?? "", lineOrder++, movement.CostCenterId));
                 break;
             case MovementType.SalesReturn:
                 // Dr: Inventory, Cr: COGS
-                journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), totalCost, 0, movement.Description ?? "", lineOrder++));
-                journalEntry.Lines.Add(CreateJELine(GetAccountId("SalesReturnAccountId"), 0, totalCost, movement.Description ?? "", lineOrder++));
+                journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), totalCost, 0, movement.Description ?? "", lineOrder++, movement.CostCenterId));
+                journalEntry.Lines.Add(CreateJELine(GetAccountId("SalesReturnAccountId"), 0, totalCost, movement.Description ?? "", lineOrder++, movement.CostCenterId));
                 break;
         }
 
@@ -197,7 +197,7 @@ public static class InventoryJournalEntryHelper
         await context.SaveChangesAsync(cancellationToken);
     }
 
-    private static JournalEntryLine CreateJELine(int accountId, decimal debit, decimal credit, string description, int lineOrder)
+    private static JournalEntryLine CreateJELine(int accountId, decimal debit, decimal credit, string description, int lineOrder, int? costCenterId = null)
     {
         return new JournalEntryLine
         {
@@ -207,7 +207,8 @@ public static class InventoryJournalEntryHelper
             BaseDebitAmount = debit,
             BaseCreditAmount = credit,
             Description = description,
-            LineOrder = lineOrder
+            LineOrder = lineOrder,
+            CostCenterId = costCenterId
         };
     }
 }

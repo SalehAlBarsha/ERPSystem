@@ -73,6 +73,22 @@ public class PosApiService
         return result?.Success ?? false;
     }
 
+    public async Task<bool> ReopenSessionAsync(int sessionId)
+    {
+        var response = await _http.PostAsJsonAsync($"api/PosSessions/{sessionId}/reopen", new { });
+        await EnsureSuccessAsync(response);
+        var result = await response.Content.ReadFromJsonAsync<SuccessResponse>();
+        return result?.Success ?? false;
+    }
+
+    public async Task<bool> RevertHardCloseSessionAsync(int sessionId)
+    {
+        var response = await _http.PostAsJsonAsync($"api/PosSessions/{sessionId}/revert-hard-close", new { });
+        await EnsureSuccessAsync(response);
+        var result = await response.Content.ReadFromJsonAsync<SuccessResponse>();
+        return result?.Success ?? false;
+    }
+
     // --- إدارة المبيعات والفواتير (PosOrders) ---
     public async Task<PosOrderDto?> CreateOrderAsync(CreateOrderCommand command)
     {

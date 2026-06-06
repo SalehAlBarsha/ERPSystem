@@ -31,6 +31,7 @@ public class GetInventoryMovementsQueryHandler : IRequestHandler<GetInventoryMov
             .Include(m => m.Vendor)
             .Include(m => m.Customer)
             .Include(m => m.JournalEntry)
+            .Include(m => m.CostCenter)
             .Include(m => m.Lines)
             .AsQueryable();
 
@@ -72,6 +73,8 @@ public class GetInventoryMovementsQueryHandler : IRequestHandler<GetInventoryMov
                 CustomerName = m.Customer != null ? m.Customer.NameAr : null,
                 JournalEntryId = m.JournalEntryId,
                 JournalEntryNumber = m.JournalEntry != null ? m.JournalEntry.EntryNumber : null,
+                CostCenterId = m.CostCenterId,
+                CostCenterName = m.CostCenter != null ? m.CostCenter.NameAr : null,
                 ApprovedAt = m.ApprovedAt,
                 ApprovedBy = m.ApprovedBy,
                 RejectedAt = m.RejectedAt,
@@ -104,6 +107,7 @@ public class GetInventoryMovementByIdQueryHandler : IRequestHandler<GetInventory
             .Include(m => m.Vendor)
             .Include(m => m.Customer)
             .Include(m => m.JournalEntry)
+            .Include(m => m.CostCenter)
             .Include(m => m.Lines).ThenInclude(l => l.Item).ThenInclude(i => i.PrimaryUOM)
             .Include(m => m.Lines).ThenInclude(l => l.ItemBatch)
             .Include(m => m.Lines).ThenInclude(l => l.SerialLinks).ThenInclude(s => s.ItemSerial)
@@ -134,6 +138,8 @@ public class GetInventoryMovementByIdQueryHandler : IRequestHandler<GetInventory
             CustomerName = m.Customer?.NameAr,
             JournalEntryId = m.JournalEntryId,
             JournalEntryNumber = m.JournalEntry?.EntryNumber,
+            CostCenterId = m.CostCenterId,
+            CostCenterName = m.CostCenter?.NameAr,
             ApprovedAt = m.ApprovedAt,
             ApprovedBy = m.ApprovedBy,
             RejectedAt = m.RejectedAt,
@@ -292,6 +298,7 @@ public class GetInventoryMovementsPagedQueryHandler : IRequestHandler<GetInvento
             .Include(m => m.Vendor)
             .Include(m => m.Customer)
             .Include(m => m.JournalEntry)
+            .Include(m => m.CostCenter)
             .Include(m => m.Lines)
             .AsQueryable();
 
@@ -356,6 +363,8 @@ public class GetInventoryMovementsPagedQueryHandler : IRequestHandler<GetInvento
                 CustomerName = m.Customer != null ? m.Customer.NameAr : null,
                 JournalEntryId = m.JournalEntryId,
                 JournalEntryNumber = m.JournalEntry != null ? m.JournalEntry.EntryNumber : null,
+                CostCenterId = m.CostCenterId,
+                CostCenterName = m.CostCenter != null ? m.CostCenter.NameAr : null,
                 ApprovedAt = m.ApprovedAt,
                 ApprovedBy = m.ApprovedBy,
                 RejectedAt = m.RejectedAt,

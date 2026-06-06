@@ -133,6 +133,7 @@ public static class DbInitializer
         {
             new SystemSetting { Key = "InventoryCostingMethod", Value = "WAC", Group = "Inventory", Description = "طريقة تقييم المخزون" },
             new SystemSetting { Key = "InventoryAutoPostJournal", Value = "true", Group = "Inventory", Description = "ترحيل القيود تلقائياً عند الاعتماد" },
+            new SystemSetting { Key = "InventoryRequireCostCenter", Value = "true", Group = "Inventory", Description = "إلزامية مركز التكلفة لأذونات الصرف" },
             new SystemSetting { Key = "InventoryAccountId", Value = "", Group = "Inventory", Description = "حساب المخزون الافتراضي" },
             new SystemSetting { Key = "COGSAccountId", Value = "", Group = "Inventory", Description = "حساب تكلفة البضاعة المباعة" },
             new SystemSetting { Key = "InventoryAdjustmentAccountId", Value = "", Group = "Inventory", Description = "حساب تسوية المخزون" },

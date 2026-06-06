@@ -154,7 +154,7 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
         try
         {
         var session = await _context.PosSessions
-            .Include(s => s.PosConfig)
+            .Include(s => s.PosConfig).ThenInclude(pc => pc.Safe)
             .Include(s => s.Orders).ThenInclude(o => o.Payments).ThenInclude(p => p.PaymentMethod)
             .Include(s => s.Orders).ThenInclude(o => o.Lines)
             .FirstOrDefaultAsync(s => s.Id == request.SessionId, cancellationToken)
@@ -196,21 +196,35 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
 
         // جلب جميع مدفوعات هذه الوردية من قاعدة البيانات
         var dbPayments = await _context.PosPayments
-            .Include(p => p.PaymentMethod)
+            .Include(p => p.Order)
+            .Include(p => p.PaymentMethod).ThenInclude(pm => pm.Safe)
+            .Include(p => p.PaymentMethod).ThenInclude(pm => pm.Bank)
             .Where(p => p.SessionId == session.Id)
             .ToListAsync(cancellationToken);
 
-        // تجميع المدفوعات المستلمة بالوردية حسب الحساب المحاسبي لطريقة الدفع (باستثناء الآجل)
+        // تجميع المدفوعات المستلمة بالوردية حسب الحساب المحاسبي للعمليات
         var allPayments = dbPayments
             .Where(p => p.PaymentMethod.Type != PaymentMethodType.Credit)
-            .GroupBy(p => p.PaymentMethod.AccountId)
+            .GroupBy(p => {
+                if (p.PaymentMethod.AccountId.HasValue) return p.PaymentMethod.AccountId.Value;
+                if (p.PaymentMethod.Safe != null) return p.PaymentMethod.Safe.AccountId;
+                if (p.PaymentMethod.Bank != null) return p.PaymentMethod.Bank.AccountId;
+                if (session.PosConfig.Safe != null) return session.PosConfig.Safe.AccountId;
+                return 0; // سنعالج الصفر كخطأ تهيئة
+            })
             .Select(g => new
             {
-                AccountId = g.Key ?? session.PosConfig.RevenueAccountId, // الاحتياطي
+                AccountId = g.Key,
                 Amount = g.Sum(p => p.Type == PosPaymentType.Refund ? -p.Amount : p.Amount)
             })
             .Where(g => g.Amount != 0)
             .ToList();
+
+        // التحقق من تهيئة الحسابات المحاسبية لطرق الدفع
+        if (allPayments.Any(p => p.AccountId == 0))
+        {
+            throw new Exception("خطأ في التهيئة المحاسبية: يرجى ربط طرق الدفع المستخدمة (نقدي/بطاقة) بحساب محاسبي أو خزينة/بنك، أو تحديد خزينة افتراضية لنقطة البيع.");
+        }
 
         // حساب إجمالي البيع الآجل (ذمم العملاء)
         // وهو عبارة عن المبالغ المتبقية غير المدفوعة للفواتير الآجلة ناقص المرتجعات الآجلة ناقص تحصيلات الديون بالوردية
@@ -219,11 +233,20 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
         var totalDebtCollectionAmount = dbPayments.Where(p => p.Type == PosPaymentType.DebtCollection).Sum(p => p.Amount);
         var netReceivables = totalCreditSaleAmount - totalCreditRefundAmount - totalDebtCollectionAmount;
 
-        // حساب أرقام تسلسل القيود
-        var lastEntry = await _context.JournalEntries.OrderByDescending(j => j.Id).FirstOrDefaultAsync(cancellationToken);
+        // حساب أرقام تسلسل القيود (البحث عن آخر قيد يبدأ بـ -JE لضمان تسلسل موحد لجميع القيود في النظام)
+        var lastEntry = await _context.JournalEntries
+            .Where(j => j.EntryNumber.StartsWith("JE-"))
+            .OrderByDescending(j => j.EntryNumber)
+            .FirstOrDefaultAsync(cancellationToken);
         int nextNum = 1;
-        if (lastEntry != null && int.TryParse(lastEntry.EntryNumber.Replace("JE-", ""), out int parsed))
-            nextNum = parsed + 1;
+        if (lastEntry != null)
+        {
+            var parts = lastEntry.EntryNumber.Split('-');
+            if (parts.Length > 0 && int.TryParse(parts[^1], out int parsed))
+            {
+                nextNum = parsed + 1;
+            }
+        }
 
         var jeNumber = $"JE-{nextNum:D6}";
         var journalEntry = new JournalEntry
@@ -231,6 +254,7 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
             EntryNumber = jeNumber,
             EntryDate = DateTime.Today,
             Description = $"قيد مبيعات مجمع لنقاط البيع - الوردية {session.SessionNumber}",
+            Reference = session.SessionNumber,
             Status = JournalEntryStatus.Posted, // ترحيل مباشر عند الإغلاق النهائي
             FiscalPeriodId = fiscalPeriod.Id,
             CurrencyId = baseCurr.Id,
@@ -253,25 +277,61 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
                 BaseDebitAmount = p.Amount > 0 ? p.Amount : 0m,
                 BaseCreditAmount = p.Amount < 0 ? Math.Abs(p.Amount) : 0m,
                 Description = $"مقبوضات مبيعات الوردية {session.SessionNumber}",
+                CostCenterId = session.PosConfig.CostCenterId,
                 LineOrder = lineOrder++
             });
         }
 
-        // 2. حساب ذمم العملاء (البيع الآجل)
-        if (netReceivables != 0)
+        // 2. حساب ذمم العملاء لكل عميل بشكل منفصل لربط القيود الفرعية
+        var receivableAccountId = session.PosConfig.CustomerReceivableAccountId 
+            ?? throw new Exception("حساب ذمم العملاء غير معرف في إعدادات نقطة البيع.");
+
+        var creditSalesByCustomer = salesOrders
+            .Where(o => o.Type == PosOrderType.CreditSale && o.CustomerId.HasValue)
+            .GroupBy(o => o.CustomerId!.Value)
+            .ToDictionary(g => g.Key, g => g.Sum(o => o.RemainingAmount));
+
+        var creditRefundsByCustomer = refundOrders
+            .Where(o => o.Type == PosOrderType.CreditSale && o.CustomerId.HasValue)
+            .GroupBy(o => o.CustomerId!.Value)
+            .ToDictionary(g => g.Key, g => g.Sum(o => o.RemainingAmount));
+
+        var collectionsByCustomer = dbPayments
+            .Where(p => p.Type == PosPaymentType.DebtCollection && p.Order != null && p.Order.CustomerId.HasValue)
+            .GroupBy(p => p.Order.CustomerId!.Value)
+            .ToDictionary(g => g.Key, g => g.Sum(p => p.Amount));
+
+        // الحصول على قائمة بجميع العملاء المشاركين في العمليات الآجلة أو التحصيل بالوردية
+        var allCustomerIds = creditSalesByCustomer.Keys
+            .Union(creditRefundsByCustomer.Keys)
+            .Union(collectionsByCustomer.Keys)
+            .ToList();
+
+        foreach (var custId in allCustomerIds)
         {
-            var receivableAccountId = session.PosConfig.CustomerReceivableAccountId 
-                ?? throw new Exception("حساب ذمم العملاء غير معرف في إعدادات نقطة البيع.");
-            journalEntry.Lines.Add(new JournalEntryLine
+            var salesAmt = creditSalesByCustomer.GetValueOrDefault(custId, 0m);
+            var refundAmt = creditRefundsByCustomer.GetValueOrDefault(custId, 0m);
+            var collAmt = collectionsByCustomer.GetValueOrDefault(custId, 0m);
+            
+            var netCustReceivables = salesAmt - refundAmt - collAmt;
+            if (netCustReceivables != 0)
             {
-                AccountId = receivableAccountId,
-                DebitAmount = netReceivables > 0 ? netReceivables : 0m,
-                CreditAmount = netReceivables < 0 ? Math.Abs(netReceivables) : 0m,
-                BaseDebitAmount = netReceivables > 0 ? netReceivables : 0m,
-                BaseCreditAmount = netReceivables < 0 ? Math.Abs(netReceivables) : 0m,
-                Description = $"ذمم مبيعات آجلة الوردية {session.SessionNumber}",
-                LineOrder = lineOrder++
-            });
+                var customer = await _context.Customers.FindAsync(new object[] { custId }, cancellationToken);
+                var customerName = customer?.NameAr ?? $"العميل رقم {custId}";
+
+                journalEntry.Lines.Add(new JournalEntryLine
+                {
+                    AccountId = receivableAccountId,
+                    CustomerId = custId,
+                    DebitAmount = netCustReceivables > 0 ? netCustReceivables : 0m,
+                    CreditAmount = netCustReceivables < 0 ? Math.Abs(netCustReceivables) : 0m,
+                    BaseDebitAmount = netCustReceivables > 0 ? netCustReceivables : 0m,
+                    BaseCreditAmount = netCustReceivables < 0 ? Math.Abs(netCustReceivables) : 0m,
+                    Description = $"مبيعات آجلة/تحصيلات الوردية {session.SessionNumber} - العميل: {customerName}",
+                    CostCenterId = session.PosConfig.CostCenterId,
+                    LineOrder = lineOrder++
+                });
+            }
         }
 
         // 3. حساب الخصومات الممنوحة (المدين بالخصم الصافي)
@@ -287,6 +347,7 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
                 BaseDebitAmount = netDiscount > 0 ? netDiscount : 0m,
                 BaseCreditAmount = netDiscount < 0 ? Math.Abs(netDiscount) : 0m,
                 Description = $"صافي الخصومات الممنوحة الوردية {session.SessionNumber}",
+                CostCenterId = session.PosConfig.CostCenterId,
                 LineOrder = lineOrder++
             });
         }
@@ -303,6 +364,7 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
                 BaseDebitAmount = netRevenue < 0 ? Math.Abs(netRevenue) : 0m,
                 BaseCreditAmount = netRevenue > 0 ? netRevenue : 0m,
                 Description = $"صافي إيرادات مبيعات الوردية {session.SessionNumber}",
+                CostCenterId = session.PosConfig.CostCenterId,
                 LineOrder = lineOrder++
             });
         }
@@ -320,6 +382,7 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
                 BaseDebitAmount = netTax < 0 ? Math.Abs(netTax) : 0m,
                 BaseCreditAmount = netTax > 0 ? netTax : 0m,
                 Description = $"صافي ضريبة مبيعات الوردية {session.SessionNumber}",
+                CostCenterId = session.PosConfig.CostCenterId,
                 LineOrder = lineOrder++
             });
         }
@@ -363,6 +426,7 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
                 EntryNumber = cogsJeNumber,
                 EntryDate = DateTime.Today,
                 Description = $"قيد تكلفة البضاعة المباعة للوردية {session.SessionNumber}",
+                Reference = session.SessionNumber,
                 Status = JournalEntryStatus.Posted,
                 FiscalPeriodId = fiscalPeriod.Id,
                 CurrencyId = baseCurr.Id,
@@ -380,6 +444,7 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
                 BaseDebitAmount = netCOGS > 0 ? netCOGS : 0m,
                 BaseCreditAmount = netCOGS < 0 ? Math.Abs(netCOGS) : 0m,
                 Description = $"تكلفة مبيعات الوردية {session.SessionNumber}",
+                CostCenterId = session.PosConfig.CostCenterId,
                 LineOrder = 1
             });
 
@@ -392,6 +457,7 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
                 BaseDebitAmount = netCOGS < 0 ? Math.Abs(netCOGS) : 0m,
                 BaseCreditAmount = netCOGS > 0 ? netCOGS : 0m,
                 Description = $"مخزون مبيعات الوردية {session.SessionNumber}",
+                CostCenterId = session.PosConfig.CostCenterId,
                 LineOrder = 2
             });
 
@@ -407,5 +473,94 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
         {
             _jeLock.Release();
         }
+    }
+}
+
+// 4. إعادة فتح وردية مغلقة مؤقتاً
+public class ReopenSessionCommand : IRequest<bool>
+{
+    public int SessionId { get; set; }
+}
+
+public class ReopenSessionCommandHandler : IRequestHandler<ReopenSessionCommand, bool>
+{
+    private readonly IERPDbContext _context;
+    public ReopenSessionCommandHandler(IERPDbContext context) => _context = context;
+
+    public async Task<bool> Handle(ReopenSessionCommand request, CancellationToken cancellationToken)
+    {
+        var session = await _context.PosSessions
+            .FirstOrDefaultAsync(s => s.Id == request.SessionId, cancellationToken)
+            ?? throw new Exception("الوردية غير موجودة.");
+
+        if (session.Status != PosSessionStatus.SoftClosed)
+            throw new Exception("يمكن فقط إعادة فتح الورديات المغلقة مؤقتاً.");
+
+        session.Status = PosSessionStatus.Open;
+        session.ClosingBalance = null;
+        session.ExpectedBalance = null;
+        session.Difference = null;
+        session.DifferenceNotes = null;
+        session.ClosedAt = null;
+        session.UpdatedAt = DateTime.UtcNow;
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+}
+
+// 5. استرجاع الترحيل النهائي لوردية مغلقة نهائياً (حذف القيود)
+public class RevertHardCloseSessionCommand : IRequest<bool>
+{
+    public int SessionId { get; set; }
+}
+
+public class RevertHardCloseSessionCommandHandler : IRequestHandler<RevertHardCloseSessionCommand, bool>
+{
+    private readonly IERPDbContext _context;
+    public RevertHardCloseSessionCommandHandler(IERPDbContext context) => _context = context;
+
+    public async Task<bool> Handle(RevertHardCloseSessionCommand request, CancellationToken cancellationToken)
+    {
+        var session = await _context.PosSessions
+            .FirstOrDefaultAsync(s => s.Id == request.SessionId, cancellationToken)
+            ?? throw new Exception("الوردية غير موجودة.");
+
+        if (session.Status != PosSessionStatus.HardClosed)
+            throw new Exception("الوردية ليست مغلقة نهائياً ليتم استرجاع الإغلاق.");
+
+        // 1. حذف قيد مبيعات الوردية
+        if (session.JournalEntryId.HasValue)
+        {
+            var je = await _context.JournalEntries
+                .Include(j => j.Lines)
+                .FirstOrDefaultAsync(j => j.Id == session.JournalEntryId.Value, cancellationToken);
+            if (je != null)
+            {
+                _context.JournalEntryLines.RemoveRange(je.Lines);
+                _context.JournalEntries.Remove(je);
+            }
+            session.JournalEntryId = null;
+        }
+
+        // 2. حذف قيد تكلفة المبيعات (COGS)
+        if (session.CogsJournalEntryId.HasValue)
+        {
+            var cogsJe = await _context.JournalEntries
+                .Include(j => j.Lines)
+                .FirstOrDefaultAsync(j => j.Id == session.CogsJournalEntryId.Value, cancellationToken);
+            if (cogsJe != null)
+            {
+                _context.JournalEntryLines.RemoveRange(cogsJe.Lines);
+                _context.JournalEntries.Remove(cogsJe);
+            }
+            session.CogsJournalEntryId = null;
+        }
+
+        session.Status = PosSessionStatus.SoftClosed;
+        session.UpdatedAt = DateTime.UtcNow;
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
     }
 }

@@ -43,6 +43,10 @@ public class InventoryMovement : AuditableEntity
     public int? JournalEntryId { get; set; }
     public JournalEntry? JournalEntry { get; set; }
 
+    // Cost Center
+    public int? CostCenterId { get; set; }
+    public CostCenter? CostCenter { get; set; }
+
     // Approval
     public DateTime? ApprovedAt { get; set; }
     public string? ApprovedBy { get; set; }

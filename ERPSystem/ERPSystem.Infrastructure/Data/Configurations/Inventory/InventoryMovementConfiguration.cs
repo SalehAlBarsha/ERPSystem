@@ -44,5 +44,10 @@ public class InventoryMovementConfiguration : IEntityTypeConfiguration<Inventory
                .WithMany()
                .HasForeignKey(e => e.JournalEntryId)
                .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasOne(e => e.CostCenter)
+               .WithMany()
+               .HasForeignKey(e => e.CostCenterId)
+               .OnDelete(DeleteBehavior.Restrict);
     }
 }

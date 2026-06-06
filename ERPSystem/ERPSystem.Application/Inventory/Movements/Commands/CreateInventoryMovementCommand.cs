@@ -23,6 +23,7 @@ public class CreateInventoryMovementCommand : IRequest<int>
     public int? CustomerId { get; set; }
     public int? PurchaseOrderId { get; set; }
     public int? SalesOrderId { get; set; }
+    public int? CostCenterId { get; set; }
     public List<InventoryMovementLineInput> Lines { get; set; } = new();
 }
 
@@ -35,6 +36,15 @@ public class CreateInventoryMovementCommandHandler : IRequestHandler<CreateInven
     {
         if (request.Lines == null || !request.Lines.Any())
             throw new Exception("يجب إضافة سطر واحد على الأقل.");
+
+        // Validate cost center requirement for Goods Issue
+        var settings = await _context.SystemSettings
+            .Where(s => s.Group == "Inventory")
+            .ToDictionaryAsync(s => s.Key, s => s.Value, cancellationToken);
+        var requireCostCenter = settings.TryGetValue("InventoryRequireCostCenter", out var reqVal) ? reqVal == "true" : true;
+
+        if (request.MovementType == MovementType.GoodsIssue && requireCostCenter && !request.CostCenterId.HasValue)
+            throw new Exception("يجب تحديد مركز التكلفة لإذن الصرف.");
 
         // Validate transfer has destination
         if (request.MovementType == MovementType.StockTransfer)
@@ -254,6 +264,7 @@ public class CreateInventoryMovementCommandHandler : IRequestHandler<CreateInven
             CustomerId = request.CustomerId,
             PurchaseOrderId = request.PurchaseOrderId,
             SalesOrderId = request.SalesOrderId,
+            CostCenterId = request.CostCenterId,
             CreatedAt = DateTime.UtcNow,
             Lines = movementLines
         };
