@@ -116,7 +116,8 @@ public class PosSessionsController : ControllerBase
         }
         catch (Exception ex)
         {
-            return BadRequest(new { Error = ex.Message });
+            var innerMsg = ex.InnerException != null ? $"\nالتفاصيل: {ex.InnerException.Message}" : "";
+            return BadRequest(new { Error = $"{ex.Message}{innerMsg}" });
         }
     }
 }

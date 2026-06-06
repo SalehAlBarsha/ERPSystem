@@ -155,12 +155,13 @@ else
                                         <MudText Typo="Typo.subtitle2" Class="bold" Style="color: #60a5fa;">@p.UnitPrice.ToString("N2") د.ل</MudText>
                                         @if (p.TrackInventory)
                                         {
+                                            var availableStock = GetAvailableStock(p);
                                             <MudChip T="string" Size="Size.Small" 
-                                                     Color="@(p.AvailableQuantity > 0 ? Color.Success : Color.Error)" 
+                                                     Color="@(availableStock > 0 ? Color.Success : Color.Error)" 
                                                      Variant="Variant.Text" 
                                                      Class="px-1"
                                                      Style="font-size: 10px;">
-                                                رصيد: @p.AvailableQuantity.ToString("N0")
+                                                رصيد: @availableStock.ToString("N0")
                                             </MudChip>
                                         }
                                         else
@@ -508,7 +509,7 @@ else
             var targetQty = existing.Quantity + 1;
             if (!CheckStockAvailability(product.Id, targetQty, out decimal available, out string itemName))
             {
-                Snackbar.Add($"ط§ظ„ظƒظ…ظٹط© ط§ظ„ظ…ط·ظ„ظˆط¨ط© ({targetQty:N0}) طھطھط¬ط§ظˆط² ط§ظ„ط±طµظٹط¯ ط§ظ„ظ…طھط§ط­ ({available:N0}) ظ„ظ„ظ…ظ†طھط¬ '{itemName}'.", Severity.Warning);
+                Snackbar.Add($"الكمية المطلوبة ({targetQty:N0}) تتجاوز الرصيد المتاح ({available:N0}) للمنتج '{itemName}'.", Severity.Warning);
                 return;
             }
             existing.Quantity = targetQty;
@@ -518,7 +519,7 @@ else
         {
             if (!CheckStockAvailability(product.Id, 1, out decimal available, out string itemName))
             {
-                Snackbar.Add($"ط§ظ„ظƒظ…ظٹط© ط§ظ„ظ…ط·ظ„ظˆط¨ط© (1) طھطھط¬ط§ظˆط² ط§ظ„ط±طµظٹط¯ ط§ظ„ظ…طھط§ط­ ({available:N0}) ظ„ظ„ظ…ظ†طھط¬ '{itemName}'.", Severity.Warning);
+                Snackbar.Add($"الكمية المطلوبة (1) تتجاوز الرصيد المتاح ({available:N0}) للمنتج '{itemName}'.", Severity.Warning);
                 return;
             }
             _cart.Add(new CartItem
@@ -547,7 +548,7 @@ else
 
         if (!CheckStockAvailability(item.ItemId, targetQty, out decimal available, out string itemName))
         {
-            Snackbar.Add($"ط§ظ„ظƒظ…ظٹط© ط§ظ„ظ…ط·ظ„ظˆط¨ط© ({targetQty:N0}) طھطھط¬ط§ظˆط² ط§ظ„ط±طµظٹط¯ ط§ظ„ظ…طھط§ط­ ({available:N0}) ظ„ظ„ظ…ظ†طھط¬ '{itemName}'.", Severity.Warning);
+            Snackbar.Add($"الكمية المطلوبة ({targetQty:N0}) تتجاوز الرصيد المتاح ({available:N0}) للمنتج '{itemName}'.", Severity.Warning);
             return;
         }
 
@@ -567,7 +568,7 @@ else
 
         if (!CheckStockAvailability(item.ItemId, newQty, out decimal available, out string itemName))
         {
-            Snackbar.Add($"ط§ظ„ظƒظ…ظٹط© ط§ظ„ظ…ط·ظ„ظˆط¨ط© ({newQty:N0}) طھطھط¬ط§ظˆط² ط§ظ„ط±طµظٹط¯ ط§ظ„ظ…طھط§ط­ ({available:N0}) ظ„ظ„ظ…ظ†طھط¬ '{itemName}'.", Severity.Warning);
+            Snackbar.Add($"الكمية المطلوبة ({newQty:N0}) تتجاوز الرصيد المتاح ({available:N0}) للمنتج '{itemName}'.", Severity.Warning);
             StateHasChanged();
             return;
         }
@@ -575,6 +576,13 @@ else
         item.Quantity = newQty;
         item.LineTotal = item.Quantity * item.UnitPrice;
         RecalculateCartTotals();
+    }
+
+    private decimal GetAvailableStock(PosProductDto product)
+    {
+        var cartItem = _cart.FirstOrDefault(i => i.ItemId == product.Id);
+        var inCart = cartItem?.Quantity ?? 0m;
+        return product.AvailableQuantity - inCart;
     }
 
     private bool CheckStockAvailability(int productId, decimal targetQty, out decimal availableQty, out string itemName)

@@ -65,11 +65,22 @@
             var success = await ApiService.SoftCloseSessionAsync(SessionId, command);
             if (success)
             {
-                // مسح حالة الوردية المحلية فقط إذا كانت هي نفس الوردية المغلقة
-                var localSession = await LocalStorage.GetSessionStateAsync();
-                if (localSession != null && localSession.Id == SessionId)
+                try
                 {
-                    await LocalStorage.ClearSessionStateAsync();
+                    // تهيئة التخزين المحلي أولاً
+                    await LocalStorage.InitializeAsync();
+                    
+                    // مسح حالة الوردية المحلية فقط إذا كانت هي نفس الوردية المغلقة
+                    var localSession = await LocalStorage.GetSessionStateAsync();
+                    if (localSession != null && localSession.Id == SessionId)
+                    {
+                        await LocalStorage.ClearSessionStateAsync();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // لا نمنع إكمال الإغلاق إذا فشل التخزين المحلي (مثلاً لعدم تهيئته في شاشات المراجعة)
+                    Console.WriteLine($"تنبيه: فشل تحديث التخزين المحلي: {ex.Message}");
                 }
                 
                 Snackbar.Add("تم إغلاق الوردية مؤقتاً بنجاح بانتظار ترحيل الإدارة.", Severity.Success);
