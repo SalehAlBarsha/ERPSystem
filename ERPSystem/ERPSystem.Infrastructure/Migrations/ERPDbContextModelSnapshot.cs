@@ -2768,6 +2768,45 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.ToTable("PriceListItems");
                 });
 
+            modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.PriceListItemComponent", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ComponentItemId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("PriceListItemId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ComponentItemId");
+
+                    b.HasIndex("PriceListItemId");
+
+                    b.ToTable("PriceListItemComponents");
+                });
+
             modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.UnitOfMeasure", b =>
                 {
                     b.Property<int>("Id")
@@ -4968,6 +5007,25 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Navigation("PriceList");
                 });
 
+            modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.PriceListItemComponent", b =>
+                {
+                    b.HasOne("ERPSystem.Domain.Inventory.Entities.Item", "ComponentItem")
+                        .WithMany()
+                        .HasForeignKey("ComponentItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERPSystem.Domain.Inventory.Entities.PriceListItem", "PriceListItem")
+                        .WithMany("Components")
+                        .HasForeignKey("PriceListItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ComponentItem");
+
+                    b.Navigation("PriceListItem");
+                });
+
             modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.UserWarehouse", b =>
                 {
                     b.HasOne("ERPSystem.Domain.Inventory.Entities.Warehouse", "Warehouse")
@@ -5602,6 +5660,11 @@ namespace ERPSystem.Infrastructure.Migrations
             modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.PriceList", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.PriceListItem", b =>
+                {
+                    b.Navigation("Components");
                 });
 
             modelBuilder.Entity("ERPSystem.Domain.POS.Entities.PosConfig", b =>

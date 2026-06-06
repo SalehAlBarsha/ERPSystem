@@ -10,6 +10,7 @@ using ERPSystem.Application.Accounting.Customers;
 using ERPSystem.Application.Inventory.PriceLists.DTOs;
 using ERPSystem.Application.Accounting.PaymentMethods.DTOs;
 using ERPSystem.Application.Inventory.PriceLists.Commands;
+using ERPSystem.Application.Inventory.PriceLists.Queries;
 
 namespace ERPSystem.Services;
 
@@ -51,7 +52,7 @@ public class PosApiService
     public async Task<int> OpenSessionAsync(OpenSessionCommand command)
     {
         var response = await _http.PostAsJsonAsync("api/PosSessions/open", command);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response);
         var result = await response.Content.ReadFromJsonAsync<OpenSessionResponse>();
         return result?.SessionId ?? 0;
     }
@@ -59,7 +60,7 @@ public class PosApiService
     public async Task<bool> SoftCloseSessionAsync(int sessionId, SoftCloseSessionCommand command)
     {
         var response = await _http.PostAsJsonAsync($"api/PosSessions/{sessionId}/soft-close", command);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response);
         var result = await response.Content.ReadFromJsonAsync<SuccessResponse>();
         return result?.Success ?? false;
     }
@@ -67,7 +68,7 @@ public class PosApiService
     public async Task<bool> HardCloseSessionAsync(int sessionId)
     {
         var response = await _http.PostAsJsonAsync($"api/PosSessions/{sessionId}/hard-close", new { });
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response);
         var result = await response.Content.ReadFromJsonAsync<SuccessResponse>();
         return result?.Success ?? false;
     }
@@ -76,14 +77,14 @@ public class PosApiService
     public async Task<PosOrderDto?> CreateOrderAsync(CreateOrderCommand command)
     {
         var response = await _http.PostAsJsonAsync("api/PosOrders", command);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response);
         return await response.Content.ReadFromJsonAsync<PosOrderDto>();
     }
 
     public async Task<PosOrderDto?> CreateRefundOrderAsync(CreateRefundOrderCommand command)
     {
         var response = await _http.PostAsJsonAsync("api/PosOrders/refund", command);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response);
         return await response.Content.ReadFromJsonAsync<PosOrderDto>();
     }
 
@@ -142,21 +143,21 @@ public class PosApiService
     public async Task<PosCashMovementDto?> RecordCashMovementAsync(RecordCashMovementCommand command)
     {
         var response = await _http.PostAsJsonAsync("api/PosCash/movement", command);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response);
         return await response.Content.ReadFromJsonAsync<PosCashMovementDto>();
     }
 
     public async Task<PosCashMovementDto?> RecordCashDropAsync(RecordCashDropCommand command)
     {
         var response = await _http.PostAsJsonAsync("api/PosCash/drop", command);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response);
         return await response.Content.ReadFromJsonAsync<PosCashMovementDto>();
     }
 
     public async Task<bool> CollectDebtAsync(CollectDebtCommand command)
     {
         var response = await _http.PostAsJsonAsync("api/PosCash/collect-debt", command);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response);
         var result = await response.Content.ReadFromJsonAsync<SuccessResponse>();
         return result?.Success ?? false;
     }
@@ -177,7 +178,7 @@ public class PosApiService
     public async Task<List<PosOrderSyncResult>> SyncOrdersAsync(SyncOfflineOrdersCommand command)
     {
         var response = await _http.PostAsJsonAsync("api/PosSync/sync-orders", command);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response);
         return await response.Content.ReadFromJsonAsync<List<PosOrderSyncResult>>() 
             ?? new List<PosOrderSyncResult>();
     }
@@ -200,10 +201,23 @@ public class PosApiService
         return await _http.GetFromJsonAsync<PriceListDto>($"api/PriceLists/{id}");
     }
 
+    public async Task<List<PriceListItemComponentDto>> GetPriceListItemComponentsAsync(int priceListId, int itemId)
+    {
+        return await _http.GetFromJsonAsync<List<PriceListItemComponentDto>>($"api/PriceLists/{priceListId}/items/{itemId}/components")
+            ?? new List<PriceListItemComponentDto>();
+    }
+
+    public async Task<bool> SavePriceListItemComponentsAsync(int priceListId, int itemId, List<PriceListItemComponentInputDto> components)
+    {
+        var response = await _http.PostAsJsonAsync($"api/PriceLists/{priceListId}/items/{itemId}/components", components);
+        await EnsureSuccessAsync(response);
+        return await response.Content.ReadFromJsonAsync<bool>();
+    }
+
     public async Task<int> CreatePriceListAsync(CreatePriceListCommand command)
     {
         var response = await _http.PostAsJsonAsync("api/PriceLists", command);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response);
         var result = await response.Content.ReadFromJsonAsync<CreateResult>();
         return result?.Id ?? 0;
     }
@@ -211,7 +225,7 @@ public class PosApiService
     public async Task<bool> UpdatePriceListAsync(int id, UpdatePriceListCommand command)
     {
         var response = await _http.PutAsJsonAsync($"api/PriceLists/{id}", command);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response);
         var result = await response.Content.ReadFromJsonAsync<SuccessResponse>();
         return result?.Success ?? false;
     }
@@ -219,7 +233,7 @@ public class PosApiService
     public async Task<bool> SetPriceListItemsAsync(int id, List<PriceListItemDto> items)
     {
         var response = await _http.PostAsJsonAsync($"api/PriceLists/{id}/items", items);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response);
         var result = await response.Content.ReadFromJsonAsync<SuccessResponse>();
         return result?.Success ?? false;
     }
@@ -227,9 +241,17 @@ public class PosApiService
     public async Task<bool> DeletePriceListAsync(int id)
     {
         var response = await _http.DeleteAsync($"api/PriceLists/{id}");
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response);
         var result = await response.Content.ReadFromJsonAsync<SuccessResponse>();
         return result?.Success ?? false;
+    }
+    private async Task EnsureSuccessAsync(HttpResponseMessage response)
+    {
+        if (!response.IsSuccessStatusCode)
+        {
+            var errorMsg = await response.GetErrorMessageAsync();
+            throw new Exception(errorMsg);
+        }
     }
 }
 

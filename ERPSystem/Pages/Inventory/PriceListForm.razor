@@ -121,11 +121,12 @@
             <MudTable Items="@_itemsGrid" Hover="true" Striped="true" Elevation="2" Class="rounded-lg" Filter="new Func<PriceGridRow, bool>(FilterFunc)" PageSize="20">
                 <HeaderContent>
                     <MudTh Class="bold text-right" style="width: 12%;">الكود</MudTh>
-                    <MudTh Class="bold text-right" style="width: 30%;">اسم الصنف</MudTh>
+                    <MudTh Class="bold text-right" style="width: 28%;">اسم الصنف</MudTh>
                     <MudTh Class="bold text-right" style="width: 15%;">سعر التكلفة (WAC)</MudTh>
                     <MudTh Class="bold text-right" style="width: 15%;">سعر البيع المخصص (د.ل)</MudTh>
-                    <MudTh Class="bold text-right" style="width: 14%;">أقل كمية للبيع</MudTh>
-                    <MudTh Class="bold text-right" style="width: 14%;">أقصى نسبة خصم (%)</MudTh>
+                    <MudTh Class="bold text-right" style="width: 11%;">أقل كمية للبيع</MudTh>
+                    <MudTh Class="bold text-right" style="width: 11%;">أقصى نسبة خصم (%)</MudTh>
+                    <MudTh Class="bold text-center" style="width: 8%;">المكونات</MudTh>
                 </HeaderContent>
                 <RowTemplate>
                     <MudTd DataLabel="الكود">@context.ItemCode</MudTd>
@@ -152,6 +153,13 @@
                                          Step="0.01m"
                                          Variant="Variant.Outlined" 
                                          Margin="Margin.Dense" />
+                    </MudTd>
+                    <MudTd DataLabel="المكونات" Class="text-center">
+                        <MudIconButton Icon="@Icons.Material.Filled.Layers" 
+                                       Size="Size.Small" 
+                                       Color="Color.Info" 
+                                       OnClick="@(() => OpenItemComponents(context))" 
+                                       Title="مكونات البند في قائمة الأسعار" />
                     </MudTd>
                 </RowTemplate>
                 <PagerContent>
@@ -336,6 +344,19 @@
     private void GoBack()
     {
         NavManager.NavigateTo("/inventory/price-lists");
+    }
+
+    private async Task OpenItemComponents(PriceGridRow row)
+    {
+        var parameters = new DialogParameters 
+        { 
+            ["PriceListId"] = Id, 
+            ["ItemId"] = row.ItemId, 
+            ["ItemName"] = row.ItemName 
+        };
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<PriceListItemComponentsDialog>("مكونات الصنف في القائمة: " + row.ItemName, parameters, options);
+        await dialog.Result;
     }
 
     private class PriceGridRow

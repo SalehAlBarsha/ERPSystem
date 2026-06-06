@@ -115,4 +115,25 @@ public class PriceListsController : ControllerBase
             return BadRequest(new { Error = ex.Message });
         }
     }
+
+    [HttpGet("{priceListId}/items/{itemId}/components")]
+    [Authorize(Policy = "PriceLists.View")]
+    public async Task<IActionResult> GetItemComponents(int priceListId, int itemId)
+    {
+        var query = new GetPriceListItemComponentsQuery { PriceListId = priceListId, ItemId = itemId };
+        return Ok(await _mediator.Send(query));
+    }
+
+    [HttpPost("{priceListId}/items/{itemId}/components")]
+    [Authorize(Policy = "PriceLists.Manage")]
+    public async Task<IActionResult> SaveItemComponents(int priceListId, int itemId, [FromBody] List<PriceListItemComponentInputDto> components)
+    {
+        var command = new SavePriceListItemComponentsCommand 
+        { 
+            PriceListId = priceListId, 
+            ItemId = itemId, 
+            Components = components 
+        };
+        return Ok(await _mediator.Send(command));
+    }
 }

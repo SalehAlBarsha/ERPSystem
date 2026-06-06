@@ -293,19 +293,54 @@ public class GetPosProductsQueryHandler : IRequestHandler<GetPosProductsQuery, L
             .Where(b => b.WarehouseId == config.DefaultWarehouseId)
             .ToListAsync(cancellationToken);
 
-        // جلب قوائم الأسعار لتقييم السعر ديناميكياً
+        // جلب قوائم الأسعار لتقييم السعر ديناميكياً مع المكونات وتفاصيل الأصناف المكونة لها
         var priceLists = await _context.PriceLists.ToListAsync(cancellationToken);
-        var priceListItems = await _context.PriceListItems.ToListAsync(cancellationToken);
+        var priceListItems = await _context.PriceListItems
+            .Include(pi => pi.Components)
+                .ThenInclude(c => c.ComponentItem)
+            .ToListAsync(cancellationToken);
 
         var activePriceList = priceLists.FirstOrDefault(pl => pl.Id == config.DefaultPriceListId);
 
         var list = new List<PosProductDto>();
         foreach (var item in items)
         {
-            var bal = balances.FirstOrDefault(b => b.ItemId == item.Id);
-            var availableQty = bal != null ? (bal.Quantity - bal.ReservedQuantity) : 0m;
+            var activePriceListItem = priceListItems
+                .FirstOrDefault(pi => pi.PriceListId == config.DefaultPriceListId && pi.ItemId == item.Id);
 
-            if (item.TrackInventory && availableQty <= 0 && !config.AllowNegativeInventory)
+            decimal availableQty = 0m;
+            decimal unitCost = 0m;
+            var hasComponents = activePriceListItem != null && activePriceListItem.Components.Any();
+
+            if (hasComponents)
+            {
+                // صنف مجمع (Combo) - حساب الرصيد وتكلفة الوحدة بناءً على مكوناته
+                var compQtyLimits = new List<decimal>();
+                foreach (var comp in activePriceListItem!.Components)
+                {
+                    var compBal = balances.FirstOrDefault(b => b.ItemId == comp.ComponentItemId);
+                    var compAvail = compBal != null ? (compBal.Quantity - compBal.ReservedQuantity) : 0m;
+                    var limit = comp.Quantity > 0 ? (compAvail / comp.Quantity) : 0m;
+                    compQtyLimits.Add(limit);
+
+                    var compCost = compBal != null && compBal.AverageCost > 0 
+                        ? compBal.AverageCost 
+                        : comp.ComponentItem.CurrentCost;
+                    unitCost += compCost * comp.Quantity;
+                }
+                availableQty = compQtyLimits.Any() ? compQtyLimits.Min() : 0m;
+            }
+            else
+            {
+                // صنف عادي
+                var bal = balances.FirstOrDefault(b => b.ItemId == item.Id);
+                availableQty = bal != null ? (bal.Quantity - bal.ReservedQuantity) : 0m;
+                unitCost = bal != null ? bal.AverageCost : (item.CurrentCost > 0 ? item.CurrentCost : item.LastPurchaseCost);
+            }
+
+            var trackInventory = item.TrackInventory || hasComponents;
+
+            if (trackInventory && availableQty <= 0 && !config.AllowNegativeInventory)
             {
                 continue;
             }
@@ -328,8 +363,8 @@ public class GetPosProductsQueryHandler : IRequestHandler<GetPosProductsQuery, L
                 PrimaryUOMCode = item.PrimaryUOM.Code,
                 PrimaryUOMName = item.PrimaryUOM.NameAr,
                 UnitPrice = price,
-                UnitCost = bal != null ? bal.AverageCost : (item.CurrentCost > 0 ? item.CurrentCost : item.LastPurchaseCost),
-                TrackInventory = item.TrackInventory,
+                UnitCost = unitCost,
+                TrackInventory = trackInventory,
                 IsBatchTracked = item.IsBatchTracked,
                 IsSerialTracked = item.IsSerialTracked,
                 AvailableQuantity = availableQty

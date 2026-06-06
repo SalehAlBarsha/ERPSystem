@@ -125,9 +125,9 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Pos
                 ?? throw new Exception($"الصنف ذو المعرف {reqLine.ItemId} غير موجود.");
 
             var warehouseId = config.DefaultWarehouseId;
-            var components = await _context.ItemComponents
-                .Where(ic => ic.ParentItemId == reqLine.ItemId)
-                .Include(ic => ic.ComponentItem)
+            var components = await _context.PriceListItemComponents
+                .Where(c => c.PriceListItem.PriceListId == config.DefaultPriceListId && c.PriceListItem.ItemId == reqLine.ItemId)
+                .Include(c => c.ComponentItem)
                     .ThenInclude(ci => ci.PrimaryUOM)
                 .ToListAsync(cancellationToken);
 
@@ -540,9 +540,9 @@ public class CreateRefundOrderCommandHandler : IRequestHandler<CreateRefundOrder
             originalLine.ReturnedQuantity = currentReturned + reqLine.Quantity;
 
             // إرجاع المخزن وتعديل التكلفة المتوسطة
-            var components = await _context.ItemComponents
-                .Where(ic => ic.ParentItemId == reqLine.ItemId)
-                .Include(ic => ic.ComponentItem)
+            var components = await _context.PriceListItemComponents
+                .Where(c => c.PriceListItem.PriceListId == session.PosConfig.DefaultPriceListId && c.PriceListItem.ItemId == reqLine.ItemId)
+                .Include(c => c.ComponentItem)
                 .ToListAsync(cancellationToken);
 
             var item = await _context.Items.FindAsync(new object[] { reqLine.ItemId }, cancellationToken);

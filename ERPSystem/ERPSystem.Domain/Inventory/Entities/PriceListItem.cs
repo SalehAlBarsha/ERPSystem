@@ -11,4 +11,5 @@ public class PriceListItem : AuditableEntity
     public decimal UnitPrice { get; set; }
     public decimal? MinQuantity { get; set; }   // الكمية الدنيا للحصول على هذا السعر
     public decimal? MaxDiscount { get; set; }    // أقصى خصم مسموح به لهذا الصنف
+    public ICollection<PriceListItemComponent> Components { get; set; } = new List<PriceListItemComponent>();
 }

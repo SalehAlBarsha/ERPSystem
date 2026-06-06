@@ -1,0 +1,233 @@
+@using ERPSystem.Application.Inventory.Items.DTOs
+@using ERPSystem.Application.Inventory.PriceLists.Queries
+@using ERPSystem.Application.Inventory.PriceLists.Commands
+@inject ERPSystem.Services.PosApiService ApiService
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudDialog Class="font-cairo" Style="direction: rtl;">
+    <TitleContent>
+        <div class="d-flex align-center gap-2">
+            <MudIcon Icon="@Icons.Material.Filled.Layers" Color="Color.Primary" />
+            <MudText Typo="Typo.h6" Class="bold">مكونات الصنف في قائمة الأسعار: <span class="mud-text-secondary">@ItemName</span></MudText>
+        </div>
+    </TitleContent>
+    <DialogContent>
+        @if (_loading)
+        {
+            <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-6" />
+        }
+        else
+        {
+            <MudPaper Elevation="0" Class="pa-4 mb-4 border-dashed rounded-lg" Style="border: 1px dashed var(--mud-palette-primary-lighten); background: rgba(var(--mud-palette-primary-rgb), 0.03);">
+                <MudText Typo="Typo.subtitle2" Class="mb-3 bold" Color="Color.Primary">إضافة مكون جديد لهذا البند في قائمة الأسعار</MudText>
+                <MudGrid Class="align-end">
+                    <MudItem xs="12" sm="7">
+                        <MudAutocomplete T="ItemDto"
+                                         Label="ابحث عن صنف مخزني..."
+                                         @bind-Value="_selectedItem"
+                                         SearchFunc="SearchItems"
+                                         ToStringFunc="@(i => i == null ? "" : $"{i.NameAr} ({i.ItemCode})")"
+                                         Variant="Variant.Outlined"
+                                         Margin="Margin.Dense"
+                                         ResetValueOnEmptyText="true"
+                                         Clearable="true"
+                                         Dense="true" />
+                    </MudItem>
+                    <MudItem xs="12" sm="3">
+                        <MudNumericField T="decimal"
+                                         Label="الكمية المطلوبة"
+                                         @bind-Value="_quantity"
+                                         Min="0.0001m"
+                                         Format="N4"
+                                         Variant="Variant.Outlined"
+                                         Margin="Margin.Dense" />
+                    </MudItem>
+                    <MudItem xs="12" sm="2" Class="d-flex justify-end">
+                        <MudButton Variant="Variant.Filled"
+                                   Color="Color.Primary"
+                                   OnClick="AddComponent"
+                                   StartIcon="@Icons.Material.Filled.Add"
+                                   Class="bold py-2 w-100">
+                            إضافة
+                        </MudButton>
+                    </MudItem>
+                </MudGrid>
+            </MudPaper>
+
+            <MudTable Items="_components" Hover="true" Striped="true" Elevation="1" Class="rounded-lg mb-4" Dense="true">
+                <HeaderContent>
+                    <MudTh Class="bold text-right">الكود</MudTh>
+                    <MudTh Class="bold text-right">اسم المكون</MudTh>
+                    <MudTh Class="bold text-right">الوحدة</MudTh>
+                    <MudTh Class="bold text-right">الكمية لكل وحدة من الصنف الأب</MudTh>
+                    <MudTh Class="bold text-center" Style="width: 80px;">إجراءات</MudTh>
+                </HeaderContent>
+                <RowTemplate Context="comp">
+                    <MudTd DataLabel="الكود">@comp.ComponentItemCode</MudTd>
+                    <MudTd DataLabel="اسم المكون">@comp.ComponentItemNameAr</MudTd>
+                    <MudTd DataLabel="الوحدة">@comp.ComponentItemPrimaryUomName</MudTd>
+                    <MudTd DataLabel="الكمية">
+                        <MudNumericField @bind-Value="comp.Quantity"
+                                         Min="0.0001m"
+                                         Format="N4"
+                                         Variant="Variant.Outlined"
+                                         Margin="Margin.Dense"
+                                         Style="max-width: 120px;" />
+                    </MudTd>
+                    <MudTd DataLabel="إجراءات" Class="text-center">
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                                       Color="Color.Error"
+                                       Size="Size.Small"
+                                       OnClick="@(() => RemoveComponent(comp))" />
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <MudText Align="Align.Center" Class="pa-4 mud-text-secondary">لا توجد مكونات مضافة لهذا الصنف بعد في هذه القائمة.</MudText>
+                </NoRecordsContent>
+            </MudTable>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Variant="Variant.Text" Class="font-cairo">إلغاء</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Save" Disabled="_saving" Class="bold font-cairo">
+            @(_saving ? "جاري الحفظ..." : "حفظ المكونات")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = null!;
+    [Parameter] public int PriceListId { get; set; }
+    [Parameter] public int ItemId { get; set; }
+    [Parameter] public string ItemName { get; set; } = string.Empty;
+
+    private bool _loading = true;
+    private bool _saving;
+
+    private List<PriceListItemComponentDto> _components = new();
+    private List<ItemDto> _allItems = new();
+
+    // Form bindings
+    private ItemDto? _selectedItem;
+    private decimal _quantity = 1m;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDataAsync();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        _loading = true;
+        try
+        {
+            // 1. جلب المكونات الحالية لهذا البند في قائمة الأسعار
+            _components = await ApiService.GetPriceListItemComponentsAsync(PriceListId, ItemId);
+
+            // 2. جلب جميع الأصناف النشطة المتاحة لتكون مكونات
+            var itemsResponse = await Http.GetFromJsonAsync<List<ItemDto>>("api/Items");
+            if (itemsResponse != null)
+            {
+                // لا نسمح بإضافة الصنف كمكون لنفسه
+                _allItems = itemsResponse.Where(i => i.Id != ItemId && i.IsActive).ToList();
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ أثناء تحميل البيانات: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private Task<IEnumerable<ItemDto>> SearchItems(string value, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return Task.FromResult<IEnumerable<ItemDto>>(_allItems.Take(20));
+
+        var filtered = _allItems.Where(i =>
+            i.ItemCode.Contains(value, StringComparison.OrdinalIgnoreCase) ||
+            i.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase) ||
+            (i.Barcode != null && i.Barcode.Contains(value, StringComparison.OrdinalIgnoreCase))
+        ).Take(20);
+
+        return Task.FromResult<IEnumerable<ItemDto>>(filtered);
+    }
+
+    private void AddComponent()
+    {
+        if (_selectedItem == null)
+        {
+            Snackbar.Add("يرجى تحديد صنف أولاً.", Severity.Warning);
+            return;
+        }
+
+        if (_quantity <= 0)
+        {
+            Snackbar.Add("الكمية يجب أن تكون أكبر من الصفر.", Severity.Warning);
+            return;
+        }
+
+        if (_components.Any(c => c.ComponentItemId == _selectedItem.Id))
+        {
+            Snackbar.Add("هذا الصنف مضاف بالفعل كمكون.", Severity.Warning);
+            return;
+        }
+
+        _components.Add(new PriceListItemComponentDto
+        {
+            ComponentItemId = _selectedItem.Id,
+            ComponentItemCode = _selectedItem.ItemCode,
+            ComponentItemNameAr = _selectedItem.NameAr,
+            ComponentItemPrimaryUomName = _selectedItem.PrimaryUOMName,
+            Quantity = _quantity
+        });
+
+        _selectedItem = null;
+        _quantity = 1m;
+        Snackbar.Add("تمت إضافة المكون للشبكة مؤقتاً.", Severity.Info);
+    }
+
+    private void RemoveComponent(PriceListItemComponentDto component)
+    {
+        _components.Remove(component);
+        Snackbar.Add("تم إزالة المكون من الشبكة.", Severity.Info);
+    }
+
+    private async Task Save()
+    {
+        _saving = true;
+        try
+        {
+            var inputs = _components.Select(c => new PriceListItemComponentInputDto
+            {
+                ComponentItemId = c.ComponentItemId,
+                Quantity = c.Quantity
+            }).ToList();
+
+            var success = await ApiService.SavePriceListItemComponentsAsync(PriceListId, ItemId, inputs);
+            if (success)
+            {
+                Snackbar.Add("تم حفظ مكونات الصنف في قائمة الأسعار بنجاح.", Severity.Success);
+                MudDialog.Close(DialogResult.Ok(true));
+            }
+            else
+            {
+                Snackbar.Add("فشل الحفظ.", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"حدث خطأ أثناء الحفظ: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}
