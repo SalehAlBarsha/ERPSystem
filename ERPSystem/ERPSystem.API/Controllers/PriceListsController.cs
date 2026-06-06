@@ -116,6 +116,31 @@ public class PriceListsController : ControllerBase
         }
     }
 
+    [HttpPost("{id}/upload-components-excel")]
+    [Authorize(Policy = "PriceLists.Manage")]
+    public async Task<IActionResult> UploadComponentsExcel(int id, Microsoft.AspNetCore.Http.IFormFile file)
+    {
+        if (file == null || file.Length == 0)
+            return BadRequest(new { Error = "يرجى اختيار ملف اكسل صالح." });
+
+        try
+        {
+            using var ms = new MemoryStream();
+            await file.CopyToAsync(ms);
+            var command = new UploadPriceListItemComponentsExcelCommand 
+            { 
+                PriceListId = id, 
+                ExcelData = ms.ToArray() 
+            };
+            var success = await _mediator.Send(command);
+            return Ok(new { Success = success });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
+    }
+
     [HttpGet("{priceListId}/items/{itemId}/components")]
     [Authorize(Policy = "PriceLists.View")]
     public async Task<IActionResult> GetItemComponents(int priceListId, int itemId)

@@ -5,6 +5,7 @@
 @inject ERPSystem.Services.PosLocalStorageService LocalStorage
 @inject ISnackbar Snackbar
 @inject NavigationManager NavManager
+@inject IDialogService DialogService
 
 <MudThemeProvider Theme="_theme" />
 <MudRTLProvider RightToLeft="true">
@@ -49,6 +50,19 @@
                 <MudIconButton Icon="@Icons.Material.Filled.Refresh" Color="Color.Inherit" Tooltip="تحديث البيانات يدوياً" OnClick="ForceRefreshCatalog" Class="mr-2" />
                 
                 <MudDivider Vertical="true" FlexItem="true" Class="mx-3" Style="border-color: #334155;" />
+
+                @if (_activeSession != null)
+                {
+                    <MudButton Variant="Variant.Filled" 
+                               Color="Color.Error" 
+                               Size="Size.Small" 
+                               StartIcon="@Icons.Material.Filled.PowerSettingsNew" 
+                               Class="bold font-cairo me-2 text-white" 
+                               Style="background-color: #ef4444;"
+                               OnClick="CloseActiveSession">
+                        إغلاق الوردية
+                    </MudButton>
+                }
 
                 <!-- زر الخروج والعودة للـ ERP -->
                 <MudButton Variant="Variant.Outlined" 
@@ -132,6 +146,25 @@
     private void ExitToErp()
     {
         NavManager.NavigateTo("/");
+    }
+
+    private async Task CloseActiveSession()
+    {
+        if (_activeSession == null) return;
+
+        var parameters = new DialogParameters
+        {
+            ["SessionId"] = _activeSession.Id
+        };
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<ERPSystem.Pages.POS.CloseSessionDialog>("", parameters, options);
+        var result = await dialog.Result;
+        
+        if (result != null && !result.Canceled)
+        {
+            _activeSession = null;
+            StateHasChanged();
+        }
     }
 
     public void Dispose()

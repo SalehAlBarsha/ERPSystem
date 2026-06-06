@@ -23,13 +23,27 @@
                 <AuthorizeView Policy="Items.Edit" Context="authContext">
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="OpenBulkEdit">تعديل مجمع</MudButton>
                 </AuthorizeView>
-                <AuthorizeView Policy="Items.Delete" Context="authContext">
-                    <MudButton Variant="Variant.Filled" Color="Color.Error" StartIcon="@Icons.Material.Filled.Archive" Size="Size.Small" OnClick="BulkArchive">أرشفة مجمعة</MudButton>
-                </AuthorizeView>
+                @if (filterActiveStatus == false)
+                {
+                    <AuthorizeView Policy="Items.Edit" Context="authContext">
+                        <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.SettingsBackupRestore" Size="Size.Small" OnClick="BulkRestore">استرجاع مجمع</MudButton>
+                    </AuthorizeView>
+                }
+                else
+                {
+                    <AuthorizeView Policy="Items.Delete" Context="authContext">
+                        <MudButton Variant="Variant.Filled" Color="Color.Error" StartIcon="@Icons.Material.Filled.Archive" Size="Size.Small" OnClick="BulkArchive">أرشفة مجمعة</MudButton>
+                    </AuthorizeView>
+                }
             </div>
         }
         <MudSpacer />
         <MudTextField @bind-Value="searchString" Placeholder="بحث بالكود، الاسم، الباركود..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Style="max-width:300px;" Immediate="true" Clearable="true" OnDebounceIntervalElapsed="OnSearchChanged" DebounceInterval="300" />
+        <MudSelect T="bool?" Value="filterActiveStatus" ValueChanged="OnActiveStatusChanged" Label="أرشيف الأصناف" Style="max-width:180px;" Variant="Variant.Outlined" Dense="true" Class="me-2">
+            <MudSelectItem T="bool?" Value="@(true)">الأصناف النشطة</MudSelectItem>
+            <MudSelectItem T="bool?" Value="@(false)">الأصناف المؤرشفة</MudSelectItem>
+            <MudSelectItem T="bool?" Value="@((bool?)null)">كل الأصناف</MudSelectItem>
+        </MudSelect>
         <MudSelect T="int?" Value="filterCategoryId" ValueChanged="OnCategoryChanged" Label="التصنيف" Style="max-width:200px;" Clearable="true" Variant="Variant.Outlined" Dense="true">
             @foreach (var cat in flatCategories)
             {
@@ -73,6 +87,10 @@
                 <MudIconButton Icon="@Icons.Material.Filled.Layers" Size="Size.Small" Color="Color.Info" OnClick="@(() => OpenItemComponents(context.Item))" Tooltip="مكونات الصنف" />
                 <AuthorizeView Policy="Items.Edit" Context="authContext">
                     <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEdit(context.Item))" />
+                    @if (!context.Item.IsActive)
+                    {
+                        <MudIconButton Icon="@Icons.Material.Filled.SettingsBackupRestore" Size="Size.Small" Color="Color.Success" OnClick="@(() => Restore(context.Item))" Tooltip="إلغاء الأرشفة (تفعيل)" />
+                    }
                 </AuthorizeView>
                 <AuthorizeView Policy="Items.Delete" Context="authContext">
                     <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => Delete(context.Item))" />
@@ -198,6 +216,7 @@
     private bool loading = true, dialogVisible = false, isEdit = false, saving = false;
     private string searchString = "";
     private int? filterCategoryId;
+    private bool? filterActiveStatus = true;
     private HashSet<ItemDto> selectedItems = new();
     private ItemModel model = new();
     private DialogOptions dialogOptions = new() { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Large, FullWidth = true };
@@ -261,6 +280,7 @@
 
             if (!string.IsNullOrWhiteSpace(searchString)) qp.Add($"search={Uri.EscapeDataString(searchString)}");
             if (filterCategoryId.HasValue) qp.Add($"categoryId={filterCategoryId}");
+            if (filterActiveStatus.HasValue) qp.Add($"isActive={filterActiveStatus.Value.ToString().ToLower()}");
 
             var sort = state.SortDefinitions.FirstOrDefault();
             if (sort != null)
@@ -482,6 +502,72 @@
         catch (Exception ex)
         {
             Snackbar.Add($"حدث خطأ أثناء التصدير: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task OnActiveStatusChanged(bool? status)
+    {
+        filterActiveStatus = status;
+        await LoadData();
+    }
+
+    private async Task Restore(ItemDto i)
+    {
+        bool? confirm = await DialogService.ShowMessageBoxAsync("تفعيل صنف", $"هل تريد إلغاء أرشفة وتفعيل الصنف {i.NameAr}؟", yesText: "تفعيل", cancelText: "إلغاء");
+        if (confirm == true)
+        {
+            try
+            {
+                var command = new BulkRestoreItemsCommand { Ids = new List<int> { i.Id } };
+                var response = await Http.PostAsJsonAsync("api/inventory/items/bulk-restore", command);
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم تفعيل وإلغاء أرشفة الصنف بنجاح.", Severity.Success);
+                    await LoadData();
+                }
+                else
+                {
+                    var errorMsg = await response.GetErrorMessageAsync();
+                    Snackbar.Add(errorMsg, Severity.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+            }
+        }
+    }
+
+    private async Task BulkRestore()
+    {
+        if (!selectedItems.Any()) return;
+        bool? confirm = await DialogService.ShowMessageBoxAsync(
+            "استرجاع مجمع", 
+            $"هل أنت متأكد من إلغاء أرشفة وتفعيل {selectedItems.Count} صنف محدد؟", 
+            yesText: "نعم، تفعيل", 
+            cancelText: "إلغاء");
+            
+        if (confirm == true)
+        {
+            try
+            {
+                var command = new BulkRestoreItemsCommand { Ids = selectedItems.Select(i => i.Id).ToList() };
+                var response = await Http.PostAsJsonAsync("api/inventory/items/bulk-restore", command);
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add($"تم تفعيل {selectedItems.Count} صنف بنجاح.", Severity.Success);
+                    await LoadData();
+                }
+                else
+                {
+                    var errorText = await response.Content.ReadAsStringAsync();
+                    Snackbar.Add($"فشل التفعيل المجمع: {errorText}", Severity.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+            }
         }
     }
 }

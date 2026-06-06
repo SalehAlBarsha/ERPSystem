@@ -1,0 +1,92 @@
+@using ERPSystem.Application.POS.Commands
+@inject ERPSystem.Services.PosApiService ApiService
+@inject ERPSystem.Services.PosLocalStorageService LocalStorage
+@inject ISnackbar Snackbar
+@inject NavigationManager NavManager
+
+<MudDialog Class="font-cairo" Style="direction: rtl;">
+    <TitleContent>
+        <div class="d-flex align-center gap-2">
+            <MudIcon Icon="@Icons.Material.Filled.ExitToApp" Color="Color.Error" />
+            <MudText Typo="Typo.h6" Class="bold">إغلاق وردية المبيعات السريعة</MudText>
+        </div>
+    </TitleContent>
+    <DialogContent>
+        <MudText Typo="Typo.body2" Class="mb-4">
+            يرجى القيام بجرد الصندوق وإدخال المبلغ الفعلي المتوفر نقداً في الخزينة حالياً لإتمام الإغلاق المؤقت.
+        </MudText>
+        
+        <MudNumericField T="decimal"
+                          Label="المبلغ الفعلي المكتشف بالخزينة (د.ل)"
+                          @bind-Value="_closingBalance"
+                          Min="0m"
+                          Format="N2"
+                          Variant="Variant.Outlined"
+                          Margin="Margin.Dense"
+                          Class="bold mb-4" />
+
+        <MudTextField @bind-Value="_differenceNotes"
+                      Label="ملاحظات العجز / الزيادة (إن وجدت)"
+                      Variant="Variant.Outlined"
+                      Lines="2"
+                      Class="font-cairo" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Variant="Variant.Text" Class="font-cairo">إلغاء</MudButton>
+        <MudButton Color="Color.Error" Variant="Variant.Filled" OnClick="ConfirmClose" Disabled="_saving" Class="bold font-cairo">
+            @(_saving ? "جاري الإغلاق..." : "إغلاق الوردية")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = null!;
+    [Parameter] public int SessionId { get; set; }
+
+    private decimal _closingBalance;
+    private string? _differenceNotes;
+    private bool _saving;
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task ConfirmClose()
+    {
+        _saving = true;
+        try
+        {
+            var command = new SoftCloseSessionCommand
+            {
+                SessionId = SessionId,
+                ClosingBalance = _closingBalance,
+                DifferenceNotes = _differenceNotes
+            };
+
+            var success = await ApiService.SoftCloseSessionAsync(SessionId, command);
+            if (success)
+            {
+                // مسح حالة الوردية المحلية
+                await LocalStorage.ClearSessionStateAsync();
+                
+                Snackbar.Add("تم إغلاق الوردية مؤقتاً بنجاح بانتظار ترحيل الإدارة.", Severity.Success);
+                
+                // إغلاق الحوار وإرجاع نتيجة نجاح
+                MudDialog.Close(DialogResult.Ok(true));
+                
+                // إعادة توجيه الصفحة لتحديث الحالة
+                NavManager.NavigateTo("/pos", forceLoad: true);
+            }
+            else
+            {
+                Snackbar.Add("فشل إغلاق الوردية.", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"حدث خطأ أثناء الإغلاق: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}
