@@ -41,7 +41,9 @@
             else
             {
                 <MudForm @ref="_openForm" @bind-IsValid="_isOpenValid">
-                    <MudSelect @bind-Value="_selectedConfigId" 
+                    <MudSelect T="int"
+                               Value="_selectedConfigId" 
+                               ValueChanged="OnConfigChanged"
                                Label="اختر نقطة البيع" 
                                Required="true" 
                                RequiredError="يجب اختيار نقطة البيع"
@@ -51,7 +53,7 @@
                                Style="color: #fff;">
                         @foreach (var c in _posConfigs)
                         {
-                            <MudSelectItem Value="c.Id">@c.NameAr</MudSelectItem>
+                            <MudSelectItem T="int" Value="c.Id">@c.NameAr</MudSelectItem>
                         }
                     </MudSelect>
 
@@ -417,6 +419,10 @@ else
             if (_activeSession != null)
             {
                 await LoadSessionConfigAndCatalogAsync(_activeSession.PosConfigId);
+            }
+            else if (_selectedConfigId > 0)
+            {
+                await CheckActiveSessionOnServerAsync(_selectedConfigId);
             }
         }
         catch (Exception ex)
@@ -867,6 +873,33 @@ else
                 Snackbar.Add("تم تحديث كتالوج المنتجات والعملاء بنجاح.", Severity.Success);
             }
         });
+    }
+
+    private async Task OnConfigChanged(int newConfigId)
+    {
+        _selectedConfigId = newConfigId;
+        await CheckActiveSessionOnServerAsync(newConfigId);
+    }
+
+    private async Task CheckActiveSessionOnServerAsync(int configId)
+    {
+        if (configId <= 0) return;
+        try
+        {
+            var serverSession = await ApiService.GetActiveSessionAsync(configId);
+            if (serverSession != null)
+            {
+                _activeSession = serverSession;
+                await LocalStorage.SaveSessionStateAsync(serverSession);
+                await LoadSessionConfigAndCatalogAsync(configId);
+                Snackbar.Add($"تم استعادة الوردية النشطة رقم {_activeSession.SessionNumber} تلقائياً.", Severity.Info);
+                StateHasChanged();
+            }
+        }
+        catch
+        {
+            // تجاهل الاستثناء في حال عدم وجود جلسة نشطة لعدم التشويش على المستخدم
+        }
     }
 
     public void Dispose()

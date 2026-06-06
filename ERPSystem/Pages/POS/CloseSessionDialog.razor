@@ -42,6 +42,7 @@
 @code {
     [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = null!;
     [Parameter] public int SessionId { get; set; }
+    [Parameter] public bool RedirectToPos { get; set; } = true;
 
     private decimal _closingBalance;
     private string? _differenceNotes;
@@ -64,16 +65,23 @@
             var success = await ApiService.SoftCloseSessionAsync(SessionId, command);
             if (success)
             {
-                // مسح حالة الوردية المحلية
-                await LocalStorage.ClearSessionStateAsync();
+                // مسح حالة الوردية المحلية فقط إذا كانت هي نفس الوردية المغلقة
+                var localSession = await LocalStorage.GetSessionStateAsync();
+                if (localSession != null && localSession.Id == SessionId)
+                {
+                    await LocalStorage.ClearSessionStateAsync();
+                }
                 
                 Snackbar.Add("تم إغلاق الوردية مؤقتاً بنجاح بانتظار ترحيل الإدارة.", Severity.Success);
                 
                 // إغلاق الحوار وإرجاع نتيجة نجاح
                 MudDialog.Close(DialogResult.Ok(true));
                 
-                // إعادة توجيه الصفحة لتحديث الحالة
-                NavManager.NavigateTo("/pos", forceLoad: true);
+                if (RedirectToPos)
+                {
+                    // إعادة توجيه الصفحة لتحديث الحالة
+                    NavManager.NavigateTo("/pos", forceLoad: true);
+                }
             }
             else
             {

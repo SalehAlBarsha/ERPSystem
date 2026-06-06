@@ -81,6 +81,15 @@
                                 ترحيل نهائي
                             </MudButton>
                         }
+                        @if (context.Status == ERPSystem.Domain.POS.Enums.PosSessionStatus.Open)
+                        {
+                            <MudButton Size="Size.Small" 
+                                       Variant="Variant.Filled" 
+                                       Color="Color.Error"
+                                       OnClick="@(() => CloseSessionFromAudit(context.Id))">
+                                إغلاق الوردية
+                            </MudButton>
+                        }
                     </div>
                 </MudTd>
             </RowTemplate>
@@ -306,6 +315,23 @@
             {
                 Snackbar.Add($"فشل الإغلاق النهائي: {ex.Message}", Severity.Error);
             }
+        }
+    }
+
+    private async Task CloseSessionFromAudit(int sessionId)
+    {
+        var parameters = new DialogParameters
+        {
+            ["SessionId"] = sessionId,
+            ["RedirectToPos"] = false
+        };
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<ERPSystem.Pages.POS.CloseSessionDialog>("إغلاق الوردية", parameters, options);
+        var result = await dialog.Result;
+        
+        if (result != null && !result.Canceled)
+        {
+            await LoadSessionsAsync();
         }
     }
 }
