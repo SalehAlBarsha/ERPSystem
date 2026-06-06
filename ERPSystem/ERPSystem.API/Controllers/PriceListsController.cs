@@ -94,4 +94,25 @@ public class PriceListsController : ControllerBase
             return BadRequest(new { Error = ex.Message });
         }
     }
+
+    [HttpPost("{id}/upload-excel")]
+    [Authorize(Policy = "PriceLists.Manage")]
+    public async Task<ActionResult<bool>> UploadExcel(int id, Microsoft.AspNetCore.Http.IFormFile file)
+    {
+        if (file == null || file.Length == 0)
+            return BadRequest(new { Error = "لم يتم تحديد ملف أو الملف فارغ." });
+
+        try
+        {
+            using var stream = new MemoryStream();
+            await file.CopyToAsync(stream);
+            var command = new UploadPriceListExcelCommand { PriceListId = id, ExcelData = stream.ToArray() };
+            var result = await _mediator.Send(command);
+            return Ok(new { Success = result });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
+    }
 }

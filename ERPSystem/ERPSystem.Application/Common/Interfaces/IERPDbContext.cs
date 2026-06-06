@@ -80,6 +80,7 @@ public interface IERPDbContext
     // PriceList DbSets
     DbSet<PriceList> PriceLists { get; }
     DbSet<PriceListItem> PriceListItems { get; }
+    DbSet<ItemComponent> ItemComponents { get; }
     
     // PaymentMethod DbSets
     DbSet<PaymentMethod> PaymentMethods { get; }

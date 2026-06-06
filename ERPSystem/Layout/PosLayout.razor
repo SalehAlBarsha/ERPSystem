@@ -97,6 +97,9 @@
         _isOnline = SyncService.IsOnline;
         SyncService.ConnectionChanged += OnConnectionChanged;
 
+        // تهيئة التخزين المحلي وقاعدة البيانات المحلية أولاً
+        await LocalStorage.InitializeAsync();
+
         // محاولة تحميل الجلسة الحالية المخزنة محلياً
         _activeSession = await LocalStorage.GetSessionStateAsync();
         if (_activeSession != null)

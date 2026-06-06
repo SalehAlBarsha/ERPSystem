@@ -235,7 +235,15 @@ else
                                     <td class="p-2 text-center">
                                         <div class="d-flex align-center justify-center gap-1">
                                             <MudIconButton Icon="@Icons.Material.Filled.Remove" Size="Size.Small" OnClick="@(() => UpdateQuantity(item, -1))" Style="color: #f87171;" />
-                                            <span style="font-size: 13px; font-weight: bold; min-width: 20px;">@item.Quantity.ToString("N0")</span>
+                                            <MudNumericField T="decimal"
+                                                             Value="@item.Quantity"
+                                                             ValueChanged="@((val) => SetItemQuantity(item, val))"
+                                                             Min="0.001m"
+                                                             HideSpinButtons="true"
+                                                             Variant="Variant.Text"
+                                                             Margin="Margin.None"
+                                                             Style="color: #f8fafc; text-align: center; max-width: 45px; font-weight: bold; font-size: 13px;"
+                                                             Class="font-cairo text-center pa-0" />
                                             <MudIconButton Icon="@Icons.Material.Filled.Add" Size="Size.Small" OnClick="@(() => UpdateQuantity(item, 1))" Style="color: #34d399;" />
                                         </div>
                                     </td>
@@ -486,16 +494,27 @@ else
     private void SetCategory(string? cat) => _selectedCategory = cat;
 
     // إضافة منتج للسلة
-    private void AddToCart(PosProductDto product)
+        private void AddToCart(PosProductDto product)
     {
         var existing = _cart.FirstOrDefault(i => i.ItemId == product.Id);
         if (existing != null)
         {
-            existing.Quantity++;
+            var targetQty = existing.Quantity + 1;
+            if (!CheckStockAvailability(product.Id, targetQty, out decimal available, out string itemName))
+            {
+                Snackbar.Add($"ط§ظ„ظƒظ…ظٹط© ط§ظ„ظ…ط·ظ„ظˆط¨ط© ({targetQty:N0}) طھطھط¬ط§ظˆط² ط§ظ„ط±طµظٹط¯ ط§ظ„ظ…طھط§ط­ ({available:N0}) ظ„ظ„ظ…ظ†طھط¬ '{itemName}'.", Severity.Warning);
+                return;
+            }
+            existing.Quantity = targetQty;
             existing.LineTotal = existing.Quantity * existing.UnitPrice;
         }
         else
         {
+            if (!CheckStockAvailability(product.Id, 1, out decimal available, out string itemName))
+            {
+                Snackbar.Add($"ط§ظ„ظƒظ…ظٹط© ط§ظ„ظ…ط·ظ„ظˆط¨ط© (1) طھطھط¬ط§ظˆط² ط§ظ„ط±طµظٹط¯ ط§ظ„ظ…طھط§ط­ ({available:N0}) ظ„ظ„ظ…ظ†طھط¬ '{itemName}'.", Severity.Warning);
+                return;
+            }
             _cart.Add(new CartItem
             {
                 ItemId = product.Id,
@@ -512,16 +531,63 @@ else
 
     private void UpdateQuantity(CartItem item, decimal qtyChange)
     {
-        item.Quantity += qtyChange;
-        if (item.Quantity <= 0)
+        var targetQty = item.Quantity + qtyChange;
+        if (targetQty <= 0)
         {
             _cart.Remove(item);
+            RecalculateCartTotals();
+            return;
         }
-        else
+
+        if (!CheckStockAvailability(item.ItemId, targetQty, out decimal available, out string itemName))
         {
-            item.LineTotal = item.Quantity * item.UnitPrice;
+            Snackbar.Add($"ط§ظ„ظƒظ…ظٹط© ط§ظ„ظ…ط·ظ„ظˆط¨ط© ({targetQty:N0}) طھطھط¬ط§ظˆط² ط§ظ„ط±طµظٹط¯ ط§ظ„ظ…طھط§ط­ ({available:N0}) ظ„ظ„ظ…ظ†طھط¬ '{itemName}'.", Severity.Warning);
+            return;
         }
+
+        item.Quantity = targetQty;
+        item.LineTotal = item.Quantity * item.UnitPrice;
         RecalculateCartTotals();
+    }
+
+    private void SetItemQuantity(CartItem item, decimal newQty)
+    {
+        if (newQty <= 0)
+        {
+            _cart.Remove(item);
+            RecalculateCartTotals();
+            return;
+        }
+
+        if (!CheckStockAvailability(item.ItemId, newQty, out decimal available, out string itemName))
+        {
+            Snackbar.Add($"ط§ظ„ظƒظ…ظٹط© ط§ظ„ظ…ط·ظ„ظˆط¨ط© ({newQty:N0}) طھطھط¬ط§ظˆط² ط§ظ„ط±طµظٹط¯ ط§ظ„ظ…طھط§ط­ ({available:N0}) ظ„ظ„ظ…ظ†طھط¬ '{itemName}'.", Severity.Warning);
+            StateHasChanged();
+            return;
+        }
+
+        item.Quantity = newQty;
+        item.LineTotal = item.Quantity * item.UnitPrice;
+        RecalculateCartTotals();
+    }
+
+    private bool CheckStockAvailability(int productId, decimal targetQty, out decimal availableQty, out string itemName)
+    {
+        availableQty = 0;
+        itemName = string.Empty;
+
+        var product = _products?.FirstOrDefault(p => p.Id == productId);
+        if (product == null) return true;
+
+        itemName = product.NameAr;
+        availableQty = product.AvailableQuantity;
+
+        if (!product.TrackInventory || (_config?.AllowNegativeInventory ?? false))
+        {
+            return true;
+        }
+
+        return targetQty <= product.AvailableQuantity;
     }
 
     private void RemoveFromCart(CartItem item)

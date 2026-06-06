@@ -617,6 +617,21 @@ public class ItemsController : ControllerBase
 
         return File(content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "TransactionLinesTemplate.xlsx");
     }
+
+    [HttpGet("{id}/components")]
+    [Authorize(Policy = "Items.View")]
+    public async Task<IActionResult> GetComponents(int id)
+    {
+        return Ok(await _mediator.Send(new GetItemComponentsQuery { ParentItemId = id }));
+    }
+
+    [HttpPost("{id}/components")]
+    [Authorize(Policy = "Items.Edit")]
+    public async Task<IActionResult> SaveComponents(int id, [FromBody] List<ItemComponentInputDto> components)
+    {
+        var command = new SaveItemComponentsCommand { ParentItemId = id, Components = components };
+        return Ok(await _mediator.Send(command));
+    }
 }
 
 public class UpdateSerialWarrantyDto

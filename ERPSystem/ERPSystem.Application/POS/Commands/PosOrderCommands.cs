@@ -124,120 +124,253 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Pos
             var item = await _context.Items.FindAsync(new object[] { reqLine.ItemId }, cancellationToken)
                 ?? throw new Exception($"الصنف ذو المعرف {reqLine.ItemId} غير موجود.");
 
-            // التحقق من المخزون وتحديث الأرصدة
             var warehouseId = config.DefaultWarehouseId;
-            var balance = await _context.ItemWarehouseBalances
-                .FirstOrDefaultAsync(b => b.ItemId == reqLine.ItemId && b.WarehouseId == warehouseId, cancellationToken);
+            var components = await _context.ItemComponents
+                .Where(ic => ic.ParentItemId == reqLine.ItemId)
+                .Include(ic => ic.ComponentItem)
+                    .ThenInclude(ci => ci.PrimaryUOM)
+                .ToListAsync(cancellationToken);
 
-            var availableQty = (balance?.Quantity ?? 0) - (balance?.ReservedQuantity ?? 0);
-            if (!config.AllowNegativeInventory && availableQty < reqLine.Quantity)
-                throw new Exception($"الرصيد غير كافٍ للصنف {item.NameAr} في المستودع. المتاح: {availableQty}، المطلوب: {reqLine.Quantity}");
+            decimal parentUnitCost = 0;
 
-            // خصم الكميات
-            if (balance == null)
+            if (components.Any())
             {
-                balance = new ItemWarehouseBalance
+                // 1. حساب تكلفة الصنف الأب بناءً على متوسط تكلفة مكوناته
+                foreach (var c in components)
+                {
+                    var cBal = await _context.ItemWarehouseBalances
+                        .FirstOrDefaultAsync(b => b.ItemId == c.ComponentItemId && b.WarehouseId == warehouseId, cancellationToken);
+                    var cCost = cBal?.AverageCost > 0 ? cBal.AverageCost : c.ComponentItem.CurrentCost;
+                    parentUnitCost += cCost * c.Quantity;
+                }
+
+                // 2. خصم المخزون لكل مكون
+                foreach (var component in components)
+                {
+                    var componentItem = component.ComponentItem;
+                    var componentQty = reqLine.Quantity * component.Quantity;
+
+                    var balance = await _context.ItemWarehouseBalances
+                        .FirstOrDefaultAsync(b => b.ItemId == component.ComponentItemId && b.WarehouseId == warehouseId, cancellationToken);
+
+                    var availableQty = (balance?.Quantity ?? 0) - (balance?.ReservedQuantity ?? 0);
+                    if (!config.AllowNegativeInventory && availableQty < componentQty)
+                        throw new Exception($"الرصيد غير كافٍ للمكون {componentItem.NameAr} (المكون لـ {item.NameAr}) في المستودع. المتاح: {availableQty}، المطلوب: {componentQty}");
+
+                    if (balance == null)
+                    {
+                        balance = new ItemWarehouseBalance
+                        {
+                            ItemId = component.ComponentItemId,
+                            WarehouseId = warehouseId,
+                            Quantity = -componentQty,
+                            AverageCost = componentItem.CurrentCost > 0 ? componentItem.CurrentCost : 0,
+                            TotalValue = -componentQty * (componentItem.CurrentCost > 0 ? componentItem.CurrentCost : 0)
+                        };
+                        _context.ItemWarehouseBalances.Add(balance);
+                    }
+                    else
+                    {
+                        balance.Quantity -= componentQty;
+                        balance.TotalValue = balance.Quantity * balance.AverageCost;
+                    }
+
+                    int? itemBatchId = null;
+                    if (componentItem.IsBatchTracked)
+                    {
+                        var batch = await _context.ItemBatches
+                            .FirstOrDefaultAsync(b => b.ItemId == component.ComponentItemId && b.IsActive, cancellationToken)
+                            ?? throw new Exception($"لا توجد دفعة نشطة متوفرة للمكون {componentItem.NameAr}.");
+
+                        if (batch.IsFrozen)
+                            throw new Exception($"الدفعة {batch.BatchNumber} للمكون {componentItem.NameAr} مجمدة.");
+                        
+                        var batchBalance = await _context.ItemBatchBalances
+                            .FirstOrDefaultAsync(bb => bb.ItemBatchId == batch.Id && bb.WarehouseId == warehouseId, cancellationToken);
+
+                        if (batchBalance == null)
+                        {
+                            batchBalance = new ItemBatchBalance
+                            {
+                                ItemBatchId = batch.Id,
+                                WarehouseId = warehouseId,
+                                Quantity = -componentQty,
+                                ReservedQuantity = 0
+                            };
+                            _context.ItemBatchBalances.Add(batchBalance);
+                        }
+                        else
+                        {
+                            if (!config.AllowNegativeInventory && batchBalance.Quantity < componentQty)
+                                throw new Exception($"رصيد الدفعة {batch.BatchNumber} غير كافٍ للمكون {componentItem.NameAr}.");
+                            batchBalance.Quantity -= componentQty;
+                        }
+                        itemBatchId = batch.Id;
+                    }
+
+                    var serialLinks = new List<InventoryMovementLineSerial>();
+                    if (componentItem.IsSerialTracked)
+                    {
+                        var requiredSerialsCount = (int)componentQty;
+                        var serials = await _context.ItemSerials
+                            .Where(s => s.ItemId == component.ComponentItemId && s.Status == ItemSerialStatus.Available && s.WarehouseId == warehouseId)
+                            .Take(requiredSerialsCount)
+                            .ToListAsync(cancellationToken);
+
+                        if (serials.Count < requiredSerialsCount)
+                            throw new Exception($"لا توجد أرقام تسلسلية كافية متوفرة للمكون {componentItem.NameAr}. المطلوب: {requiredSerialsCount}، المتوفر: {serials.Count}");
+
+                        foreach (var serial in serials)
+                        {
+                            serial.Status = ItemSerialStatus.Issued;
+                            serial.WarehouseId = null;
+                            serialLinks.Add(new InventoryMovementLineSerial { ItemSerial = serial });
+                        }
+                    }
+
+                    movementLines.Add(new InventoryMovementLine
+                    {
+                        ItemId = component.ComponentItemId,
+                        Quantity = componentQty,
+                        UnitCost = balance.AverageCost > 0 ? balance.AverageCost : componentItem.CurrentCost,
+                        TotalCost = componentQty * (balance.AverageCost > 0 ? balance.AverageCost : componentItem.CurrentCost),
+                        LineOrder = lineOrder++,
+                        Notes = $"مكون من {item.NameAr}",
+                        ItemBatchId = itemBatchId,
+                        SerialLinks = serialLinks
+                    });
+                }
+
+                // إضافة بند الفاتورة للأب
+                var line = new PosOrderLine
                 {
                     ItemId = reqLine.ItemId,
-                    WarehouseId = warehouseId,
-                    Quantity = -reqLine.Quantity,
-                    AverageCost = item.CurrentCost > 0 ? item.CurrentCost : reqLine.UnitCost,
-                    TotalValue = -reqLine.Quantity * (item.CurrentCost > 0 ? item.CurrentCost : reqLine.UnitCost)
+                    ItemNameAr = string.IsNullOrEmpty(reqLine.ItemNameAr) ? item.NameAr : reqLine.ItemNameAr,
+                    ItemBarcode = reqLine.ItemBarcode ?? item.Barcode,
+                    Quantity = reqLine.Quantity,
+                    UnitOfMeasureId = reqLine.UnitOfMeasureId,
+                    UnitPrice = reqLine.UnitPrice,
+                    UnitCost = parentUnitCost,
+                    DiscountPercentage = reqLine.DiscountPercentage,
+                    DiscountAmount = reqLine.DiscountAmount,
+                    TaxAmount = reqLine.TaxAmount,
+                    LineTotal = reqLine.LineTotal,
+                    LineOrder = lineOrder++,
+                    Notes = reqLine.Notes
                 };
-                _context.ItemWarehouseBalances.Add(balance);
+                order.Lines.Add(line);
             }
             else
             {
-                balance.Quantity -= reqLine.Quantity;
-                balance.TotalValue = balance.Quantity * balance.AverageCost;
-            }
+                // المنطق الأصلي للصنف نفسه (الأب ليس له مكونات)
+                var balance = await _context.ItemWarehouseBalances
+                    .FirstOrDefaultAsync(b => b.ItemId == reqLine.ItemId && b.WarehouseId == warehouseId, cancellationToken);
 
-            int? itemBatchId = null;
-            // إدارة الدفعات (Batches)
-            if (item.IsBatchTracked)
-            {
-                var batch = await _context.ItemBatches
-                    .FirstOrDefaultAsync(b => b.ItemId == reqLine.ItemId && b.IsActive, cancellationToken)
-                    ?? throw new Exception($"لا توجد دفعة نشطة متوفرة للصنف {item.NameAr}.");
+                var availableQty = (balance?.Quantity ?? 0) - (balance?.ReservedQuantity ?? 0);
+                if (!config.AllowNegativeInventory && availableQty < reqLine.Quantity)
+                    throw new Exception($"الرصيد غير كافٍ للصنف {item.NameAr} في المستودع. المتاح: {availableQty}، المطلوب: {reqLine.Quantity}");
 
-                if (batch.IsFrozen)
-                    throw new Exception($"الدفعة {batch.BatchNumber} للصنف {item.NameAr} مجمدة.");
-                
-                var batchBalance = await _context.ItemBatchBalances
-                    .FirstOrDefaultAsync(bb => bb.ItemBatchId == batch.Id && bb.WarehouseId == warehouseId, cancellationToken);
-
-                if (batchBalance == null)
+                if (balance == null)
                 {
-                    batchBalance = new ItemBatchBalance
+                    balance = new ItemWarehouseBalance
                     {
-                        ItemBatchId = batch.Id,
+                        ItemId = reqLine.ItemId,
                         WarehouseId = warehouseId,
                         Quantity = -reqLine.Quantity,
-                        ReservedQuantity = 0
+                        AverageCost = item.CurrentCost > 0 ? item.CurrentCost : reqLine.UnitCost,
+                        TotalValue = -reqLine.Quantity * (item.CurrentCost > 0 ? item.CurrentCost : reqLine.UnitCost)
                     };
-                    _context.ItemBatchBalances.Add(batchBalance);
+                    _context.ItemWarehouseBalances.Add(balance);
                 }
                 else
                 {
-                    if (!config.AllowNegativeInventory && batchBalance.Quantity < reqLine.Quantity)
-                        throw new Exception($"رصيد الدفعة {batch.BatchNumber} غير كافٍ للصنف {item.NameAr}.");
-                    batchBalance.Quantity -= reqLine.Quantity;
+                    balance.Quantity -= reqLine.Quantity;
+                    balance.TotalValue = balance.Quantity * balance.AverageCost;
                 }
-                itemBatchId = batch.Id;
-            }
 
-            // إدارة الأرقام التسلسلية (Serials)
-            var serialLinks = new List<InventoryMovementLineSerial>();
-            if (item.IsSerialTracked)
-            {
-                var requiredSerialsCount = (int)reqLine.Quantity;
-                var serials = await _context.ItemSerials
-                    .Where(s => s.ItemId == reqLine.ItemId && s.Status == ItemSerialStatus.Available && s.WarehouseId == warehouseId)
-                    .Take(requiredSerialsCount)
-                    .ToListAsync(cancellationToken);
-
-                if (serials.Count < requiredSerialsCount)
-                    throw new Exception($"لا توجد أرقام تسلسلية كافية متوفرة للصنف {item.NameAr}. المطلوب: {requiredSerialsCount}، المتوفر: {serials.Count}");
-
-                foreach (var serial in serials)
+                int? itemBatchId = null;
+                if (item.IsBatchTracked)
                 {
-                    serial.Status = ItemSerialStatus.Issued;
-                    serial.WarehouseId = null;
-                    serialLinks.Add(new InventoryMovementLineSerial { ItemSerial = serial });
+                    var batch = await _context.ItemBatches
+                        .FirstOrDefaultAsync(b => b.ItemId == reqLine.ItemId && b.IsActive, cancellationToken)
+                        ?? throw new Exception($"لا توجد دفعة نشطة متوفرة للصنف {item.NameAr}.");
+
+                    if (batch.IsFrozen)
+                        throw new Exception($"الدفعة {batch.BatchNumber} للصنف {item.NameAr} مجمدة.");
+                    
+                    var batchBalance = await _context.ItemBatchBalances
+                        .FirstOrDefaultAsync(bb => bb.ItemBatchId == batch.Id && bb.WarehouseId == warehouseId, cancellationToken);
+
+                    if (batchBalance == null)
+                    {
+                        batchBalance = new ItemBatchBalance
+                        {
+                            ItemBatchId = batch.Id,
+                            WarehouseId = warehouseId,
+                            Quantity = -reqLine.Quantity,
+                            ReservedQuantity = 0
+                        };
+                        _context.ItemBatchBalances.Add(batchBalance);
+                    }
+                    else
+                    {
+                        if (!config.AllowNegativeInventory && batchBalance.Quantity < reqLine.Quantity)
+                            throw new Exception($"رصيد الدفعة {batch.BatchNumber} غير كافٍ للصنف {item.NameAr}.");
+                        batchBalance.Quantity -= reqLine.Quantity;
+                    }
+                    itemBatchId = batch.Id;
                 }
+
+                var serialLinks = new List<InventoryMovementLineSerial>();
+                if (item.IsSerialTracked)
+                {
+                    var requiredSerialsCount = (int)reqLine.Quantity;
+                    var serials = await _context.ItemSerials
+                        .Where(s => s.ItemId == reqLine.ItemId && s.Status == ItemSerialStatus.Available && s.WarehouseId == warehouseId)
+                        .Take(requiredSerialsCount)
+                        .ToListAsync(cancellationToken);
+
+                    if (serials.Count < requiredSerialsCount)
+                        throw new Exception($"لا توجد أرقام تسلسلية كافية متوفرة للصنف {item.NameAr}. المطلوب: {requiredSerialsCount}، المتوفر: {serials.Count}");
+
+                    foreach (var serial in serials)
+                    {
+                        serial.Status = ItemSerialStatus.Issued;
+                        serial.WarehouseId = null;
+                        serialLinks.Add(new InventoryMovementLineSerial { ItemSerial = serial });
+                    }
+                }
+
+                var line = new PosOrderLine
+                {
+                    ItemId = reqLine.ItemId,
+                    ItemNameAr = string.IsNullOrEmpty(reqLine.ItemNameAr) ? item.NameAr : reqLine.ItemNameAr,
+                    ItemBarcode = reqLine.ItemBarcode ?? item.Barcode,
+                    Quantity = reqLine.Quantity,
+                    UnitOfMeasureId = reqLine.UnitOfMeasureId,
+                    UnitPrice = reqLine.UnitPrice,
+                    UnitCost = balance.AverageCost > 0 ? balance.AverageCost : reqLine.UnitCost,
+                    DiscountPercentage = reqLine.DiscountPercentage,
+                    DiscountAmount = reqLine.DiscountAmount,
+                    TaxAmount = reqLine.TaxAmount,
+                    LineTotal = reqLine.LineTotal,
+                    LineOrder = lineOrder++,
+                    Notes = reqLine.Notes
+                };
+                order.Lines.Add(line);
+
+                movementLines.Add(new InventoryMovementLine
+                {
+                    ItemId = reqLine.ItemId,
+                    Quantity = reqLine.Quantity,
+                    UnitCost = line.UnitCost,
+                    TotalCost = reqLine.Quantity * line.UnitCost,
+                    LineOrder = line.LineOrder,
+                    Notes = reqLine.Notes,
+                    ItemBatchId = itemBatchId,
+                    SerialLinks = serialLinks
+                });
             }
-
-            // إنشاء سطر الفاتورة
-            var line = new PosOrderLine
-            {
-                ItemId = reqLine.ItemId,
-                ItemNameAr = string.IsNullOrEmpty(reqLine.ItemNameAr) ? item.NameAr : reqLine.ItemNameAr,
-                ItemBarcode = reqLine.ItemBarcode ?? item.Barcode,
-                Quantity = reqLine.Quantity,
-                UnitOfMeasureId = reqLine.UnitOfMeasureId,
-                UnitPrice = reqLine.UnitPrice,
-                UnitCost = balance.AverageCost > 0 ? balance.AverageCost : reqLine.UnitCost,
-                DiscountPercentage = reqLine.DiscountPercentage,
-                DiscountAmount = reqLine.DiscountAmount,
-                TaxAmount = reqLine.TaxAmount,
-                LineTotal = reqLine.LineTotal,
-                LineOrder = lineOrder++,
-                Notes = reqLine.Notes
-            };
-            order.Lines.Add(line);
-
-            // إضافة سطر لحركة المخزن الموازية
-            movementLines.Add(new InventoryMovementLine
-            {
-                ItemId = reqLine.ItemId,
-                Quantity = reqLine.Quantity,
-                UnitCost = line.UnitCost,
-                TotalCost = reqLine.Quantity * line.UnitCost,
-                LineOrder = line.LineOrder,
-                Notes = reqLine.Notes,
-                ItemBatchId = itemBatchId,
-                SerialLinks = serialLinks
-            });
         }
 
         // 7. إضافة المدفوعات
@@ -407,110 +540,223 @@ public class CreateRefundOrderCommandHandler : IRequestHandler<CreateRefundOrder
             originalLine.ReturnedQuantity = currentReturned + reqLine.Quantity;
 
             // إرجاع المخزن وتعديل التكلفة المتوسطة
-            var balance = await _context.ItemWarehouseBalances
-                .FirstOrDefaultAsync(b => b.ItemId == reqLine.ItemId && b.WarehouseId == warehouseId, cancellationToken);
+            var components = await _context.ItemComponents
+                .Where(ic => ic.ParentItemId == reqLine.ItemId)
+                .Include(ic => ic.ComponentItem)
+                .ToListAsync(cancellationToken);
 
-            if (balance == null)
+            var item = await _context.Items.FindAsync(new object[] { reqLine.ItemId }, cancellationToken);
+
+            if (components.Any())
             {
-                balance = new ItemWarehouseBalance
+                foreach (var component in components)
+                {
+                    var componentItem = component.ComponentItem;
+                    var componentQty = reqLine.Quantity * component.Quantity;
+
+                    var compBalance = await _context.ItemWarehouseBalances
+                        .FirstOrDefaultAsync(b => b.ItemId == component.ComponentItemId && b.WarehouseId == warehouseId, cancellationToken);
+                    
+                    var componentUnitCost = compBalance?.AverageCost > 0 ? compBalance.AverageCost : componentItem.CurrentCost;
+
+                    if (compBalance == null)
+                    {
+                        compBalance = new ItemWarehouseBalance
+                        {
+                            ItemId = component.ComponentItemId,
+                            WarehouseId = warehouseId,
+                            Quantity = componentQty,
+                            AverageCost = componentUnitCost,
+                            TotalValue = componentQty * componentUnitCost
+                        };
+                        _context.ItemWarehouseBalances.Add(compBalance);
+                    }
+                    else
+                    {
+                        var totalValue = (compBalance.Quantity * compBalance.AverageCost) + (componentQty * componentUnitCost);
+                        var totalQty = compBalance.Quantity + componentQty;
+                        compBalance.AverageCost = totalQty > 0 ? totalValue / totalQty : 0;
+                        compBalance.Quantity = totalQty;
+                        compBalance.TotalValue = totalQty * compBalance.AverageCost;
+                    }
+
+                    int? itemBatchId = null;
+                    if (componentItem.IsBatchTracked)
+                    {
+                        var batch = await _context.ItemBatches.FirstOrDefaultAsync(b => b.ItemId == component.ComponentItemId && b.IsActive, cancellationToken)
+                            ?? throw new Exception($"لا توجد دفعة نشطة متوفرة للمكون {componentItem.NameAr} لإرجاع البضاعة إليها.");
+                        
+                        var batchBalance = await _context.ItemBatchBalances
+                            .FirstOrDefaultAsync(bb => bb.ItemBatchId == batch.Id && bb.WarehouseId == warehouseId, cancellationToken);
+
+                        if (batchBalance == null)
+                        {
+                            batchBalance = new ItemBatchBalance
+                            {
+                                ItemBatchId = batch.Id,
+                                WarehouseId = warehouseId,
+                                Quantity = componentQty,
+                                ReservedQuantity = 0
+                            };
+                            _context.ItemBatchBalances.Add(batchBalance);
+                        }
+                        else
+                        {
+                            batchBalance.Quantity += componentQty;
+                        }
+                        itemBatchId = batch.Id;
+                    }
+
+                    var serialLinks = new List<InventoryMovementLineSerial>();
+                    if (componentItem.IsSerialTracked)
+                    {
+                        var requiredSerialsCount = (int)componentQty;
+                        var serials = await _context.ItemSerials
+                            .Where(s => s.ItemId == component.ComponentItemId && s.Status == ItemSerialStatus.Issued)
+                            .Take(requiredSerialsCount)
+                            .ToListAsync(cancellationToken);
+
+                        foreach (var serial in serials)
+                        {
+                            serial.Status = ItemSerialStatus.Available;
+                            serial.WarehouseId = warehouseId;
+                            serialLinks.Add(new InventoryMovementLineSerial { ItemSerial = serial });
+                        }
+                    }
+
+                    movementLines.Add(new InventoryMovementLine
+                    {
+                        ItemId = component.ComponentItemId,
+                        Quantity = componentQty,
+                        UnitCost = compBalance.AverageCost > 0 ? compBalance.AverageCost : componentUnitCost,
+                        TotalCost = componentQty * (compBalance.AverageCost > 0 ? compBalance.AverageCost : componentUnitCost),
+                        LineOrder = lineOrder++,
+                        Notes = $"مرتجع مكون من {item?.NameAr}",
+                        ItemBatchId = itemBatchId,
+                        SerialLinks = serialLinks
+                    });
+                }
+
+                var line = new PosOrderLine
                 {
                     ItemId = reqLine.ItemId,
-                    WarehouseId = warehouseId,
+                    ItemNameAr = originalLine.ItemNameAr,
+                    ItemBarcode = originalLine.ItemBarcode,
                     Quantity = reqLine.Quantity,
-                    AverageCost = originalLine.UnitCost,
-                    TotalValue = reqLine.Quantity * originalLine.UnitCost
+                    UnitOfMeasureId = reqLine.UnitOfMeasureId,
+                    UnitPrice = reqLine.UnitPrice,
+                    UnitCost = originalLine.UnitCost,
+                    DiscountPercentage = reqLine.DiscountPercentage,
+                    DiscountAmount = reqLine.DiscountAmount,
+                    TaxAmount = reqLine.TaxAmount,
+                    LineTotal = reqLine.LineTotal,
+                    LineOrder = lineOrder++,
+                    OriginalLineId = originalLine.Id,
+                    Notes = reqLine.Notes
                 };
-                _context.ItemWarehouseBalances.Add(balance);
+                refundOrder.Lines.Add(line);
             }
             else
             {
-                // إعادة تقييم التكلفة المتوسطة WAC
-                var totalValue = (balance.Quantity * balance.AverageCost) + (reqLine.Quantity * originalLine.UnitCost);
-                var totalQty = balance.Quantity + reqLine.Quantity;
-                balance.AverageCost = totalQty > 0 ? totalValue / totalQty : 0;
-                balance.Quantity = totalQty;
-                balance.TotalValue = totalQty * balance.AverageCost;
-            }
+                var balance = await _context.ItemWarehouseBalances
+                    .FirstOrDefaultAsync(b => b.ItemId == reqLine.ItemId && b.WarehouseId == warehouseId, cancellationToken);
 
-            int? itemBatchId = null;
-            // إرجاع رصيد الدفعة
-            var item = await _context.Items.FindAsync(new object[] { reqLine.ItemId }, cancellationToken);
-            if (item != null && item.IsBatchTracked)
-            {
-                var batch = await _context.ItemBatches.FirstOrDefaultAsync(b => b.ItemId == reqLine.ItemId && b.IsActive, cancellationToken)
-                    ?? throw new Exception($"لا توجد دفعة نشطة متوفرة للصنف {item.NameAr} لإرجاع البضاعة إليها.");
-                
-                var batchBalance = await _context.ItemBatchBalances
-                    .FirstOrDefaultAsync(bb => bb.ItemBatchId == batch.Id && bb.WarehouseId == warehouseId, cancellationToken);
-
-                if (batchBalance == null)
+                if (balance == null)
                 {
-                    batchBalance = new ItemBatchBalance
+                    balance = new ItemWarehouseBalance
                     {
-                        ItemBatchId = batch.Id,
+                        ItemId = reqLine.ItemId,
                         WarehouseId = warehouseId,
                         Quantity = reqLine.Quantity,
-                        ReservedQuantity = 0
+                        AverageCost = originalLine.UnitCost,
+                        TotalValue = reqLine.Quantity * originalLine.UnitCost
                     };
-                    _context.ItemBatchBalances.Add(batchBalance);
+                    _context.ItemWarehouseBalances.Add(balance);
                 }
                 else
                 {
-                    batchBalance.Quantity += reqLine.Quantity;
+                    var totalValue = (balance.Quantity * balance.AverageCost) + (reqLine.Quantity * originalLine.UnitCost);
+                    var totalQty = balance.Quantity + reqLine.Quantity;
+                    balance.AverageCost = totalQty > 0 ? totalValue / totalQty : 0;
+                    balance.Quantity = totalQty;
+                    balance.TotalValue = totalQty * balance.AverageCost;
                 }
-                itemBatchId = batch.Id;
-            }
 
-            // إرجاع الرقم التسلسلي كـ متوفر
-            var serialLinks = new List<InventoryMovementLineSerial>();
-            if (item != null && item.IsSerialTracked)
-            {
-                var requiredSerialsCount = (int)reqLine.Quantity;
-                var serials = await _context.ItemSerials
-                    .Where(s => s.ItemId == reqLine.ItemId && s.Status == ItemSerialStatus.Issued)
-                    .Take(requiredSerialsCount)
-                    .ToListAsync(cancellationToken);
-
-                foreach (var serial in serials)
+                int? itemBatchId = null;
+                if (item != null && item.IsBatchTracked)
                 {
-                    serial.Status = ItemSerialStatus.Available;
-                    serial.WarehouseId = warehouseId;
-                    serialLinks.Add(new InventoryMovementLineSerial { ItemSerial = serial });
+                    var batch = await _context.ItemBatches.FirstOrDefaultAsync(b => b.ItemId == reqLine.ItemId && b.IsActive, cancellationToken)
+                        ?? throw new Exception($"لا توجد دفعة نشطة متوفرة للصنف {item.NameAr} لإرجاع البضاعة إليها.");
+                    
+                    var batchBalance = await _context.ItemBatchBalances
+                        .FirstOrDefaultAsync(bb => bb.ItemBatchId == batch.Id && bb.WarehouseId == warehouseId, cancellationToken);
+
+                    if (batchBalance == null)
+                    {
+                        batchBalance = new ItemBatchBalance
+                        {
+                            ItemBatchId = batch.Id,
+                            WarehouseId = warehouseId,
+                            Quantity = reqLine.Quantity,
+                            ReservedQuantity = 0
+                        };
+                        _context.ItemBatchBalances.Add(batchBalance);
+                    }
+                    else
+                    {
+                        batchBalance.Quantity += reqLine.Quantity;
+                    }
+                    itemBatchId = batch.Id;
                 }
+
+                var serialLinks = new List<InventoryMovementLineSerial>();
+                if (item != null && item.IsSerialTracked)
+                {
+                    var requiredSerialsCount = (int)reqLine.Quantity;
+                    var serials = await _context.ItemSerials
+                        .Where(s => s.ItemId == reqLine.ItemId && s.Status == ItemSerialStatus.Issued)
+                        .Take(requiredSerialsCount)
+                        .ToListAsync(cancellationToken);
+
+                    foreach (var serial in serials)
+                    {
+                        serial.Status = ItemSerialStatus.Available;
+                        serial.WarehouseId = warehouseId;
+                        serialLinks.Add(new InventoryMovementLineSerial { ItemSerial = serial });
+                    }
+                }
+
+                var line = new PosOrderLine
+                {
+                    ItemId = reqLine.ItemId,
+                    ItemNameAr = originalLine.ItemNameAr,
+                    ItemBarcode = originalLine.ItemBarcode,
+                    Quantity = reqLine.Quantity,
+                    UnitOfMeasureId = reqLine.UnitOfMeasureId,
+                    UnitPrice = reqLine.UnitPrice,
+                    UnitCost = originalLine.UnitCost,
+                    DiscountPercentage = reqLine.DiscountPercentage,
+                    DiscountAmount = reqLine.DiscountAmount,
+                    TaxAmount = reqLine.TaxAmount,
+                    LineTotal = reqLine.LineTotal,
+                    LineOrder = lineOrder++,
+                    OriginalLineId = originalLine.Id,
+                    Notes = reqLine.Notes
+                };
+                refundOrder.Lines.Add(line);
+
+                movementLines.Add(new InventoryMovementLine
+                {
+                    ItemId = reqLine.ItemId,
+                    Quantity = reqLine.Quantity,
+                    UnitCost = line.UnitCost,
+                    TotalCost = reqLine.Quantity * line.UnitCost,
+                    LineOrder = line.LineOrder,
+                    Notes = reqLine.Notes,
+                    ItemBatchId = itemBatchId,
+                    SerialLinks = serialLinks
+                });
             }
-
-            // إضافة بند المرتجع
-            var line = new PosOrderLine
-            {
-                ItemId = reqLine.ItemId,
-                ItemNameAr = originalLine.ItemNameAr,
-                ItemBarcode = originalLine.ItemBarcode,
-                Quantity = reqLine.Quantity,
-                UnitOfMeasureId = reqLine.UnitOfMeasureId,
-                UnitPrice = reqLine.UnitPrice,
-                UnitCost = originalLine.UnitCost,
-                DiscountPercentage = reqLine.DiscountPercentage,
-                DiscountAmount = reqLine.DiscountAmount,
-                TaxAmount = reqLine.TaxAmount,
-                LineTotal = reqLine.LineTotal,
-                LineOrder = lineOrder++,
-                OriginalLineId = originalLine.Id,
-                Notes = reqLine.Notes
-            };
-            refundOrder.Lines.Add(line);
-
-            // بند حركة المخزن (Incoming)
-            movementLines.Add(new InventoryMovementLine
-            {
-                ItemId = reqLine.ItemId,
-                Quantity = reqLine.Quantity,
-                UnitCost = line.UnitCost,
-                TotalCost = reqLine.Quantity * line.UnitCost,
-                LineOrder = line.LineOrder,
-                Notes = reqLine.Notes,
-                ItemBatchId = itemBatchId,
-                SerialLinks = serialLinks
-            });
         }
 
         // 7. إضافة مدفوعات المرتجع (الخارجة من الصندوق)

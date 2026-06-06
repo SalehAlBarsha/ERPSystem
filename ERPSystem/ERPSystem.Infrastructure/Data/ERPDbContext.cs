@@ -88,6 +88,7 @@ public class ERPDbContext : DbContext, IERPDbContext
     // PriceList DbSets
     public DbSet<PriceList> PriceLists => Set<PriceList>();
     public DbSet<PriceListItem> PriceListItems => Set<PriceListItem>();
+    public DbSet<ItemComponent> ItemComponents => Set<ItemComponent>();
 
     // PaymentMethod DbSets
     public DbSet<PaymentMethod> PaymentMethods => Set<PaymentMethod>();

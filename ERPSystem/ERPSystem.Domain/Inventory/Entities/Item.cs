@@ -38,4 +38,5 @@ public class Item : AuditableEntity
     public bool IsBatchTracked { get; set; } = false;
     public bool IsSerialTracked { get; set; } = false;
     public ICollection<ItemBarcode> Barcodes { get; set; } = new List<ItemBarcode>();
+    public ICollection<ItemComponent> Components { get; set; } = new List<ItemComponent>();
 }

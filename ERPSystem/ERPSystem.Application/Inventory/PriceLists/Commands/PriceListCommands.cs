@@ -6,9 +6,11 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using ClosedXML.Excel;
 
 namespace ERPSystem.Application.Inventory.PriceLists.Commands;
 
@@ -176,6 +178,124 @@ public class DeletePriceListCommandHandler : IRequestHandler<DeletePriceListComm
             throw new Exception("لا يمكن حذف قائمة الأسعار لأنها مربوطة بنقاط بيع مفعلة.");
 
         _context.PriceLists.Remove(entity);
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+}
+
+public class UploadPriceListExcelCommand : IRequest<bool>
+{
+    public int PriceListId { get; set; }
+    public byte[] ExcelData { get; set; } = Array.Empty<byte>();
+}
+
+public class UploadPriceListExcelCommandHandler : IRequestHandler<UploadPriceListExcelCommand, bool>
+{
+    private readonly IERPDbContext _context;
+    public UploadPriceListExcelCommandHandler(IERPDbContext context) => _context = context;
+
+    public async Task<bool> Handle(UploadPriceListExcelCommand request, CancellationToken cancellationToken)
+    {
+        var priceList = await _context.PriceLists.Include(p => p.Items)
+            .FirstOrDefaultAsync(p => p.Id == request.PriceListId, cancellationToken)
+            ?? throw new Exception("قائمة الأسعار غير موجودة.");
+
+        if (priceList.Type == PriceListType.Dynamic)
+            throw new Exception("لا يمكن تحديث أسعار قائمة ديناميكية يدوياً.");
+
+        using var stream = new MemoryStream(request.ExcelData);
+        using var workbook = new XLWorkbook(stream);
+        var worksheet = workbook.Worksheets.FirstOrDefault()
+            ?? throw new Exception("ملف الاكسل فارغ ولا يحتوي على أوراق عمل.");
+
+        var rows = worksheet.RowsUsed().Skip(1);
+        var firstRow = worksheet.FirstRowUsed();
+        int codeCol = -1, barcodeCol = -1, priceCol = -1, minQtyCol = -1, maxDiscountCol = -1;
+
+        for (int col = 1; col <= firstRow.LastCellUsed().Address.ColumnNumber; col++)
+        {
+            var header = firstRow.Cell(col).Value.ToString().Trim().ToLower();
+            if (header == "code" || header == "itemcode" || header == "كود الصنف" || header == "كود" || header == "رمز الصنف")
+                codeCol = col;
+            else if (header == "barcode" || header == "الباركود" || header == "باركود")
+                barcodeCol = col;
+            else if (header == "price" || header == "unitprice" || header == "السعر" || header == "سعر البيع" || header == "سعر")
+                priceCol = col;
+            else if (header == "minquantity" || header == "minqty" || header == "الحد الأدنى للكمية" || header == "أقل كمية")
+                minQtyCol = col;
+            else if (header == "maxdiscount" || header == "أقصى خصم" || header == "الحد الأقصى للخصم")
+                maxDiscountCol = col;
+        }
+
+        if (codeCol == -1 && barcodeCol == -1)
+            throw new Exception("يجب أن يحتوي الملف على عمود الكود (Code) أو الباركود (Barcode) لتعريف الأصناف.");
+
+        if (priceCol == -1)
+            throw new Exception("يجب أن يحتوي الملف على عمود السعر (Price) لتحديث الأسعار.");
+
+        var items = await _context.Items.Include(i => i.Barcodes).ToListAsync(cancellationToken);
+        var itemsByCode = items.ToDictionary(i => i.ItemCode.Trim().ToLower(), i => i);
+        var itemsByBarcode = new Dictionary<string, Item>();
+        foreach (var item in items)
+        {
+            if (!string.IsNullOrEmpty(item.Barcode))
+                itemsByBarcode[item.Barcode.Trim().ToLower()] = item;
+            foreach (var b in item.Barcodes)
+                if (!string.IsNullOrEmpty(b.Barcode))
+                    itemsByBarcode[b.Barcode.Trim().ToLower()] = item;
+        }
+
+        var newItems = new List<PriceListItem>();
+
+        foreach (var row in rows)
+        {
+            Item? item = null;
+            string codeVal = codeCol != -1 ? row.Cell(codeCol).Value.ToString().Trim() : "";
+            string barcodeVal = barcodeCol != -1 ? row.Cell(barcodeCol).Value.ToString().Trim() : "";
+
+            if (!string.IsNullOrEmpty(barcodeVal) && itemsByBarcode.TryGetValue(barcodeVal.ToLower(), out var itemByB))
+                item = itemByB;
+            else if (!string.IsNullOrEmpty(codeVal) && itemsByCode.TryGetValue(codeVal.ToLower(), out var itemByC))
+                item = itemByC;
+
+            if (item == null)
+                throw new Exception($"الصنف بالكود '{codeVal}' أو الباركود '{barcodeVal}' غير موجود في النظام.");
+
+            var priceStr = row.Cell(priceCol).Value.ToString();
+            if (!decimal.TryParse(priceStr, out decimal price) || price < 0)
+                throw new Exception($"سعر غير صالح في سطر الصنف {item.NameAr}: '{priceStr}'");
+
+            decimal? minQty = null;
+            if (minQtyCol != -1)
+            {
+                var minQtyStr = row.Cell(minQtyCol).Value.ToString();
+                if (decimal.TryParse(minQtyStr, out decimal mq)) minQty = mq;
+            }
+
+            decimal? maxDiscount = null;
+            if (maxDiscountCol != -1)
+            {
+                var maxDiscountStr = row.Cell(maxDiscountCol).Value.ToString();
+                if (decimal.TryParse(maxDiscountStr, out decimal md)) maxDiscount = md;
+            }
+
+            newItems.Add(new PriceListItem
+            {
+                PriceListId = request.PriceListId,
+                ItemId = item.Id,
+                UnitPrice = price,
+                MinQuantity = minQty,
+                MaxDiscount = maxDiscount,
+                CreatedAt = DateTime.UtcNow
+            });
+        }
+
+        _context.PriceListItems.RemoveRange(priceList.Items);
+        foreach (var newItem in newItems)
+        {
+            priceList.Items.Add(newItem);
+        }
+
         await _context.SaveChangesAsync(cancellationToken);
         return true;
     }

@@ -70,6 +70,7 @@
         <TemplateColumn Title="الإجراءات" Sortable="false" CellClass="d-flex justify-center gap-1">
             <CellTemplate>
                 <MudIconButton Icon="@Icons.Material.Filled.QrCode" Size="Size.Small" Color="Color.Secondary" OnClick="@(() => OpenBarcodePrinter(context.Item))" Tooltip="طباعة الباركود" />
+                <MudIconButton Icon="@Icons.Material.Filled.Layers" Size="Size.Small" Color="Color.Info" OnClick="@(() => OpenItemComponents(context.Item))" Tooltip="مكونات الصنف" />
                 <AuthorizeView Policy="Items.Edit" Context="authContext">
                     <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEdit(context.Item))" />
                 </AuthorizeView>
@@ -406,6 +407,14 @@
         var parameters = new DialogParameters { ["Item"] = item };
         var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
         await DialogService.ShowAsync<BarcodePrintDialog>("طباعة الباركود", parameters, options);
+    }
+
+    private async Task OpenItemComponents(ItemDto item)
+    {
+        var parameters = new DialogParameters { ["ItemId"] = item.Id, ["ItemName"] = item.NameAr };
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<ItemComponentsDialog>("مكونات الصنف: " + item.NameAr, parameters, options);
+        await dialog.Result;
     }
 
     private async Task OpenBulkEdit()
