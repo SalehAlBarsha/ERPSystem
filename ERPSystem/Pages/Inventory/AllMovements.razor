@@ -6,6 +6,7 @@
 @using System.Net.Http.Json
 @inject HttpClient Http
 @inject ISnackbar Snackbar
+@inject NavigationManager Nav
 
 <MudText Typo="Typo.h4" Class="mb-4">جميع الحركات المخزنية</MudText>
 
@@ -78,9 +79,31 @@
         </PropertyColumn>
         <PropertyColumn Property="x => x.JournalEntryNumber" Title="القيد" Sortable="false">
             <CellTemplate>
-                @(context.Item.JournalEntryNumber ?? "-")
+                @if (context.Item.JournalEntryId.HasValue)
+                {
+                    <MudLink Href="@($"/accounting/journal-entries/{context.Item.JournalEntryId}?returnUrl={Uri.EscapeDataString(Nav.Uri)}")">@context.Item.JournalEntryNumber</MudLink>
+                }
+                else
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">-</MudText>
+                }
             </CellTemplate>
         </PropertyColumn>
+        <TemplateColumn Title="الإجراءات" Sortable="false">
+            <CellTemplate>
+                <div class="d-flex align-center gap-2 flex-wrap">
+                    <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Default" StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => Nav.NavigateTo($"/inventory/movements/{context.Item.Id}/print?returnUrl={Uri.EscapeDataString(Nav.Uri)}"))">طباعة السند</MudButton>
+                    @if (context.Item.JournalEntryId.HasValue)
+                    {
+                        <MudButton Variant="Variant.Filled" Size="Size.Small" Color="Color.Info" StartIcon="@Icons.Material.Filled.Receipt" OnClick="@(() => Nav.NavigateTo($"/accounting/journal-entries/{context.Item.JournalEntryId}/print?returnUrl={Uri.EscapeDataString(Nav.Uri)}"))">طباعة القيد</MudButton>
+                    }
+                    @if ((context.Item.Status == MovementStatus.Approved || context.Item.Status == MovementStatus.Posted) && !context.Item.JournalEntryId.HasValue)
+                    {
+                        <MudButton Variant="Variant.Filled" Size="Size.Small" Color="Color.Info" OnClick="@(() => PostJE(context.Item))">ترحيل القيد</MudButton>
+                    }
+                </div>
+            </CellTemplate>
+        </TemplateColumn>
     </Columns>
     <NoRecordsContent>
         <MudText Align="Align.Center" Class="pa-4">لا توجد حركات مخزنية تطابق معايير التصفية.</MudText>
@@ -191,6 +214,21 @@
     {
         filterTo = date;
         await LoadData();
+    }
+
+    private async Task PostJE(InventoryMovementDto m)
+    {
+        var response = await Http.PostAsJsonAsync($"api/inventory/movements/{m.Id}/post", new { });
+        if (response.IsSuccessStatusCode)
+        {
+            Snackbar.Add("تم ترحيل القيد بنجاح", Severity.Success);
+            await LoadData();
+        }
+        else
+        {
+            var errorMsg = await response.GetErrorMessageAsync();
+            Snackbar.Add(errorMsg, Severity.Error);
+        }
     }
 
     private Color GetStatusColor(MovementStatus status) => status switch

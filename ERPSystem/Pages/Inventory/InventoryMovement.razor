@@ -49,6 +49,7 @@ else
             <MudTh Style="text-align:left">الكمية</MudTh>
             <MudTh Style="text-align:left">التكلفة</MudTh>
             <MudTh>الحالة</MudTh>
+            <MudTh>القيد</MudTh>
             <MudTh>الإجراءات</MudTh>
         </HeaderContent>
         <RowTemplate>
@@ -61,39 +62,39 @@ else
             <MudTd Style="text-align:left">@context.TotalCost.ToString("N2")</MudTd>
             <MudTd><MudChip T="string" Size="Size.Small" Color="@GetStatusColor(context.Status)">@context.StatusName</MudChip></MudTd>
             <MudTd>
-                @if (context.Status == MovementStatus.Draft)
-                {
-                    <MudTooltip Text="تعديل">
-                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEditDialog(context))" />
-                    </MudTooltip>
-                    <MudTooltip Text="اعتماد">
-                        <MudIconButton Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" Color="Color.Success" OnClick="@(() => Approve(context))" />
-                    </MudTooltip>
-                    <MudTooltip Text="إلغاء">
-                        <MudIconButton Icon="@Icons.Material.Filled.Cancel" Size="Size.Small" Color="Color.Error" OnClick="@(() => Cancel(context))" />
-                    </MudTooltip>
-                }
-                @if (context.Status == MovementStatus.Approved && !context.JournalEntryId.HasValue)
-                {
-                    <MudTooltip Text="ترحيل القيد">
-                        <MudIconButton Icon="@Icons.Material.Filled.PostAdd" Size="Size.Small" Color="Color.Info" OnClick="@(() => PostJE(context))" />
-                    </MudTooltip>
-                }
                 @if (context.JournalEntryId.HasValue)
                 {
-                    <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Text" OnClick="@(() => Nav.NavigateTo($"/accounting/journal-entries/{context.JournalEntryId}/print?returnUrl={Uri.EscapeDataString(Nav.Uri)}"))" Style="cursor: pointer;">JE#@context.JournalEntryNumber</MudChip>
+                    <MudLink Href="@($"/accounting/journal-entries/{context.JournalEntryId}?returnUrl={Uri.EscapeDataString(Nav.Uri)}")">@context.JournalEntryNumber</MudLink>
                 }
-                <AuthorizeView Policy="JournalEntries.Unpost" Context="authContext">
-                    @if (context.Status == MovementStatus.Posted || context.Status == MovementStatus.Approved)
+                else
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">-</MudText>
+                }
+            </MudTd>
+            <MudTd>
+                <div class="d-flex align-center gap-2 flex-wrap">
+                    @if (context.Status == MovementStatus.Draft)
                     {
-                        <MudTooltip Text="استرجاع وتعديل">
-                            <MudIconButton Icon="@Icons.Material.Filled.Undo" Size="Size.Small" Color="Color.Warning" OnClick="@(() => RecallMovement(context))" />
-                        </MudTooltip>
+                        <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEditDialog(context))">تعديل</MudButton>
+                        <MudButton Variant="Variant.Filled" Size="Size.Small" Color="Color.Success" OnClick="@(() => Approve(context))">اعتماد</MudButton>
+                        <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Error" OnClick="@(() => Cancel(context))">إلغاء</MudButton>
                     }
-                </AuthorizeView>
-                <MudTooltip Text="طباعة">
-                    <MudIconButton Icon="@Icons.Material.Filled.Print" Size="Size.Small" Color="Color.Default" OnClick="@(() => PrintMovement(context))" />
-                </MudTooltip>
+                    @if ((context.Status == MovementStatus.Approved || context.Status == MovementStatus.Posted) && !context.JournalEntryId.HasValue)
+                    {
+                        <MudButton Variant="Variant.Filled" Size="Size.Small" Color="Color.Info" OnClick="@(() => PostJE(context))">ترحيل القيد</MudButton>
+                    }
+                    <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Default" StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => PrintMovement(context))">طباعة السند</MudButton>
+                    @if (context.JournalEntryId.HasValue)
+                    {
+                        <MudButton Variant="Variant.Filled" Size="Size.Small" Color="Color.Info" StartIcon="@Icons.Material.Filled.Receipt" OnClick="@(() => Nav.NavigateTo($"/accounting/journal-entries/{context.JournalEntryId}/print?returnUrl={Uri.EscapeDataString(Nav.Uri)}"))">طباعة القيد</MudButton>
+                    }
+                    <AuthorizeView Policy="JournalEntries.Unpost" Context="authContext">
+                        @if (context.Status == MovementStatus.Posted || context.Status == MovementStatus.Approved)
+                        {
+                            <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Warning" StartIcon="@Icons.Material.Filled.Undo" OnClick="@(() => RecallMovement(context))">استرجاع</MudButton>
+                        }
+                    </AuthorizeView>
+                </div>
             </MudTd>
         </RowTemplate>
     </MudTable>

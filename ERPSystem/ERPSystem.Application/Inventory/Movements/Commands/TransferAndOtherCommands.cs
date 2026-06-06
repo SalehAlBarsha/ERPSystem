@@ -134,76 +134,12 @@ public class AcceptTransferCommandHandler : IRequestHandler<AcceptTransferComman
         // Create journal entry if requested
         if (request.PostJournalEntry)
         {
-            await CreateTransferJournalEntry(movement, cancellationToken);
+            await InventoryJournalEntryHelper.CreateJournalEntry(_context, movement, cancellationToken);
             movement.Status = MovementStatus.Posted;
         }
 
         await _context.SaveChangesAsync(cancellationToken);
         return true;
-    }
-
-    private async Task CreateTransferJournalEntry(InventoryMovement movement, CancellationToken cancellationToken)
-    {
-        var settings = await _context.SystemSettings
-            .Where(s => s.Group == "Inventory")
-            .ToDictionaryAsync(s => s.Key, s => s.Value, cancellationToken);
-
-        int GetInvAccountId(int warehouseId)
-        {
-            var warehouse = warehouseId == movement.WarehouseId ? movement.Warehouse : movement.DestinationWarehouse;
-            if (warehouse?.InventoryAccountId != null) return warehouse.InventoryAccountId.Value;
-            if (settings.TryGetValue("DefaultInventoryAccountId", out var val) && int.TryParse(val, out var id) && id > 0) return id;
-            throw new Exception("يجب تحديد حساب المخزون في الإعدادات.");
-        }
-
-        var baseCurrency = await _context.Currencies.FirstOrDefaultAsync(c => c.IsBaseCurrency, cancellationToken)
-            ?? throw new Exception("لا توجد عملة أساسية.");
-        var fiscalPeriod = await _context.FiscalPeriods
-            .Where(fp => !fp.IsClosed)
-            .OrderByDescending(fp => fp.StartDate)
-            .FirstOrDefaultAsync(cancellationToken)
-            ?? throw new Exception("لا توجد فترة مالية مفتوحة في النظام.");
-
-        var totalCost = movement.Lines.Sum(l => l.TotalCost);
-        
-        var todayStr = DateTime.Now.ToString("yyyyMMdd");
-        var lastJeForToday = await _context.JournalEntries
-            .Where(je => je.EntryNumber.StartsWith($"JE-{todayStr}-"))
-            .OrderByDescending(je => je.EntryNumber)
-            .FirstOrDefaultAsync(cancellationToken);
-
-        int nextSeq = 1;
-        if (lastJeForToday != null)
-        {
-            var parts = lastJeForToday.EntryNumber.Split('-');
-            if (parts.Length == 3 && int.TryParse(parts[2], out var lastSeq))
-            {
-                nextSeq = lastSeq + 1;
-            }
-        }
-
-        var journalEntry = new JournalEntry
-        {
-            EntryNumber = $"JE-{DateTime.Now:yyyyMMdd}-{nextSeq:D4}",
-            EntryDate = movement.MovementDate,
-            Description = $"تحويل مخزني {movement.MovementNumber}",
-            Status = JournalEntryStatus.Posted,
-            PostedAt = DateTime.UtcNow,
-            PostedBy = "System",
-            CreatedAt = DateTime.UtcNow,
-            CurrencyId = baseCurrency.Id,
-            FiscalPeriodId = fiscalPeriod.Id,
-            ExchangeRate = 1,
-            Lines = new List<JournalEntryLine>
-            {
-                new() { AccountId = GetInvAccountId(movement.DestinationWarehouseId!.Value), DebitAmount = totalCost, CreditAmount = 0, BaseDebitAmount = totalCost, BaseCreditAmount = 0, Description = $"تحويل وارد {movement.MovementNumber}", LineOrder = 1 },
-                new() { AccountId = GetInvAccountId(movement.WarehouseId), DebitAmount = 0, CreditAmount = totalCost, BaseDebitAmount = 0, BaseCreditAmount = totalCost, Description = $"تحويل صادر {movement.MovementNumber}", LineOrder = 2 }
-            }
-        };
-
-        _context.JournalEntries.Add(journalEntry);
-        await _context.SaveChangesAsync(cancellationToken);
-        movement.JournalEntryId = journalEntry.Id;
     }
 }
 
@@ -264,8 +200,8 @@ public class PostMovementJournalEntryCommandHandler : IRequestHandler<PostMoveme
             .FirstOrDefaultAsync(m => m.Id == request.Id, cancellationToken)
             ?? throw new Exception("الحركة غير موجودة.");
 
-        if (movement.Status != MovementStatus.Approved)
-            throw new Exception("يمكن ترحيل الحركات المعتمدة فقط.");
+        if (movement.Status != MovementStatus.Approved && movement.Status != MovementStatus.Posted)
+            throw new Exception("يمكن ترحيل الحركات المعتمدة أو المرحلة فقط.");
 
         if (movement.JournalEntryId.HasValue)
             throw new Exception("تم ترحيل القيد مسبقاً.");

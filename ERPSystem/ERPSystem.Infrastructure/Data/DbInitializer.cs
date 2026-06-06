@@ -494,6 +494,8 @@ public static class DbInitializer
         }
         context.SaveChanges();
 
+
+
         // Seed default Payment Methods
         if (!context.PaymentMethods.Any())
         {

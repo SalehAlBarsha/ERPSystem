@@ -102,7 +102,10 @@ public static class InventoryJournalEntryHelper
                 journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), 0, totalCost, movement.Description ?? "", lineOrder++, movement.CostCenterId));
                 break;
             case MovementType.StockTransfer:
-                // Transfers use AcceptTransferCommand for JE creation
+                if (!movement.DestinationWarehouseId.HasValue)
+                    throw new Exception("المستودع الوجهة مطلوب للتحويل المخزني.");
+                journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.DestinationWarehouseId.Value), totalCost, 0, $"تحويل وارد {movement.MovementNumber}", lineOrder++, movement.CostCenterId));
+                journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), 0, totalCost, $"تحويل صادر {movement.MovementNumber}", lineOrder++, movement.CostCenterId));
                 break;
             case MovementType.ShortageAdjustment:
                 // Dr: Loss, Cr: Inventory
