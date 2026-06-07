@@ -94,15 +94,22 @@ public class ApprovePayrollCommandHandler : IRequestHandler<ApprovePayrollComman
         }
 
         // Generate Journal Entry
-        var lastEntry = await _context.JournalEntries
-            .OrderByDescending(j => j.Id)
-            .FirstOrDefaultAsync(cancellationToken);
+        var entries = await _context.JournalEntries
+            .AsNoTracking()
+            .Where(j => j.EntryNumber.StartsWith("JE-"))
+            .Select(j => j.EntryNumber)
+            .ToListAsync(cancellationToken);
 
-        int nextNum = 1;
-        if (lastEntry != null && int.TryParse(lastEntry.EntryNumber.Replace("JE-", ""), out int parsed))
+        int maxNum = 0;
+        foreach (var entryNum in entries)
         {
-            nextNum = parsed + 1;
+            var parts = entryNum.Split('-');
+            if (parts.Length > 0 && int.TryParse(parts[^1], out int parsed))
+            {
+                if (parsed > maxNum) maxNum = parsed;
+            }
         }
+        int nextNum = maxNum + 1;
 
         var entry = new JournalEntry
         {

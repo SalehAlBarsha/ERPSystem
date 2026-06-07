@@ -71,20 +71,22 @@ public class CreateJournalEntryCommandHandler : IRequestHandler<CreateJournalEnt
             throw new Exception($"لا يمكن الترحيل على حساب تجميعي: {string.Join(", ", summaryAccounts.Select(a => a.AccountNameAr))}");
 
         // Generate entry number (لضمان تسلسل موحد لجميع القيود في النظام)
-        var lastEntry = await _context.JournalEntries
+        var entries = await _context.JournalEntries
+            .AsNoTracking()
             .Where(j => j.EntryNumber.StartsWith("JE-"))
-            .OrderByDescending(j => j.EntryNumber)
-            .FirstOrDefaultAsync(cancellationToken);
+            .Select(j => j.EntryNumber)
+            .ToListAsync(cancellationToken);
 
-        int nextNum = 1;
-        if (lastEntry != null)
+        int maxNum = 0;
+        foreach (var entryNum in entries)
         {
-            var parts = lastEntry.EntryNumber.Split('-');
+            var parts = entryNum.Split('-');
             if (parts.Length > 0 && int.TryParse(parts[^1], out int parsed))
             {
-                nextNum = parsed + 1;
+                if (parsed > maxNum) maxNum = parsed;
             }
         }
+        int nextNum = maxNum + 1;
 
         // Get default fiscal period and currency
         var fiscalPeriod = await _context.FiscalPeriods.FirstOrDefaultAsync(cancellationToken);

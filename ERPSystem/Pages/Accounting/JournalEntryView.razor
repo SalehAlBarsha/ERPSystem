@@ -1,4 +1,4 @@
-﻿@page "/accounting/journal-entries/{Id:int}"
+@page "/accounting/journal-entries/{Id:int}"
 @using ERPSystem.Application.Accounting.JournalEntries.DTOs
 @using ERPSystem.Application.Accounting.JournalEntries.Commands
 @using ERPSystem.Application.Accounting.Accounts.DTOs
@@ -87,7 +87,7 @@ else if (!_edit)
             </AuthorizeView>
         }
         <MudButton Variant="Variant.Filled" Color="Color.Default" OnClick="GoToPrint">طباعة</MudButton>
-        @if (entry.Status == JournalEntryStatus.Draft)
+        @if (entry.Status == JournalEntryStatus.Draft && !entry.HasDependentTransactions)
         {
             <AuthorizeView Policy="JournalEntries.Edit" Context="authContext">
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="EnterEdit" Disabled="_busy">تعديل</MudButton>

@@ -1,0 +1,238 @@
+@using ERPSystem.Application.Accounting.Vendors
+@using ERPSystem.Application.Accounting.Accounts.DTOs
+@using ERPSystem.Application.Accounting.VendorCategories.DTOs
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudDialog Style="direction: rtl; min-width: 500px; max-width: 600px;">
+    <TitleContent>
+        <MudText Typo="Typo.h6" Class="bold font-cairo">
+            @(Vendor.Id == 0 ? "إضافة مورد جديد" : $"تعديل بيانات المورد: {Vendor.Code}")
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="_form" @bind-IsValid="_isValid">
+            <MudGrid Spacing="2">
+                @if (Vendor.Id == 0)
+                {
+                    <MudItem xs="12" sm="6">
+                        <MudTextField @bind-Value="Vendor.Code" 
+                                       Label="رمز المورد (تلقائي إن تُرِك فارغاً)" 
+                                       Variant="Variant.Outlined" 
+                                       Margin="Margin.Dense" />
+                    </MudItem>
+                }
+                else
+                {
+                    <MudItem xs="12" sm="6">
+                        <MudTextField Value="Vendor.Code" 
+                                       Label="رمز المورد" 
+                                       ReadOnly="true" 
+                                       Disabled="true" 
+                                       Variant="Variant.Outlined" 
+                                       Margin="Margin.Dense" />
+                    </MudItem>
+                }
+
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Vendor.NameAr" 
+                                   Label="اسم المورد (عربي)" 
+                                   Required="true" 
+                                   RequiredError="الاسم العربي مطلوب" 
+                                   Variant="Variant.Outlined" 
+                                   Margin="Margin.Dense" />
+                </MudItem>
+
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Vendor.NameEn" 
+                                   Label="اسم المورد (إنجليزي)" 
+                                   Variant="Variant.Outlined" 
+                                   Margin="Margin.Dense" />
+                </MudItem>
+
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Vendor.Phone" 
+                                   Label="رقم الجوال" 
+                                   Variant="Variant.Outlined" 
+                                   Margin="Margin.Dense" />
+                </MudItem>
+
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Vendor.TaxNumber" 
+                                   Label="الرقم الضريبي" 
+                                   Variant="Variant.Outlined" 
+                                   Margin="Margin.Dense" />
+                </MudItem>
+
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Vendor.Email" 
+                                   Label="البريد الإلكتروني" 
+                                   Variant="Variant.Outlined" 
+                                   Margin="Margin.Dense" />
+                </MudItem>
+
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="Vendor.Address" 
+                                   Label="العنوان" 
+                                   Variant="Variant.Outlined" 
+                                   Margin="Margin.Dense" />
+                </MudItem>
+
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="int?" @bind-Value="Vendor.CategoryId" Label="التصنيف" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        <MudSelectItem T="int?" Value="null">بدون تصنيف</MudSelectItem>
+                        @foreach(var cat in Categories)
+                        {
+                            <MudSelectItem T="int?" Value="@cat.Id">@cat.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+
+                <MudItem xs="12" sm="6">
+                    <MudAutocomplete T="AccountDto" Value="selectedAccount" ValueChanged="OnAccountSelected" 
+                                     Label="حساب المورد (دليل الحسابات)" 
+                                     Variant="Variant.Outlined" 
+                                     Margin="Margin.Dense" 
+                                     SearchFunc="SearchAccounts" 
+                                     ToStringFunc='@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")' 
+                                     Clearable="true" 
+                                     MinCharacters="0" 
+                                     MaxItems="20" />
+                </MudItem>
+
+                @if (Vendor.Id > 0)
+                {
+                    <MudItem xs="12">
+                        <MudSwitch @bind-Value="Vendor.IsActive" Color="Color.Primary" Label="نشط" />
+                    </MudItem>
+                }
+            </MudGrid>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Variant="Variant.Text">إلغاء</MudButton>
+        <MudButton Color="Color.Primary" 
+                   Variant="Variant.Filled" 
+                   Disabled="!_isValid || _submitting" 
+                   OnClick="Submit">
+            @(_submitting ? "جاري الحفظ..." : "حفظ")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = null!;
+
+    [Parameter] public VendorDto Vendor { get; set; } = new();
+    [Parameter] public List<AccountDto> Accounts { get; set; } = new();
+    [Parameter] public List<VendorCategoryDto> Categories { get; set; } = new();
+
+    private MudForm _form = null!;
+    private bool _isValid;
+    private bool _submitting;
+    private AccountDto? selectedAccount;
+
+    protected override void OnInitialized()
+    {
+        if (Vendor.AccountId.HasValue)
+        {
+            selectedAccount = Accounts.FirstOrDefault(a => a.Id == Vendor.AccountId.Value);
+        }
+    }
+
+    private Task<IEnumerable<AccountDto>> SearchAccounts(string value, CancellationToken token)
+    {
+        if (string.IsNullOrEmpty(value)) return Task.FromResult(Accounts.AsEnumerable());
+        return Task.FromResult(Accounts.Where(x => x.AccountCode.Contains(value, StringComparison.OrdinalIgnoreCase) || x.AccountNameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private void OnAccountSelected(AccountDto account)
+    {
+        selectedAccount = account;
+        Vendor.AccountId = account?.Id;
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task Submit()
+    {
+        await _form.Validate();
+        if (!_isValid) return;
+
+        if (string.IsNullOrWhiteSpace(Vendor.NameAr))
+        {
+            Snackbar.Add("الرجاء إدخال الاسم العربي للمورد", Severity.Warning);
+            return;
+        }
+
+        _submitting = true;
+        try
+        {
+            if (Vendor.Id == 0)
+            {
+                // Create mode
+                var cmd = new CreateVendorCommand
+                {
+                    Code = Vendor.Code,
+                    NameAr = Vendor.NameAr,
+                    NameEn = Vendor.NameEn,
+                    Phone = Vendor.Phone,
+                    Email = Vendor.Email,
+                    Address = Vendor.Address,
+                    TaxNumber = Vendor.TaxNumber,
+                    AccountId = Vendor.AccountId,
+                    CategoryId = Vendor.CategoryId
+                };
+                
+                var res = await Http.PostAsJsonAsync("api/Vendors", cmd);
+                if (res.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تمت إضافة المورد بنجاح ✅", Severity.Success);
+                    MudDialog.Close(DialogResult.Ok(true));
+                }
+                else
+                {
+                    var err = await res.Content.ReadAsStringAsync();
+                    Snackbar.Add($"فشل الإضافة: {err}", Severity.Error);
+                }
+            }
+            else
+            {
+                // Update mode
+                var cmd = new UpdateVendorCommand
+                {
+                    Id = Vendor.Id,
+                    NameAr = Vendor.NameAr,
+                    NameEn = Vendor.NameEn,
+                    Phone = Vendor.Phone,
+                    Email = Vendor.Email,
+                    Address = Vendor.Address,
+                    TaxNumber = Vendor.TaxNumber,
+                    AccountId = Vendor.AccountId,
+                    CategoryId = Vendor.CategoryId,
+                    IsActive = Vendor.IsActive
+                };
+                
+                var res = await Http.PutAsJsonAsync($"api/Vendors/{Vendor.Id}", cmd);
+                if (res.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم تعديل بيانات المورد بنجاح ✅", Severity.Success);
+                    MudDialog.Close(DialogResult.Ok(true));
+                }
+                else
+                {
+                    var err = await res.Content.ReadAsStringAsync();
+                    Snackbar.Add($"فشل التعديل: {err}", Severity.Error);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _submitting = false;
+        }
+    }
+}

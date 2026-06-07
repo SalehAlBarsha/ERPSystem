@@ -42,25 +42,26 @@ public static class InventoryJournalEntryHelper
             ?? throw new Exception("لا توجد فترة مالية مفتوحة في النظام.");
 
         var totalCost = movement.Lines.Sum(l => l.TotalCost);
-        var todayStr = DateTime.Now.ToString("yyyyMMdd");
-        var lastJeForToday = await context.JournalEntries
-            .Where(je => je.EntryNumber.StartsWith($"JE-{todayStr}-"))
-            .OrderByDescending(je => je.EntryNumber)
-            .FirstOrDefaultAsync(cancellationToken);
+        var entries = await context.JournalEntries
+            .AsNoTracking()
+            .Where(j => j.EntryNumber.StartsWith("JE-"))
+            .Select(j => j.EntryNumber)
+            .ToListAsync(cancellationToken);
 
-        int nextSeq = 1;
-        if (lastJeForToday != null)
+        int maxNum = 0;
+        foreach (var entryNum in entries)
         {
-            var parts = lastJeForToday.EntryNumber.Split('-');
-            if (parts.Length == 3 && int.TryParse(parts[2], out var lastSeq))
+            var parts = entryNum.Split('-');
+            if (parts.Length > 0 && int.TryParse(parts[^1], out int parsed))
             {
-                nextSeq = lastSeq + 1;
+                if (parsed > maxNum) maxNum = parsed;
             }
         }
+        int nextNum = maxNum + 1;
 
         var journalEntry = new JournalEntry
         {
-            EntryNumber = $"JE-{DateTime.Now:yyyyMMdd}-{nextSeq:D4}",
+            EntryNumber = $"JE-{nextNum:D6}",
             EntryDate = movement.MovementDate,
             Description = $"{movement.MovementNumber} - {movement.Description}",
             Status = JournalEntryStatus.Posted,
@@ -156,25 +157,26 @@ public static class InventoryJournalEntryHelper
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new Exception("لا توجد فترة مالية مفتوحة في النظام.");
 
-        var todayStr2 = DateTime.Now.ToString("yyyyMMdd");
-        var lastJeForToday = await context.JournalEntries
-            .Where(je => je.EntryNumber.StartsWith($"JE-{todayStr2}-"))
-            .OrderByDescending(je => je.EntryNumber)
-            .FirstOrDefaultAsync(cancellationToken);
+        var entries = await context.JournalEntries
+            .AsNoTracking()
+            .Where(j => j.EntryNumber.StartsWith("JE-"))
+            .Select(j => j.EntryNumber)
+            .ToListAsync(cancellationToken);
 
-        int nextSeq = 1;
-        if (lastJeForToday != null)
+        int maxNum = 0;
+        foreach (var entryNum in entries)
         {
-            var parts = lastJeForToday.EntryNumber.Split('-');
-            if (parts.Length == 3 && int.TryParse(parts[2], out var lastSeq))
+            var parts = entryNum.Split('-');
+            if (parts.Length > 0 && int.TryParse(parts[^1], out int parsed))
             {
-                nextSeq = lastSeq + 1;
+                if (parsed > maxNum) maxNum = parsed;
             }
         }
+        int nextNum = maxNum + 1;
 
         var reverseJe = new JournalEntry
         {
-            EntryNumber = $"JE-{DateTime.Now:yyyyMMdd}-{nextSeq:D4}",
+            EntryNumber = $"JE-{nextNum:D6}",
             EntryDate = DateTime.Today,
             Description = $"قيد عكسي للقيد رقم {original.EntryNumber} بسبب إلغاء الحركة",
             Status = JournalEntryStatus.Posted,

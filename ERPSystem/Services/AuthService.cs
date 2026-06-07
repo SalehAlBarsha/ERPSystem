@@ -43,14 +43,15 @@ public class AuthService
                         throw new System.Exception(errProp.GetString());
                     }
                 }
-                catch (System.Exception ex) when (ex is not System.Text.Json.JsonException)
+                catch (System.Text.Json.JsonException)
                 {
-                    throw;
+                    // Fallback to raw error text if it's not valid JSON
                 }
 
                 throw new System.Exception(error);
             }
         }
+
         
         return null;
     }

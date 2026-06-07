@@ -3,43 +3,22 @@
 @using ERPSystem.Application.Accounting.Accounts.DTOs
 @using ERPSystem.Application.Accounting.VendorCategories.DTOs
 @using ERPSystem.Pages.Settings.Components
+@using ERPSystem.Pages.Accounting.Components
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
 
 <MudText Typo="Typo.h5" Class="mb-4">إدارة الموردين</MudText>
 
-<AuthorizeView Policy="Vendors.Create" Context="authContext">
-    <MudPaper Class="pa-4 mb-4" Elevation="2">
-        <MudGrid>
-            <MudItem xs="12" md="2"><MudTextField @bind-Value="newCmd.Code" Label="رمز المورد" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-            <MudItem xs="12" md="3"><MudTextField @bind-Value="newCmd.NameAr" Label="اسم المورد" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-            <MudItem xs="12" md="2"><MudTextField @bind-Value="newCmd.Phone" Label="الجوال" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-            <MudItem xs="12" md="2"><MudTextField @bind-Value="newCmd.TaxNumber" Label="الرقم الضريبي" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-            <MudItem xs="12" md="3">
-                <MudAutocomplete T="AccountDto" Value="selectedAccount" ValueChanged="OnAccountSelected" Label="حساب المورد (دليل الحسابات)" Variant="Variant.Outlined" Margin="Margin.Dense" SearchFunc="SearchAccounts" ToStringFunc='@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")' Clearable="true" MinCharacters="0" MaxItems="20" />
-            </MudItem>
-            <MudItem xs="12" md="3">
-                <MudSelect T="int?" @bind-Value="newCmd.CategoryId" Label="التصنيف" Variant="Variant.Outlined" Margin="Margin.Dense">
-                    <MudSelectItem T="int?" Value="null">بدون تصنيف</MudSelectItem>
-                    @foreach(var cat in categories)
-                    {
-                        <MudSelectItem T="int?" Value="@cat.Id">@cat.NameAr</MudSelectItem>
-                    }
-                </MudSelect>
-            </MudItem>
-            <MudItem xs="12" md="2" Class="d-flex align-end">
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="@_busy" FullWidth="true">إضافة مورد</MudButton>
-            </MudItem>
-        </MudGrid>
-    </MudPaper>
-</AuthorizeView>
-
 <MudTable Items="@vendors" Hover="true" Striped="true" Elevation="2" Loading="@_busy" Filter="new Func<VendorDto, bool>(FilterFunc)">
     <ToolBarContent>
         <MudText Typo="Typo.h6">قائمة الموردين</MudText>
         <MudSpacer />
         <MudTextField @bind-Value="searchString" Placeholder="بحث بالرمز، الاسم، الجوال..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0" Style="max-width:300px;" Immediate="true" Clearable="true" />
+        <MudSpacer />
+        <AuthorizeView Policy="Vendors.Create">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">إضافة مورد</MudButton>
+        </AuthorizeView>
     </ToolBarContent>
     <HeaderContent>
         <MudTh>الرمز</MudTh>
@@ -48,6 +27,7 @@
         <MudTh>الرقم الضريبي</MudTh>
         <MudTh>التصنيف</MudTh>
         <MudTh>الحساب المربوط</MudTh>
+        <MudTh Style="text-align: center; width: 120px;">خيارات</MudTh>
     </HeaderContent>
     <RowTemplate>
         <MudTd DataLabel="الرمز">@context.Code</MudTd>
@@ -60,6 +40,16 @@
         <MudTd DataLabel="الحساب">
             @(context.AccountId.HasValue ? accounts.FirstOrDefault(a => a.Id == context.AccountId)?.AccountNameAr : "غير مربوط")
         </MudTd>
+        <MudTd DataLabel="خيارات" Style="text-align: center;">
+            <div class="d-flex justify-center gap-1">
+                <AuthorizeView Policy="Vendors.Edit" Context="editContext">
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="() => OpenEditDialog(context)" Title="تعديل" />
+                </AuthorizeView>
+                <AuthorizeView Policy="Vendors.Delete" Context="deleteContext">
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="() => DeleteVendor(context)" Title="حذف" />
+                </AuthorizeView>
+            </div>
+        </MudTd>
     </RowTemplate>
 </MudTable>
 
@@ -67,8 +57,6 @@
     private List<VendorDto> vendors = new();
     private List<AccountDto> accounts = new();
     private List<VendorCategoryDto> categories = new();
-    private CreateVendorCommand newCmd = new();
-    private AccountDto? selectedAccount;
     private bool _busy;
     private string searchString = "";
 
@@ -81,20 +69,6 @@
         if (!string.IsNullOrEmpty(element.TaxNumber) && element.TaxNumber.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
         return false;
     }
-
-    private Task<IEnumerable<AccountDto>> SearchAccounts(string value, CancellationToken token)
-    {
-        if (string.IsNullOrEmpty(value)) return Task.FromResult(accounts.AsEnumerable());
-        return Task.FromResult(accounts.Where(x => x.AccountCode.Contains(value, StringComparison.OrdinalIgnoreCase) || x.AccountNameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
-    }
-
-    private void OnAccountSelected(AccountDto account)
-    {
-        selectedAccount = account;
-        newCmd.AccountId = account?.Id;
-    }
-
-    // Permissions now handled at category level
 
     protected override async Task OnInitializedAsync()
     {
@@ -117,32 +91,93 @@
         finally { _busy = false; }
     }
 
-    private async Task Save()
+    private async Task OpenCreateDialog()
     {
-        if (string.IsNullOrWhiteSpace(newCmd.Code) || string.IsNullOrWhiteSpace(newCmd.NameAr))
+        var parameters = new DialogParameters<VendorDialog>
         {
-            Snackbar.Add("الرجاء إدخال الرمز والاسم", Severity.Warning);
-            return;
-        }
+            { x => x.Vendor, new VendorDto { IsActive = true } },
+            { x => x.Accounts, accounts },
+            { x => x.Categories, categories }
+        };
 
-        _busy = true;
-        try
+        var options = new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<VendorDialog>("إضافة مورد جديد", parameters, options);
+        var result = await dialog.Result;
+
+        if (result != null && !result.Canceled)
         {
-            var res = await Http.PostAsJsonAsync("api/Vendors", newCmd);
-            if (res.IsSuccessStatusCode)
+            await LoadData();
+        }
+    }
+
+    private async Task OpenEditDialog(VendorDto vendor)
+    {
+        var vendorCopy = new VendorDto
+        {
+            Id = vendor.Id,
+            Code = vendor.Code,
+            NameAr = vendor.NameAr,
+            NameEn = vendor.NameEn,
+            Phone = vendor.Phone,
+            Email = vendor.Email,
+            Address = vendor.Address,
+            TaxNumber = vendor.TaxNumber,
+            AccountId = vendor.AccountId,
+            CategoryId = vendor.CategoryId,
+            IsActive = vendor.IsActive
+        };
+
+        var parameters = new DialogParameters<VendorDialog>
+        {
+            { x => x.Vendor, vendorCopy },
+            { x => x.Accounts, accounts },
+            { x => x.Categories, categories }
+        };
+
+        var options = new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<VendorDialog>($"تعديل المورد: {vendor.Code}", parameters, options);
+        var result = await dialog.Result;
+
+        if (result != null && !result.Canceled)
+        {
+            await LoadData();
+        }
+    }
+
+    private async Task DeleteVendor(VendorDto vendor)
+    {
+        bool? confirm = await DialogService.ShowMessageBoxAsync(
+            "تأكيد الحذف",
+            $"هل أنت متأكد من حذف المورد: {vendor.NameAr} ({vendor.Code})؟",
+            yesText: "نعم", cancelText: "إلغاء");
+
+        if (confirm == true)
+        {
+            _busy = true;
+            try
             {
-                Snackbar.Add("تمت الإضافة بنجاح", Severity.Success);
-                newCmd = new();
-                selectedAccount = null;
-                await LoadData();
+                var res = await Http.DeleteAsync($"api/Vendors/{vendor.Id}");
+                if (res.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم حذف المورد بنجاح ✅", Severity.Success);
+                    await LoadData();
+                }
+                else
+                {
+                    var err = await res.Content.ReadAsStringAsync();
+                    Snackbar.Add($"فشل الحذف: {err}", Severity.Error);
+                }
             }
-            else
+            catch (Exception ex)
             {
-                var err = await res.Content.ReadAsStringAsync();
-                Snackbar.Add($"خطأ: {err}", Severity.Error);
+                Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+            }
+            finally
+            {
+                _busy = false;
             }
         }
-        finally { _busy = false; }
     }
 }
+
 

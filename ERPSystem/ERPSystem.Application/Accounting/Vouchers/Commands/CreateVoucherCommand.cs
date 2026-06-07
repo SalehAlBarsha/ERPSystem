@@ -73,20 +73,22 @@ public class CreateVoucherCommandHandler : IRequestHandler<CreateVoucherCommand,
             throw new Exception("لا توجد فترة مالية معرفة في النظام. يرجى تعريف فترة مالية أولاً للحفظ.");
         
         // حساب أرقام تسلسل القيود (لضمان تسلسل موحد لجميع القيود في النظام)
-        var lastEntry = await _context.JournalEntries
+        var entries = await _context.JournalEntries
+            .AsNoTracking()
             .Where(j => j.EntryNumber.StartsWith("JE-"))
-            .OrderByDescending(j => j.EntryNumber)
-            .FirstOrDefaultAsync(cancellationToken);
-        int nextNum = 1;
-        if (lastEntry != null)
+            .Select(j => j.EntryNumber)
+            .ToListAsync(cancellationToken);
+
+        int maxNum = 0;
+        foreach (var entryNum in entries)
         {
-            // استخراج الجزء الرقمي الأخير (يدعم كلا التنسيقين JE-000001 و JE-20260606-0001)
-            var parts = lastEntry.EntryNumber.Split('-');
+            var parts = entryNum.Split('-');
             if (parts.Length > 0 && int.TryParse(parts[^1], out int parsed))
             {
-                nextNum = parsed + 1;
+                if (parsed > maxNum) maxNum = parsed;
             }
         }
+        int nextNum = maxNum + 1;
         
         var journalEntry = new JournalEntry
         {

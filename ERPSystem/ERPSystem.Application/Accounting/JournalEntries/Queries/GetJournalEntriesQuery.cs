@@ -55,12 +55,56 @@ public class GetJournalEntriesQueryHandler : IRequestHandler<GetJournalEntriesQu
 
         var entryIds = entries.Select(e => e.Id).ToList();
         var linkedVouchers = await _context.Vouchers
+            .AsNoTracking()
             .Where(v => v.JournalEntryId.HasValue && entryIds.Contains(v.JournalEntryId.Value))
+            .ToListAsync(cancellationToken);
+
+        var linkedPosSessions = await _context.PosSessions
+            .AsNoTracking()
+            .Where(s => (s.JournalEntryId.HasValue && entryIds.Contains(s.JournalEntryId.Value)) || (s.CogsJournalEntryId.HasValue && entryIds.Contains(s.CogsJournalEntryId.Value)))
+            .ToListAsync(cancellationToken);
+
+        var linkedMovements = await _context.InventoryMovements
+            .AsNoTracking()
+            .Where(m => m.JournalEntryId.HasValue && entryIds.Contains(m.JournalEntryId.Value))
             .ToListAsync(cancellationToken);
 
         var result = entries.Select(e =>
         {
             var voucher = linkedVouchers.FirstOrDefault(v => v.JournalEntryId == e.Id);
+            var posSession = linkedPosSessions.FirstOrDefault(s => s.JournalEntryId == e.Id || s.CogsJournalEntryId == e.Id);
+            var movement = linkedMovements.FirstOrDefault(m => m.JournalEntryId == e.Id);
+
+            bool hasDependent = voucher != null || posSession != null || movement != null;
+            string? depDescription = null;
+
+            if (voucher != null)
+            {
+                depDescription = $"سند {(voucher.VoucherType == Domain.Accounting.Enums.VoucherType.Receipt ? "قبض" : "صرف")} رقم {voucher.VoucherNumber}";
+            }
+            else if (posSession != null)
+            {
+                var isCogs = posSession.CogsJournalEntryId == e.Id;
+                depDescription = $"وردية نقاط بيع رقم {posSession.SessionNumber} (قيد {(isCogs ? "التكلفة" : "المبيعات")})";
+            }
+            else if (movement != null)
+            {
+                string typeAr = movement.MovementType switch
+                {
+                    Domain.Inventory.Enums.MovementType.GoodsReceipt => "إذن استلام مخزني",
+                    Domain.Inventory.Enums.MovementType.StockAddition => "إذن إضافة مخزني",
+                    Domain.Inventory.Enums.MovementType.GoodsIssue => "إذن صرف مخزني",
+                    Domain.Inventory.Enums.MovementType.StockTransfer => "تحويل مخزني",
+                    Domain.Inventory.Enums.MovementType.ShortageAdjustment => "تسوية عجز مخزني",
+                    Domain.Inventory.Enums.MovementType.OverageAdjustment => "تسوية فائض مخزني",
+                    Domain.Inventory.Enums.MovementType.PurchaseReturn => "مرتجع مشتريات",
+                    Domain.Inventory.Enums.MovementType.SalesReturn => "مرتجع مبيعات",
+                    Domain.Inventory.Enums.MovementType.OpeningBalance => "رصيد افتتاحي",
+                    _ => "حركة مخزنية"
+                };
+                depDescription = $"{typeAr} رقم {movement.MovementNumber}";
+            }
+
             return new JournalEntryDto
             {
                 Id = e.Id,
@@ -72,8 +116,8 @@ public class GetJournalEntriesQueryHandler : IRequestHandler<GetJournalEntriesQu
                 TotalDebit = e.Lines.Sum(l => l.DebitAmount),
                 TotalCredit = e.Lines.Sum(l => l.CreditAmount),
                 IsDistributed = e.Lines.Any(l => l.CostCenterId.HasValue),
-                HasDependentTransactions = voucher != null,
-                DependentTransactionDescription = voucher != null ? $"سند {(voucher.VoucherType == Domain.Accounting.Enums.VoucherType.Receipt ? "قبض" : "صرف")} رقم {voucher.VoucherNumber}" : null,
+                HasDependentTransactions = hasDependent,
+                DependentTransactionDescription = depDescription,
                 CurrencyId = e.CurrencyId,
                 CurrencyName = e.Currency?.Code ?? "",
                 ExchangeRate = e.ExchangeRate,
@@ -132,6 +176,44 @@ public class GetJournalEntryByIdQueryHandler : IRequestHandler<GetJournalEntryBy
             .AsNoTracking()
             .FirstOrDefaultAsync(v => v.JournalEntryId == e.Id, cancellationToken);
 
+        var posSession = await _context.PosSessions
+            .AsNoTracking()
+            .FirstOrDefaultAsync(s => s.JournalEntryId == e.Id || s.CogsJournalEntryId == e.Id, cancellationToken);
+
+        var movement = await _context.InventoryMovements
+            .AsNoTracking()
+            .FirstOrDefaultAsync(m => m.JournalEntryId == e.Id, cancellationToken);
+
+        bool hasDependent = voucher != null || posSession != null || movement != null;
+        string? depDescription = null;
+
+        if (voucher != null)
+        {
+            depDescription = $"سند {(voucher.VoucherType == Domain.Accounting.Enums.VoucherType.Receipt ? "قبض" : "صرف")} رقم {voucher.VoucherNumber}";
+        }
+        else if (posSession != null)
+        {
+            var isCogs = posSession.CogsJournalEntryId == e.Id;
+            depDescription = $"وردية نقاط بيع رقم {posSession.SessionNumber} (قيد {(isCogs ? "التكلفة" : "المبيعات")})";
+        }
+        else if (movement != null)
+        {
+            string typeAr = movement.MovementType switch
+            {
+                Domain.Inventory.Enums.MovementType.GoodsReceipt => "إذن استلام مخزني",
+                Domain.Inventory.Enums.MovementType.StockAddition => "إذن إضافة مخزني",
+                Domain.Inventory.Enums.MovementType.GoodsIssue => "إذن صرف مخزني",
+                Domain.Inventory.Enums.MovementType.StockTransfer => "تحويل مخزني",
+                Domain.Inventory.Enums.MovementType.ShortageAdjustment => "تسوية عجز مخزني",
+                Domain.Inventory.Enums.MovementType.OverageAdjustment => "تسوية فائض مخزني",
+                Domain.Inventory.Enums.MovementType.PurchaseReturn => "مرتجع مشتريات",
+                Domain.Inventory.Enums.MovementType.SalesReturn => "مرتجع مبيعات",
+                Domain.Inventory.Enums.MovementType.OpeningBalance => "رصيد افتتاحي",
+                _ => "حركة مخزنية"
+            };
+            depDescription = $"{typeAr} رقم {movement.MovementNumber}";
+        }
+
         return new JournalEntryDto
         {
             Id = e.Id,
@@ -143,8 +225,8 @@ public class GetJournalEntryByIdQueryHandler : IRequestHandler<GetJournalEntryBy
             TotalDebit = e.Lines.Sum(l => l.DebitAmount),
             TotalCredit = e.Lines.Sum(l => l.CreditAmount),
             IsDistributed = e.Lines.Any(l => l.CostCenterId.HasValue),
-            HasDependentTransactions = voucher != null,
-            DependentTransactionDescription = voucher != null ? $"سند {(voucher.VoucherType == Domain.Accounting.Enums.VoucherType.Receipt ? "قبض" : "صرف")} رقم {voucher.VoucherNumber}" : null,
+            HasDependentTransactions = hasDependent,
+            DependentTransactionDescription = depDescription,
             CurrencyId = e.CurrencyId,
             CurrencyName = e.Currency?.Code ?? "",
             ExchangeRate = e.ExchangeRate,
@@ -243,9 +325,52 @@ public class GetJournalEntriesPagedQueryHandler : IRequestHandler<GetJournalEntr
             .Where(v => v.JournalEntryId.HasValue && entryIds.Contains(v.JournalEntryId.Value))
             .ToListAsync(cancellationToken);
 
+        var linkedPosSessions = await _context.PosSessions
+            .AsNoTracking()
+            .Where(s => (s.JournalEntryId.HasValue && entryIds.Contains(s.JournalEntryId.Value)) || (s.CogsJournalEntryId.HasValue && entryIds.Contains(s.CogsJournalEntryId.Value)))
+            .ToListAsync(cancellationToken);
+
+        var linkedMovements = await _context.InventoryMovements
+            .AsNoTracking()
+            .Where(m => m.JournalEntryId.HasValue && entryIds.Contains(m.JournalEntryId.Value))
+            .ToListAsync(cancellationToken);
+
         var mapped = entries.Select(e =>
         {
             var voucher = linkedVouchers.FirstOrDefault(v => v.JournalEntryId == e.Id);
+            var posSession = linkedPosSessions.FirstOrDefault(s => s.JournalEntryId == e.Id || s.CogsJournalEntryId == e.Id);
+            var movement = linkedMovements.FirstOrDefault(m => m.JournalEntryId == e.Id);
+
+            bool hasDependent = voucher != null || posSession != null || movement != null;
+            string? depDescription = null;
+
+            if (voucher != null)
+            {
+                depDescription = $"سند {(voucher.VoucherType == Domain.Accounting.Enums.VoucherType.Receipt ? "قبض" : "صرف")} رقم {voucher.VoucherNumber}";
+            }
+            else if (posSession != null)
+            {
+                var isCogs = posSession.CogsJournalEntryId == e.Id;
+                depDescription = $"وردية نقاط بيع رقم {posSession.SessionNumber} (قيد {(isCogs ? "التكلفة" : "المبيعات")})";
+            }
+            else if (movement != null)
+            {
+                string typeAr = movement.MovementType switch
+                {
+                    Domain.Inventory.Enums.MovementType.GoodsReceipt => "إذن استلام مخزني",
+                    Domain.Inventory.Enums.MovementType.StockAddition => "إذن إضافة مخزني",
+                    Domain.Inventory.Enums.MovementType.GoodsIssue => "إذن صرف مخزني",
+                    Domain.Inventory.Enums.MovementType.StockTransfer => "تحويل مخزني",
+                    Domain.Inventory.Enums.MovementType.ShortageAdjustment => "تسوية عجز مخزني",
+                    Domain.Inventory.Enums.MovementType.OverageAdjustment => "تسوية فائض مخزني",
+                    Domain.Inventory.Enums.MovementType.PurchaseReturn => "مرتجع مشتريات",
+                    Domain.Inventory.Enums.MovementType.SalesReturn => "مرتجع مبيعات",
+                    Domain.Inventory.Enums.MovementType.OpeningBalance => "رصيد افتتاحي",
+                    _ => "حركة مخزنية"
+                };
+                depDescription = $"{typeAr} رقم {movement.MovementNumber}";
+            }
+
             return new JournalEntryDto
             {
                 Id = e.Id,
@@ -257,8 +382,8 @@ public class GetJournalEntriesPagedQueryHandler : IRequestHandler<GetJournalEntr
                 TotalDebit = e.Lines.Sum(l => l.DebitAmount),
                 TotalCredit = e.Lines.Sum(l => l.CreditAmount),
                 IsDistributed = e.Lines.Any(l => l.CostCenterId.HasValue),
-                HasDependentTransactions = voucher != null,
-                DependentTransactionDescription = voucher != null ? $"سند {(voucher.VoucherType == Domain.Accounting.Enums.VoucherType.Receipt ? "قبض" : "صرف")} رقم {voucher.VoucherNumber}" : null,
+                HasDependentTransactions = hasDependent,
+                DependentTransactionDescription = depDescription,
                 CurrencyId = e.CurrencyId,
                 CurrencyName = e.Currency?.Code ?? "",
                 ExchangeRate = e.ExchangeRate
