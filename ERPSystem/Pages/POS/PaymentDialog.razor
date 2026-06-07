@@ -1,85 +1,325 @@
 @inject ISnackbar Snackbar
 
-<MudDialog Style="background-color: #111827; color: #f8fafc; direction: rtl; min-width: 500px;">
+<MudDialog Style="background-color: #111827; color: #f8fafc; direction: rtl; min-width: 550px;">
     <TitleContent>
         <MudText Typo="Typo.h6" Class="bold font-cairo" Style="color: #60a5fa;">تسوية ودفع الفاتورة</MudText>
     </TitleContent>
     <DialogContent>
         <MudGrid>
-            <!-- شاشة المبالغ الأساسية -->
-            <MudItem xs="12" Class="d-flex justify-space-between align-center p-3 rounded mb-3" Style="background-color: #1f2937;">
-                <div>
-                    <MudText Typo="Typo.subtitle2" Class="font-cairo" Style="color: #94a3b8;">إجمالي المطلوب</MudText>
-                    <MudText Typo="Typo.h4" Class="bold" Style="color: #60a5fa;">@TotalAmount.ToString("N2") د.ل</MudText>
-                </div>
-                <div class="text-left">
-                    <MudText Typo="Typo.subtitle2" Class="font-cairo" Style="color: #94a3b8;">المدفوع الإجمالي</MudText>
-                    <MudText Typo="Typo.h4" Class="bold" Style="color: #10b981;">@TotalPaid.ToString("N2") د.ل</MudText>
-                </div>
-            </MudItem>
+            @if (_activeMode == PaymentMode.Choose)
+            {
+                <!-- واجهة الاختيار الرئيسية -->
+                <MudItem xs="12" Class="text-center mb-2">
+                    <MudText Typo="Typo.subtitle1" Class="font-cairo" Style="color: #94a3b8;">يرجى اختيار طريقة الدفع للفاتورة بقيمة</MudText>
+                    <MudText Typo="Typo.h4" Class="bold my-2" Style="color: #60a5fa;">@TotalAmount.ToString("N2") د.ل</MudText>
+                </MudItem>
+                
+                <MudItem xs="12">
+                    <MudGrid Class="justify-center" Spacing="3">
+                        @if (IsModeAllowed(PaymentMode.Cash))
+                        {
+                            <MudItem xs="6">
+                                <MudButton Variant="Variant.Filled" 
+                                           FullWidth="true"
+                                           OnClick="@(() => SelectMode(PaymentMode.Cash))"
+                                           Style="background-color: #1f2937; color: #f8fafc; border: 1px solid #10b981; border-radius: 12px; height: 100px;"
+                                           Class="font-cairo bold flex-column justify-center align-center">
+                                    <MudIcon Icon="@Icons.Material.Filled.AttachMoney" Style="font-size: 32px; color: #10b981;" Class="mb-1" />
+                                    نقدي (Cash)
+                                </MudButton>
+                            </MudItem>
+                        }
+                        @if (IsModeAllowed(PaymentMode.Bank))
+                        {
+                            <MudItem xs="6">
+                                <MudButton Variant="Variant.Filled" 
+                                           FullWidth="true"
+                                           OnClick="@(() => SelectMode(PaymentMode.Bank))"
+                                           Style="background-color: #1f2937; color: #f8fafc; border: 1px solid #3b82f6; border-radius: 12px; height: 100px;"
+                                           Class="font-cairo bold flex-column justify-center align-center">
+                                    <MudIcon Icon="@Icons.Material.Filled.CreditCard" Style="font-size: 32px; color: #60a5fa;" Class="mb-1" />
+                                    بطاقة / خدمة مصرفية
+                                </MudButton>
+                            </MudItem>
+                        }
+                        @if (IsModeAllowed(PaymentMode.Check))
+                        {
+                            <MudItem xs="6">
+                                <MudButton Variant="Variant.Filled" 
+                                           FullWidth="true"
+                                           OnClick="@(() => SelectMode(PaymentMode.Check))"
+                                           Style="background-color: #1f2937; color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; height: 100px;"
+                                           Class="font-cairo bold flex-column justify-center align-center">
+                                    <MudIcon Icon="@Icons.Material.Filled.AccountBalance" Style="font-size: 32px; color: #cbd5e1;" Class="mb-1" />
+                                    شيك مصدق
+                                </MudButton>
+                            </MudItem>
+                        }
+                        @if (IsModeAllowed(PaymentMode.Credit))
+                        {
+                            <MudItem xs="6">
+                                <MudButton Variant="Variant.Filled" 
+                                           FullWidth="true"
+                                           Disabled="@(!CustomerId.HasValue)"
+                                           OnClick="@(() => SelectMode(PaymentMode.Credit))"
+                                           Style="@($"background-color: #1f2937; color: #f8fafc; border: 1px solid {(CustomerId.HasValue ? "#fbbf24" : "#4b5563")}; border-radius: 12px; height: 100px;")"
+                                           Class="font-cairo bold flex-column justify-center align-center">
+                                    <MudIcon Icon="@Icons.Material.Filled.Person" Style="@($"font-size: 32px; color: {(CustomerId.HasValue ? "#fbbf24" : "#6b7280")};")" Class="mb-1" />
+                                    بيع آجل (Credit)
+                                    @if (!CustomerId.HasValue)
+                                    {
+                                        <span style="font-size: 9px; color: #f87171;" class="font-cairo mt-1">(يتطلب تحديد العميل)</span>
+                                    }
+                                </MudButton>
+                            </MudItem>
+                        }
+                        <MudItem xs="12" Class="mt-2">
+                            <MudButton Variant="Variant.Filled" 
+                                       FullWidth="true"
+                                       OnClick="@(() => SelectMode(PaymentMode.Multi))"
+                                       Style="background-color: #1f2937; color: #f8fafc; border: 1px solid #8b5cf6; border-radius: 12px; height: 75px;"
+                                       Class="font-cairo bold flex-column justify-center align-center">
+                                <MudIcon Icon="@Icons.Material.Filled.CallSplit" Style="font-size: 28px; color: #a78bfa;" Class="mb-1" />
+                                سداد متعدد / مجزأ
+                            </MudButton>
+                        </MudItem>
+                    </MudGrid>
+                </MudItem>
+            }
+            else if (_activeMode == PaymentMode.Cash)
+            {
+                <!-- واجهة الدفع النقدي -->
+                <MudItem xs="12" Class="d-flex flex-column gap-4 py-2">
+                    <div class="d-flex justify-space-between align-center p-3 rounded" style="background-color: #1f2937; border: 1px solid #334155;">
+                        <MudText Typo="Typo.subtitle2" Class="font-cairo" Style="color: #94a3b8;">المطلوب للفاتورة</MudText>
+                        <MudText Typo="Typo.h5" Class="bold" Style="color: #60a5fa;">@TotalAmount.ToString("N2") د.ل</MudText>
+                    </div>
 
-            <!-- تفاصيل الدفع المتعدد -->
-            <MudItem xs="12">
-                <MudText Typo="Typo.body2" Class="bold font-cairo mb-2" Style="color: #f8fafc;">توزيع مبالغ السداد:</MudText>
-                @foreach (var pm in _paymentList)
-                {
-                    <div class="d-flex align-center justify-space-between mb-3 p-2 rounded" style="background-color: #1f2937; border: 1px solid #334155;">
-                        <div style="width: 35%;">
-                            <MudText Typo="Typo.body2" Class="bold font-cairo">@pm.Name</MudText>
-                            @if (pm.RequiresReference)
+                    <MudNumericField @bind-Value="_singleCashAmount" 
+                                     Label="المبلغ النقدي المدفوع" 
+                                     Min="0m" 
+                                     Variant="Variant.Outlined" 
+                                     Margin="Margin.Dense" 
+                                     Class="font-cairo mt-2" 
+                                     OnBlur="RecalculateAmounts"
+                                     Immediate="true"
+                                     Style="color: #fff; font-size: 1.2em;" />
+
+                    <div class="d-flex justify-space-between align-center mt-2 p-2 rounded" style="background-color: #0b0f19;">
+                        <MudText Typo="Typo.body1" Class="font-cairo" Style="color: #94a3b8;">الباقي للعميل (الفكة):</MudText>
+                        <MudText Typo="Typo.h5" Class="bold" Style="@(_singleCashChange > 0 ? "color: #34d399;" : "color: #94a3b8;")">
+                            @_singleCashChange.ToString("N2") د.ل
+                        </MudText>
+                    </div>
+                </MudItem>
+            }
+            else if (_activeMode == PaymentMode.Bank)
+            {
+                <!-- واجهة الدفع المصرفي الإلكتروني -->
+                <MudItem xs="12" Class="d-flex flex-column gap-3 py-2">
+                    <div class="d-flex justify-space-between align-center p-3 rounded" style="background-color: #1f2937; border: 1px solid #334155;">
+                        <MudText Typo="Typo.subtitle2" Class="font-cairo" Style="color: #94a3b8;">المطلوب للفاتورة</MudText>
+                        <MudText Typo="Typo.h5" Class="bold" Style="color: #60a5fa;">@TotalAmount.ToString("N2") د.ل</MudText>
+                    </div>
+
+                    <MudSelect T="int" 
+                               Value="_selectedBankMethodId" 
+                               ValueChanged="OnSelectedBankMethodChanged"
+                               Label="اختر خدمة الدفع المصرفية" 
+                               Variant="Variant.Outlined" 
+                               Margin="Margin.Dense" 
+                               Class="font-cairo mt-1">
+                        @foreach (var pm in _paymentList.Where(p => p.Code != "CASH" && p.Code != "CREDIT" && p.Code != "CHECK" && !p.Name.Contains("شيك")))
+                        {
+                            <MudSelectItem T="int" Value="pm.PaymentMethodId">@pm.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+
+                    @if (_selectedBankMethod != null)
+                    {
+                        <MudNumericField @bind-Value="_singleBankAmount" 
+                                         Label="المبلغ المدفوع" 
+                                         Min="0m" 
+                                         Variant="Variant.Outlined" 
+                                         Margin="Margin.Dense" 
+                                         Class="font-cairo mt-1" />
+
+                        @if (_selectedBankMethod.RequiresReference)
+                        {
+                            <MudTextField @bind-Value="_singleBankReference" 
+                                          Label="رقم العملية / الرقم المرجعي" 
+                                          Variant="Variant.Outlined" 
+                                          Margin="Margin.Dense" 
+                                          Required="true"
+                                          RequiredError="الرقم المرجعي مطلوب لهذه الخدمة"
+                                          Class="font-cairo mt-1" />
+                        }
+                    }
+                </MudItem>
+            }
+            else if (_activeMode == PaymentMode.Check)
+            {
+                <!-- واجهة الدفع بالشيك المصدق -->
+                <MudItem xs="12" Class="d-flex flex-column gap-3 py-2">
+                    <div class="d-flex justify-space-between align-center p-3 rounded" style="background-color: #1f2937; border: 1px solid #334155;">
+                        <MudText Typo="Typo.subtitle2" Class="font-cairo" Style="color: #94a3b8;">المطلوب للفاتورة</MudText>
+                        <MudText Typo="Typo.h5" Class="bold" Style="color: #60a5fa;">@TotalAmount.ToString("N2") د.ل</MudText>
+                    </div>
+
+                    <MudNumericField @bind-Value="_singleCheckAmount" 
+                                     Label="مبلغ الشيك" 
+                                     Min="0m" 
+                                     Variant="Variant.Outlined" 
+                                     Margin="Margin.Dense" 
+                                     Class="font-cairo mt-1" />
+
+                    <MudTextField @bind-Value="_singleCheckNumber" 
+                                  Label="رقم الشيك" 
+                                  Variant="Variant.Outlined" 
+                                  Margin="Margin.Dense" 
+                                  Required="true"
+                                  RequiredError="رقم الشيك مطلوب"
+                                  Class="font-cairo mt-1" />
+
+                    <MudTextField @bind-Value="_singleCheckBank" 
+                                  Label="المصرف الساحب (اسم البنك)" 
+                                  Variant="Variant.Outlined" 
+                                  Margin="Margin.Dense" 
+                                  Required="true"
+                                  RequiredError="اسم المصرف مطلوب"
+                                  Class="font-cairo mt-1" />
+                </MudItem>
+            }
+            else if (_activeMode == PaymentMode.Credit)
+            {
+                <!-- واجهة البيع الآجل -->
+                <MudItem xs="12" Class="text-center py-6">
+                    <MudIcon Icon="@Icons.Material.Filled.PersonOutline" Style="font-size: 64px; color: #fbbf24;" />
+                    <MudText Typo="Typo.h6" Class="bold font-cairo mt-2" Style="color: #f8fafc;">تأكيد البيع الآجل للعميل</MudText>
+                    <MudText Typo="Typo.body1" Class="font-cairo mt-1" Style="color: #94a3b8;">
+                        سيتم ترحيل كامل قيمة الفاتورة <span class="bold" style="color: #fbbf24;">@TotalAmount.ToString("N2") د.ل</span> إلى حساب العميل الجاري.
+                    </MudText>
+                </MudItem>
+            }
+            else if (_activeMode == PaymentMode.Multi)
+            {
+                <!-- واجهة السداد المتعدد الديناميكي -->
+                <MudItem xs="12" Class="d-flex justify-space-between align-center p-3 rounded mb-2" Style="background-color: #1f2937; border: 1px solid #334155;">
+                    <div>
+                        <MudText Typo="Typo.subtitle2" Class="font-cairo" Style="color: #94a3b8;">إجمالي المطلوب</MudText>
+                        <MudText Typo="Typo.h5" Class="bold" Style="color: #60a5fa;">@TotalAmount.ToString("N2") د.ل</MudText>
+                    </div>
+                    <div class="text-center">
+                        <MudText Typo="Typo.subtitle2" Class="font-cairo" Style="color: #94a3b8;">المدفوع</MudText>
+                        <MudText Typo="Typo.h5" Class="bold" Style="color: #10b981;">@MultiTotalPaid.ToString("N2") د.ل</MudText>
+                    </div>
+                    <div class="text-left">
+                        <MudText Typo="Typo.subtitle2" Class="font-cairo" Style="color: #94a3b8;">المتبقي</MudText>
+                        <MudText Typo="Typo.h5" Class="bold" Style="@(MultiRemainingToPay > 0 ? "color: #f87171;" : "color: #94a3b8;")">@MultiRemainingToPay.ToString("N2") د.ل</MudText>
+                    </div>
+                </MudItem>
+
+                <!-- أسطر الدفع المضافة -->
+                <MudItem xs="12">
+                    <div class="d-flex justify-space-between align-center mb-2">
+                        <MudText Typo="Typo.body2" Class="bold font-cairo" Style="color: #f8fafc;">قائمة الدفعات النشطة:</MudText>
+                    </div>
+
+                    @if (!_multiActivePayments.Any())
+                    {
+                        <div class="text-center py-4 rounded border-dashed border-2" style="border-color: #334155; color: #64748b;">
+                            <MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" />
+                            <MudText Typo="Typo.caption" Class="font-cairo d-block mt-1">لم يتم إضافة أي دفعات بعد. يرجى اختيار طريقة وإضافتها بالأسفل.</MudText>
+                        </div>
+                    }
+                    else
+                    {
+                        <div style="max-height: 180px; overflow-y: auto;" class="pe-1">
+                            @foreach (var pm in _multiActivePayments)
                             {
-                                <MudTextField @bind-Value="pm.Reference" 
-                                              Label="رقم العملية" 
-                                              Variant="Variant.Text" 
-                                              Margin="Margin.Dense" 
-                                              Class="font-cairo" 
-                                              Style="font-size: 11px;" />
+                                <div class="d-flex align-center justify-space-between mb-2 p-2 rounded" style="background-color: #111827; border: 1px solid #334155;">
+                                    <div style="width: 35%;">
+                                        <MudText Typo="Typo.body2" Class="bold font-cairo">@pm.Name</MudText>
+                                        @if (pm.RequiresReference)
+                                        {
+                                            <MudTextField @bind-Value="pm.Reference" 
+                                                          Label="رقم العملية" 
+                                                          Variant="Variant.Text" 
+                                                          Margin="Margin.Dense" 
+                                                          Class="font-cairo" 
+                                                          Style="font-size: 11px;" />
+                                        }
+                                    </div>
+                                    <div style="width: 45%;">
+                                        <MudNumericField @bind-Value="pm.Amount" 
+                                                         Label="المبلغ" 
+                                                         Min="0m" 
+                                                         Variant="Variant.Outlined" 
+                                                         Margin="Margin.Dense" 
+                                                         Class="font-cairo" 
+                                                         OnBlur="RecalculateMultiChange" />
+                                    </div>
+                                    <div style="width: 15%; text-align: center;">
+                                        <MudIconButton Icon="@Icons.Material.Filled.Delete" 
+                                                       Size="Size.Small" 
+                                                       Color="Color.Error" 
+                                                       OnClick="@(() => RemoveMultiPaymentLine(pm.PaymentMethodId))" />
+                                    </div>
+                                </div>
                             }
                         </div>
-                        <div style="width: 45%;">
-                            <MudNumericField @bind-Value="pm.Amount" 
-                                             Label="المبلغ المدفوع" 
-                                             Min="0m" 
-                                             Variant="Variant.Outlined" 
-                                             Margin="Margin.Dense" 
-                                             Class="font-cairo" 
-                                             OnBlur="RecalculateAmounts" />
-                        </div>
-                        <div style="width: 15%; text-align: center;">
-                            <MudIconButton Icon="@Icons.Material.Filled.Clear" 
-                                           Size="Size.Small" 
-                                           Color="Color.Error" 
-                                           OnClick="@(() => { pm.Amount = 0; RecalculateAmounts(); })" />
-                        </div>
-                    </div>
-                }
-            </MudItem>
+                    }
+                </MudItem>
 
-            <!-- تفاصيل المتبقي والفكة -->
-            <MudItem xs="6">
-                <MudText Typo="Typo.body2" Class="font-cairo" Style="color: #94a3b8;">المبلغ المتبقي (الآجل):</MudText>
-                <MudText Typo="Typo.h6" Class="bold" Style="@(RemainingToPay > 0 ? "color: #f87171;" : "color: #94a3b8;")">
-                    @RemainingToPay.ToString("N2") د.ل
-                </MudText>
-            </MudItem>
-            <MudItem xs="6" Class="text-left">
-                <MudText Typo="Typo.body2" Class="font-cairo" Style="color: #94a3b8;">الباقي للعميل (الفكة):</MudText>
-                <MudText Typo="Typo.h6" Class="bold" Style="@(ChangeAmount > 0 ? "color: #34d399;" : "color: #94a3b8;")">
-                    @ChangeAmount.ToString("N2") د.ل
-                </MudText>
-            </MudItem>
+                <!-- أداة إضافة دفعة جديدة -->
+                @if (MultiRemainingToPay > 0 || MultiChangeAmount > 0)
+                {
+                    <MudItem xs="12" Class="d-flex align-end gap-2 mt-2 pt-2 border-t" Style="border-color: #1f2937;">
+                        <MudSelect T="int" @bind-Value="_multiSelectedMethodId" Label="اختر طريقة دفع للإضافة" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
+                            @foreach (var pm in _paymentList.Where(p => !_multiActivePayments.Any(ap => ap.PaymentMethodId == p.PaymentMethodId)))
+                            {
+                                <MudSelectItem T="int" Value="pm.PaymentMethodId">@pm.Name</MudSelectItem>
+                            }
+                        </MudSelect>
+                        <MudButton Variant="Variant.Filled" 
+                                   Color="Color.Info" 
+                                   StartIcon="@Icons.Material.Filled.Add"
+                                   OnClick="AddMultiPaymentLine"
+                                   Disabled="@(_multiSelectedMethodId == 0 || MultiRemainingToPay <= 0)"
+                                   Class="bold font-cairo"
+                                   Style="height: 40px;">
+                            إضافة دفعة
+                        </MudButton>
+                    </MudItem>
+                }
+
+                @if (MultiChangeAmount > 0)
+                {
+                    <MudItem xs="12" Class="d-flex justify-space-between align-center pt-2">
+                        <MudText Typo="Typo.body2" Class="font-cairo" Style="color: #94a3b8;">الفكة المستحقة للزبون:</MudText>
+                        <MudText Typo="Typo.h6" Class="bold" Style="color: #34d399;">@MultiChangeAmount.ToString("N2") د.ل</MudText>
+                    </MudItem>
+                }
+            }
         </MudGrid>
     </DialogContent>
     <DialogActions>
+        @if (_activeMode != PaymentMode.Choose)
+        {
+            <MudButton StartIcon="@Icons.Material.Filled.ArrowForward" OnClick="BackToChoose" Class="font-cairo ml-auto" Style="color: #fbbf24;">رجوع لتغيير طريقة السداد</MudButton>
+        }
         <MudButton OnClick="Cancel" Class="font-cairo" Style="color: #94a3b8;">إلغاء</MudButton>
-        <MudButton Color="Color.Success" 
-                   Variant="Variant.Filled" 
-                   Disabled="!CanConfirmPayment()" 
-                   OnClick="Confirm" 
-                   Class="bold font-cairo mr-2 px-6" 
-                   Style="background-color: #10b981; color: #fff;">
-            تأكيد السداد وتأكيد الفاتورة
-        </MudButton>
+        @if (_activeMode != PaymentMode.Choose)
+        {
+            <MudButton Color="Color.Success" 
+                       Variant="Variant.Filled" 
+                       Disabled="!CanConfirmPayment()" 
+                       OnClick="Confirm" 
+                       Class="bold font-cairo mr-2 px-6" 
+                       Style="background-color: #10b981; color: #fff;">
+                تأكيد السداد وتأكيد الفاتورة
+            </MudButton>
+        }
     </DialogActions>
 </MudDialog>
 
@@ -91,9 +331,41 @@
 
     private List<PaymentInputLine> _paymentList = new();
 
-    private decimal TotalPaid => _paymentList.Sum(p => p.Amount);
-    private decimal RemainingToPay => Math.Max(0, TotalAmount - TotalPaid);
-    private decimal ChangeAmount { get; set; }
+    // Enum لتحديد واجهة الدفع النشطة
+    private enum PaymentMode
+    {
+        Choose,          // شاشة الاختيار الرئيسية
+        Cash,            // نقدي
+        Bank,            // مصرف
+        Check,           // شيك
+        Credit,          // آجل
+        Multi            // سداد متعدد
+    }
+
+    private PaymentMode _activeMode = PaymentMode.Choose;
+
+    // متطلبات الدفع النقدي المنفرد
+    private decimal _singleCashAmount;
+    private decimal _singleCashChange => Math.Max(0, _singleCashAmount - TotalAmount);
+
+    // متطلبات الدفع المصرفي المنفرد
+    private int _selectedBankMethodId;
+    private PaymentInputLine? _selectedBankMethod;
+    private decimal _singleBankAmount;
+    private string? _singleBankReference;
+
+    // متطلبات الدفع بالشيك المنفرد
+    private decimal _singleCheckAmount;
+    private string _singleCheckNumber = string.Empty;
+    private string _singleCheckBank = string.Empty;
+
+    // متطلبات السداد المتعدد
+    private List<PaymentInputLine> _multiActivePayments = new();
+    private int _multiSelectedMethodId;
+
+    private decimal MultiTotalPaid => _multiActivePayments.Sum(p => p.Amount);
+    private decimal MultiRemainingToPay => Math.Max(0, TotalAmount - MultiTotalPaid);
+    private decimal MultiChangeAmount { get; set; }
 
     protected override void OnInitialized()
     {
@@ -108,108 +380,288 @@
                 RequiresReference = pm.RequiresReference
             });
         }
+    }
 
-        // تحديد سداد نقدي افتراضي بكامل المبلغ
-        var cashLine = _paymentList.FirstOrDefault(p => p.Code == "CASH");
-        if (cashLine != null)
+    private bool IsModeAllowed(PaymentMode mode)
+    {
+        return mode switch
         {
-            cashLine.Amount = TotalAmount;
-        }
-        else if (_paymentList.Any())
-        {
-            _paymentList.First().Amount = TotalAmount;
-        }
+            PaymentMode.Cash => _paymentList.Any(p => p.Code == "CASH"),
+            PaymentMode.Bank => _paymentList.Any(p => p.Code != "CASH" && p.Code != "CREDIT" && p.Code != "CHECK" && !p.Name.Contains("شيك")),
+            PaymentMode.Check => _paymentList.Any(p => p.Code == "CHECK" || p.Name.Contains("شيك")),
+            PaymentMode.Credit => _paymentList.Any(p => p.Code == "CREDIT"),
+            _ => false
+        };
+    }
 
-        RecalculateAmounts();
+    private void SelectMode(PaymentMode mode)
+    {
+        _activeMode = mode;
+        if (mode == PaymentMode.Cash)
+        {
+            _singleCashAmount = TotalAmount;
+            RecalculateAmounts();
+        }
+        else if (mode == PaymentMode.Bank)
+        {
+            var firstBank = _paymentList.FirstOrDefault(p => p.Code != "CASH" && p.Code != "CREDIT" && p.Code != "CHECK" && !p.Name.Contains("شيك"));
+            if (firstBank != null)
+            {
+                OnSelectedBankMethodChanged(firstBank.PaymentMethodId);
+            }
+            _singleBankAmount = TotalAmount;
+        }
+        else if (mode == PaymentMode.Check)
+        {
+            _singleCheckAmount = TotalAmount;
+            _singleCheckNumber = string.Empty;
+            _singleCheckBank = string.Empty;
+        }
+        else if (mode == PaymentMode.Multi)
+        {
+            _multiActivePayments.Clear();
+            _multiSelectedMethodId = 0;
+            // إضافة النقدي كخيار أولي إذا كان مسموحاً به
+            var cash = _paymentList.FirstOrDefault(p => p.Code == "CASH");
+            if (cash != null)
+            {
+                _multiActivePayments.Add(new PaymentInputLine
+                {
+                    PaymentMethodId = cash.PaymentMethodId,
+                    Name = cash.Name,
+                    Code = cash.Code,
+                    Amount = TotalAmount,
+                    RequiresReference = cash.RequiresReference
+                });
+            }
+            else if (_paymentList.Any())
+            {
+                var first = _paymentList.First();
+                _multiActivePayments.Add(new PaymentInputLine
+                {
+                    PaymentMethodId = first.PaymentMethodId,
+                    Name = first.Name,
+                    Code = first.Code,
+                    Amount = TotalAmount,
+                    RequiresReference = first.RequiresReference
+                });
+            }
+            RecalculateMultiChange();
+        }
+    }
+
+    private void OnSelectedBankMethodChanged(int id)
+    {
+        _selectedBankMethodId = id;
+        _selectedBankMethod = _paymentList.FirstOrDefault(p => p.PaymentMethodId == id);
+        _singleBankReference = string.Empty;
+    }
+
+    private void BackToChoose()
+    {
+        _activeMode = PaymentMode.Choose;
+    }
+
+    private void AddMultiPaymentLine()
+    {
+        if (_multiSelectedMethodId == 0) return;
+        var method = _paymentList.FirstOrDefault(p => p.PaymentMethodId == _multiSelectedMethodId);
+        if (method != null && !_multiActivePayments.Any(p => p.PaymentMethodId == method.PaymentMethodId))
+        {
+            var remaining = MultiRemainingToPay;
+            _multiActivePayments.Add(new PaymentInputLine
+            {
+                PaymentMethodId = method.PaymentMethodId,
+                Name = method.Name,
+                Code = method.Code,
+                Amount = remaining,
+                RequiresReference = method.RequiresReference
+            });
+            _multiSelectedMethodId = 0;
+            RecalculateMultiChange();
+        }
+    }
+
+    private void RemoveMultiPaymentLine(int id)
+    {
+        var line = _multiActivePayments.FirstOrDefault(p => p.PaymentMethodId == id);
+        if (line != null)
+        {
+            _multiActivePayments.Remove(line);
+            RecalculateMultiChange();
+        }
     }
 
     private void RecalculateAmounts()
     {
-        // حساب الفكة للعميل (فقط إذا دفع العميل مبلغاً أكبر نقداً)
-        var cashPaid = _paymentList.Where(p => p.Code == "CASH").Sum(p => p.Amount);
-        var cardAndOtherPaid = _paymentList.Where(p => p.Code != "CASH" && p.Code != "CREDIT").Sum(p => p.Amount);
+        // تم استبدال الحساب بالتوجيه المباشر للخاصية
+    }
 
-        var cashDifference = (cashPaid + cardAndOtherPaid) - TotalAmount;
-        if (cashDifference > 0)
+    private void RecalculateMultiChange()
+    {
+        var cashPaid = _multiActivePayments.Where(p => p.Code == "CASH").Sum(p => p.Amount);
+        var otherPaid = _multiActivePayments.Where(p => p.Code != "CASH" && p.Code != "CREDIT").Sum(p => p.Amount);
+        var totalPaidExceptCredit = cashPaid + otherPaid;
+
+        var difference = totalPaidExceptCredit - TotalAmount;
+        if (difference > 0)
         {
-            // يوجد باقي (فكة) للعميل
-            ChangeAmount = cashDifference;
+            MultiChangeAmount = difference;
         }
         else
         {
-            ChangeAmount = 0m;
+            MultiChangeAmount = 0m;
         }
     }
 
     private bool CanConfirmPayment()
     {
-        var totalInput = TotalPaid;
-
-        // 1. إذا كان هناك دفع آجل (Credit)، يجب تحديد عميل في الفاتورة
-        var creditLine = _paymentList.FirstOrDefault(p => p.Code == "CREDIT");
-        if (creditLine != null && creditLine.Amount > 0 && !CustomerId.HasValue)
+        if (_activeMode == PaymentMode.Cash)
         {
-            return false;
+            return _singleCashAmount >= TotalAmount;
         }
-
-        // 2. التحقق من المدفوعات التي تتطلب رقم العملية
-        foreach (var pm in _paymentList)
+        else if (_activeMode == PaymentMode.Bank)
         {
-            if (pm.Amount > 0 && pm.RequiresReference && string.IsNullOrWhiteSpace(pm.Reference))
+            if (_selectedBankMethod == null) return false;
+            if (_singleBankAmount <= 0) return false;
+            if (_selectedBankMethod.RequiresReference && string.IsNullOrWhiteSpace(_singleBankReference)) return false;
+            return _singleBankAmount >= TotalAmount;
+        }
+        else if (_activeMode == PaymentMode.Check)
+        {
+            if (_singleCheckAmount < TotalAmount) return false;
+            if (string.IsNullOrWhiteSpace(_singleCheckNumber)) return false;
+            if (string.IsNullOrWhiteSpace(_singleCheckBank)) return false;
+            return true;
+        }
+        else if (_activeMode == PaymentMode.Credit)
+        {
+            return CustomerId.HasValue;
+        }
+        else if (_activeMode == PaymentMode.Multi)
+        {
+            var totalPaid = MultiTotalPaid;
+            var creditLine = _multiActivePayments.FirstOrDefault(p => p.Code == "CREDIT");
+            if (creditLine != null && creditLine.Amount > 0 && !CustomerId.HasValue)
             {
                 return false;
             }
-        }
 
-        // 3. يجب أن يغطي المبلغ المدفوع إجمالي الفاتورة
-        // الكاش الزائد مسموح به (يعطي فكة)، ولكن المدفوع الإجمالي يجب أن يكون >= المطلوب
-        return totalInput >= TotalAmount || (creditLine != null && totalInput + RemainingToPay >= TotalAmount);
+            foreach (var pm in _multiActivePayments)
+            {
+                if (pm.Amount > 0 && pm.RequiresReference && string.IsNullOrWhiteSpace(pm.Reference))
+                {
+                    return false;
+                }
+            }
+
+            return totalPaid >= TotalAmount || (creditLine != null && totalPaid + MultiRemainingToPay >= TotalAmount);
+        }
+        return false;
     }
 
     private void Confirm()
     {
         if (!CanConfirmPayment()) return;
 
-        // تجميع الفاتورة
         var payments = new List<CreatePosPaymentRequest>();
-        decimal creditAmount = 0m;
+        decimal paidAmount = 0m;
+        decimal changeAmount = 0m;
+        decimal remainingAmount = 0m;
 
-        foreach (var pm in _paymentList)
+        if (_activeMode == PaymentMode.Cash)
         {
-            if (pm.Amount <= 0) continue;
-
-            if (pm.Code == "CREDIT")
+            var cashMethod = _paymentList.FirstOrDefault(p => p.Code == "CASH");
+            if (cashMethod != null)
             {
-                creditAmount = pm.Amount;
-                continue; // الدفع الآجل لا يسجل كدفعة كاش فورية بل يسجل كـ ذمة متبقية على الفاتورة
+                changeAmount = _singleCashChange;
+                var amountToRecord = _singleCashAmount - changeAmount;
+                payments.Add(new CreatePosPaymentRequest
+                {
+                    PaymentMethodId = cashMethod.PaymentMethodId,
+                    Amount = amountToRecord,
+                    Reference = null,
+                    Type = PosPaymentType.Payment
+                });
+                paidAmount = amountToRecord;
             }
-
-            // تسوية الفكة (تخصم من دفعة الكاش الفعلية المسجلة للفاتورة لكي يتطابق القيد)
-            var amountToRecord = pm.Amount;
-            if (pm.Code == "CASH" && ChangeAmount > 0)
-            {
-                amountToRecord = Math.Max(0, pm.Amount - ChangeAmount);
-            }
-
-            if (amountToRecord > 0)
+        }
+        else if (_activeMode == PaymentMode.Bank)
+        {
+            if (_selectedBankMethod != null)
             {
                 payments.Add(new CreatePosPaymentRequest
                 {
-                    PaymentMethodId = pm.PaymentMethodId,
-                    Amount = amountToRecord,
-                    Reference = pm.Reference,
-                    Type = ERPSystem.Domain.POS.Enums.PosPaymentType.Payment
+                    PaymentMethodId = _selectedBankMethod.PaymentMethodId,
+                    Amount = _singleBankAmount,
+                    Reference = _singleBankReference,
+                    Type = PosPaymentType.Payment
                 });
+                paidAmount = _singleBankAmount;
             }
         }
+        else if (_activeMode == PaymentMode.Check)
+        {
+            var checkMethod = _paymentList.FirstOrDefault(p => p.Code == "CHECK" || p.Name.Contains("شيك"));
+            if (checkMethod != null)
+            {
+                payments.Add(new CreatePosPaymentRequest
+                {
+                    PaymentMethodId = checkMethod.PaymentMethodId,
+                    Amount = _singleCheckAmount,
+                    Reference = $"شيك رقم {_singleCheckNumber} - {_singleCheckBank}",
+                    Type = PosPaymentType.Payment
+                });
+                paidAmount = _singleCheckAmount;
+            }
+        }
+        else if (_activeMode == PaymentMode.Credit)
+        {
+            remainingAmount = TotalAmount;
+        }
+        else if (_activeMode == PaymentMode.Multi)
+        {
+            changeAmount = MultiChangeAmount;
+            decimal creditAmount = 0m;
 
-        // إرجاع النتيجة للواجهة الرئيسية للـ POS
+            foreach (var pm in _multiActivePayments)
+            {
+                if (pm.Amount <= 0) continue;
+
+                if (pm.Code == "CREDIT")
+                {
+                    creditAmount = pm.Amount;
+                    continue;
+                }
+
+                var amountToRecord = pm.Amount;
+                if (pm.Code == "CASH" && changeAmount > 0)
+                {
+                    amountToRecord = Math.Max(0, pm.Amount - changeAmount);
+                }
+
+                if (amountToRecord > 0)
+                {
+                    payments.Add(new CreatePosPaymentRequest
+                    {
+                        PaymentMethodId = pm.PaymentMethodId,
+                        Amount = amountToRecord,
+                        Reference = pm.Reference,
+                        Type = PosPaymentType.Payment
+                    });
+                }
+            }
+
+            paidAmount = MultiTotalPaid - changeAmount - creditAmount;
+            remainingAmount = MultiRemainingToPay + creditAmount;
+        }
+
         MudDialog.Close(DialogResult.Ok(new PaymentResult
         {
             Payments = payments,
-            PaidAmount = TotalPaid - ChangeAmount,
-            ChangeAmount = ChangeAmount,
-            RemainingAmount = RemainingToPay + creditAmount
+            PaidAmount = paidAmount,
+            ChangeAmount = changeAmount,
+            RemainingAmount = remainingAmount
         }));
     }
 

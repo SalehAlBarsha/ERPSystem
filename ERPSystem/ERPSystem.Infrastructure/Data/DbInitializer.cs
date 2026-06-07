@@ -619,6 +619,18 @@ public static class DbInitializer
                 AllowRefund = true,
                 BankId = bank.Id,
                 CreatedAt = DateTime.UtcNow
+            },
+            new ERPSystem.Domain.POS.Entities.PaymentMethod
+            {
+                Code = "CHECK",
+                NameAr = "شيك مصدق",
+                NameEn = "Certified Check",
+                Type = PaymentMethodType.BankTransfer,
+                IsActive = true,
+                RequiresReference = true,
+                AllowRefund = true,
+                BankId = bank.Id,
+                CreatedAt = DateTime.UtcNow
             }
         };
 
