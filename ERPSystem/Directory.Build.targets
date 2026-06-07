@@ -1,0 +1,22 @@
+<Project>
+  <PropertyGroup>
+    <!-- تحديد مسار signtool.exe بشكل ديناميكي -->
+    <SignToolPath Condition="Exists('C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\signtool.exe')">C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\signtool.exe</SignToolPath>
+    <SignToolPath Condition="'$(SignToolPath)' == '' And Exists('C:\Program Files (x86)\Windows Kits\10\App Certification Kit\signtool.exe')">C:\Program Files (x86)\Windows Kits\10\App Certification Kit\signtool.exe</SignToolPath>
+    <SignToolPath Condition="'$(SignToolPath)' == ''">signtool.exe</SignToolPath> <!-- استخدام المتغير العام للنظام كخيار بديل -->
+  </PropertyGroup>
+
+  <!-- توقيع الملفات المؤقتة في مجلد obj مباشرة بعد الترجمة -->
+  <Target Name="SignIntermediateAssembly" AfterTargets="CoreCompile" Condition="Exists('@(IntermediateAssembly)')">
+    <Message Importance="High" Text="[Application Control Bypass] Signing intermediate assembly: @(IntermediateAssembly)" />
+    <Exec Command="&quot;$(SignToolPath)&quot; sign /n &quot;ERPSystemLocalDev&quot; /fd SHA256 /a /v &quot;%(IntermediateAssembly.Identity)&quot;" 
+          ContinueOnError="WarnAndContinue" />
+  </Target>
+
+  <!-- توقيع الملفات النهائية في مجلد bin بعد نسخها -->
+  <Target Name="SignOutputAssembly" AfterTargets="CopyFilesToOutputDirectory" Condition="Exists('$(TargetPath)')">
+    <Message Importance="High" Text="[Application Control Bypass] Signing output assembly: $(TargetPath)" />
+    <Exec Command="&quot;$(SignToolPath)&quot; sign /n &quot;ERPSystemLocalDev&quot; /fd SHA256 /a /v &quot;$(TargetPath)&quot;" 
+          ContinueOnError="WarnAndContinue" />
+  </Target>
+</Project>

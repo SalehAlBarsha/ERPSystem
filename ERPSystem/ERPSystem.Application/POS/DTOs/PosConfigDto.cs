@@ -85,4 +85,15 @@ public class PosConfigPaymentMethodDto
     public string PaymentMethodCode { get; set; } = string.Empty;
     public bool IsDefault { get; set; }
     public int SortOrder { get; set; }
+    public bool RequiresReference { get; set; }
+    public int? BankId { get; set; }
+    public string? BankName { get; set; }
 }
+
+public class PosConfigPaymentMethodInputDto
+{
+    public int PaymentMethodId { get; set; }
+    public bool RequiresReference { get; set; }
+    public int? BankId { get; set; }
+}
+

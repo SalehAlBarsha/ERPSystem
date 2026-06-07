@@ -1,0 +1,45 @@
+<MudDialog Style="direction: rtl; min-width: 400px; max-width: 500px;">
+    <TitleContent>
+        <MudText Typo="Typo.h6" Class="bold font-cairo">@Title</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="form" @bind-IsValid="success">
+            <MudTextField @bind-Value="Code" Label="رمز التصنيف" Required="true" RequiredError="رمز التصنيف مطلوب" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" />
+            <MudTextField @bind-Value="NameAr" Label="اسم التصنيف" Required="true" RequiredError="اسم التصنيف مطلوب" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" />
+            <MudTextField @bind-Value="Description" Label="الوصف" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" />
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">إلغاء</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Submit" Disabled="!success">حفظ</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = null!;
+    [Parameter] public string Title { get; set; } = "تعديل التصنيف";
+    [Parameter] public string Code { get; set; } = "";
+    [Parameter] public string NameAr { get; set; } = "";
+    [Parameter] public string? Description { get; set; }
+
+    private MudForm form = null!;
+    private bool success;
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private void Submit()
+    {
+        form.Validate();
+        if (success)
+        {
+            MudDialog.Close(DialogResult.Ok(new CategoryDialogResult { Code = Code, NameAr = NameAr, Description = Description }));
+        }
+    }
+
+    public class CategoryDialogResult
+    {
+        public string Code { get; set; } = string.Empty;
+        public string NameAr { get; set; } = string.Empty;
+        public string? Description { get; set; }
+    }
+}

@@ -3215,6 +3215,9 @@ namespace ERPSystem.Infrastructure.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("BankId")
+                        .HasColumnType("int");
+
                     b.Property<bool>("IsDefault")
                         .HasColumnType("bit");
 
@@ -3224,10 +3227,15 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Property<int>("PosConfigId")
                         .HasColumnType("int");
 
+                    b.Property<bool>("RequiresReference")
+                        .HasColumnType("bit");
+
                     b.Property<int>("SortOrder")
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BankId");
 
                     b.HasIndex("PaymentMethodId");
 
@@ -5197,6 +5205,11 @@ namespace ERPSystem.Infrastructure.Migrations
 
             modelBuilder.Entity("ERPSystem.Domain.POS.Entities.PosConfigPaymentMethod", b =>
                 {
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.Bank", "Bank")
+                        .WithMany()
+                        .HasForeignKey("BankId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ERPSystem.Domain.POS.Entities.PaymentMethod", "PaymentMethod")
                         .WithMany()
                         .HasForeignKey("PaymentMethodId")
@@ -5208,6 +5221,8 @@ namespace ERPSystem.Infrastructure.Migrations
                         .HasForeignKey("PosConfigId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Bank");
 
                     b.Navigation("PaymentMethod");
 

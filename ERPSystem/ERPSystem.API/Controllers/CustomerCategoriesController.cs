@@ -39,4 +39,31 @@ public class CustomerCategoriesController : ControllerBase
         var result = await _mediator.Send(command);
         return Ok(result);
     }
+
+    [HttpPut("{id}")]
+    [Authorize(Policy = "Customers.Create")]
+    public async Task<IActionResult> UpdateCategory(int id, [FromBody] UpdateCustomerCategoryCommand command)
+    {
+        if (id != command.Id) return BadRequest(new { Error = "Id mismatch" });
+        try
+        {
+            var success = await _mediator.Send(command);
+            if (!success) return NotFound();
+            return NoContent();
+        }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
+
+    [HttpDelete("{id}")]
+    [Authorize(Policy = "Customers.Create")]
+    public async Task<IActionResult> DeleteCategory(int id)
+    {
+        try
+        {
+            var success = await _mediator.Send(new DeleteCustomerCategoryCommand { Id = id });
+            if (!success) return NotFound();
+            return NoContent();
+        }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
 }

@@ -752,11 +752,7 @@ else
     }
     private void GoToPrint()
     {
-        var url = $"/accounting/journal-entries/{Id}/print";
-        if (!string.IsNullOrEmpty(returnUrl))
-        {
-            url += $"?returnUrl={Uri.EscapeDataString(returnUrl)}";
-        }
+        var url = $"/accounting/journal-entries/{Id}/print?returnUrl={Uri.EscapeDataString($"/accounting/journal-entries/{Id}")}";
         Nav.NavigateTo(url);
     }
 

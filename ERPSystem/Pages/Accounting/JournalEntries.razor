@@ -150,7 +150,7 @@
                             </AuthorizeView>
                         }
                         <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Default" StartIcon="@Icons.Material.Filled.Print"
-                                   OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{context.Item.Id}/print"))">
+                                   OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{context.Item.Id}/print?returnUrl={Uri.EscapeDataString("/accounting/journal-entries")}"))">
                             طباعة
                         </MudButton>
                         @if (context.Item.Status != JournalEntryStatus.Voided)

@@ -155,6 +155,7 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
         {
         var session = await _context.PosSessions
             .Include(s => s.PosConfig).ThenInclude(pc => pc.Safe)
+            .Include(s => s.PosConfig).ThenInclude(pc => pc.PaymentMethods).ThenInclude(pm => pm.Bank)
             .Include(s => s.Orders).ThenInclude(o => o.Payments).ThenInclude(p => p.PaymentMethod)
             .Include(s => s.Orders).ThenInclude(o => o.Lines)
             .FirstOrDefaultAsync(s => s.Id == request.SessionId, cancellationToken)
@@ -206,6 +207,16 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
         var allPayments = dbPayments
             .Where(p => p.PaymentMethod.Type != PaymentMethodType.Credit)
             .GroupBy(p => {
+                // 1. التوجيه المالي بناءً على إعدادات طريقة الدفع بنقطة البيع الحالية
+                var configMethod = session.PosConfig.PaymentMethods
+                    .FirstOrDefault(pm => pm.PaymentMethodId == p.PaymentMethodId);
+                
+                if (configMethod != null && configMethod.BankId.HasValue && configMethod.Bank != null)
+                {
+                    return configMethod.Bank.AccountId;
+                }
+
+                // 2. كبديل احتياطي: استخدام حسابات طريقة الدفع العامة
                 if (p.PaymentMethod.AccountId.HasValue) return p.PaymentMethod.AccountId.Value;
                 if (p.PaymentMethod.Safe != null) return p.PaymentMethod.Safe.AccountId;
                 if (p.PaymentMethod.Bank != null) return p.PaymentMethod.Bank.AccountId;

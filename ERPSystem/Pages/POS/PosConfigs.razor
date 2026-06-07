@@ -250,13 +250,54 @@
                                 }
                             </MudSelect>
                         </MudItem>
-                        <MudItem xs="6">
-                            <MudSelect T="int" SelectedValues="_selectedPaymentMethodIds" SelectedValuesChanged="OnSelectedPaymentMethodsChanged" Label="طرق الدفع المسموحة" MultiSelection="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
-                                @foreach (var pm in _paymentMethods)
-                                {
-                                    <MudSelectItem Value="pm.Id">@pm.NameAr</MudSelectItem>
-                                }
-                            </MudSelect>
+                        <MudItem xs="12" Class="mt-2">
+                            <MudText Typo="Typo.subtitle2" Class="bold mb-2 font-cairo" Color="Color.Primary">طرق الدفع المسموحة للوردية وإعدادات البنك والمرجع</MudText>
+                            <div style="max-height: 250px; overflow-y: auto;">
+                                <MudTable Items="_paymentMethods" Hover="true" Striped="true" Elevation="1" Dense="true" Class="rounded-lg border">
+                                    <HeaderContent>
+                                        <MudTh Class="bold font-cairo" Style="width: 80px; text-align: center;">مفعّل</MudTh>
+                                        <MudTh Class="bold font-cairo text-right">طريقة الدفع</MudTh>
+                                        <MudTh Class="bold font-cairo text-right">المصرف الافتراضي للتوجيه المالي</MudTh>
+                                        <MudTh Class="bold font-cairo text-right" Style="width: 250px;">طلب رقم العملية (المرجع)</MudTh>
+                                    </HeaderContent>
+                                    <RowTemplate>
+                                        @{
+                                            var pm = context;
+                                            var isChecked = _editModel.AllowedPaymentMethods.Any(x => x.PaymentMethodId == pm.Id);
+                                            var configPm = _editModel.AllowedPaymentMethods.FirstOrDefault(x => x.PaymentMethodId == pm.Id);
+                                        }
+                                        <MudTd Style="text-align: center;">
+                                            <MudCheckBox T="bool" 
+                                                         Value="isChecked" 
+                                                         ValueChanged="@((bool val) => TogglePaymentMethod(pm.Id, val))" 
+                                                         Color="Color.Primary" />
+                                        </MudTd>
+                                        <MudTd Class="font-cairo text-right">@pm.NameAr <span class="mud-text-secondary font-cairo" style="font-size: 0.85em; margin-right: 5px;">(@pm.Code)</span></MudTd>
+                                        <MudTd>
+                                            @if (isChecked && configPm != null)
+                                            {
+                                                <MudSelect T="int?" @bind-Value="configPm.BankId" Margin="Margin.Dense" Dense="true" Variant="Variant.Outlined" Style="max-width: 280px;" Class="font-cairo text-right">
+                                                    <MudSelectItem T="int?" Value="null">-- حساب البنك الافتراضي للنظام --</MudSelectItem>
+                                                    @foreach (var b in _banks)
+                                                    {
+                                                        <MudSelectItem T="int?" Value="(int?)b.Id">@b.NameAr</MudSelectItem>
+                                                    }
+                                                </MudSelect>
+                                            }
+                                            else
+                                            {
+                                                <span class="mud-text-secondary font-cairo">غير مفعّلة لنقطة البيع</span>
+                                            }
+                                        </MudTd>
+                                        <MudTd>
+                                            @if (isChecked && configPm != null)
+                                            {
+                                                <MudCheckBox T="bool" @bind-Value="configPm.RequiresReference" Label="فرض إدخال الرقم المرجعي" Color="Color.Secondary" Class="font-cairo" />
+                                            }
+                                        </MudTd>
+                                    </RowTemplate>
+                                </MudTable>
+                            </div>
                         </MudItem>
                         <MudItem xs="12">
                             <MudTextField @bind-Value="_editModel.ReceiptHeader" Label="ترويسة الفاتورة (Header)" Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo" />
@@ -296,16 +337,36 @@
     private List<CostCenterLookup> _costCenters = new();
 
     private IReadOnlyCollection<int> _selectedWarehouseIds = new List<int>();
-    private IReadOnlyCollection<int> _selectedPaymentMethodIds = new List<int>();
+    private List<BankLookup> _banks = new();
 
     private void OnSelectedWarehousesChanged(IEnumerable<int> values)
     {
         _selectedWarehouseIds = values.ToList();
     }
 
-    private void OnSelectedPaymentMethodsChanged(IEnumerable<int> values)
+    private void TogglePaymentMethod(int paymentMethodId, bool val)
     {
-        _selectedPaymentMethodIds = values.ToList();
+        var existing = _editModel.AllowedPaymentMethods.FirstOrDefault(x => x.PaymentMethodId == paymentMethodId);
+        if (val)
+        {
+            if (existing == null)
+            {
+                var origPm = _paymentMethods.FirstOrDefault(x => x.Id == paymentMethodId);
+                _editModel.AllowedPaymentMethods.Add(new PosConfigPaymentMethodInputDto
+                {
+                    PaymentMethodId = paymentMethodId,
+                    RequiresReference = origPm?.RequiresReference ?? false,
+                    BankId = origPm?.BankId
+                });
+            }
+        }
+        else
+        {
+            if (existing != null)
+            {
+                _editModel.AllowedPaymentMethods.Remove(existing);
+            }
+        }
     }
 
     private CreatePosConfigCommand _editModel = new();
@@ -331,6 +392,7 @@
             _customers = await Http.GetFromJsonAsync<List<CustomerLookup>>("api/Customers") ?? new();
             _safes = await Http.GetFromJsonAsync<List<SafeLookup>>("api/Safes") ?? new();
             _costCenters = await Http.GetFromJsonAsync<List<CostCenterLookup>>("api/CostCenters") ?? new();
+            _banks = await Http.GetFromJsonAsync<List<BankLookup>>("api/Banks") ?? new();
         }
         catch (Exception ex)
         {
@@ -350,10 +412,14 @@
             {
                 IsActive = true,
                 AllowedWarehouseIds = _warehouses.Select(w => w.Id).ToList(),
-                AllowedPaymentMethodIds = _paymentMethods.Select(p => p.Id).ToList()
+                AllowedPaymentMethods = _paymentMethods.Select(p => new PosConfigPaymentMethodInputDto
+                {
+                    PaymentMethodId = p.Id,
+                    RequiresReference = p.RequiresReference,
+                    BankId = p.BankId
+                }).ToList()
             };
             _selectedWarehouseIds = _editModel.AllowedWarehouseIds;
-            _selectedPaymentMethodIds = _editModel.AllowedPaymentMethodIds;
         }
         else
         {
@@ -391,11 +457,15 @@
                 PrinterType = dto.PrinterType,
                 PrinterWidth = dto.PrinterWidth,
                 AllowedWarehouseIds = dto.Warehouses.Select(w => w.WarehouseId).ToList(),
-                AllowedPaymentMethodIds = dto.PaymentMethods.Select(p => p.PaymentMethodId).ToList()
+                AllowedPaymentMethods = dto.PaymentMethods.Select(p => new PosConfigPaymentMethodInputDto
+                {
+                    PaymentMethodId = p.PaymentMethodId,
+                    RequiresReference = p.RequiresReference,
+                    BankId = p.BankId
+                }).ToList()
             };
 
             _selectedWarehouseIds = _editModel.AllowedWarehouseIds;
-            _selectedPaymentMethodIds = _editModel.AllowedPaymentMethodIds;
 
             // نمرر الـ Id كـ خاصية تابعة للتعديل
             // وللتحايل سنقوم بإرفاق الـ Id في كائن معدل
@@ -413,7 +483,6 @@
         if (!_isValid) return;
 
         _editModel.AllowedWarehouseIds = _selectedWarehouseIds.ToList();
-        _editModel.AllowedPaymentMethodIds = _selectedPaymentMethodIds.ToList();
 
         _submitting = true;
         try
@@ -462,7 +531,7 @@
                     PrinterType = _editModel.PrinterType,
                     PrinterWidth = _editModel.PrinterWidth,
                     AllowedWarehouseIds = _editModel.AllowedWarehouseIds,
-                    AllowedPaymentMethodIds = _editModel.AllowedPaymentMethodIds
+                    AllowedPaymentMethods = _editModel.AllowedPaymentMethods
                 };
 
                 var response = await Http.PutAsJsonAsync($"api/PosConfigs/{_editId}", updateCmd);
@@ -490,4 +559,5 @@
     private class CustomerLookup { public int Id { get; set; } public string Code { get; set; } = string.Empty; public string NameAr { get; set; } = string.Empty; }
     private class SafeLookup { public int Id { get; set; } public string NameAr { get; set; } = string.Empty; }
     private class CostCenterLookup { public int Id { get; set; } public string Code { get; set; } = string.Empty; public string NameAr { get; set; } = string.Empty; }
+    private class BankLookup { public int Id { get; set; } public string NameAr { get; set; } = string.Empty; }
 }

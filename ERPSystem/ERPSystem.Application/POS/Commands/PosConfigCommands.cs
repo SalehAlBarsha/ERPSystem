@@ -1,4 +1,5 @@
 using ERPSystem.Application.Common.Interfaces;
+using ERPSystem.Application.POS.DTOs;
 using ERPSystem.Domain.POS.Entities;
 using ERPSystem.Domain.POS.Enums;
 using MediatR;
@@ -50,7 +51,7 @@ public class CreatePosConfigCommand : IRequest<int>
     public PrinterType PrinterType { get; set; }
     public int PrinterWidth { get; set; } = 80;
 
-    public List<int> AllowedPaymentMethodIds { get; set; } = new();
+    public List<PosConfigPaymentMethodInputDto> AllowedPaymentMethods { get; set; } = new();
     public List<int> AllowedWarehouseIds { get; set; } = new();
 }
 
@@ -118,12 +119,14 @@ public class CreatePosConfigCommandHandler : IRequestHandler<CreatePosConfigComm
 
         // Add payment methods mapping
         int order = 1;
-        foreach (var pmId in request.AllowedPaymentMethodIds)
+        foreach (var pm in request.AllowedPaymentMethods)
         {
             entity.PaymentMethods.Add(new PosConfigPaymentMethod
             {
-                PaymentMethodId = pmId,
-                IsDefault = pmId == request.CashPaymentMethodId,
+                PaymentMethodId = pm.PaymentMethodId,
+                RequiresReference = pm.RequiresReference,
+                BankId = pm.BankId,
+                IsDefault = pm.PaymentMethodId == request.CashPaymentMethodId,
                 SortOrder = order++
             });
         }
@@ -174,7 +177,7 @@ public class UpdatePosConfigCommand : IRequest<bool>
     public PrinterType PrinterType { get; set; }
     public int PrinterWidth { get; set; }
 
-    public List<int> AllowedPaymentMethodIds { get; set; } = new();
+    public List<PosConfigPaymentMethodInputDto> AllowedPaymentMethods { get; set; } = new();
     public List<int> AllowedWarehouseIds { get; set; } = new();
 }
 
@@ -246,12 +249,14 @@ public class UpdatePosConfigCommandHandler : IRequestHandler<UpdatePosConfigComm
         // Update payment methods mapping
         _context.PosConfigPaymentMethods.RemoveRange(entity.PaymentMethods);
         int order = 1;
-        foreach (var pmId in request.AllowedPaymentMethodIds)
+        foreach (var pm in request.AllowedPaymentMethods)
         {
             entity.PaymentMethods.Add(new PosConfigPaymentMethod
             {
-                PaymentMethodId = pmId,
-                IsDefault = pmId == request.CashPaymentMethodId,
+                PaymentMethodId = pm.PaymentMethodId,
+                RequiresReference = pm.RequiresReference,
+                BankId = pm.BankId,
+                IsDefault = pm.PaymentMethodId == request.CashPaymentMethodId,
                 SortOrder = order++
             });
         }

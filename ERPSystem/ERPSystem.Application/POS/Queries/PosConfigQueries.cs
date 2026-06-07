@@ -29,7 +29,7 @@ public class GetPosConfigQueryHandler : IRequestHandler<GetPosConfigQuery, PosCo
     {
         var config = await _context.PosConfigs
             .Include(c => c.Warehouses)
-            .Include(c => c.PaymentMethods)
+            .Include(c => c.PaymentMethods).ThenInclude(pm => pm.Bank)
             .FirstOrDefaultAsync(c => c.Id == request.Id, cancellationToken);
 
         if (config == null) return null;
@@ -55,7 +55,7 @@ public class GetAllPosConfigsQueryHandler : IRequestHandler<GetAllPosConfigsQuer
     {
         var query = _context.PosConfigs
             .Include(c => c.Warehouses)
-            .Include(c => c.PaymentMethods)
+            .Include(c => c.PaymentMethods).ThenInclude(pm => pm.Bank)
             .AsQueryable();
 
         if (request.OnlyActive)
@@ -297,7 +297,10 @@ internal static class PosQueriesHelper
                     PaymentMethodName = pm.NameAr,
                     PaymentMethodCode = pm.Code,
                     IsDefault = link.IsDefault,
-                    SortOrder = link.SortOrder
+                    SortOrder = link.SortOrder,
+                    RequiresReference = link.RequiresReference,
+                    BankId = link.BankId,
+                    BankName = link.Bank?.NameAr
                 });
             }
         }

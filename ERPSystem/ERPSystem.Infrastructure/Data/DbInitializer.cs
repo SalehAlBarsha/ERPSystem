@@ -497,9 +497,47 @@ public static class DbInitializer
 
 
         // Seed default Payment Methods
-        if (!context.PaymentMethods.Any())
+        var bank = context.Banks.FirstOrDefault();
+        if (bank == null)
         {
-            var pmCash = new ERPSystem.Domain.POS.Entities.PaymentMethod
+            // Create default bank account
+            var assetsAccount = context.Accounts.FirstOrDefault(a => a.AccountCode == "1");
+            var mainBankAccount = context.Accounts.FirstOrDefault(a => a.AccountCode == "1101") 
+                ?? new Account
+                {
+                    AccountCode = "1101",
+                    AccountNameAr = "الحساب الجاري بالمصرف الرئيسي",
+                    AccountNameEn = "Main Bank Current Account",
+                    AccountType = AccountType.Asset,
+                    AccountNature = AccountNature.Debit,
+                    Level = 2,
+                    IsSummary = false,
+                    ParentAccountId = assetsAccount?.Id,
+                    CreatedAt = DateTime.UtcNow
+                };
+
+            if (mainBankAccount.Id == 0)
+            {
+                context.Accounts.Add(mainBankAccount);
+                context.SaveChanges();
+            }
+
+            bank = new Bank
+            {
+                NameAr = "المصرف الرئيسي",
+                NameEn = "Main Bank",
+                AccountNumber = "001-123456-001",
+                IsActive = true,
+                AccountId = mainBankAccount.Id,
+                CreatedAt = DateTime.UtcNow
+            };
+            context.Banks.Add(bank);
+            context.SaveChanges();
+        }
+
+        var defaultPaymentMethods = new List<ERPSystem.Domain.POS.Entities.PaymentMethod>
+        {
+            new ERPSystem.Domain.POS.Entities.PaymentMethod
             {
                 Code = "CASH",
                 NameAr = "نقدي",
@@ -509,9 +547,8 @@ public static class DbInitializer
                 RequiresReference = false,
                 AllowRefund = true,
                 CreatedAt = DateTime.UtcNow
-            };
-            
-            var pmCard = new ERPSystem.Domain.POS.Entities.PaymentMethod
+            },
+            new ERPSystem.Domain.POS.Entities.PaymentMethod
             {
                 Code = "CARD",
                 NameAr = "بطاقة مصرفية",
@@ -520,13 +557,87 @@ public static class DbInitializer
                 IsActive = true,
                 RequiresReference = true,
                 AllowRefund = true,
+                BankId = bank.Id,
                 CreatedAt = DateTime.UtcNow
-            };
+            },
+            new ERPSystem.Domain.POS.Entities.PaymentMethod
+            {
+                Code = "SADAD",
+                NameAr = "سداد",
+                NameEn = "SADAD",
+                Type = PaymentMethodType.BankCard,
+                IsActive = true,
+                RequiresReference = true,
+                AllowRefund = true,
+                BankId = bank.Id,
+                CreatedAt = DateTime.UtcNow
+            },
+            new ERPSystem.Domain.POS.Entities.PaymentMethod
+            {
+                Code = "MOBICASH",
+                NameAr = "موبي كاش",
+                NameEn = "MobiCash",
+                Type = PaymentMethodType.BankCard,
+                IsActive = true,
+                RequiresReference = true,
+                AllowRefund = true,
+                BankId = bank.Id,
+                CreatedAt = DateTime.UtcNow
+            },
+            new ERPSystem.Domain.POS.Entities.PaymentMethod
+            {
+                Code = "ADFALI",
+                NameAr = "ادفع لي",
+                NameEn = "Adfali",
+                Type = PaymentMethodType.BankCard,
+                IsActive = true,
+                RequiresReference = true,
+                AllowRefund = true,
+                BankId = bank.Id,
+                CreatedAt = DateTime.UtcNow
+            },
+            new ERPSystem.Domain.POS.Entities.PaymentMethod
+            {
+                Code = "TADAWUL",
+                NameAr = "تداول",
+                NameEn = "Tadawul",
+                Type = PaymentMethodType.BankCard,
+                IsActive = true,
+                RequiresReference = true,
+                AllowRefund = true,
+                BankId = bank.Id,
+                CreatedAt = DateTime.UtcNow
+            },
+            new ERPSystem.Domain.POS.Entities.PaymentMethod
+            {
+                Code = "DIRECT_TRANSFER",
+                NameAr = "التحويل المباشر",
+                NameEn = "Direct Transfer",
+                Type = PaymentMethodType.BankTransfer,
+                IsActive = true,
+                RequiresReference = true,
+                AllowRefund = true,
+                BankId = bank.Id,
+                CreatedAt = DateTime.UtcNow
+            }
+        };
 
-            context.PaymentMethods.Add(pmCash);
-            context.PaymentMethods.Add(pmCard);
-            context.SaveChanges();
+        var existingMethods = context.PaymentMethods.ToDictionary(pm => pm.Code);
+        foreach (var pm in defaultPaymentMethods)
+        {
+            if (!existingMethods.TryGetValue(pm.Code, out var existing))
+            {
+                context.PaymentMethods.Add(pm);
+            }
+            else
+            {
+                if (existing.BankId == null && pm.BankId != null)
+                {
+                    existing.BankId = pm.BankId;
+                }
+            }
         }
+        context.SaveChanges();
     }
 }
 

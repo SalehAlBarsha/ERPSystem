@@ -47,9 +47,9 @@ public class CreatePosConfigCommandValidator : AbstractValidator<CreatePosConfig
             .Must((cmd, list) => list.Contains(cmd.DefaultWarehouseId))
             .WithMessage("يجب أن يحتوي المستودع الافتراضي ضمن المستودعات المسموح بها.");
 
-        RuleFor(c => c.AllowedPaymentMethodIds)
+        RuleFor(c => c.AllowedPaymentMethods)
             .NotEmpty().WithMessage("يجب تحديد طريقة دفع واحدة على الأقل مسموح بها.")
-            .Must((cmd, list) => list.Contains(cmd.CashPaymentMethodId))
+            .Must((cmd, list) => list.Any(pm => pm.PaymentMethodId == cmd.CashPaymentMethodId))
             .WithMessage("يجب أن تحتوي طريقة الدفع الافتراضية ضمن طرق الدفع المسموح بها.");
     }
 }
@@ -98,9 +98,9 @@ public class UpdatePosConfigCommandValidator : AbstractValidator<UpdatePosConfig
             .Must((cmd, list) => list.Contains(cmd.DefaultWarehouseId))
             .WithMessage("يجب أن يحتوي المستودع الافتراضي ضمن المستودعات المسموح بها.");
 
-        RuleFor(c => c.AllowedPaymentMethodIds)
+        RuleFor(c => c.AllowedPaymentMethods)
             .NotEmpty().WithMessage("يجب تحديد طريقة دفع واحدة على الأقل مسموح بها.")
-            .Must((cmd, list) => list.Contains(cmd.CashPaymentMethodId))
+            .Must((cmd, list) => list.Any(pm => pm.PaymentMethodId == cmd.CashPaymentMethodId))
             .WithMessage("يجب أن تحتوي طريقة الدفع الافتراضية ضمن طرق الدفع المسموح بها.");
     }
 }

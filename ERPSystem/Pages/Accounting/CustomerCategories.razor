@@ -2,6 +2,7 @@
 @using ERPSystem.Application.Accounting.CustomerCategories.DTOs
 @using ERPSystem.Application.Accounting.CustomerCategories.Commands
 @using ERPSystem.Pages.Settings.Components
+@using ERPSystem.Pages.Accounting.Components
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
@@ -31,18 +32,24 @@
         <MudTh>الرمز</MudTh>
         <MudTh>اسم التصنيف</MudTh>
         <MudTh>الوصف</MudTh>
-        <MudTh>الإجراءات (صلاحيات الموظفين)</MudTh>
+        <MudTh Style="text-align: center; width: 180px;">خيارات</MudTh>
     </HeaderContent>
     <RowTemplate>
         <MudTd DataLabel="الرمز">@context.Code</MudTd>
         <MudTd DataLabel="الاسم">@context.NameAr</MudTd>
         <MudTd DataLabel="الوصف">@context.Description</MudTd>
-        <MudTd DataLabel="الإجراءات">
-            <AuthorizeView Policy="Settings.Users" Context="authContext">
-                <MudTooltip Text="تحديد الموظفين المسموح لهم">
-                    <MudIconButton Icon="@Icons.Material.Filled.Group" Size="Size.Small" Color="Color.Info" OnClick="@(() => OpenUsersDialog(context))" />
-                </MudTooltip>
-            </AuthorizeView>
+        <MudTd DataLabel="خيارات" Style="text-align: center;">
+            <div class="d-flex justify-center gap-1">
+                <AuthorizeView Policy="Customers.Create" Context="editContext">
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="() => OpenEditDialog(context)" Title="تعديل" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="() => DeleteCategory(context)" Title="حذف" />
+                </AuthorizeView>
+                <AuthorizeView Policy="Settings.Users" Context="usersContext">
+                    <MudTooltip Text="تحديد الموظفين المسموح لهم">
+                        <MudIconButton Icon="@Icons.Material.Filled.Group" Size="Size.Small" Color="Color.Info" OnClick="@(() => OpenUsersDialog(context))" />
+                    </MudTooltip>
+                </AuthorizeView>
+            </div>
         </MudTd>
     </RowTemplate>
 </MudTable>
@@ -116,5 +123,92 @@
             }
         }
         finally { _busy = false; }
+    }
+
+    private async Task OpenEditDialog(CustomerCategoryDto category)
+    {
+        var parameters = new DialogParameters<CategoryDialog>
+        {
+            { x => x.Title, "تعديل تصنيف العميل" },
+            { x => x.Code, category.Code },
+            { x => x.NameAr, category.NameAr },
+            { x => x.Description, category.Description }
+        };
+
+        var options = new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<CategoryDialog>($"تعديل التصنيف: {category.Code}", parameters, options);
+        var result = await dialog.Result;
+
+        if (result != null && !result.Canceled)
+        {
+            var data = (CategoryDialog.CategoryDialogResult)result.Data!;
+            _busy = true;
+            try
+            {
+                var cmd = new UpdateCustomerCategoryCommand
+                {
+                    Id = category.Id,
+                    Code = data.Code,
+                    NameAr = data.NameAr,
+                    Description = data.Description,
+                    IsActive = true
+                };
+
+                var res = await Http.PutAsJsonAsync($"api/CustomerCategories/{category.Id}", cmd);
+                if (res.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم تعديل التصنيف بنجاح ✅", Severity.Success);
+                    await LoadData();
+                }
+                else
+                {
+                    var err = await res.Content.ReadAsStringAsync();
+                    Snackbar.Add($"فشل التعديل: {err}", Severity.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+            }
+            finally
+            {
+                _busy = false;
+            }
+        }
+    }
+
+    private async Task DeleteCategory(CustomerCategoryDto category)
+    {
+        bool? confirm = await DialogService.ShowMessageBoxAsync(
+            "تأكيد الحذف",
+            $"هل أنت متأكد من حذف التصنيف: {category.NameAr} ({category.Code})؟",
+            yesText: "نعم", cancelText: "إلغاء");
+
+        if (confirm == true)
+        {
+            _busy = true;
+            try
+            {
+                var res = await Http.DeleteAsync($"api/CustomerCategories/{category.Id}");
+                if (res.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم حذف التصنيف بنجاح ✅", Severity.Success);
+                    await LoadData();
+                }
+                else
+                {
+                    var err = await res.Content.ReadAsStringAsync();
+                    Snackbar.Add($"فشل الحذف: {err}", Severity.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+            }
+            finally
+            {
+                _busy = false;
+            }
+        }
     }
 }

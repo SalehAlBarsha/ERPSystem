@@ -105,7 +105,7 @@
                 PaymentMethodId = pm.PaymentMethodId,
                 Name = pm.PaymentMethodName,
                 Code = pm.PaymentMethodCode,
-                RequiresReference = pm.PaymentMethodCode == "CARD" || pm.PaymentMethodCode == "BANK"
+                RequiresReference = pm.RequiresReference
             });
         }
 
