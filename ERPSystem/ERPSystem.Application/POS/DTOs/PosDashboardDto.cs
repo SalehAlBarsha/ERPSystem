@@ -12,6 +12,8 @@ public class PosDashboardDto
     public List<PosSessionDto> ActiveSessions { get; set; } = new();
     public List<PosOrderDto> RecentOrders { get; set; } = new();
     public List<SalesByTerminalDto> SalesByTerminal { get; set; } = new();
+    public List<SalesByPaymentMethodDto> SalesByPaymentMethod { get; set; } = new();
+    public List<SalesByProductDto> TopSellingProducts { get; set; } = new();
 }
 
 public class SalesByTerminalDto
@@ -21,3 +23,19 @@ public class SalesByTerminalDto
     public decimal TotalSales { get; set; }
     public int OrdersCount { get; set; }
 }
+
+public class SalesByPaymentMethodDto
+{
+    public string PaymentMethodName { get; set; } = string.Empty;
+    public string PaymentMethodCode { get; set; } = string.Empty;
+    public decimal TotalAmount { get; set; }
+}
+
+public class SalesByProductDto
+{
+    public string ProductName { get; set; } = string.Empty;
+    public string ProductCode { get; set; } = string.Empty;
+    public decimal TotalQuantity { get; set; }
+    public decimal TotalSales { get; set; }
+}
+

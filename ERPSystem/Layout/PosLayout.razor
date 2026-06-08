@@ -45,6 +45,20 @@
                     </MudChip>
                 </MudTooltip>
 
+                @if (_pendingCount > 0)
+                {
+                    <MudButton StartIcon="@Icons.Material.Filled.CloudUpload" 
+                               Color="Color.Warning" 
+                               Variant="Variant.Filled" 
+                               Size="Size.Small" 
+                               OnClick="ManualSyncAsync" 
+                               Disabled="_syncing"
+                               Class="font-cairo bold ml-3 px-3 text-dark" 
+                               Style="background-color: #fbbf24; border-radius: 8px;">
+                        مزامنة معلقة (@_pendingCount)
+                    </MudButton>
+                }
+
                 <!-- أزرار الاختصارات السريعة -->
                 <MudIconButton Icon="@Icons.Material.Filled.Lock" Color="Color.Inherit" Tooltip="فتح درج النقدية" OnClick="OpenCashDrawer" Class="mr-2" />
                 <MudIconButton Icon="@Icons.Material.Filled.Refresh" Color="Color.Inherit" Tooltip="تحديث البيانات يدوياً" OnClick="ForceRefreshCatalog" Class="mr-2" />
@@ -86,6 +100,8 @@
 
 @code {
     private bool _isOnline = true;
+    private int _pendingCount;
+    private bool _syncing;
     private ERPSystem.Application.POS.DTOs.PosSessionDto? _activeSession;
     private string _cashierName = string.Empty;
 
@@ -108,8 +124,12 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await SyncService.InitializeAsync();
         _isOnline = SyncService.IsOnline;
+        _pendingCount = SyncService.PendingOrdersCount;
+
         SyncService.ConnectionChanged += OnConnectionChanged;
+        SyncService.PendingCountChanged += OnPendingCountChanged;
 
         // تهيئة التخزين المحلي وقاعدة البيانات المحلية أولاً
         await LocalStorage.InitializeAsync();
@@ -167,8 +187,38 @@
         }
     }
 
+    private void OnPendingCountChanged(int count)
+    {
+        InvokeAsync(() =>
+        {
+            _pendingCount = count;
+            StateHasChanged();
+        });
+    }
+
+    private async Task ManualSyncAsync()
+    {
+        if (_syncing) return;
+        _syncing = true;
+        Snackbar.Add("جاري تشغيل المزامنة اليدوية المعلقة...", Severity.Info);
+        try
+        {
+            await SyncService.SyncOfflineOrdersAsync();
+            Snackbar.Add("اكتملت محاولة المزامنة المعلقة بنجاح.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"حدث خطأ أثناء المزامنة اليدوية: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _syncing = false;
+        }
+    }
+
     public void Dispose()
     {
         SyncService.ConnectionChanged -= OnConnectionChanged;
+        SyncService.PendingCountChanged -= OnPendingCountChanged;
     }
 }

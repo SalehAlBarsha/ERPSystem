@@ -1,0 +1,442 @@
+@inject ERPSystem.Services.PosApiService ApiService
+@inject ERPSystem.Services.PosSyncService SyncService
+@inject ERPSystem.Services.PosLocalStorageService LocalStorage
+@inject ERPSystem.Services.PosHardwareService HardwareService
+@inject ISnackbar Snackbar
+
+<MudDialog Style="background-color: #111827; color: #f8fafc; direction: rtl; min-width: 750px; max-width: 900px;">
+    <TitleContent>
+        <div class="d-flex align-center justify-space-between">
+            <MudText Typo="Typo.h6" Class="bold font-cairo" Style="color: #60a5fa;">
+                <MudIcon Icon="@Icons.Material.Filled.ReceiptLong" Class="me-2" />
+                سجل الفواتير المباعة (أرشيف المبيعات)
+            </MudText>
+        </div>
+    </TitleContent>
+    <DialogContent>
+        <!-- قسم الفلاتر والبحث -->
+        <MudGrid Class="mb-3 font-cairo">
+            <MudItem xs="12" sm="5">
+                <MudTextField @bind-Value="_searchTerm"
+                              Placeholder="بحث برقم الفاتورة أو اسم العميل..."
+                              Adornment="Adornment.Start"
+                              AdornmentIcon="@Icons.Material.Filled.Search"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              Style="color: #fff;"
+                              OnKeyDown="HandleSearchKeyDown" />
+            </MudItem>
+            <MudItem xs="6" sm="3">
+                <MudDatePicker @bind-Date="_fromDate"
+                               Label="من تاريخ"
+                               Variant="Variant.Outlined"
+                               Margin="Margin.Dense"
+                               Color="Color.Info"
+                               Style="color: #fff;" />
+            </MudItem>
+            <MudItem xs="6" sm="3">
+                <MudDatePicker @bind-Date="_toDate"
+                               Label="إلى تاريخ"
+                               Variant="Variant.Outlined"
+                               Margin="Margin.Dense"
+                               Color="Color.Info"
+                               Style="color: #fff;" />
+            </MudItem>
+            <MudItem xs="12" sm="1" Class="d-flex align-center justify-end">
+                <MudIconButton Icon="@Icons.Material.Filled.Refresh" 
+                               Color="Color.Info" 
+                               OnClick="LoadInvoicesAsync" 
+                               Tooltip="تحديث القائمة" />
+            </MudItem>
+        </MudGrid>
+
+        @if (_loading)
+        {
+            <div class="d-flex flex-column align-center justify-center py-8">
+                <MudProgressCircular Color="Color.Info" Indeterminate="true" Class="mb-2" />
+                <MudText Typo="Typo.body2" Class="font-cairo" Style="color: #94a3b8;">جاري تحميل سجل الفواتير...</MudText>
+            </div>
+        }
+        else if (!_invoices.Any())
+        {
+            <div class="d-flex flex-column align-center justify-center py-8" style="color: #475569;">
+                <MudIcon Icon="@Icons.Material.Filled.LayersClear" Style="font-size: 56px;" />
+                <MudText Typo="Typo.body2" Class="font-cairo mt-2">لا توجد فواتير مباعة مطابقة للبحث</MudText>
+            </div>
+        }
+        else
+        {
+            <!-- جدول الفواتير -->
+            <div style="max-height: 400px; overflow-y: auto; border: 1px solid #1e293b; border-radius: 8px;">
+                <table class="w-100 font-cairo" style="color: #f8fafc; border-collapse: collapse; text-align: right; font-size: 13px;">
+                    <thead>
+                        <tr style="border-bottom: 1px solid #1e293b; background-color: #1f2937; position: sticky; top: 0; z-index: 10;">
+                            <th class="p-3">رقم الفاتورة</th>
+                            <th class="p-3">التاريخ والوقت</th>
+                            <th class="p-3">العميل</th>
+                            <th class="p-3">إجمالي الفاتورة</th>
+                            <th class="p-3 text-center">طريقة الدفع</th>
+                            <th class="p-3 text-center">حالة المزامنة</th>
+                            <th class="p-3 text-center" style="width: 220px;">الإجراءات</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var inv in FilteredInvoices)
+                        {
+                            var isSelected = _selectedInvoice != null && (_selectedInvoice.LocalId == inv.LocalId || (_selectedInvoice.Id > 0 && _selectedInvoice.Id == inv.Id));
+                            <tr style="border-bottom: 1px solid #1e293b; background-color: @(isSelected ? "#1e293b" : "transparent");" class="hover-row">
+                                <td class="p-3 bold">@inv.OrderNumber</td>
+                                <td class="p-3" style="color: #94a3b8; font-size: 12px;">@inv.OrderDate.ToString("yyyy-MM-dd HH:mm")</td>
+                                <td class="p-3">@(inv.CustomerName ?? "زبون نقدي")</td>
+                                <td class="p-3 bold" style="color: #10b981;">@inv.TotalAmount.ToString("N2") د.ل</td>
+                                <td class="p-3 text-center" style="font-size: 12px; color: #60a5fa;">
+                                    @string.Join(" + ", inv.Payments.Select(p => p.PaymentMethodName ?? "غير محدد"))
+                                </td>
+                                <td class="p-3 text-center">
+                                    @if (inv.IsSynced)
+                                    {
+                                        <MudChip T="string" Color="Color.Success" Size="Size.Small" Variant="Variant.Filled" Style="font-size: 10px;" Class="bold">مزامنة</MudChip>
+                                    }
+                                    else
+                                    {
+                                        <MudChip T="string" Color="Color.Warning" Size="Size.Small" Variant="Variant.Filled" Style="font-size: 10px;" Class="bold">محلي (معلق)</MudChip>
+                                    }
+                                </td>
+                                <td class="p-3 text-center">
+                                    <div class="d-flex justify-center gap-1">
+                                        <MudButton Size="Size.Small" 
+                                                   Variant="Variant.Text" 
+                                                   Color="Color.Info" 
+                                                   StartIcon="@(isSelected ? Icons.Material.Filled.KeyboardArrowUp : Icons.Material.Filled.KeyboardArrowDown)"
+                                                   OnClick="@(() => ToggleInvoiceDetails(inv))" 
+                                                   Class="font-cairo" 
+                                                   Style="font-size: 11px;">
+                                            التفاصيل
+                                        </MudButton>
+                                        <MudButton Size="Size.Small" 
+                                                   Variant="Variant.Filled" 
+                                                   Color="Color.Default" 
+                                                   StartIcon="@Icons.Material.Filled.Print"
+                                                   OnClick="@(() => PrintReceiptAsync(inv))" 
+                                                   Class="font-cairo" 
+                                                   Style="font-size: 11px; background-color: #334155; color: #f8fafc;">
+                                            طباعة
+                                        </MudButton>
+                                    </div>
+                                </td>
+                            </tr>
+                            @if (isSelected)
+                            {
+                                <!-- أسطر تفاصيل الفاتورة المحددة -->
+                                <tr>
+                                    <td colspan="7" class="p-3" style="background-color: #0b0f19; border-top: 1px solid #334155; border-bottom: 1px solid #334155;">
+                                        <div class="p-3 rounded" style="border: 1px dashed #1e293b;">
+                                            <MudText Typo="Typo.subtitle2" Class="bold font-cairo mb-2" Style="color: #60a5fa;">
+                                                تفاصيل الأصناف للفاتورة (@inv.OrderNumber)
+                                            </MudText>
+                                            <table class="w-100" style="color: #cbd5e1; font-size: 12px; text-align: right;">
+                                                <thead>
+                                                    <tr style="border-bottom: 1px solid #1e293b; color: #94a3b8;">
+                                                        <th class="pb-1">الصنف</th>
+                                                        <th class="pb-1 text-center">الكمية</th>
+                                                        <th class="pb-1 text-left">سعر الوحدة</th>
+                                                        <th class="pb-1 text-left">المجموع</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @foreach (var line in inv.Lines)
+                                                    {
+                                                        <tr>
+                                                            <td class="py-1">@line.ItemNameAr</td>
+                                                            <td class="py-1 text-center bold">@line.Quantity.ToString("N3")</td>
+                                                            <td class="py-1 text-left">@line.UnitPrice.ToString("N2") د.ل</td>
+                                                            <td class="py-1 text-left bold" style="color: #60a5fa;">@line.LineTotal.ToString("N2") د.ل</td>
+                                                        </tr>
+                                                    }
+                                                </tbody>
+                                            </table>
+
+                                            <div class="d-flex justify-space-between mt-3 pt-2" style="border-top: 1px solid #1e293b; font-size: 12px;">
+                                                <div>
+                                                    <span class="mud-text-secondary">المجموع الفرعي:</span> <span class="bold">@inv.SubTotal.ToString("N2") د.ل</span>
+                                                    @if (inv.DiscountAmount > 0)
+                                                    {
+                                                        <span class="ms-3 mud-text-secondary">الخصم:</span> <span class="bold text-danger">@inv.DiscountAmount.ToString("N2") د.ل</span>
+                                                    }
+                                                    <span class="ms-3 mud-text-secondary">الضريبة:</span> <span class="bold">@inv.TaxAmount.ToString("N2") د.ل</span>
+                                                </div>
+                                                <div>
+                                                    <span class="bold" style="font-size: 13px;">المطلوب الكلي:</span>
+                                                    <span class="bold text-success" style="font-size: 14px;">@inv.TotalAmount.ToString("N2") د.ل</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close" Color="Color.Default" Variant="Variant.Text" Class="font-cairo">إغلاق</MudButton>
+    </DialogActions>
+</MudDialog>
+
+<style>
+    .hover-row:hover {
+        background-color: #1f2937 !important;
+        cursor: pointer;
+    }
+</style>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = null!;
+    [Parameter] public int SessionId { get; set; }
+
+    private bool _loading = true;
+    private string _searchTerm = string.Empty;
+    private DateTime? _fromDate;
+    private DateTime? _toDate;
+
+    private List<PosOrderDto> _invoices = new();
+    private PosOrderDto? _selectedInvoice;
+
+    private IEnumerable<PosOrderDto> FilteredInvoices
+    {
+        get
+        {
+            var query = _invoices.AsEnumerable();
+
+            if (!string.IsNullOrWhiteSpace(_searchTerm))
+            {
+                var term = _searchTerm.Trim().ToLower();
+                query = query.Where(o => 
+                    (o.OrderNumber != null && o.OrderNumber.ToLower().Contains(term)) ||
+                    (o.CustomerName != null && o.CustomerName.ToLower().Contains(term))
+                );
+            }
+
+            if (_fromDate.HasValue)
+            {
+                query = query.Where(o => o.OrderDate >= _fromDate.Value.Date);
+            }
+
+            if (_toDate.HasValue)
+            {
+                query = query.Where(o => o.OrderDate <= _toDate.Value.Date.AddDays(1).AddTicks(-1));
+            }
+
+            return query.OrderByDescending(o => o.OrderDate);
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadInvoicesAsync();
+    }
+
+    private async Task LoadInvoicesAsync()
+    {
+        _loading = true;
+        _selectedInvoice = null;
+        StateHasChanged();
+
+        try
+        {
+            var allInvoices = new List<PosOrderDto>();
+
+            // 1. تحميل الفواتير المحلية غير المزامنة من IndexedDB
+            var offlineOrders = await LocalStorage.GetOfflineOrdersAsync();
+            if (offlineOrders != null && offlineOrders.Any())
+            {
+                foreach (var cmd in offlineOrders)
+                {
+                    // محاكاة PosOrderDto للفواتير الأوفلاين
+                    var offlineDto = new PosOrderDto
+                    {
+                        Id = 0,
+                        OrderNumber = $"OFF-{cmd.OrderDate:yyyyMMddHHmm}-{cmd.LocalId?.Substring(0, 4).ToUpper()}",
+                        SessionId = cmd.SessionId,
+                        OrderDate = cmd.OrderDate,
+                        SubTotal = cmd.SubTotal,
+                        DiscountAmount = cmd.DiscountAmount,
+                        DiscountPercentage = cmd.DiscountPercentage,
+                        TaxableAmount = cmd.SubTotal - cmd.DiscountAmount,
+                        TaxAmount = cmd.TaxAmount,
+                        TotalAmount = cmd.TotalAmount,
+                        PaidAmount = cmd.PaidAmount,
+                        ChangeAmount = cmd.ChangeAmount,
+                        RemainingAmount = cmd.RemainingAmount,
+                        Status = PosOrderStatus.Completed,
+                        Type = cmd.Type,
+                        LocalId = cmd.LocalId,
+                        IsSynced = false,
+                        Notes = cmd.Notes,
+                        CustomerName = await GetCustomerNameAsync(cmd.CustomerId),
+                        Lines = cmd.Lines.Select((l, idx) => new PosOrderLineDto
+                        {
+                            Id = 0,
+                            ItemId = l.ItemId,
+                            ItemNameAr = l.ItemNameAr,
+                            Quantity = l.Quantity,
+                            UnitPrice = l.UnitPrice,
+                            UnitCost = l.UnitCost,
+                            DiscountPercentage = l.DiscountPercentage,
+                            DiscountAmount = l.DiscountAmount,
+                            TaxAmount = l.TaxAmount,
+                            LineTotal = l.LineTotal,
+                            LineOrder = idx + 1
+                        }).ToList(),
+                        Payments = cmd.Payments.Select(p => new PosPaymentDto
+                        {
+                            Id = 0,
+                            PaymentMethodId = p.PaymentMethodId,
+                            Amount = p.Amount,
+                            Type = p.Type,
+                            PaymentMethodName = "نقد/مختلط" // اسم مؤقت لحين الجلب
+                        }).ToList()
+                    };
+
+                    allInvoices.Add(offlineDto);
+                }
+            }
+
+            // 2. تحميل الفواتير المزامنة من السيرفر إذا كان متصلاً
+            if (SyncService.IsOnline)
+            {
+                try
+                {
+                    var serverInvoices = await ApiService.GetSessionOrdersAsync(SessionId);
+                    if (serverInvoices != null && serverInvoices.Any())
+                    {
+                        allInvoices.AddRange(serverInvoices);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Failed to load server invoices: {ex.Message}");
+                }
+            }
+
+            _invoices = allInvoices;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"حدث خطأ أثناء تحميل الفواتير: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task<string> GetCustomerNameAsync(int? customerId)
+    {
+        if (!customerId.HasValue) return "زبون نقدي";
+        try
+        {
+            var customers = await LocalStorage.GetCustomersAsync();
+            var cust = customers?.FirstOrDefault(c => c.Id == customerId.Value);
+            return cust?.NameAr ?? $"عميل معلق ({customerId.Value})";
+        }
+        catch
+        {
+            return $"عميل معلق ({customerId.Value})";
+        }
+    }
+
+    private void ToggleInvoiceDetails(PosOrderDto inv)
+    {
+        if (_selectedInvoice != null && (_selectedInvoice.LocalId == inv.LocalId || (_selectedInvoice.Id > 0 && _selectedInvoice.Id == inv.Id)))
+        {
+            _selectedInvoice = null;
+        }
+        else
+        {
+            _selectedInvoice = inv;
+        }
+    }
+
+    private void HandleSearchKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            StateHasChanged();
+        }
+    }
+
+    private async Task PrintReceiptAsync(PosOrderDto order)
+    {
+        try
+        {
+            // توليد إيصال حراري HTML للطباعة
+            var html = $@"
+                <div class='text-center'>
+                    <div class='header-title'>نسخة إيصال مبيعات</div>
+                    <div>رقم الإيصال: {order.OrderNumber}</div>
+                    <div>التاريخ: {order.OrderDate.ToString("yyyy-MM-dd HH:mm")}</div>
+                </div>
+                <div class='divider'></div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th class='text-right'>الصنف</th>
+                            <th class='text-center'>الكمية</th>
+                            <th class='text-left'>المجموع</th>
+                        </tr>
+                    </thead>
+                    <tbody>";
+
+            foreach (var line in order.Lines)
+            {
+                html += $@"
+                    <tr>
+                        <td class='text-right'>{line.ItemNameAr}</td>
+                        <td class='text-center'>{line.Quantity:N0}</td>
+                        <td class='text-left'>{line.LineTotal:N2}</td>
+                    </tr>";
+            }
+
+            html += $@"
+                    </tbody>
+                </table>
+                <div class='divider'></div>
+                <div class='bold'>
+                    <div class='d-flex justify-space-between'>
+                        <span>المجموع الفرعي:</span>
+                        <span>{order.SubTotal:N2} د.ل</span>
+                    </div>
+                    <div class='d-flex justify-space-between'>
+                        <span>الخصم الممنوح:</span>
+                        <span>{order.DiscountAmount:N2} د.ل</span>
+                    </div>
+                    <div class='d-flex justify-space-between'>
+                        <span>ضريبة القيمة المضافة:</span>
+                        <span>{order.TaxAmount:N2} د.ل</span>
+                    </div>
+                    <div class='divider'></div>
+                    <div class='d-flex justify-space-between' style='font-size: 14px;'>
+                        <span>المطلوب الكلي:</span>
+                        <span>{order.TotalAmount:N2} د.ل</span>
+                    </div>
+                </div>
+                <div class='divider'></div>
+                <div class='text-center bold' style='margin-top: 10px; font-size: 10px;'>
+                    نسخة مكررة من الفاتورة
+                </div>";
+
+            await HardwareService.PrintReceiptAsync(html);
+            Snackbar.Add("تم إرسال نسخة الإيصال للطباعة بنجاح.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"فشل طباعة الإيصال: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private void Close() => MudDialog.Close();
+}

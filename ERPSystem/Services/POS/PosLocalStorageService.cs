@@ -71,4 +71,58 @@ public class PosLocalStorageService
     {
         await _js.InvokeVoidAsync("posIndexedDB.clearAllData");
     }
+
+    // 6. إدارة العملاء المعلقين أوفلاين
+    public async Task SaveOfflineCustomerAsync(ERPSystem.Application.Accounting.Customers.CreateCustomerCommand customer)
+    {
+        await _js.InvokeVoidAsync("posIndexedDB.saveOfflineCustomer", customer);
+    }
+
+    public async Task<List<ERPSystem.Application.Accounting.Customers.CreateCustomerCommand>> GetOfflineCustomersAsync()
+    {
+        return await _js.InvokeAsync<List<ERPSystem.Application.Accounting.Customers.CreateCustomerCommand>>("posIndexedDB.getOfflineCustomers");
+    }
+
+    public async Task DeleteOfflineCustomerAsync(string localId)
+    {
+        await _js.InvokeVoidAsync("posIndexedDB.deleteOfflineCustomer", localId);
+    }
+
+    // 7. إدارة السلال المعلقة
+    public async Task SaveSuspendedCartAsync(SuspendedCart cart)
+    {
+        await _js.InvokeVoidAsync("posIndexedDB.saveSuspendedCart", cart);
+    }
+
+    public async Task<List<SuspendedCart>> GetSuspendedCartsAsync()
+    {
+        return await _js.InvokeAsync<List<SuspendedCart>>("posIndexedDB.getSuspendedCarts");
+    }
+
+    public async Task DeleteSuspendedCartAsync(string localId)
+    {
+        await _js.InvokeVoidAsync("posIndexedDB.deleteSuspendedCart", localId);
+    }
+}
+
+public class SuspendedCartItem
+{
+    public int ItemId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public decimal UnitPrice { get; set; }
+    public decimal Quantity { get; set; }
+    public int UnitOfMeasureId { get; set; }
+    public decimal LineTotal { get; set; }
+    public decimal UnitCost { get; set; }
+}
+
+public class SuspendedCart
+{
+    public string LocalId { get; set; } = string.Empty;
+    public string Notes { get; set; } = string.Empty;
+    public List<SuspendedCartItem> Lines { get; set; } = new();
+    public int? CustomerId { get; set; }
+    public decimal DiscountValue { get; set; }
+    public int DiscountType { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
 }

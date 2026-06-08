@@ -2,6 +2,8 @@ using Microsoft.JSInterop;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net.Http;
+using System.Net.Http.Json;
 using System.Threading.Tasks;
 using ERPSystem.Application.POS.Commands;
 using ERPSystem.Application.POS.DTOs;
@@ -13,24 +15,28 @@ public class PosSyncService
     private readonly IJSRuntime _js;
     private readonly PosLocalStorageService _localStorage;
     private readonly PosApiService _api;
+    private readonly HttpClient _http;
 
     public bool IsOnline { get; private set; } = true;
+    public int PendingOrdersCount { get; private set; }
 
     // أحداث لتنبيه الواجهات عند تغير الاتصال أو مزامنة فاتورة
     public event Action<bool>? ConnectionChanged;
     public event Action<string, bool, string?>? OrderSynced; // LocalId, Success, ErrorMessage
     public event Action? CatalogRefreshRequested;
+    public event Action<int>? PendingCountChanged;
 
     public void RequestCatalogRefresh()
     {
         CatalogRefreshRequested?.Invoke();
     }
 
-    public PosSyncService(IJSRuntime js, PosLocalStorageService localStorage, PosApiService api)
+    public PosSyncService(IJSRuntime js, PosLocalStorageService localStorage, PosApiService api, HttpClient http)
     {
         _js = js;
         _localStorage = localStorage;
         _api = api;
+        _http = http;
     }
 
     // تهيئة مستمع حالة الاتصال وتمرير المرجع للـ JS
@@ -39,6 +45,7 @@ public class PosSyncService
         IsOnline = await _js.InvokeAsync<bool>("posSync.isOnline");
         var dotNetHelper = DotNetObjectReference.Create(this);
         await _js.InvokeVoidAsync("posSync.registerConnectionChangeCallback", dotNetHelper);
+        await UpdatePendingCountAsync();
     }
 
     // ميثود يتم استدعاؤها من طرف JavaScript عند تغير حالة الاتصال بالشبكة
@@ -53,6 +60,22 @@ public class PosSyncService
             // عند عودة الاتصال، نقوم بمزامنة الفواتير المعلقة في الخلفية تلقائياً
             await SyncOfflineOrdersAsync();
         }
+        await UpdatePendingCountAsync();
+    }
+
+    public async Task UpdatePendingCountAsync()
+    {
+        try
+        {
+            var orders = await _localStorage.GetOfflineOrdersAsync();
+            var customers = await _localStorage.GetOfflineCustomersAsync();
+            PendingOrdersCount = (orders?.Count ?? 0) + (customers?.Count ?? 0);
+            PendingCountChanged?.Invoke(PendingOrdersCount);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error updating pending count: {ex.Message}");
+        }
     }
 
     // مزامنة الفواتير المخزنة محلياً بالدُفعة الواحدة (Bulk Sync)
@@ -60,8 +83,73 @@ public class PosSyncService
     {
         try
         {
+            // 1. مزامنة العملاء المعلقين أوفلاين أولاً
+            var offlineCustomers = await _localStorage.GetOfflineCustomersAsync();
+            var customerIdMap = new Dictionary<int, int>();
+
+            if (offlineCustomers != null && offlineCustomers.Any())
+            {
+                foreach (var cust in offlineCustomers)
+                {
+                    try
+                    {
+                        // استخراج المعرف المؤقت السالب
+                        int tempNegativeId = 0;
+                        if (cust.Code != null && cust.Code.StartsWith("TEMP_"))
+                        {
+                            int.TryParse(cust.Code.Replace("TEMP_", ""), out tempNegativeId);
+                        }
+
+                        // تصفير الكود لتوليده تلقائياً على السيرفر
+                        cust.Code = string.Empty;
+
+                        var apiResponse = await _http.PostAsJsonAsync("api/Customers", cust);
+                        apiResponse.EnsureSuccessStatusCode();
+                        var createResult = await apiResponse.Content.ReadFromJsonAsync<CustomerCreateResult>();
+                        int realId = createResult?.Id ?? 0;
+
+                        if (realId > 0 && tempNegativeId < 0)
+                        {
+                            customerIdMap[tempNegativeId] = realId;
+
+                            // تحديث الكاش المحلي العام للعملاء
+                            var cachedCustomers = await _localStorage.GetCustomersAsync() ?? new();
+                            var tempCust = cachedCustomers.FirstOrDefault(c => c.Id == tempNegativeId);
+                            if (tempCust != null)
+                            {
+                                tempCust.Id = realId;
+                                tempCust.Code = $"C{realId:D6}";
+                                await _localStorage.SaveCustomersAsync(cachedCustomers);
+                            }
+                        }
+
+                        // مسح العميل من التخزين المحلي المعلق
+                        await _localStorage.DeleteOfflineCustomerAsync(cust.LocalId!);
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"Failed to sync offline customer: {ex.Message}");
+                    }
+                }
+            }
+
+            // 2. تحديث ومزامنة الفواتير المعلقة
             var offlineOrders = await _localStorage.GetOfflineOrdersAsync();
-            if (offlineOrders == null || !offlineOrders.Any()) return;
+            if (offlineOrders == null || !offlineOrders.Any())
+            {
+                await UpdatePendingCountAsync();
+                return;
+            }
+
+            // تحديث معرف العميل (CustomerId) في الفواتير المعلقة بالمعرفات الحقيقية الجديدة
+            foreach (var order in offlineOrders)
+            {
+                if (order.CustomerId.HasValue && customerIdMap.ContainsKey(order.CustomerId.Value))
+                {
+                    order.CustomerId = customerIdMap[order.CustomerId.Value];
+                    await _localStorage.SaveOfflineOrderAsync(order); // حفظ التحديث محلياً
+                }
+            }
 
             // تجميع الفواتير حسب رقم الجلسة / الوردية لأن المزامنة تتم لكل وردية على حدة
             var groupedOrders = offlineOrders.GroupBy(o => o.SessionId);
@@ -76,6 +164,7 @@ public class PosSyncService
                     Orders = group.Select(o => new CreatePosOrderRequest
                     {
                         LocalId = o.LocalId,
+                        OrderNumber = o.OrderNumber,
                         CustomerId = o.CustomerId,
                         OrderDate = o.OrderDate,
                         SubTotal = o.SubTotal,
@@ -115,5 +204,11 @@ public class PosSyncService
         {
             Console.WriteLine($"Error during background POS sync: {ex.Message}");
         }
+        finally
+        {
+            await UpdatePendingCountAsync();
+        }
     }
+
+    private class CustomerCreateResult { public int Id { get; set; } }
 }

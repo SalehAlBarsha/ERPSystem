@@ -17,6 +17,13 @@ public class PosOrdersController : ControllerBase
     private readonly IMediator _mediator;
     public PosOrdersController(IMediator mediator) => _mediator = mediator;
 
+    [HttpGet("dashboard")]
+    [Authorize(Policy = "PosSession.View")]
+    public async Task<ActionResult<PosDashboardDto>> GetDashboard([FromQuery] DateTime? date)
+    {
+        return Ok(await _mediator.Send(new GetPosDashboardQuery { Date = date }));
+    }
+
     [HttpGet("{id}")]
     [Authorize(Policy = "PosOrder.View")]
     public async Task<ActionResult<PosOrderDto>> GetById(int id)

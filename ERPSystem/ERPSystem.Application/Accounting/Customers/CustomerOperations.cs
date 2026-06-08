@@ -55,6 +55,7 @@ public class GetCustomersQueryHandler : IRequestHandler<GetCustomersQuery, List<
 
 public class CreateCustomerCommand : IRequest<int>
 {
+    public string? LocalId { get; set; }
     public string Code { get; set; } = string.Empty;
     public string NameAr { get; set; } = string.Empty;
     public string NameEn { get; set; } = string.Empty;

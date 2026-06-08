@@ -94,8 +94,13 @@
         _submitting = true;
         try
         {
+            var tempNegativeId = -Math.Abs(Guid.NewGuid().GetHashCode());
+            var localGuid = Guid.NewGuid().ToString();
+
             var cmd = new ERPSystem.Application.Accounting.Customers.CreateCustomerCommand
             {
+                LocalId = localGuid,
+                Code = $"TEMP_{tempNegativeId}",
                 NameAr = _nameAr,
                 NameEn = _nameEn,
                 Phone = _phone,
@@ -106,8 +111,8 @@
 
             var customerDto = new ERPSystem.Application.Accounting.Customers.CustomerDto
             {
-                Id = 0,
-                Code = $"C-TEMP-{Guid.NewGuid().ToString().Substring(0, 4).ToUpper()}",
+                Id = tempNegativeId,
+                Code = $"C-TEMP-{localGuid.Substring(0, 4).ToUpper()}",
                 NameAr = _nameAr,
                 NameEn = _nameEn,
                 Phone = _phone,
@@ -117,6 +122,8 @@
                 IsActive = true
             };
 
+            bool isSavedOnline = false;
+
             if (SyncService.IsOnline)
             {
                 try
@@ -125,6 +132,7 @@
                     var id = await SaveCustomerToApiDirectlyAsync(cmd);
                     customerDto.Id = id;
                     customerDto.Code = $"C{id:D6}";
+                    isSavedOnline = true;
                 }
                 catch (Exception ex)
                 {
@@ -132,10 +140,19 @@
                 }
             }
 
+            if (!isSavedOnline)
+            {
+                // حفظ أوفلاين في جدول العملاء المعلقين
+                await LocalStorage.SaveOfflineCustomerAsync(cmd);
+            }
+
             // تحديث الكاش المحلي دائماً بالعميل الجديد
             var localCustomers = await LocalStorage.GetCustomersAsync() ?? new();
             localCustomers.Add(customerDto);
             await LocalStorage.SaveCustomersAsync(localCustomers);
+
+            // تحديث عداد العمليات المعلقة بالخلفية
+            await SyncService.UpdatePendingCountAsync();
 
             Snackbar.Add("تمت إضافة العميل بنجاح.", Severity.Success);
             MudDialog.Close(DialogResult.Ok(customerDto));

@@ -7,6 +7,7 @@ namespace ERPSystem.Application.POS.DTOs;
 public class CreatePosOrderRequest
 {
     public string? LocalId { get; set; }
+    public string? OrderNumber { get; set; }
     public int? CustomerId { get; set; }
     public DateTime OrderDate { get; set; }
 

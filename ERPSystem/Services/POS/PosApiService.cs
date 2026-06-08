@@ -90,6 +90,16 @@ public class PosApiService
     }
 
     // --- إدارة المبيعات والفواتير (PosOrders) ---
+    public async Task<PosDashboardDto?> GetPosDashboardAsync(DateTime? date = null)
+    {
+        var url = "api/PosOrders/dashboard";
+        if (date.HasValue)
+        {
+            url += $"?date={date.Value.ToString("o")}";
+        }
+        return await _http.GetFromJsonAsync<PosDashboardDto>(url);
+    }
+
     public async Task<PosOrderDto?> CreateOrderAsync(CreateOrderCommand command)
     {
         var response = await _http.PostAsJsonAsync("api/PosOrders", command);

@@ -1,6 +1,6 @@
 // إدارة قاعدة البيانات المحلية IndexedDB لنقاط البيع (POS)
 const DB_NAME = 'ERPSystemPOS';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 window.posIndexedDB = {
     db: null,
@@ -43,6 +43,16 @@ window.posIndexedDB = {
                 if (!db.objectStoreNames.contains('session')) {
                     db.createObjectStore('session', { keyPath: 'key' });
                 }
+
+                // جدول العملاء الجدد المضافين أوفلاين
+                if (!db.objectStoreNames.contains('offline_customers')) {
+                    db.createObjectStore('offline_customers', { keyPath: 'localId' });
+                }
+
+                // جدول السلال المعلقة
+                if (!db.objectStoreNames.contains('suspended_carts')) {
+                    db.createObjectStore('suspended_carts', { keyPath: 'localId' });
+                }
             };
         });
     },
@@ -82,6 +92,32 @@ window.posIndexedDB = {
         return this.delete('orders', localId);
     },
 
+    // 4.5. إدارة العملاء أوفلاين المعلقين (Offline Customers)
+    saveOfflineCustomer: function (customer) {
+        return this.put('offline_customers', customer);
+    },
+
+    getOfflineCustomers: function () {
+        return this.getAll('offline_customers');
+    },
+
+    deleteOfflineCustomer: function (localId) {
+        return this.delete('offline_customers', localId);
+    },
+
+    // 4.6. إدارة السلال المعلقة (Suspended Carts)
+    saveSuspendedCart: function (cart) {
+        return this.put('suspended_carts', cart);
+    },
+
+    getSuspendedCarts: function () {
+        return this.getAll('suspended_carts');
+    },
+
+    deleteSuspendedCart: function (localId) {
+        return this.delete('suspended_carts', localId);
+    },
+
     // 5. إدارة حالة الجلسة (Session)
     saveSessionState: function (sessionData) {
         return this.put('session', { key: 'active_session', data: sessionData });
@@ -101,7 +137,9 @@ window.posIndexedDB = {
             this.clearStore('products'),
             this.clearStore('customers'),
             this.clearStore('orders'),
-            this.clearStore('session')
+            this.clearStore('session'),
+            this.clearStore('offline_customers'),
+            this.clearStore('suspended_carts')
         ]);
     },
 

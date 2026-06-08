@@ -95,13 +95,13 @@
                         <MudText Typo="Typo.h5" Class="bold" Style="color: #60a5fa;">@TotalAmount.ToString("N2") د.ل</MudText>
                     </div>
 
-                    <MudNumericField @bind-Value="_singleCashAmount" 
+                    <MudNumericField Value="_singleCashAmount" 
+                                     ValueChanged="@((decimal val) => { _singleCashAmount = val; StateHasChanged(); })"
                                      Label="المبلغ النقدي المدفوع" 
                                      Min="0m" 
                                      Variant="Variant.Outlined" 
                                      Margin="Margin.Dense" 
                                      Class="font-cairo mt-2" 
-                                     OnBlur="RecalculateAmounts"
                                      Immediate="true"
                                      Style="color: #fff; font-size: 1.2em;" />
 
@@ -137,7 +137,9 @@
 
                     @if (_selectedBankMethod != null)
                     {
-                        <MudNumericField @bind-Value="_singleBankAmount" 
+                        <MudNumericField Value="_singleBankAmount" 
+                                         ValueChanged="@((decimal val) => { _singleBankAmount = val; StateHasChanged(); })"
+                                         Immediate="true"
                                          Label="المبلغ المدفوع" 
                                          Min="0m" 
                                          Variant="Variant.Outlined" 
@@ -166,7 +168,9 @@
                         <MudText Typo="Typo.h5" Class="bold" Style="color: #60a5fa;">@TotalAmount.ToString("N2") د.ل</MudText>
                     </div>
 
-                    <MudNumericField @bind-Value="_singleCheckAmount" 
+                    <MudNumericField Value="_singleCheckAmount" 
+                                     ValueChanged="@((decimal val) => { _singleCheckAmount = val; StateHasChanged(); })"
+                                     Immediate="true"
                                      Label="مبلغ الشيك" 
                                      Min="0m" 
                                      Variant="Variant.Outlined" 
@@ -251,19 +255,20 @@
                                         }
                                     </div>
                                     <div style="width: 45%;">
-                                        <MudNumericField @bind-Value="pm.Amount" 
-                                                         Label="المبلغ" 
-                                                         Min="0m" 
-                                                         Variant="Variant.Outlined" 
-                                                         Margin="Margin.Dense" 
-                                                         Class="font-cairo" 
-                                                         OnBlur="RecalculateMultiChange" />
+                                         <MudNumericField Value="pm.Amount" 
+                                                          ValueChanged="@((decimal val) => { pm.Amount = val; RecalculateMultiChange(); StateHasChanged(); })"
+                                                          Label="المبلغ" 
+                                                          Min="0m" 
+                                                          Variant="Variant.Outlined" 
+                                                          Margin="Margin.Dense" 
+                                                          Class="font-cairo"
+                                                          Immediate="true" />
                                     </div>
                                     <div style="width: 15%; text-align: center;">
                                         <MudIconButton Icon="@Icons.Material.Filled.Delete" 
                                                        Size="Size.Small" 
                                                        Color="Color.Error" 
-                                                       OnClick="@(() => RemoveMultiPaymentLine(pm.PaymentMethodId))" />
+                                                       OnClick="@(() => RemoveMultiPaymentLine(pm))" />
                                     </div>
                                 </div>
                             }
@@ -272,26 +277,38 @@
                 </MudItem>
 
                 <!-- أداة إضافة دفعة جديدة -->
-                @if (MultiRemainingToPay > 0 || MultiChangeAmount > 0)
-                {
-                    <MudItem xs="12" Class="d-flex align-end gap-2 mt-2 pt-2 border-t" Style="border-color: #1f2937;">
-                        <MudSelect T="int" @bind-Value="_multiSelectedMethodId" Label="اختر طريقة دفع للإضافة" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
-                            @foreach (var pm in _paymentList.Where(p => !_multiActivePayments.Any(ap => ap.PaymentMethodId == p.PaymentMethodId)))
+                <MudItem xs="12" Class="d-flex flex-column gap-2 mt-2 pt-2 border-t" Style="border-color: #1f2937;">
+                    <MudText Typo="Typo.caption" Class="font-cairo bold" Style="color: #94a3b8;">إضافة دفعة جديدة:</MudText>
+                    <div class="d-flex align-end gap-2">
+                        <MudSelect T="int" Value="_multiSelectedMethodId" ValueChanged="OnMultiSelectedMethodChanged" Label="اختر طريقة دفع" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo" Style="max-width: 45%;">
+                            <MudSelectItem T="int" Value="0">اختر طريقة الدفع...</MudSelectItem>
+                            @foreach (var pm in _paymentList)
                             {
                                 <MudSelectItem T="int" Value="pm.PaymentMethodId">@pm.Name</MudSelectItem>
                             }
                         </MudSelect>
+                        
+                        <MudNumericField Value="_multiNewPaymentAmount"
+                                         ValueChanged="@((decimal val) => { _multiNewPaymentAmount = val; StateHasChanged(); })"
+                                         Immediate="true"
+                                         Label="المبلغ"
+                                         Min="0.01m"
+                                         Variant="Variant.Outlined"
+                                         Margin="Margin.Dense"
+                                         Class="font-cairo"
+                                         Style="max-width: 35%;" />
+
                         <MudButton Variant="Variant.Filled" 
                                    Color="Color.Info" 
                                    StartIcon="@Icons.Material.Filled.Add"
                                    OnClick="AddMultiPaymentLine"
-                                   Disabled="@(_multiSelectedMethodId == 0 || MultiRemainingToPay <= 0)"
+                                   Disabled="@(_multiSelectedMethodId == 0 || _multiNewPaymentAmount <= 0)"
                                    Class="bold font-cairo"
-                                   Style="height: 40px;">
+                                   Style="height: 40px; min-width: 20%;">
                             إضافة دفعة
                         </MudButton>
-                    </MudItem>
-                }
+                    </div>
+                </MudItem>
 
                 @if (MultiChangeAmount > 0)
                 {
@@ -362,6 +379,7 @@
     // متطلبات السداد المتعدد
     private List<PaymentInputLine> _multiActivePayments = new();
     private int _multiSelectedMethodId;
+    private decimal _multiNewPaymentAmount;
 
     private decimal MultiTotalPaid => _multiActivePayments.Sum(p => p.Amount);
     private decimal MultiRemainingToPay => Math.Max(0, TotalAmount - MultiTotalPaid);
@@ -399,7 +417,7 @@
         _activeMode = mode;
         if (mode == PaymentMode.Cash)
         {
-            _singleCashAmount = TotalAmount;
+            _singleCashAmount = 0m;
             RecalculateAmounts();
         }
         else if (mode == PaymentMode.Bank)
@@ -409,11 +427,11 @@
             {
                 OnSelectedBankMethodChanged(firstBank.PaymentMethodId);
             }
-            _singleBankAmount = TotalAmount;
+            _singleBankAmount = 0m;
         }
         else if (mode == PaymentMode.Check)
         {
-            _singleCheckAmount = TotalAmount;
+            _singleCheckAmount = 0m;
             _singleCheckNumber = string.Empty;
             _singleCheckBank = string.Empty;
         }
@@ -421,31 +439,7 @@
         {
             _multiActivePayments.Clear();
             _multiSelectedMethodId = 0;
-            // إضافة النقدي كخيار أولي إذا كان مسموحاً به
-            var cash = _paymentList.FirstOrDefault(p => p.Code == "CASH");
-            if (cash != null)
-            {
-                _multiActivePayments.Add(new PaymentInputLine
-                {
-                    PaymentMethodId = cash.PaymentMethodId,
-                    Name = cash.Name,
-                    Code = cash.Code,
-                    Amount = TotalAmount,
-                    RequiresReference = cash.RequiresReference
-                });
-            }
-            else if (_paymentList.Any())
-            {
-                var first = _paymentList.First();
-                _multiActivePayments.Add(new PaymentInputLine
-                {
-                    PaymentMethodId = first.PaymentMethodId,
-                    Name = first.Name,
-                    Code = first.Code,
-                    Amount = TotalAmount,
-                    RequiresReference = first.RequiresReference
-                });
-            }
+            _multiNewPaymentAmount = TotalAmount;
             RecalculateMultiChange();
         }
     }
@@ -462,29 +456,41 @@
         _activeMode = PaymentMode.Choose;
     }
 
+    private void OnMultiSelectedMethodChanged(int id)
+    {
+        _multiSelectedMethodId = id;
+        if (id > 0)
+        {
+            _multiNewPaymentAmount = Math.Max(0m, MultiRemainingToPay);
+        }
+        else
+        {
+            _multiNewPaymentAmount = 0m;
+        }
+    }
+
     private void AddMultiPaymentLine()
     {
-        if (_multiSelectedMethodId == 0) return;
+        if (_multiSelectedMethodId == 0 || _multiNewPaymentAmount <= 0) return;
         var method = _paymentList.FirstOrDefault(p => p.PaymentMethodId == _multiSelectedMethodId);
-        if (method != null && !_multiActivePayments.Any(p => p.PaymentMethodId == method.PaymentMethodId))
+        if (method != null)
         {
-            var remaining = MultiRemainingToPay;
             _multiActivePayments.Add(new PaymentInputLine
             {
                 PaymentMethodId = method.PaymentMethodId,
                 Name = method.Name,
                 Code = method.Code,
-                Amount = remaining,
+                Amount = _multiNewPaymentAmount,
                 RequiresReference = method.RequiresReference
             });
             _multiSelectedMethodId = 0;
+            _multiNewPaymentAmount = 0m;
             RecalculateMultiChange();
         }
     }
 
-    private void RemoveMultiPaymentLine(int id)
+    private void RemoveMultiPaymentLine(PaymentInputLine line)
     {
-        var line = _multiActivePayments.FirstOrDefault(p => p.PaymentMethodId == id);
         if (line != null)
         {
             _multiActivePayments.Remove(line);
@@ -512,6 +518,7 @@
         {
             MultiChangeAmount = 0m;
         }
+        StateHasChanged();
     }
 
     private bool CanConfirmPayment()

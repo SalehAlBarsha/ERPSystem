@@ -116,11 +116,38 @@ public class PosOfflineService
         // أوفلاين: حفظ محلي في IndexedDB وإرجاع فاتورة وهمية مكتملة للواجهة لتطبع وتمرر العميل
         await _local.SaveOfflineOrderAsync(command);
 
+        // تحديث كتالوج المنتجات المخزن محلياً في IndexedDB ليعكس سحب الكميات
+        try
+        {
+            var localCatalog = await _local.GetProductsAsync();
+            if (localCatalog != null && localCatalog.Any())
+            {
+                bool updated = false;
+                foreach (var line in command.Lines)
+                {
+                    var prod = localCatalog.FirstOrDefault(p => p.Id == line.ItemId);
+                    if (prod != null && prod.TrackInventory)
+                    {
+                        prod.AvailableQuantity = Math.Max(0m, prod.AvailableQuantity - line.Quantity);
+                        updated = true;
+                    }
+                }
+                if (updated)
+                {
+                    await _local.SaveProductsAsync(localCatalog);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Failed to update local catalog stock: {ex.Message}");
+        }
+
         // محاكاة كائن PosOrderDto لتسهيل الطباعة والاستلام بالكاشير
         return new PosOrderDto
         {
             Id = 0, // 0 يعني مخزنة محلياً أوفلاين
-            OrderNumber = $"OFF-{DateTime.Now:yyyyMMddHHmm}-{command.LocalId.Substring(0, 4).ToUpper()}",
+            OrderNumber = string.IsNullOrEmpty(command.OrderNumber) ? $"ORD-{command.SessionId}-{Guid.NewGuid().ToString().Substring(0,4)}" : command.OrderNumber,
             SessionId = command.SessionId,
             OrderDate = command.OrderDate == default ? DateTime.Now : command.OrderDate,
             SubTotal = command.SubTotal,

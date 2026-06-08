@@ -281,6 +281,12 @@ else if (CurrentModule == "sales")
             <span>رقابة وجرد الورديات</span>
         </a>
     </AuthorizeView>
+    <AuthorizeView Policy="PosSession.View">
+        <a href="/pos/reports" class="erp-nav-item @IsActive("/pos/reports")">
+            <MudIcon Icon="@Icons.Material.Filled.Analytics" class="nav-icon" Size="Size.Small" />
+            <span>تقارير نقاط البيع والفروع</span>
+        </a>
+    </AuthorizeView>
     <AuthorizeView Policy="PosConfig.View">
         <a href="/pos/configs" class="erp-nav-item @IsActive("/pos/configs")">
             <MudIcon Icon="@Icons.Material.Filled.SettingsInputComponent" class="nav-icon" Size="Size.Small" />

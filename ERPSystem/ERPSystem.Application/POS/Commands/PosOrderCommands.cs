@@ -23,6 +23,7 @@ public class CreateOrderCommand : IRequest<PosOrderDto>
 {
     public int SessionId { get; set; }
     public string? LocalId { get; set; }
+    public string? OrderNumber { get; set; }
     public int? CustomerId { get; set; }
     public DateTime OrderDate { get; set; }
 
@@ -88,7 +89,11 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Pos
 
         // 4. توليد رقم الفاتورة
         var count = await _context.PosOrders.CountAsync(o => o.SessionId == request.SessionId, cancellationToken);
-        var orderNumber = $"ORD-{session.SessionNumber}-{(count + 1):D4}";
+        var orderNumber = request.OrderNumber;
+        if (string.IsNullOrEmpty(orderNumber))
+        {
+            orderNumber = $"ORD-{session.SessionNumber}-{(count + 1):D4}";
+        }
 
         // 5. بناء الفاتورة
         var order = new PosOrder
@@ -916,6 +921,7 @@ public class SyncOfflineOrdersCommandHandler : IRequestHandler<SyncOfflineOrders
                 {
                     SessionId = request.SessionId,
                     LocalId = req.LocalId,
+                    OrderNumber = req.OrderNumber,
                     CustomerId = req.CustomerId,
                     OrderDate = req.OrderDate,
                     SubTotal = req.SubTotal,
