@@ -28,13 +28,16 @@ public class CreatePosConfigCommandValidator : AbstractValidator<CreatePosConfig
             .GreaterThan(0).WithMessage("طريقة الدفع النقدية الافتراضية غير صالحة.");
 
         RuleFor(c => c.RevenueAccountId)
-            .GreaterThan(0).WithMessage("حساب الإيرادات مطلوب.");
+            .NotNull().When(c => !c.BranchId.HasValue).WithMessage("حساب الإيرادات مطلوب عند عدم تحديد فرع.")
+            .GreaterThan(0).When(c => c.RevenueAccountId.HasValue).WithMessage("حساب الإيرادات غير صالح.");
 
         RuleFor(c => c.CostOfGoodsAccountId)
-            .GreaterThan(0).WithMessage("حساب تكلفة البضاعة المباعة مطلوب.");
+            .NotNull().When(c => !c.BranchId.HasValue).WithMessage("حساب تكلفة البضاعة المباعة مطلوب عند عدم تحديد فرع.")
+            .GreaterThan(0).When(c => c.CostOfGoodsAccountId.HasValue).WithMessage("حساب تكلفة البضاعة المباعة غير صالح.");
 
         RuleFor(c => c.InventoryAccountId)
-            .GreaterThan(0).WithMessage("حساب المخزون مطلوب.");
+            .NotNull().When(c => !c.BranchId.HasValue).WithMessage("حساب المخزون مطلوب عند عدم تحديد فرع.")
+            .GreaterThan(0).When(c => c.InventoryAccountId.HasValue).WithMessage("حساب المخزون غير صالح.");
 
         RuleFor(c => c.TaxRate)
             .GreaterThanOrEqualTo(0).WithMessage("نسبة الضريبة لا يمكن أن تكون سالبة.");
@@ -79,13 +82,16 @@ public class UpdatePosConfigCommandValidator : AbstractValidator<UpdatePosConfig
             .GreaterThan(0).WithMessage("طريقة الدفع النقدية الافتراضية غير صالحة.");
 
         RuleFor(c => c.RevenueAccountId)
-            .GreaterThan(0).WithMessage("حساب الإيرادات مطلوب.");
+            .NotNull().When(c => !c.BranchId.HasValue).WithMessage("حساب الإيرادات مطلوب عند عدم تحديد فرع.")
+            .GreaterThan(0).When(c => c.RevenueAccountId.HasValue).WithMessage("حساب الإيرادات غير صالح.");
 
         RuleFor(c => c.CostOfGoodsAccountId)
-            .GreaterThan(0).WithMessage("حساب تكلفة البضاعة المباعة مطلوب.");
+            .NotNull().When(c => !c.BranchId.HasValue).WithMessage("حساب تكلفة البضاعة المباعة مطلوب عند عدم تحديد فرع.")
+            .GreaterThan(0).When(c => c.CostOfGoodsAccountId.HasValue).WithMessage("حساب تكلفة البضاعة المباعة غير صالح.");
 
         RuleFor(c => c.InventoryAccountId)
-            .GreaterThan(0).WithMessage("حساب المخزون مطلوب.");
+            .NotNull().When(c => !c.BranchId.HasValue).WithMessage("حساب المخزون مطلوب عند عدم تحديد فرع.")
+            .GreaterThan(0).When(c => c.InventoryAccountId.HasValue).WithMessage("حساب المخزون غير صالح.");
 
         RuleFor(c => c.TaxRate)
             .GreaterThanOrEqualTo(0).WithMessage("نسبة الضريبة لا يمكن أن تكون سالبة.");

@@ -130,6 +130,10 @@ else if (CurrentModule == "settings")
         </a>
     </AuthorizeView>
     <AuthorizeView Policy="Settings.View">
+        <a href="/settings/branches" class="erp-nav-item @IsActive("/settings/branches")">
+            <MudIcon Icon="@Icons.Material.Filled.Domain" class="nav-icon" Size="Size.Small" />
+            <span>تهيئة الفروع والمواقع</span>
+        </a>
         <a href="/settings/audit-log" class="erp-nav-item @IsActive("/settings/audit-log")">
             <MudIcon Icon="@Icons.Material.Filled.History" class="nav-icon" Size="Size.Small" />
             <span>سجل التدقيق</span>

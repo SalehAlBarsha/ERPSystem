@@ -3072,6 +3072,9 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Property<bool>("AllowNegativeInventory")
                         .HasColumnType("bit");
 
+                    b.Property<int?>("BranchId")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("CashDropThreshold")
                         .HasPrecision(18, 4)
                         .HasColumnType("decimal(18,4)");
@@ -3087,7 +3090,7 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Property<int?>("CostCenterId")
                         .HasColumnType("int");
 
-                    b.Property<int>("CostOfGoodsAccountId")
+                    b.Property<int?>("CostOfGoodsAccountId")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("CreatedAt")
@@ -3111,7 +3114,7 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Property<int?>("DiscountAccountId")
                         .HasColumnType("int");
 
-                    b.Property<int>("InventoryAccountId")
+                    b.Property<int?>("InventoryAccountId")
                         .HasColumnType("int");
 
                     b.Property<bool>("IsActive")
@@ -3153,7 +3156,7 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Property<bool>("RequireCustomerForCredit")
                         .HasColumnType("bit");
 
-                    b.Property<int>("RevenueAccountId")
+                    b.Property<int?>("RevenueAccountId")
                         .HasColumnType("int");
 
                     b.Property<int?>("SafeId")
@@ -3176,6 +3179,8 @@ namespace ERPSystem.Infrastructure.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BranchId");
 
                     b.HasIndex("CashPaymentMethodId");
 
@@ -4185,6 +4190,86 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.ToTable("SupplierQuotationLines");
                 });
 
+            modelBuilder.Entity("ERPSystem.Domain.System.Entities.Branch", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int?>("CostCenterId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CostOfGoodsAccountId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("CustomerReceivableAccountId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("DiscountAccountId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("InventoryAccountId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("NameAr")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("NameEn")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("RevenueAccountId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("TaxAccountId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.HasIndex("CostCenterId");
+
+                    b.HasIndex("CostOfGoodsAccountId");
+
+                    b.HasIndex("CustomerReceivableAccountId");
+
+                    b.HasIndex("DiscountAccountId");
+
+                    b.HasIndex("InventoryAccountId");
+
+                    b.HasIndex("RevenueAccountId");
+
+                    b.HasIndex("TaxAccountId");
+
+                    b.ToTable("Branches");
+                });
+
             modelBuilder.Entity("ERPSystem.Domain.System.Entities.SystemSetting", b =>
                 {
                     b.Property<int>("Id")
@@ -5112,6 +5197,11 @@ namespace ERPSystem.Infrastructure.Migrations
 
             modelBuilder.Entity("ERPSystem.Domain.POS.Entities.PosConfig", b =>
                 {
+                    b.HasOne("ERPSystem.Domain.System.Entities.Branch", "Branch")
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ERPSystem.Domain.POS.Entities.PaymentMethod", "CashPaymentMethod")
                         .WithMany()
                         .HasForeignKey("CashPaymentMethodId")
@@ -5126,8 +5216,7 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.HasOne("ERPSystem.Domain.Accounting.Entities.Account", "CostOfGoodsAccount")
                         .WithMany()
                         .HasForeignKey("CostOfGoodsAccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("ERPSystem.Domain.Accounting.Entities.Account", "CustomerReceivableAccount")
                         .WithMany()
@@ -5159,14 +5248,12 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.HasOne("ERPSystem.Domain.Accounting.Entities.Account", "InventoryAccount")
                         .WithMany()
                         .HasForeignKey("InventoryAccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("ERPSystem.Domain.Accounting.Entities.Account", "RevenueAccount")
                         .WithMany()
                         .HasForeignKey("RevenueAccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("ERPSystem.Domain.Accounting.Entities.Safe", "Safe")
                         .WithMany()
@@ -5177,6 +5264,8 @@ namespace ERPSystem.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("TaxAccountId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Branch");
 
                     b.Navigation("CashPaymentMethod");
 
@@ -5596,6 +5685,61 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Navigation("Item");
 
                     b.Navigation("SupplierQuotation");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.System.Entities.Branch", b =>
+                {
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.CostCenter", "CostCenter")
+                        .WithMany()
+                        .HasForeignKey("CostCenterId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.Account", "CostOfGoodsAccount")
+                        .WithMany()
+                        .HasForeignKey("CostOfGoodsAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.Account", "CustomerReceivableAccount")
+                        .WithMany()
+                        .HasForeignKey("CustomerReceivableAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.Account", "DiscountAccount")
+                        .WithMany()
+                        .HasForeignKey("DiscountAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.Account", "InventoryAccount")
+                        .WithMany()
+                        .HasForeignKey("InventoryAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.Account", "RevenueAccount")
+                        .WithMany()
+                        .HasForeignKey("RevenueAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.Account", "TaxAccount")
+                        .WithMany()
+                        .HasForeignKey("TaxAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("CostCenter");
+
+                    b.Navigation("CostOfGoodsAccount");
+
+                    b.Navigation("CustomerReceivableAccount");
+
+                    b.Navigation("DiscountAccount");
+
+                    b.Navigation("InventoryAccount");
+
+                    b.Navigation("RevenueAccount");
+
+                    b.Navigation("TaxAccount");
                 });
 
             modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.Account", b =>

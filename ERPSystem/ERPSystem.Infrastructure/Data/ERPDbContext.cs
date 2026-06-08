@@ -126,6 +126,7 @@ public class ERPDbContext : DbContext, IERPDbContext
     public DbSet<UserRefreshToken> UserRefreshTokens => Set<UserRefreshToken>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
+    public DbSet<Branch> Branches => Set<Branch>();
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {

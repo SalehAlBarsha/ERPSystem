@@ -22,6 +22,11 @@ public class PosConfigConfiguration : IEntityTypeConfiguration<PosConfig>
         builder.Property(e => e.ReceiptFooter).HasMaxLength(500);
         builder.Property(e => e.PrinterName).HasMaxLength(150);
 
+        builder.HasOne(e => e.Branch)
+               .WithMany()
+               .HasForeignKey(e => e.BranchId)
+               .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasOne(e => e.DefaultWarehouse)
                .WithMany()
                .HasForeignKey(e => e.DefaultWarehouseId)

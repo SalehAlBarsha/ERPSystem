@@ -2,6 +2,7 @@ using ERPSystem.Domain.Common;
 using ERPSystem.Domain.Inventory.Entities;
 using ERPSystem.Domain.Accounting.Entities;
 using ERPSystem.Domain.POS.Enums;
+using ERPSystem.Domain.System.Entities;
 
 namespace ERPSystem.Domain.POS.Entities;
 
@@ -12,6 +13,10 @@ public class PosConfig : AuditableEntity
     public string? NameEn { get; set; }
     public bool IsActive { get; set; } = true;
     public bool IsMaster { get; set; }              // نقطة البيع الماستر
+
+    // الفرع المرتبط
+    public int? BranchId { get; set; }
+    public Branch? Branch { get; set; }
 
     // المستودع والموقع
     public int DefaultWarehouseId { get; set; }     // المستودع الافتراضي
@@ -24,13 +29,13 @@ public class PosConfig : AuditableEntity
     public int CashPaymentMethodId { get; set; }       // طريقة الدفع النقدي الافتراضية
     public PaymentMethod CashPaymentMethod { get; set; } = null!;
 
-    // الحسابات المحاسبية
-    public int RevenueAccountId { get; set; }          // حساب إيرادات المبيعات
-    public Account RevenueAccount { get; set; } = null!;
-    public int CostOfGoodsAccountId { get; set; }      // حساب تكلفة البضاعة المباعة
-    public Account CostOfGoodsAccount { get; set; } = null!;
-    public int InventoryAccountId { get; set; }         // حساب المخزون
-    public Account InventoryAccount { get; set; } = null!;
+    // الحسابات المحاسبية (اصبحت nullable لانها تورث من الفرع اختياريا)
+    public int? RevenueAccountId { get; set; }          // حساب إيرادات المبيعات
+    public Account? RevenueAccount { get; set; }
+    public int? CostOfGoodsAccountId { get; set; }      // حساب تكلفة البضاعة المباعة
+    public Account? CostOfGoodsAccount { get; set; }
+    public int? InventoryAccountId { get; set; }         // حساب المخزون
+    public Account? InventoryAccount { get; set; }
     public int? TaxAccountId { get; set; }              // حساب الضريبة
     public Account? TaxAccount { get; set; }
     public int? DiscountAccountId { get; set; }         // حساب الخصومات

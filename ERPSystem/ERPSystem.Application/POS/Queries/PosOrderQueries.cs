@@ -33,6 +33,8 @@ public class GetOrderDetailsQueryHandler : IRequestHandler<GetOrderDetailsQuery,
     {
         var query = _context.PosOrders
             .Include(o => o.Session).ThenInclude(s => s.OpenedByUser)
+            .Include(o => o.Session).ThenInclude(s => s.PosConfig).ThenInclude(c => c.Branch)
+            .Include(o => o.Session).ThenInclude(s => s.PosConfig).ThenInclude(c => c.DefaultWarehouse)
             .Include(o => o.Customer)
             .Include(o => o.OriginalOrder)
             .Include(o => o.Lines).ThenInclude(l => l.Item)
@@ -73,6 +75,8 @@ public class GetSessionOrdersQueryHandler : IRequestHandler<GetSessionOrdersQuer
     {
         var orders = await _context.PosOrders
             .Include(o => o.Session).ThenInclude(s => s.OpenedByUser)
+            .Include(o => o.Session).ThenInclude(s => s.PosConfig).ThenInclude(c => c.Branch)
+            .Include(o => o.Session).ThenInclude(s => s.PosConfig).ThenInclude(c => c.DefaultWarehouse)
             .Include(o => o.Customer)
             .Include(o => o.OriginalOrder)
             .Include(o => o.Lines).ThenInclude(l => l.Item)
@@ -112,6 +116,7 @@ public class SearchOrdersQueryHandler : IRequestHandler<SearchOrdersQuery, List<
         var query = _context.PosOrders
             .Include(o => o.Session).ThenInclude(s => s.OpenedByUser)
             .Include(o => o.Session).ThenInclude(s => s.PosConfig).ThenInclude(c => c.DefaultWarehouse)
+            .Include(o => o.Session).ThenInclude(s => s.PosConfig).ThenInclude(c => c.Branch)
             .Include(o => o.Customer)
             .Include(o => o.OriginalOrder)
             .Include(o => o.Lines).ThenInclude(l => l.Item)

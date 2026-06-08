@@ -223,15 +223,16 @@ internal static class PosQueriesHelper
             .Select(p => new { p.Id, p.NameAr })
             .FirstOrDefaultAsync(cancellationToken);
 
-        var revAcc = await context.Accounts.Where(a => a.Id == config.RevenueAccountId).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken);
-        var cogsAcc = await context.Accounts.Where(a => a.Id == config.CostOfGoodsAccountId).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken);
-        var invAcc = await context.Accounts.Where(a => a.Id == config.InventoryAccountId).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken);
+        var revAcc = config.RevenueAccountId.HasValue ? await context.Accounts.Where(a => a.Id == config.RevenueAccountId.Value).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken) : null;
+        var cogsAcc = config.CostOfGoodsAccountId.HasValue ? await context.Accounts.Where(a => a.Id == config.CostOfGoodsAccountId.Value).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken) : null;
+        var invAcc = config.InventoryAccountId.HasValue ? await context.Accounts.Where(a => a.Id == config.InventoryAccountId.Value).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken) : null;
         var taxAcc = config.TaxAccountId.HasValue ? await context.Accounts.Where(a => a.Id == config.TaxAccountId.Value).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken) : null;
         var discAcc = config.DiscountAccountId.HasValue ? await context.Accounts.Where(a => a.Id == config.DiscountAccountId.Value).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken) : null;
         var recAcc = config.CustomerReceivableAccountId.HasValue ? await context.Accounts.Where(a => a.Id == config.CustomerReceivableAccountId.Value).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken) : null;
         var custName = config.DefaultCustomerId.HasValue ? await context.Customers.Where(c => c.Id == config.DefaultCustomerId.Value).Select(c => c.NameAr).FirstOrDefaultAsync(cancellationToken) : null;
         var safeName = config.SafeId.HasValue ? await context.Safes.Where(s => s.Id == config.SafeId.Value).Select(s => s.NameAr).FirstOrDefaultAsync(cancellationToken) : null;
         var ccName = config.CostCenterId.HasValue ? await context.CostCenters.Where(c => c.Id == config.CostCenterId.Value).Select(c => c.NameAr).FirstOrDefaultAsync(cancellationToken) : null;
+        var branchName = config.BranchId.HasValue ? await context.Branches.Where(b => b.Id == config.BranchId.Value).Select(b => b.NameAr).FirstOrDefaultAsync(cancellationToken) : null;
 
         var dto = new PosConfigDto
         {
@@ -241,6 +242,8 @@ internal static class PosQueriesHelper
             NameEn = config.NameEn,
             IsActive = config.IsActive,
             IsMaster = config.IsMaster,
+            BranchId = config.BranchId,
+            BranchName = branchName,
             DefaultWarehouseId = config.DefaultWarehouseId,
             DefaultWarehouseName = whNames?.NameAr ?? string.Empty,
             AllowMultipleWarehouses = config.AllowMultipleWarehouses,

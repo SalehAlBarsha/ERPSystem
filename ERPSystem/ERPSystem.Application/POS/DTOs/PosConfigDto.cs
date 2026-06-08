@@ -12,6 +12,10 @@ public class PosConfigDto
     public bool IsActive { get; set; }
     public bool IsMaster { get; set; }
 
+    // الفرع
+    public int? BranchId { get; set; }
+    public string? BranchName { get; set; }
+
     // المستودع والموقع
     public int DefaultWarehouseId { get; set; }
     public string DefaultWarehouseName { get; set; } = string.Empty;
@@ -24,11 +28,11 @@ public class PosConfigDto
     public string CashPaymentMethodName { get; set; } = string.Empty;
 
     // الحسابات
-    public int RevenueAccountId { get; set; }
+    public int? RevenueAccountId { get; set; }
     public string RevenueAccountName { get; set; } = string.Empty;
-    public int CostOfGoodsAccountId { get; set; }
+    public int? CostOfGoodsAccountId { get; set; }
     public string CostOfGoodsAccountName { get; set; } = string.Empty;
-    public int InventoryAccountId { get; set; }
+    public int? InventoryAccountId { get; set; }
     public string InventoryAccountName { get; set; } = string.Empty;
     public int? TaxAccountId { get; set; }
     public string? TaxAccountName { get; set; }

@@ -46,6 +46,7 @@ public interface IERPDbContext
     DbSet<UserRefreshToken> UserRefreshTokens { get; }
     DbSet<AuditLog> AuditLogs { get; }
     DbSet<SystemSetting> SystemSettings { get; }
+    DbSet<Branch> Branches { get; }
     
     // HR Phase 2 DbSets
     DbSet<LeaveRequest> LeaveRequests { get; }

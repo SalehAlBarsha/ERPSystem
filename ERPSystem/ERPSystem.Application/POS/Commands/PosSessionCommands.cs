@@ -155,6 +155,7 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
         {
         var session = await _context.PosSessions
             .Include(s => s.PosConfig).ThenInclude(pc => pc.Safe)
+            .Include(s => s.PosConfig).ThenInclude(pc => pc.Branch)
             .Include(s => s.PosConfig).ThenInclude(pc => pc.PaymentMethods).ThenInclude(pm => pm.Bank)
             .Include(s => s.Orders).ThenInclude(o => o.Payments).ThenInclude(p => p.PaymentMethod)
             .Include(s => s.Orders).ThenInclude(o => o.Lines)
@@ -167,6 +168,34 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
         session.ClosedByUserId = request.ClosedByUserId;
         session.Status = PosSessionStatus.HardClosed;
         session.UpdatedAt = DateTime.UtcNow;
+
+        // تحديد التوجيهات المحاسبية ومركز التكلفة (من الفرع أو من نقطة البيع)
+        var revenueAccountId = session.PosConfig.Branch?.RevenueAccountId 
+            ?? session.PosConfig.RevenueAccountId 
+            ?? throw new Exception("حساب إيرادات المبيعات غير معرف في الفرع أو إعدادات نقطة البيع.");
+
+        var costOfGoodsAccountId = session.PosConfig.Branch?.CostOfGoodsAccountId 
+            ?? session.PosConfig.CostOfGoodsAccountId 
+            ?? throw new Exception("حساب تكلفة البضاعة المباعة غير معرف في الفرع أو إعدادات نقطة البيع.");
+
+        var inventoryAccountId = session.PosConfig.Branch?.InventoryAccountId 
+            ?? session.PosConfig.InventoryAccountId 
+            ?? throw new Exception("حساب المخزون غير معرف في الفرع أو إعدادات نقطة البيع.");
+
+        var discountAccountId = session.PosConfig.Branch?.DiscountAccountId 
+            ?? session.PosConfig.DiscountAccountId 
+            ?? throw new Exception("حساب الخصم غير معرف في الفرع أو إعدادات نقطة البيع.");
+
+        var taxAccountId = session.PosConfig.Branch?.TaxAccountId 
+            ?? session.PosConfig.TaxAccountId 
+            ?? throw new Exception("حساب الضريبة غير معرف في الفرع أو إعدادات نقطة البيع.");
+
+        var receivableAccountId = session.PosConfig.Branch?.CustomerReceivableAccountId 
+            ?? session.PosConfig.CustomerReceivableAccountId 
+            ?? throw new Exception("حساب ذمم العملاء غير معرف في الفرع أو إعدادات نقطة البيع.");
+
+        var costCenterId = session.PosConfig.Branch?.CostCenterId 
+            ?? session.PosConfig.CostCenterId;
 
         // ==========================================
         // 1. توليد القيد المحاسبي المجمع للوردية
@@ -297,8 +326,6 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
         }
 
         // 2. حساب ذمم العملاء لكل عميل بشكل منفصل لربط القيود الفرعية
-        var receivableAccountId = session.PosConfig.CustomerReceivableAccountId 
-            ?? throw new Exception("حساب ذمم العملاء غير معرف في إعدادات نقطة البيع.");
 
         var creditSalesByCustomer = salesOrders
             .Where(o => o.Type == PosOrderType.CreditSale && o.CustomerId.HasValue)
@@ -342,7 +369,7 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
                     BaseDebitAmount = netCustReceivables > 0 ? netCustReceivables : 0m,
                     BaseCreditAmount = netCustReceivables < 0 ? Math.Abs(netCustReceivables) : 0m,
                     Description = $"مبيعات آجلة/تحصيلات الوردية {session.SessionNumber} - العميل: {customerName}",
-                    CostCenterId = session.PosConfig.CostCenterId,
+                    CostCenterId = costCenterId,
                     LineOrder = lineOrder++
                 });
             }
@@ -351,8 +378,6 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
         // 3. حساب الخصومات الممنوحة (المدين بالخصم الصافي)
         if (netDiscount != 0)
         {
-            var discountAccountId = session.PosConfig.DiscountAccountId 
-                ?? throw new Exception("حساب الخصومات غير معرف في إعدادات نقطة البيع.");
             journalEntry.Lines.Add(new JournalEntryLine
             {
                 AccountId = discountAccountId,
@@ -361,7 +386,7 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
                 BaseDebitAmount = netDiscount > 0 ? netDiscount : 0m,
                 BaseCreditAmount = netDiscount < 0 ? Math.Abs(netDiscount) : 0m,
                 Description = $"صافي الخصومات الممنوحة الوردية {session.SessionNumber}",
-                CostCenterId = session.PosConfig.CostCenterId,
+                CostCenterId = costCenterId,
                 LineOrder = lineOrder++
             });
         }
@@ -372,13 +397,13 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
         {
             journalEntry.Lines.Add(new JournalEntryLine
             {
-                AccountId = session.PosConfig.RevenueAccountId,
+                AccountId = revenueAccountId,
                 DebitAmount = netRevenue < 0 ? Math.Abs(netRevenue) : 0m,
                 CreditAmount = netRevenue > 0 ? netRevenue : 0m,
                 BaseDebitAmount = netRevenue < 0 ? Math.Abs(netRevenue) : 0m,
                 BaseCreditAmount = netRevenue > 0 ? netRevenue : 0m,
                 Description = $"صافي إيرادات مبيعات الوردية {session.SessionNumber}",
-                CostCenterId = session.PosConfig.CostCenterId,
+                CostCenterId = costCenterId,
                 LineOrder = lineOrder++
             });
         }
@@ -386,8 +411,6 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
         // 5. حساب الضريبة
         if (netTax != 0)
         {
-            var taxAccountId = session.PosConfig.TaxAccountId 
-                ?? throw new Exception("حساب الضريبة غير معرف في إعدادات نقطة البيع.");
             journalEntry.Lines.Add(new JournalEntryLine
             {
                 AccountId = taxAccountId,
@@ -396,7 +419,7 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
                 BaseDebitAmount = netTax < 0 ? Math.Abs(netTax) : 0m,
                 BaseCreditAmount = netTax > 0 ? netTax : 0m,
                 Description = $"صافي ضريبة مبيعات الوردية {session.SessionNumber}",
-                CostCenterId = session.PosConfig.CostCenterId,
+                CostCenterId = costCenterId,
                 LineOrder = lineOrder++
             });
         }
@@ -409,7 +432,7 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
         {
             // إذا وجد فرق طفيف جداً بسبب التقريب العشري، نقوم بتعديل طفيف على الإيرادات
             var diff = jeTotalDebit - jeTotalCredit;
-            var revLine = journalEntry.Lines.FirstOrDefault(l => l.AccountId == session.PosConfig.RevenueAccountId);
+            var revLine = journalEntry.Lines.FirstOrDefault(l => l.AccountId == revenueAccountId);
             if (revLine != null)
             {
                 if (revLine.CreditAmount > 0) revLine.CreditAmount += diff;
@@ -452,26 +475,26 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
             // مدين: حساب تكلفة البضاعة المباعة (COGS)
             cogsJournalEntry.Lines.Add(new JournalEntryLine
             {
-                AccountId = session.PosConfig.CostOfGoodsAccountId,
+                AccountId = costOfGoodsAccountId,
                 DebitAmount = netCOGS > 0 ? netCOGS : 0m,
                 CreditAmount = netCOGS < 0 ? Math.Abs(netCOGS) : 0m,
                 BaseDebitAmount = netCOGS > 0 ? netCOGS : 0m,
                 BaseCreditAmount = netCOGS < 0 ? Math.Abs(netCOGS) : 0m,
                 Description = $"تكلفة مبيعات الوردية {session.SessionNumber}",
-                CostCenterId = session.PosConfig.CostCenterId,
+                CostCenterId = costCenterId,
                 LineOrder = 1
             });
 
             // دائن: حساب المخزون
             cogsJournalEntry.Lines.Add(new JournalEntryLine
             {
-                AccountId = session.PosConfig.InventoryAccountId,
+                AccountId = inventoryAccountId,
                 DebitAmount = netCOGS < 0 ? Math.Abs(netCOGS) : 0m,
                 CreditAmount = netCOGS > 0 ? netCOGS : 0m,
                 BaseDebitAmount = netCOGS < 0 ? Math.Abs(netCOGS) : 0m,
                 BaseCreditAmount = netCOGS > 0 ? netCOGS : 0m,
                 Description = $"مخزون مبيعات الوردية {session.SessionNumber}",
-                CostCenterId = session.PosConfig.CostCenterId,
+                CostCenterId = costCenterId,
                 LineOrder = 2
             });
 

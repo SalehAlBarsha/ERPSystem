@@ -1,0 +1,462 @@
+@page "/settings/branches"
+@attribute [Authorize(Policy = "Settings.View")]
+@using ERPSystem.Application.System.Commands;
+@using ERPSystem.Application.System.Queries;
+@using ERPSystem.Application.System.DTOs;
+@using ERPSystem.Application.Accounting.CostCenters;
+@inject PosApiService PosApiService
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <div class="d-flex justify-space-between align-center mb-4">
+        <div>
+            <MudText Typo="Typo.h5" Class="fw-bold text-primary">تهيئة الفروع والمواقع المحاسبية</MudText>
+            <MudText Typo="Typo.body2" Class="text-secondary">إدارة الفروع وربطها بمراكز التكلفة والتوجيهات المحاسبية الموحدة لنقاط البيع</MudText>
+        </div>
+        <AuthorizeView Policy="Settings.Edit" Context="authContext">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
+                إضافة فرع جديد
+            </MudButton>
+        </AuthorizeView>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="d-flex justify-center my-8">
+            <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+        </div>
+    }
+    else
+    {
+        <MudTable Items="@branches" Dense="true" Hover="true" Bordered="true" Striped="true" Elevation="1">
+            <HeaderContent>
+                <MudTh Style="width: 100px;">الكود</MudTh>
+                <MudTh>اسم الفرع (عربي)</MudTh>
+                <MudTh>الاسم الإنجليزي</MudTh>
+                <MudTh>مركز التكلفة</MudTh>
+                <MudTh>حساب الإيرادات</MudTh>
+                <MudTh>حساب التكلفة</MudTh>
+                <MudTh>حساب المخزون</MudTh>
+                <MudTh Style="width: 100px; text-align: center;">الحالة</MudTh>
+                <MudTh Style="width: 120px; text-align: center;">الإجراءات</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="الكود">@context.Code</MudTd>
+                <MudTd DataLabel="اسم الفرع">@context.NameAr</MudTd>
+                <MudTd DataLabel="الاسم الإنجليزي">@context.NameEn</MudTd>
+                <MudTd DataLabel="مركز التكلفة">@(context.CostCenterName ?? "غير مرتبط")</MudTd>
+                <MudTd DataLabel="حساب الإيرادات">@context.RevenueAccountName</MudTd>
+                <MudTd DataLabel="حساب التكلفة">@context.CostOfGoodsAccountName</MudTd>
+                <MudTd DataLabel="حساب المخزون">@context.InventoryAccountName</MudTd>
+                <MudTd DataLabel="الحالة" Style="text-align: center;">
+                    @if (context.IsActive)
+                    {
+                        <MudChip T="string" Color="Color.Success" Size="Size.Small">نشط</MudChip>
+                    }
+                    else
+                    {
+                        <MudChip T="string" Color="Color.Default" Size="Size.Small">غير نشط</MudChip>
+                    }
+                </MudTd>
+                <MudTd DataLabel="الإجراءات" Style="text-align: center;">
+                    <AuthorizeView Policy="Settings.Edit" Context="authContext">
+                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditDialog(context))" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteBranch(context))" />
+                    </AuthorizeView>
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Align="Align.Center" Class="pa-4 text-secondary">لا توجد فروع معرفة بعد. اضغط على "إضافة فرع جديد" للبدء.</MudText>
+            </NoRecordsContent>
+        </MudTable>
+    }
+</MudContainer>
+
+<MudDialog @bind-Visible="isDialogOpen" Options="dialogOptions">
+    <TitleContent>
+        <div class="d-flex align-center justify-space-between w-100">
+            <MudText Typo="Typo.h6" Class="fw-bold text-primary">@(isEditing ? "تعديل الفرع" : "إضافة فرع جديد")</MudText>
+            <MudIconButton Icon="@Icons.Material.Filled.Close" Color="Color.Default" OnClick="CloseDialog" Size="Size.Medium" />
+        </div>
+    </TitleContent>
+    <DialogContent>
+        <MudGrid>
+            <!-- البيانات الأساسية -->
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="formModel.Code" Label="كود الفرع" Required="true" Variant="Variant.Outlined" Placeholder="مثال: BR-001" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="formModel.NameAr" Label="اسم الفرع (عربي)" Required="true" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="formModel.NameEn" Label="اسم الفرع (إنجليزي)" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12" md="6" Class="d-flex align-center">
+                <MudSwitch @bind-Value="formModel.IsActive" Label="الفرع نشط" Color="Color.Primary" />
+            </MudItem>
+
+            <MudItem xs="12">
+                <MudDivider Class="my-2" />
+                <MudText Typo="Typo.subtitle2" Color="Color.Primary" Class="fw-bold mb-2">التوجيهات المحاسبية ومركز التكلفة</MudText>
+            </MudItem>
+
+            <!-- مركز التكلفة -->
+            <MudItem xs="12" md="6">
+                <MudAutocomplete T="CostCenterDto"
+                                 Value="@(costCenters.FirstOrDefault(cc => cc.Id == formModel.CostCenterId))"
+                                 ValueChanged="@(cc => formModel.CostCenterId = cc?.Id)"
+                                 SearchFunc="@SearchCostCenters"
+                                 ToStringFunc="@(cc => cc == null ? string.Empty : $"{cc.Code} - {cc.NameAr}")"
+                                 Label="مركز التكلفة التابع للفرع"
+                                 Variant="Variant.Outlined"
+                                 ResetValueOnEmptyText="true"
+                                 CoerceText="true"
+                                 CoerceValue="true" />
+            </MudItem>
+
+            <!-- حساب الإيرادات -->
+            <MudItem xs="12" md="6">
+                <MudAutocomplete T="AccountDto"
+                                 Value="@(accounts.FirstOrDefault(a => a.Id == formModel.RevenueAccountId))"
+                                 ValueChanged="@(a => formModel.RevenueAccountId = a?.Id ?? 0)"
+                                 SearchFunc="@SearchAccounts"
+                                 ToStringFunc="@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                 Label="حساب المبيعات / الإيرادات"
+                                 Required="true"
+                                 Variant="Variant.Outlined"
+                                 ResetValueOnEmptyText="true"
+                                 CoerceText="true"
+                                 CoerceValue="true" />
+            </MudItem>
+
+            <!-- حساب تكلفة البضاعة المباعة -->
+            <MudItem xs="12" md="6">
+                <MudAutocomplete T="AccountDto"
+                                 Value="@(accounts.FirstOrDefault(a => a.Id == formModel.CostOfGoodsAccountId))"
+                                 ValueChanged="@(a => formModel.CostOfGoodsAccountId = a?.Id ?? 0)"
+                                 SearchFunc="@SearchAccounts"
+                                 ToStringFunc="@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                 Label="حساب تكلفة البضاعة المباعة"
+                                 Required="true"
+                                 Variant="Variant.Outlined"
+                                 ResetValueOnEmptyText="true"
+                                 CoerceText="true"
+                                 CoerceValue="true" />
+            </MudItem>
+
+            <!-- حساب المخزون -->
+            <MudItem xs="12" md="6">
+                <MudAutocomplete T="AccountDto"
+                                 Value="@(accounts.FirstOrDefault(a => a.Id == formModel.InventoryAccountId))"
+                                 ValueChanged="@(a => formModel.InventoryAccountId = a?.Id ?? 0)"
+                                 SearchFunc="@SearchAccounts"
+                                 ToStringFunc="@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                 Label="حساب المخزون الافتراضي"
+                                 Required="true"
+                                 Variant="Variant.Outlined"
+                                 ResetValueOnEmptyText="true"
+                                 CoerceText="true"
+                                 CoerceValue="true" />
+            </MudItem>
+
+            <!-- حساب الضريبة -->
+            <MudItem xs="12" md="6">
+                <MudAutocomplete T="AccountDto"
+                                 Value="@(accounts.FirstOrDefault(a => a.Id == formModel.TaxAccountId))"
+                                 ValueChanged="@(a => formModel.TaxAccountId = a?.Id)"
+                                 SearchFunc="@SearchAccounts"
+                                 ToStringFunc="@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                 Label="حساب ضريبة المبيعات (اختياري)"
+                                 Variant="Variant.Outlined"
+                                 ResetValueOnEmptyText="true"
+                                 CoerceText="true"
+                                 CoerceValue="true" />
+            </MudItem>
+
+            <!-- حساب الخصومات -->
+            <MudItem xs="12" md="6">
+                <MudAutocomplete T="AccountDto"
+                                 Value="@(accounts.FirstOrDefault(a => a.Id == formModel.DiscountAccountId))"
+                                 ValueChanged="@(a => formModel.DiscountAccountId = a?.Id)"
+                                 SearchFunc="@SearchAccounts"
+                                 ToStringFunc="@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                 Label="حساب الخصومات الممنوحة (اختياري)"
+                                 Variant="Variant.Outlined"
+                                 ResetValueOnEmptyText="true"
+                                 CoerceText="true"
+                                 CoerceValue="true" />
+            </MudItem>
+
+            <!-- حساب ذمم العملاء -->
+            <MudItem xs="12" md="6">
+                <MudAutocomplete T="AccountDto"
+                                 Value="@(accounts.FirstOrDefault(a => a.Id == formModel.CustomerReceivableAccountId))"
+                                 ValueChanged="@(a => formModel.CustomerReceivableAccountId = a?.Id)"
+                                 SearchFunc="@SearchAccounts"
+                                 ToStringFunc="@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                 Label="حساب ذمم العملاء (اختياري)"
+                                 Variant="Variant.Outlined"
+                                 ResetValueOnEmptyText="true"
+                                 CoerceText="true"
+                                 CoerceValue="true" />
+            </MudItem>
+        </MudGrid>
+
+        <div class="d-flex justify-end mt-6 gap-2">
+            <MudButton OnClick="CloseDialog" Variant="Variant.Text">إلغاء</MudButton>
+            <MudButton OnClick="SaveBranch" Variant="Variant.Filled" Color="Color.Primary" Disabled="isSaving">
+                @if (isSaving)
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" />
+                    <span>جاري الحفظ...</span>
+                }
+                else
+                {
+                    <span>حفظ</span>
+                }
+            </MudButton>
+        </div>
+    </DialogContent>
+</MudDialog>
+
+@code {
+    private bool isLoading = true;
+    private bool isSaving = false;
+    private List<BranchDto> branches = new();
+    private List<AccountDto> accounts = new();
+    private List<CostCenterDto> costCenters = new();
+
+    private bool isDialogOpen = false;
+    private bool isEditing = false;
+    private BranchFormModel formModel = new();
+    private DialogOptions dialogOptions = new() { MaxWidth = MaxWidth.Medium, FullWidth = true };
+
+    private class BranchFormModel
+    {
+        public int Id { get; set; }
+        public string Code { get; set; } = string.Empty;
+        public string NameAr { get; set; } = string.Empty;
+        public string? NameEn { get; set; }
+        public bool IsActive { get; set; } = true;
+        public int? CostCenterId { get; set; }
+        public int RevenueAccountId { get; set; }
+        public int CostOfGoodsAccountId { get; set; }
+        public int InventoryAccountId { get; set; }
+        public int? TaxAccountId { get; set; }
+        public int? DiscountAccountId { get; set; }
+        public int? CustomerReceivableAccountId { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        try
+        {
+            branches = await PosApiService.GetBranchesAsync(onlyActive: false);
+
+            var accountsResult = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts");
+            if (accountsResult != null) accounts = accountsResult;
+
+            var ccResult = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters");
+            if (ccResult != null) costCenters = ccResult;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+            Snackbar.Add("حدث خطأ أثناء تحميل البيانات", Severity.Error);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private Task<IEnumerable<AccountDto>> SearchAccounts(string value, CancellationToken token)
+    {
+        if (string.IsNullOrEmpty(value))
+            return Task.FromResult(accounts.Where(a => !a.IsSummary));
+
+        return Task.FromResult(accounts.Where(a =>
+            !a.IsSummary &&
+            (a.AccountCode.Contains(value, StringComparison.OrdinalIgnoreCase) ||
+             a.AccountNameAr.Contains(value, StringComparison.OrdinalIgnoreCase))));
+    }
+
+    private Task<IEnumerable<CostCenterDto>> SearchCostCenters(string value, CancellationToken token)
+    {
+        if (string.IsNullOrEmpty(value))
+            return Task.FromResult(costCenters.Where(cc => cc.IsActive));
+
+        return Task.FromResult(costCenters.Where(cc =>
+            cc.IsActive &&
+            (cc.Code.Contains(value, StringComparison.OrdinalIgnoreCase) ||
+             cc.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase))));
+    }
+
+    private void OpenCreateDialog()
+    {
+        isEditing = false;
+        formModel = new BranchFormModel();
+        isDialogOpen = true;
+    }
+
+    private void OpenEditDialog(BranchDto dto)
+    {
+        isEditing = true;
+        formModel = new BranchFormModel
+        {
+            Id = dto.Id,
+            Code = dto.Code,
+            NameAr = dto.NameAr,
+            NameEn = dto.NameEn,
+            IsActive = dto.IsActive,
+            CostCenterId = dto.CostCenterId,
+            RevenueAccountId = dto.RevenueAccountId,
+            CostOfGoodsAccountId = dto.CostOfGoodsAccountId,
+            InventoryAccountId = dto.InventoryAccountId,
+            TaxAccountId = dto.TaxAccountId,
+            DiscountAccountId = dto.DiscountAccountId,
+            CustomerReceivableAccountId = dto.CustomerReceivableAccountId
+        };
+        isDialogOpen = true;
+    }
+
+    private void CloseDialog()
+    {
+        isDialogOpen = false;
+    }
+
+    private async Task SaveBranch()
+    {
+        // التحقق من المدخلات
+        if (string.IsNullOrWhiteSpace(formModel.Code))
+        {
+            Snackbar.Add("كود الفرع مطلوب", Severity.Warning);
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(formModel.NameAr))
+        {
+            Snackbar.Add("اسم الفرع مطلوب", Severity.Warning);
+            return;
+        }
+        if (formModel.RevenueAccountId <= 0)
+        {
+            Snackbar.Add("حساب الإيرادات مطلوب", Severity.Warning);
+            return;
+        }
+        if (formModel.CostOfGoodsAccountId <= 0)
+        {
+            Snackbar.Add("حساب تكلفة البضاعة مطلوب", Severity.Warning);
+            return;
+        }
+        if (formModel.InventoryAccountId <= 0)
+        {
+            Snackbar.Add("حساب المخزون مطلوب", Severity.Warning);
+            return;
+        }
+
+        isSaving = true;
+        try
+        {
+            if (isEditing)
+            {
+                var command = new UpdateBranchCommand
+                {
+                    Id = formModel.Id,
+                    Code = formModel.Code,
+                    NameAr = formModel.NameAr,
+                    NameEn = formModel.NameEn,
+                    IsActive = formModel.IsActive,
+                    CostCenterId = formModel.CostCenterId,
+                    RevenueAccountId = formModel.RevenueAccountId,
+                    CostOfGoodsAccountId = formModel.CostOfGoodsAccountId,
+                    InventoryAccountId = formModel.InventoryAccountId,
+                    TaxAccountId = formModel.TaxAccountId,
+                    DiscountAccountId = formModel.DiscountAccountId,
+                    CustomerReceivableAccountId = formModel.CustomerReceivableAccountId
+                };
+
+                var success = await PosApiService.UpdateBranchAsync(formModel.Id, command);
+                if (success)
+                {
+                    Snackbar.Add("تم تعديل بيانات الفرع بنجاح", Severity.Success);
+                    await LoadData();
+                    CloseDialog();
+                }
+                else
+                {
+                    Snackbar.Add("حدث خطأ أثناء تعديل بيانات الفرع", Severity.Error);
+                }
+            }
+            else
+            {
+                var command = new CreateBranchCommand
+                {
+                    Code = formModel.Code,
+                    NameAr = formModel.NameAr,
+                    NameEn = formModel.NameEn,
+                    IsActive = formModel.IsActive,
+                    CostCenterId = formModel.CostCenterId,
+                    RevenueAccountId = formModel.RevenueAccountId,
+                    CostOfGoodsAccountId = formModel.CostOfGoodsAccountId,
+                    InventoryAccountId = formModel.InventoryAccountId,
+                    TaxAccountId = formModel.TaxAccountId,
+                    DiscountAccountId = formModel.DiscountAccountId,
+                    CustomerReceivableAccountId = formModel.CustomerReceivableAccountId
+                };
+
+                var id = await PosApiService.CreateBranchAsync(command);
+                if (id > 0)
+                {
+                    Snackbar.Add("تم إضافة الفرع بنجاح", Severity.Success);
+                    await LoadData();
+                    CloseDialog();
+                }
+                else
+                {
+                    Snackbar.Add("حدث خطأ أثناء إضافة الفرع", Severity.Error);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task DeleteBranch(BranchDto dto)
+    {
+        bool confirmed = await JS.InvokeAsync<bool>("confirm", $"هل أنت متأكد من حذف الفرع '{dto.NameAr}'؟");
+        if (confirmed)
+        {
+            try
+            {
+                var success = await PosApiService.DeleteBranchAsync(dto.Id);
+                if (success)
+                {
+                    Snackbar.Add("تم حذف الفرع بنجاح", Severity.Success);
+                    await LoadData();
+                }
+                else
+                {
+                    Snackbar.Add("فشل في حذف الفرع. قد يكون مرتبطاً بسجلات أخرى في النظام.", Severity.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+            }
+        }
+    }
+}

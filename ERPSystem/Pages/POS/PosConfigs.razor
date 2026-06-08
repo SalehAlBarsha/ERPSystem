@@ -3,6 +3,7 @@
 @inject ERPSystem.Services.PosApiService ApiService
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
+@using ERPSystem.Application.System.DTOs
 
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-6 font-cairo" Style="direction: rtl;">
     <div class="d-flex align-center justify-between mb-4">
@@ -79,14 +80,23 @@
                 <!-- تبويب المعلومات الأساسية -->
                 <MudTabPanel Text="البيانات الأساسية" Icon="@Icons.Material.Filled.Info" Class="font-cairo">
                     <MudGrid>
-                        <MudItem xs="4">
+                        <MudItem xs="3">
                             <MudTextField @bind-Value="_editModel.Code" Label="كود نقطة البيع" Required="true" RequiredError="الكود مطلوب" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo" />
                         </MudItem>
-                        <MudItem xs="4">
+                        <MudItem xs="3">
                             <MudTextField @bind-Value="_editModel.NameAr" Label="الاسم العربي" Required="true" RequiredError="الاسم العربي مطلوب" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo" />
                         </MudItem>
-                        <MudItem xs="4">
+                        <MudItem xs="3">
                             <MudTextField @bind-Value="_editModel.NameEn" Label="الاسم الإنجليزي" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo" />
+                        </MudItem>
+                        <MudItem xs="3">
+                            <MudSelect T="int?" @bind-Value="_editModel.BranchId" Label="الفرع المحاسبي" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
+                                <MudSelectItem T="int?" Value="null">-- بدون فرع (فردي) --</MudSelectItem>
+                                @foreach (var b in _branches)
+                                {
+                                    <MudSelectItem T="int?" Value="(int?)b.Id">@b.NameAr</MudSelectItem>
+                                }
+                            </MudSelect>
                         </MudItem>
                         <MudItem xs="6">
                             <MudSelect @bind-Value="_editModel.DefaultWarehouseId" Label="المستودع الافتراضي للصرف" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
@@ -148,56 +158,67 @@
                 <!-- تبويب التوجيه المالي -->
                 <MudTabPanel Text="التوجيه المالي والمحاسبي" Icon="@Icons.Material.Filled.AccountBalance" Class="font-cairo">
                     <MudGrid>
+                        @if (_editModel.BranchId.HasValue)
+                        {
+                            <MudItem xs="12">
+                                <MudAlert Severity="Severity.Info" Dense="true" Class="font-cairo mb-2">
+                                    تم اختيار فرع لنقطة البيع. التوجيهات المحاسبية ومراكز التكلفة موروثة تلقائياً من إعدادات الفرع [ @GetBranchName(_editModel.BranchId) ].
+                                </MudAlert>
+                            </MudItem>
+                        }
                         <MudItem xs="6">
-                            <MudSelect @bind-Value="_editModel.RevenueAccountId" Label="حساب المبيعات / الإيرادات" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
+                            <MudSelect T="int?" @bind-Value="_editModel.RevenueAccountId" Label="حساب المبيعات / الإيرادات" Required="!_editModel.BranchId.HasValue" Disabled="_editModel.BranchId.HasValue" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
                                 @foreach (var a in _accounts)
                                 {
-                                    <MudSelectItem Value="a.Id">@($"{a.AccountCode} - {a.AccountNameAr}")</MudSelectItem>
+                                    <MudSelectItem T="int?" Value="(int?)a.Id">@($"{a.AccountCode} - {a.AccountNameAr}")</MudSelectItem>
                                 }
                             </MudSelect>
                         </MudItem>
                         <MudItem xs="6">
-                            <MudSelect @bind-Value="_editModel.CostOfGoodsAccountId" Label="حساب تكلفة البضاعة المباعة (COGS)" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
+                            <MudSelect T="int?" @bind-Value="_editModel.CostOfGoodsAccountId" Label="حساب تكلفة البضاعة المباعة (COGS)" Required="!_editModel.BranchId.HasValue" Disabled="_editModel.BranchId.HasValue" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
                                 @foreach (var a in _accounts)
                                 {
-                                    <MudSelectItem Value="a.Id">@($"{a.AccountCode} - {a.AccountNameAr}")</MudSelectItem>
+                                    <MudSelectItem T="int?" Value="(int?)a.Id">@($"{a.AccountCode} - {a.AccountNameAr}")</MudSelectItem>
                                 }
                             </MudSelect>
                         </MudItem>
                         <MudItem xs="6">
-                            <MudSelect @bind-Value="_editModel.InventoryAccountId" Label="حساب المخزون الأساسي للفرع" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
+                            <MudSelect T="int?" @bind-Value="_editModel.InventoryAccountId" Label="حساب المخزون الأساسي لنقاط البيع" Required="!_editModel.BranchId.HasValue" Disabled="_editModel.BranchId.HasValue" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
                                 @foreach (var a in _accounts)
                                 {
-                                    <MudSelectItem Value="a.Id">@($"{a.AccountCode} - {a.AccountNameAr}")</MudSelectItem>
+                                    <MudSelectItem T="int?" Value="(int?)a.Id">@($"{a.AccountCode} - {a.AccountNameAr}")</MudSelectItem>
                                 }
                             </MudSelect>
                         </MudItem>
                         <MudItem xs="6">
-                            <MudSelect @bind-Value="_editModel.TaxAccountId" Label="حساب ضريبة المبيعات المستحقة" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
+                            <MudSelect T="int?" @bind-Value="_editModel.TaxAccountId" Label="حساب ضريبة المبيعات المستحقة" Disabled="_editModel.BranchId.HasValue" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
+                                <MudSelectItem T="int?" Value="null">-- موروث أو غير مستخدم --</MudSelectItem>
                                 @foreach (var a in _accounts)
                                 {
-                                    <MudSelectItem Value="(int?)a.Id">@($"{a.AccountCode} - {a.AccountNameAr}")</MudSelectItem>
+                                    <MudSelectItem T="int?" Value="(int?)a.Id">@($"{a.AccountCode} - {a.AccountNameAr}")</MudSelectItem>
                                 }
                             </MudSelect>
                         </MudItem>
                         <MudItem xs="6">
-                            <MudSelect @bind-Value="_editModel.DiscountAccountId" Label="حساب الخصم الممنوح" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
+                            <MudSelect T="int?" @bind-Value="_editModel.DiscountAccountId" Label="حساب الخصم الممنوح" Disabled="_editModel.BranchId.HasValue" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
+                                <MudSelectItem T="int?" Value="null">-- موروث أو غير مستخدم --</MudSelectItem>
                                 @foreach (var a in _accounts)
                                 {
-                                    <MudSelectItem Value="(int?)a.Id">@($"{a.AccountCode} - {a.AccountNameAr}")</MudSelectItem>
+                                    <MudSelectItem T="int?" Value="(int?)a.Id">@($"{a.AccountCode} - {a.AccountNameAr}")</MudSelectItem>
                                 }
                             </MudSelect>
                         </MudItem>
                         <MudItem xs="6">
-                            <MudSelect @bind-Value="_editModel.CustomerReceivableAccountId" Label="حساب ذمم العملاء (مبيعات آجلة)" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
+                            <MudSelect T="int?" @bind-Value="_editModel.CustomerReceivableAccountId" Label="حساب ذمم العملاء (مبيعات آجلة)" Disabled="_editModel.BranchId.HasValue" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
+                                <MudSelectItem T="int?" Value="null">-- موروث أو غير مستخدم --</MudSelectItem>
                                 @foreach (var a in _accounts)
                                 {
-                                    <MudSelectItem Value="(int?)a.Id">@($"{a.AccountCode} - {a.AccountNameAr}")</MudSelectItem>
+                                    <MudSelectItem T="int?" Value="(int?)a.Id">@($"{a.AccountCode} - {a.AccountNameAr}")</MudSelectItem>
                                 }
                             </MudSelect>
                         </MudItem>
                         <MudItem xs="6">
-                            <MudSelect @bind-Value="_editModel.DefaultCustomerId" Label="العميل الافتراضي (زبون نقدي)" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
+                            <MudSelect T="int?" @bind-Value="_editModel.DefaultCustomerId" Label="العميل الافتراضي (زبون نقدي)" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
                                 <MudSelectItem T="int?" Value="null">-- لا يوجد --</MudSelectItem>
                                 @foreach (var c in _customers)
                                 {
@@ -206,7 +227,7 @@
                             </MudSelect>
                         </MudItem>
                         <MudItem xs="6">
-                            <MudSelect @bind-Value="_editModel.SafeId" Label="الخزينة الافتراضية للترحيل" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
+                            <MudSelect T="int?" @bind-Value="_editModel.SafeId" Label="الخزينة الافتراضية للترحيل" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
                                 <MudSelectItem T="int?" Value="null">-- لا يوجد --</MudSelectItem>
                                 @foreach (var s in _safes)
                                 {
@@ -215,8 +236,8 @@
                             </MudSelect>
                         </MudItem>
                         <MudItem xs="6">
-                            <MudSelect @bind-Value="_editModel.CostCenterId" Label="مركز التكلفة الافتراضي" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
-                                <MudSelectItem T="int?" Value="null">-- لا يوجد --</MudSelectItem>
+                            <MudSelect T="int?" @bind-Value="_editModel.CostCenterId" Label="مركز التكلفة الافتراضي" Disabled="_editModel.BranchId.HasValue" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo">
+                                <MudSelectItem T="int?" Value="null">-- موروث أو غير مستخدم --</MudSelectItem>
                                 @foreach (var cc in _costCenters)
                                 {
                                     <MudSelectItem T="int?" Value="(int?)cc.Id">@($"{cc.Code} - {cc.NameAr}")</MudSelectItem>
@@ -325,6 +346,7 @@
     private bool _submitting;
 
     private List<PosConfigDto> _configs = new();
+    private List<BranchDto> _branches = new();
     private List<ERPSystem.Application.Inventory.PriceLists.DTOs.PriceListDto> _priceLists = new();
     private List<ERPSystem.Application.Accounting.PaymentMethods.DTOs.PaymentMethodDto> _paymentMethods = new();
     
@@ -383,6 +405,7 @@
         try
         {
             _configs = await ApiService.GetConfigsAsync(onlyActive: false);
+            _branches = await ApiService.GetBranchesAsync();
             _priceLists = await ApiService.GetPriceListsAsync();
             _paymentMethods = await ApiService.GetPaymentMethodsAsync();
 
@@ -411,6 +434,7 @@
             _editModel = new CreatePosConfigCommand
             {
                 IsActive = true,
+                BranchId = null,
                 AllowedWarehouseIds = _warehouses.Select(w => w.Id).ToList(),
                 AllowedPaymentMethods = _paymentMethods.Select(p => new PosConfigPaymentMethodInputDto
                 {
@@ -431,6 +455,7 @@
                 NameEn = dto.NameEn,
                 IsActive = dto.IsActive,
                 IsMaster = dto.IsMaster,
+                BranchId = dto.BranchId,
                 DefaultWarehouseId = dto.DefaultWarehouseId,
                 AllowMultipleWarehouses = dto.AllowMultipleWarehouses,
                 DefaultPriceListId = dto.DefaultPriceListId,
@@ -505,6 +530,7 @@
                     NameEn = _editModel.NameEn,
                     IsActive = _editModel.IsActive,
                     IsMaster = _editModel.IsMaster,
+                    BranchId = _editModel.BranchId,
                     DefaultWarehouseId = _editModel.DefaultWarehouseId,
                     AllowMultipleWarehouses = _editModel.AllowMultipleWarehouses,
                     DefaultPriceListId = _editModel.DefaultPriceListId,
@@ -551,6 +577,12 @@
             _submitting = false;
             _editId = 0;
         }
+    }
+
+    private string GetBranchName(int? branchId)
+    {
+        if (!branchId.HasValue) return string.Empty;
+        return _branches.FirstOrDefault(b => b.Id == branchId.Value)?.NameAr ?? string.Empty;
     }
 
     // كلاسات مساعدة للـ lookup

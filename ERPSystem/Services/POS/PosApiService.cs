@@ -11,6 +11,8 @@ using ERPSystem.Application.Inventory.PriceLists.DTOs;
 using ERPSystem.Application.Accounting.PaymentMethods.DTOs;
 using ERPSystem.Application.Inventory.PriceLists.Commands;
 using ERPSystem.Application.Inventory.PriceLists.Queries;
+using ERPSystem.Application.System.DTOs;
+using ERPSystem.Application.System.Commands;
 
 namespace ERPSystem.Services;
 
@@ -18,6 +20,42 @@ public class PosApiService
 {
     private readonly HttpClient _http;
     public PosApiService(HttpClient http) => _http = http;
+
+    // --- الفروع (Branches) ---
+    public async Task<List<BranchDto>> GetBranchesAsync(bool onlyActive = true)
+    {
+        return await _http.GetFromJsonAsync<List<BranchDto>>($"api/branches?onlyActive={onlyActive}") 
+            ?? new List<BranchDto>();
+    }
+
+    public async Task<BranchDto?> GetBranchByIdAsync(int id)
+    {
+        return await _http.GetFromJsonAsync<BranchDto>($"api/branches/{id}");
+    }
+
+    public async Task<int> CreateBranchAsync(CreateBranchCommand command)
+    {
+        var response = await _http.PostAsJsonAsync("api/branches", command);
+        await EnsureSuccessAsync(response);
+        var result = await response.Content.ReadFromJsonAsync<CreateResult>();
+        return result?.Id ?? 0;
+    }
+
+    public async Task<bool> UpdateBranchAsync(int id, UpdateBranchCommand command)
+    {
+        var response = await _http.PutAsJsonAsync($"api/branches/{id}", command);
+        await EnsureSuccessAsync(response);
+        var result = await response.Content.ReadFromJsonAsync<SuccessResponse>();
+        return result?.Success ?? false;
+    }
+
+    public async Task<bool> DeleteBranchAsync(int id)
+    {
+        var response = await _http.DeleteAsync($"api/branches/{id}");
+        await EnsureSuccessAsync(response);
+        var result = await response.Content.ReadFromJsonAsync<SuccessResponse>();
+        return result?.Success ?? false;
+    }
 
     // --- إعدادات نقاط البيع (PosConfigs) ---
     public async Task<List<PosConfigDto>> GetConfigsAsync(bool onlyActive = true)

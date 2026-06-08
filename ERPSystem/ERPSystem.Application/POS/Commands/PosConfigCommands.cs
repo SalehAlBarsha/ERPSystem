@@ -20,15 +20,16 @@ public class CreatePosConfigCommand : IRequest<int>
     public bool IsActive { get; set; } = true;
     public bool IsMaster { get; set; }
 
+    public int? BranchId { get; set; }
     public int DefaultWarehouseId { get; set; }
     public bool AllowMultipleWarehouses { get; set; }
 
     public int DefaultPriceListId { get; set; }
     public int CashPaymentMethodId { get; set; }
 
-    public int RevenueAccountId { get; set; }
-    public int CostOfGoodsAccountId { get; set; }
-    public int InventoryAccountId { get; set; }
+    public int? RevenueAccountId { get; set; }
+    public int? CostOfGoodsAccountId { get; set; }
+    public int? InventoryAccountId { get; set; }
     public int? TaxAccountId { get; set; }
     public int? DiscountAccountId { get; set; }
     public int? CustomerReceivableAccountId { get; set; }
@@ -79,6 +80,7 @@ public class CreatePosConfigCommandHandler : IRequestHandler<CreatePosConfigComm
             NameEn = request.NameEn,
             IsMaster = request.IsMaster,
             IsActive = request.IsActive,
+            BranchId = request.BranchId,
             DefaultWarehouseId = request.DefaultWarehouseId,
             AllowMultipleWarehouses = request.AllowMultipleWarehouses,
             DefaultPriceListId = request.DefaultPriceListId,
@@ -146,15 +148,16 @@ public class UpdatePosConfigCommand : IRequest<bool>
     public bool IsActive { get; set; }
     public bool IsMaster { get; set; }
 
+    public int? BranchId { get; set; }
     public int DefaultWarehouseId { get; set; }
     public bool AllowMultipleWarehouses { get; set; }
 
     public int DefaultPriceListId { get; set; }
     public int CashPaymentMethodId { get; set; }
 
-    public int RevenueAccountId { get; set; }
-    public int CostOfGoodsAccountId { get; set; }
-    public int InventoryAccountId { get; set; }
+    public int? RevenueAccountId { get; set; }
+    public int? CostOfGoodsAccountId { get; set; }
+    public int? InventoryAccountId { get; set; }
     public int? TaxAccountId { get; set; }
     public int? DiscountAccountId { get; set; }
     public int? CustomerReceivableAccountId { get; set; }
@@ -208,6 +211,7 @@ public class UpdatePosConfigCommandHandler : IRequestHandler<UpdatePosConfigComm
         entity.NameEn = request.NameEn;
         entity.IsActive = request.IsActive;
         entity.IsMaster = request.IsMaster;
+        entity.BranchId = request.BranchId;
         entity.DefaultWarehouseId = request.DefaultWarehouseId;
         entity.AllowMultipleWarehouses = request.AllowMultipleWarehouses;
         entity.DefaultPriceListId = request.DefaultPriceListId;
