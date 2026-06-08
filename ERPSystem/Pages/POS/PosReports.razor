@@ -4,245 +4,330 @@
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
 @inject NavigationManager NavManager
+@inject IJSRuntime JS
 
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-6 font-cairo" Style="direction: rtl;">
-    <!-- العنوان الرئيسي والتحكم بالتاريخ -->
-    <MudPaper Elevation="2" Class="pa-5 mb-6 rounded-lg d-flex flex-wrap align-center justify-space-between gap-4">
-        <div>
-            <MudText Typo="Typo.h5" Class="bold" Color="Color.Primary">تقرير ولوحة تحكم نقاط البيع والفروع</MudText>
-            <MudText Typo="Typo.body2" Class="mud-text-secondary">مراقبة حية للمبيعات، الصناديق، الورديات النشطة، والتحليل المالي اليومي للفروع.</MudText>
-        </div>
-        <div class="d-flex align-center gap-3">
-            <MudDatePicker Label="تاريخ التقرير" 
-                           @bind-Date="_selectedDate" 
-                           Variant="Variant.Outlined" 
-                           Margin="Margin.Dense" 
-                           Color="Color.Primary" 
-                           Style="width: 200px;" 
-                           PickerClosed="OnDateChanged" />
-            <MudButton Variant="Variant.Filled" 
-                       Color="Color.Primary" 
-                       StartIcon="@Icons.Material.Filled.Refresh" 
-                       Class="bold"
-                       OnClick="LoadDashboardDataAsync">
-                تحديث البيانات
-            </MudButton>
-        </div>
-    </MudPaper>
+    
+    <!-- التبويبات الرئيسية للتقارير -->
+    <MudTabs Elevation="2" Rounded="true" ApplyEffectsToInnerViews="true" Class="font-cairo rounded-lg mb-6" Color="Color.Primary" Variant="Variant.Filled">
+        
+        <!-- التبويب الأول: لوحة التحكم اليومية الحية -->
+        <MudTabPanel Text="لوحة التحكم اليومية الحية" Icon="@Icons.Material.Filled.Dashboard" OnClick="() => SetActiveTab(0)">
+            <MudPaper Elevation="0" Class="pa-5 mt-4 rounded-lg d-flex flex-wrap align-center justify-space-between gap-4 border border-solid border-gray-200">
+                <div>
+                    <MudText Typo="Typo.h5" Class="bold" Color="Color.Primary">تقرير ولوحة تحكم نقاط البيع والفروع</MudText>
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">مراقبة حية للمبيعات، الصناديق، الورديات النشطة، والتحليل المالي اليومي للفروع.</MudText>
+                </div>
+                <div class="d-flex align-center gap-3">
+                    <MudDatePicker Label="تاريخ التقرير" 
+                                   @bind-Date="_selectedDate" 
+                                   Variant="Variant.Outlined" 
+                                   Margin="Margin.Dense" 
+                                   Color="Color.Primary" 
+                                   Style="width: 220px;" 
+                                   PickerClosed="OnDateChanged"
+                                   ShowTodayButton="true"
+                                   TodayButtonText="اليوم"
+                                   Format="yyyy-MM-dd"
+                                   Editable="true"
+                                   Culture="@System.Globalization.CultureInfo.GetCultureInfo("ar-LY")" />
+                    <MudButton Variant="Variant.Filled" 
+                               Color="Color.Primary" 
+                               StartIcon="@Icons.Material.Filled.Refresh" 
+                               Class="bold"
+                               OnClick="LoadDashboardDataAsync">
+                        تحديث البيانات
+                    </MudButton>
+                </div>
+            </MudPaper>
 
-    @if (_loading)
-    {
-        <div class="d-flex flex-column align-center justify-center py-12">
-            <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Large" Class="mb-4" />
-            <MudText Typo="Typo.body1" Class="bold">جاري جلب تقارير المبيعات ونقاط البيع...</MudText>
-        </div>
-    }
-    else if (_dashboardData == null)
-    {
-        <MudAlert Severity="Severity.Error" Variant="Variant.Filled" Class="font-cairo">فشل تحميل البيانات. يرجى المحاولة مرة أخرى.</MudAlert>
-    }
-    else
-    {
-        <!-- البطاقات الإحصائية (KPI Cards) -->
-        <MudGrid Class="mb-6">
-            <MudItem xs="12" sm="6" md="3">
-                <MudPaper Elevation="3" Class="pa-5 rounded-lg border-l-4 border-primary d-flex align-center justify-space-between">
-                    <div>
-                        <MudText Typo="Typo.caption" Class="mud-text-secondary bold">إجمالي المبيعات اليوم</MudText>
-                        <MudText Typo="Typo.h5" Class="bold mt-1" Color="Color.Primary">@_dashboardData.TotalSalesToday.ToString("N2") د.ل</MudText>
-                    </div>
-                    <MudAvatar Color="Color.Primary" Variant="Variant.Filled" Size="Size.Large">
-                        <MudIcon Icon="@Icons.Material.Filled.TrendingUp" />
-                    </MudAvatar>
-                </MudPaper>
-            </MudItem>
-            <MudItem xs="12" sm="6" md="3">
-                <MudPaper Elevation="3" Class="pa-5 rounded-lg border-l-4 border-secondary d-flex align-center justify-space-between">
-                    <div>
-                        <MudText Typo="Typo.caption" Class="mud-text-secondary bold">عدد الفواتير الصادرة</MudText>
-                        <MudText Typo="Typo.h5" Class="bold mt-1" Color="Color.Secondary">@_dashboardData.TotalOrdersTodayCount</MudText>
-                    </div>
-                    <MudAvatar Color="Color.Secondary" Variant="Variant.Filled" Size="Size.Large">
-                        <MudIcon Icon="@Icons.Material.Filled.Receipt" />
-                    </MudAvatar>
-                </MudPaper>
-            </MudItem>
-            <MudItem xs="12" sm="6" md="3">
-                <MudPaper Elevation="3" Class="pa-5 rounded-lg border-l-4 border-info d-flex align-center justify-space-between">
-                    <div>
-                        <MudText Typo="Typo.caption" Class="mud-text-secondary bold">الورديات النشطة بالخلفية</MudText>
-                        <MudText Typo="Typo.h5" Class="bold mt-1" Color="Color.Info">@_dashboardData.ActiveSessionsCount</MudText>
-                    </div>
-                    <MudAvatar Color="Color.Info" Variant="Variant.Filled" Size="Size.Large">
-                        <MudIcon Icon="@Icons.Material.Filled.Storefront" />
-                    </MudAvatar>
-                </MudPaper>
-            </MudItem>
-            <MudItem xs="12" sm="6" md="3">
-                <MudPaper Elevation="3" Class="pa-5 rounded-lg border-l-4 border-warning d-flex align-center justify-space-between">
-                    <div>
-                        <MudText Typo="Typo.caption" Class="mud-text-secondary bold">النقدية المتوقعة بالصناديق</MudText>
-                        <MudText Typo="Typo.h5" Class="bold mt-1" Color="Color.Warning">@_dashboardData.CashInDrawersTotal.ToString("N2") د.ل</MudText>
-                    </div>
-                    <MudAvatar Color="Color.Warning" Variant="Variant.Filled" Size="Size.Large">
-                        <MudIcon Icon="@Icons.Material.Filled.AccountBalanceWallet" />
-                    </MudAvatar>
-                </MudPaper>
-            </MudItem>
-        </MudGrid>
-
-        <!-- الرسوم البيانية -->
-        <MudGrid Class="mb-6">
-            <!-- تحليل طرق الدفع -->
-            <MudItem xs="12" md="6">
-                <MudPaper Elevation="2" Class="pa-5 rounded-lg d-flex flex-column align-center" Style="min-height: 350px;">
-                    <MudText Typo="Typo.subtitle1" Class="bold mb-4 w-100 text-right">تحليل طرق الدفع والسداد</MudText>
-                    @if (_paymentChartData.Length > 0)
-                    {
-                        <MudChart ChartType="ChartType.Donut" 
-                                  T="double"
-                                  InputData="@_paymentChartData" 
-                                  InputLabels="@_paymentChartLabels" 
-                                  Width="250px" 
-                                  Height="250px" />
-                    }
-                    else
-                    {
-                        <div class="d-flex flex-column align-center justify-center flex-grow-1" Style="min-height: 200px;">
-                            <MudIcon Icon="@Icons.Material.Filled.PieChart" Style="font-size: 48px;" Class="mud-text-secondary mb-2" />
-                            <MudText Typo="Typo.body2" Class="mud-text-secondary">لا توجد عمليات دفع مسجلة لهذا اليوم</MudText>
-                        </div>
-                    }
-                </MudPaper>
-            </MudItem>
-
-            <!-- المبيعات لكل نقطة بيع / فرع -->
-            <MudItem xs="12" md="6">
-                <MudPaper Elevation="2" Class="pa-5 rounded-lg d-flex flex-column" Style="min-height: 350px;">
-                    <MudText Typo="Typo.subtitle1" Class="bold mb-4 text-right">أداء المبيعات حسب الفروع ونقاط البيع</MudText>
-                    @if (_terminalChartSeries.Count > 0 && _terminalChartSeries[0].Data.Any(d => d > 0))
-                    {
-                        <div class="flex-grow-1">
-                            <MudChart ChartType="ChartType.Bar" 
-                                      T="double"
-                                      ChartSeries="@_terminalChartSeries" 
-                                      XAxisLabels="@_terminalChartLabels" 
-                                      Width="100%" 
-                                      Height="250px" />
-                        </div>
-                    }
-                    else
-                    {
-                        <div class="d-flex flex-column align-center justify-center flex-grow-1" Style="min-height: 200px;">
-                            <MudIcon Icon="@Icons.Material.Filled.BarChart" Style="font-size: 48px;" Class="mud-text-secondary mb-2" />
-                            <MudText Typo="Typo.body2" Class="mud-text-secondary">لا توجد مبيعات لتسجيل المقارنة بين الفروع</MudText>
-                        </div>
-                    }
-                </MudPaper>
-            </MudItem>
-        </MudGrid>
-
-        <!-- مراقبة الصناديق والورديات النشطة -->
-        <MudGrid Class="mb-6">
-            <MudItem xs="12">
-                <MudTable Items="_dashboardData.ActiveSessions" Hover="true" Striped="true" Elevation="2" Class="rounded-lg">
-                    <ToolBarContent>
-                        <MudText Typo="Typo.subtitle1" Class="bold" Color="Color.Primary">
-                            <MudIcon Icon="@Icons.Material.Filled.MonitorHeart" Class="me-2 align-middle" />
-                            مراقبة الصناديق والورديات الجارية (Live Drawers Monitor)
-                        </MudText>
-                    </ToolBarContent>
-                    <HeaderContent>
-                        <MudTh Class="bold text-right">نقطة البيع</MudTh>
-                        <MudTh Class="bold text-right">الكاشير</MudTh>
-                        <MudTh Class="bold text-right">تاريخ/وقت الفتح</MudTh>
-                        <MudTh Class="bold text-center">العهدة الافتتاحية</MudTh>
-                        <MudTh Class="bold text-center">النقدية المتوقعة بالصندوق</MudTh>
-                        <MudTh Class="bold text-center">الحالة</MudTh>
-                        <MudTh style="width: 150px;"></MudTh>
-                    </HeaderContent>
-                    <RowTemplate>
-                        <MudTd DataLabel="نقطة البيع" Class="bold">@context.PosConfigName</MudTd>
-                        <MudTd DataLabel="الكاشير">@context.OpenedByUserName</MudTd>
-                        <MudTd DataLabel="تاريخ/وقت الفتح">@context.OpenedAt.ToString("yyyy-MM-dd HH:mm")</MudTd>
-                        <MudTd DataLabel="العهدة الافتتاحية" Class="text-center">@context.OpeningBalance.ToString("N2") د.ل</MudTd>
-                        <MudTd DataLabel="النقدية المتوقعة" Class="text-center bold text-primary">@((context.ExpectedBalance ?? 0m).ToString("N2")) د.ل</MudTd>
-                        <MudTd DataLabel="الحالة" Class="text-center">
-                            <MudChip T="string" Color="@GetSessionStatusColor(context.Status)" Size="Size.Small" Variant="Variant.Text">
-                                @context.StatusName
-                            </MudChip>
-                        </MudTd>
-                        <MudTd>
-                            <MudButton Size="Size.Small" 
-                                       Variant="Variant.Outlined" 
-                                       Color="Color.Info"
-                                       OnClick="@(() => ViewZReport(context.Id))"
-                                       Class="bold">
-                                تقرير Z الفوري
-                            </MudButton>
-                        </MudTd>
-                    </RowTemplate>
-                    <NoRecordsContent>
-                        <div class="pa-4 text-center mud-text-secondary">لا توجد ورديات نشطة حالياً.</div>
-                    </NoRecordsContent>
-                </MudTable>
-            </MudItem>
-        </MudGrid>
-
-        <!-- المنتجات الأكثر مبيعاً وأحدث الفواتير -->
-        <MudGrid>
-            <!-- الأكثر مبيعاً -->
-            <MudItem xs="12" md="5">
-                <MudTable Items="_dashboardData.TopSellingProducts" Hover="true" Striped="true" Elevation="2" Class="rounded-lg" Style="min-height: 480px;">
-                    <ToolBarContent>
-                        <MudText Typo="Typo.subtitle1" Class="bold" Color="Color.Primary">
-                            <MudIcon Icon="@Icons.Material.Filled.Stars" Class="me-2 align-middle" />
-                            الأكثر مبيعاً اليوم (Top 5 Products)
-                        </MudText>
-                    </ToolBarContent>
-                    <HeaderContent>
-                        <MudTh Class="bold text-right">المنتج</MudTh>
-                        <MudTh Class="bold text-center">الكمية</MudTh>
-                        <MudTh Class="bold text-left">قيمة المبيعات</MudTh>
-                    </HeaderContent>
-                    <RowTemplate>
-                        <MudTd DataLabel="المنتج">
-                            <div class="d-flex flex-column">
-                                <span class="bold">@context.ProductName</span>
-                                <span class="mud-text-secondary" style="font-size: 11px;">@context.ProductCode</span>
+            @if (_loadingDashboard)
+            {
+                <div class="d-flex flex-column align-center justify-center py-12">
+                    <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Large" Class="mb-4" />
+                    <MudText Typo="Typo.body1" Class="bold">جاري جلب تقارير المبيعات ونقاط البيع...</MudText>
+                </div>
+            }
+            else if (_dashboardData == null)
+            {
+                <MudAlert Severity="Severity.Error" Variant="Variant.Filled" Class="font-cairo mt-4">فشل تحميل البيانات. يرجى المحاولة مرة أخرى.</MudAlert>
+            }
+            else
+            {
+                <!-- البطاقات الإحصائية (KPI Cards) -->
+                <MudGrid Class="mt-4 mb-6">
+                    <MudItem xs="12" sm="6" md="3">
+                        <MudPaper Elevation="3" Class="pa-5 rounded-lg border-l-4 border-primary d-flex align-center justify-space-between">
+                            <div>
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary bold">إجمالي المبيعات اليوم</MudText>
+                                <MudText Typo="Typo.h5" Class="bold mt-1" Color="Color.Primary">@_dashboardData.TotalSalesToday.ToString("N2") د.ل</MudText>
                             </div>
-                        </MudTd>
-                        <MudTd DataLabel="الكمية" Class="text-center bold">@context.TotalQuantity.ToString("N0")</MudTd>
-                        <MudTd DataLabel="قيمة المبيعات" Class="text-left bold text-success">@context.TotalSales.ToString("N2") د.ل</MudTd>
-                    </RowTemplate>
-                    <NoRecordsContent>
-                        <div class="pa-4 text-center mud-text-secondary">لا توجد عمليات بيع اليوم.</div>
-                    </NoRecordsContent>
-                </MudTable>
-            </MudItem>
+                            <MudAvatar Color="Color.Primary" Variant="Variant.Filled" Size="Size.Large">
+                                <MudIcon Icon="@Icons.Material.Filled.TrendingUp" />
+                            </MudAvatar>
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="12" sm="6" md="3">
+                        <MudPaper Elevation="3" Class="pa-5 rounded-lg border-l-4 border-secondary d-flex align-center justify-space-between">
+                            <div>
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary bold">عدد الفواتير الصادرة</MudText>
+                                <MudText Typo="Typo.h5" Class="bold mt-1" Color="Color.Secondary">@_dashboardData.TotalOrdersTodayCount</MudText>
+                            </div>
+                            <MudAvatar Color="Color.Secondary" Variant="Variant.Filled" Size="Size.Large">
+                                <MudIcon Icon="@Icons.Material.Filled.Receipt" />
+                            </MudAvatar>
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="12" sm="6" md="3">
+                        <MudPaper Elevation="3" Class="pa-5 rounded-lg border-l-4 border-info d-flex align-center justify-space-between">
+                            <div>
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary bold">الورديات النشطة بالخلفية</MudText>
+                                <MudText Typo="Typo.h5" Class="bold mt-1" Color="Color.Info">@_dashboardData.ActiveSessionsCount</MudText>
+                            </div>
+                            <MudAvatar Color="Color.Info" Variant="Variant.Filled" Size="Size.Large">
+                                <MudIcon Icon="@Icons.Material.Filled.Storefront" />
+                            </MudAvatar>
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="12" sm="6" md="3">
+                        <MudPaper Elevation="3" Class="pa-5 rounded-lg border-l-4 border-warning d-flex align-center justify-space-between">
+                            <div>
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary bold">النقدية المتوقعة بالصناديق</MudText>
+                                <MudText Typo="Typo.h5" Class="bold mt-1" Color="Color.Warning">@_dashboardData.CashInDrawersTotal.ToString("N2") د.ل</MudText>
+                            </div>
+                            <MudAvatar Color="Color.Warning" Variant="Variant.Filled" Size="Size.Large">
+                                <MudIcon Icon="@Icons.Material.Filled.AccountBalanceWallet" />
+                            </MudAvatar>
+                        </MudPaper>
+                    </MudItem>
+                </MudGrid>
 
-            <!-- آخر الفواتير -->
-            <MudItem xs="12" md="7">
-                <MudTable Items="_dashboardData.RecentOrders" Hover="true" Striped="true" Elevation="2" Class="rounded-lg" Style="min-height: 480px;">
+                <!-- الرسوم البيانية -->
+                <MudGrid Class="mb-6">
+                    <!-- تحليل طرق الدفع -->
+                    <MudItem xs="12" md="6">
+                        <MudPaper Elevation="2" Class="pa-5 rounded-lg d-flex flex-column align-center" Style="min-height: 350px;">
+                            <MudText Typo="Typo.subtitle1" Class="bold mb-4 w-100 text-right">تحليل طرق الدفع والسداد</MudText>
+                            @if (_paymentChartData.Length > 0)
+                            {
+                                <MudChart ChartType="ChartType.Donut" 
+                                          T="double"
+                                          InputData="@_paymentChartData" 
+                                          InputLabels="@_paymentChartLabels" 
+                                          Width="250px" 
+                                          Height="250px" />
+                            }
+                            else
+                            {
+                                <div class="d-flex flex-column align-center justify-center flex-grow-1" Style="min-height: 200px;">
+                                    <MudIcon Icon="@Icons.Material.Filled.PieChart" Style="font-size: 48px;" Class="mud-text-secondary mb-2" />
+                                    <MudText Typo="Typo.body2" Class="mud-text-secondary">لا توجد عمليات دفع مسجلة لهذا اليوم</MudText>
+                                </div>
+                            }
+                        </MudPaper>
+                    </MudItem>
+
+                    <!-- المبيعات لكل فرع -->
+                    <MudItem xs="12" md="6">
+                        <MudPaper Elevation="2" Class="pa-5 rounded-lg d-flex flex-column" Style="min-height: 350px;">
+                            <MudText Typo="Typo.subtitle1" Class="bold mb-4 text-right">أداء المبيعات حسب الفروع ونقاط البيع</MudText>
+                            @if (_terminalChartSeries.Count > 0 && _terminalChartSeries[0].Data.Any(d => d > 0))
+                            {
+                                <div class="flex-grow-1">
+                                    <MudChart ChartType="ChartType.Bar" 
+                                              T="double"
+                                              ChartSeries="@_terminalChartSeries" 
+                                              XAxisLabels="@_terminalChartLabels" 
+                                              Width="100%" 
+                                              Height="250px" />
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="d-flex flex-column align-center justify-center flex-grow-1" Style="min-height: 200px;">
+                                    <MudIcon Icon="@Icons.Material.Filled.BarChart" Style="font-size: 48px;" Class="mud-text-secondary mb-2" />
+                                    <MudText Typo="Typo.body2" Class="mud-text-secondary">لا توجد مبيعات لتسجيل المقارنة بين الفروع</MudText>
+                                </div>
+                            }
+                        </MudPaper>
+                    </MudItem>
+                </MudGrid>
+
+                <!-- مراقبة الصناديق والورديات النشطة -->
+                <MudGrid Class="mb-6">
+                    <MudItem xs="12">
+                        <MudTable Items="_dashboardData.ActiveSessions" Hover="true" Striped="true" Elevation="2" Class="rounded-lg">
+                            <ToolBarContent>
+                                <MudText Typo="Typo.subtitle1" Class="bold" Color="Color.Primary">
+                                    <MudIcon Icon="@Icons.Material.Filled.MonitorHeart" Class="me-2 align-middle" />
+                                    مراقبة الصناديق والورديات الجارية (Live Drawers Monitor)
+                                </MudText>
+                            </ToolBarContent>
+                            <HeaderContent>
+                                <MudTh Class="bold text-right">نقطة البيع</MudTh>
+                                <MudTh Class="bold text-right">الكاشير</MudTh>
+                                <MudTh Class="bold text-right">تاريخ/وقت الفتح</MudTh>
+                                <MudTh Class="bold text-center">العهدة الافتتاحية</MudTh>
+                                <MudTh Class="bold text-center">النقدية المتوقعة بالصندوق</MudTh>
+                                <MudTh Class="bold text-center">الحالة</MudTh>
+                                <MudTh style="width: 150px;"></MudTh>
+                            </HeaderContent>
+                            <RowTemplate>
+                                <MudTd DataLabel="نقطة البيع" Class="bold">@context.PosConfigName</MudTd>
+                                <MudTd DataLabel="الكاشير">@context.OpenedByUserName</MudTd>
+                                <MudTd DataLabel="تاريخ/وقت الفتح">@context.OpenedAt.ToString("yyyy-MM-dd HH:mm")</MudTd>
+                                <MudTd DataLabel="العهدة الافتتاحية" Class="text-center">@context.OpeningBalance.ToString("N2") د.ل</MudTd>
+                                <MudTd DataLabel="النقدية المتوقعة" Class="text-center bold text-primary">@((context.ExpectedBalance ?? 0m).ToString("N2")) د.ل</MudTd>
+                                <MudTd DataLabel="الحالة" Class="text-center">
+                                    <MudChip T="string" Color="@GetSessionStatusColor(context.Status)" Size="Size.Small" Variant="Variant.Text">
+                                        @context.StatusName
+                                    </MudChip>
+                                </MudTd>
+                                <MudTd>
+                                    <MudButton Size="Size.Small" 
+                                               Variant="Variant.Outlined" 
+                                               Color="Color.Info"
+                                               OnClick="@(() => ViewZReport(context.Id))"
+                                               Class="bold">
+                                        تقرير Z الفوري
+                                    </MudButton>
+                                </MudTd>
+                            </RowTemplate>
+                            <NoRecordsContent>
+                                <div class="pa-4 text-center mud-text-secondary">لا توجد ورديات نشطة حالياً.</div>
+                            </NoRecordsContent>
+                        </MudTable>
+                    </MudItem>
+                </MudGrid>
+
+                <!-- المنتجات الأكثر مبيعاً وأحدث الفواتير اليومية -->
+                <MudGrid>
+                    <MudItem xs="12" md="5">
+                        <MudTable Items="_dashboardData.TopSellingProducts" Hover="true" Striped="true" Elevation="2" Class="rounded-lg" Style="min-height: 480px;">
+                            <ToolBarContent>
+                                <MudText Typo="Typo.subtitle1" Class="bold" Color="Color.Primary">
+                                    <MudIcon Icon="@Icons.Material.Filled.Stars" Class="me-2 align-middle" />
+                                    الأكثر مبيعاً اليوم (Top 5 Products)
+                                </MudText>
+                            </ToolBarContent>
+                            <HeaderContent>
+                                <MudTh Class="bold text-right">المنتج</MudTh>
+                                <MudTh Class="bold text-center">الكمية</MudTh>
+                                <MudTh Class="bold text-left">قيمة المبيعات</MudTh>
+                            </HeaderContent>
+                            <RowTemplate>
+                                <MudTd DataLabel="المنتج">
+                                    <div class="d-flex flex-column">
+                                        <span class="bold">@context.ProductName</span>
+                                        <span class="mud-text-secondary" style="font-size: 11px;">@context.ProductCode</span>
+                                    </div>
+                                </MudTd>
+                                <MudTd DataLabel="الكمية" Class="text-center bold">@context.TotalQuantity.ToString("N0")</MudTd>
+                                <MudTd DataLabel="قيمة المبيعات" Class="text-left bold text-success">@context.TotalSales.ToString("N2") د.ل</MudTd>
+                            </RowTemplate>
+                            <NoRecordsContent>
+                                <div class="pa-4 text-center mud-text-secondary">لا توجد عمليات بيع اليوم.</div>
+                            </NoRecordsContent>
+                        </MudTable>
+                    </MudItem>
+
+                    <MudItem xs="12" md="7">
+                        <MudTable Items="_dashboardData.RecentOrders" Hover="true" Striped="true" Elevation="2" Class="rounded-lg" Style="min-height: 480px;">
+                            <ToolBarContent>
+                                <MudText Typo="Typo.subtitle1" Class="bold" Color="Color.Primary">
+                                    <MudIcon Icon="@Icons.Material.Filled.AccessTime" Class="me-2 align-middle" />
+                                    آخر 10 فواتير صادرة
+                                </MudText>
+                            </ToolBarContent>
+                            <HeaderContent>
+                                <MudTh Class="bold text-right">رقم الفاتورة</MudTh>
+                                <MudTh Class="bold text-right">الوقت</MudTh>
+                                <MudTh Class="bold text-right">العميل</MudTh>
+                                <MudTh Class="bold text-center">الإجمالي</MudTh>
+                                <MudTh Class="bold text-center">النوع</MudTh>
+                                <MudTh style="width: 100px;"></MudTh>
+                            </HeaderContent>
+                            <RowTemplate>
+                                <MudTd DataLabel="رقم الفاتورة" Class="bold">@context.OrderNumber</MudTd>
+                                <MudTd DataLabel="الوقت" Class="mud-text-secondary" Style="font-size: 12px;">@context.OrderDate.ToString("HH:mm")</MudTd>
+                                <MudTd DataLabel="العميل">@(context.CustomerName ?? "زبون نقدي")</MudTd>
+                                <MudTd DataLabel="الإجمالي" Class="text-center bold text-success">@context.TotalAmount.ToString("N2") د.ل</MudTd>
+                                <MudTd DataLabel="النوع" Class="text-center">
+                                    <MudChip T="string" Color="@GetOrderTypeColor(context.Type)" Size="Size.Small" Variant="Variant.Text">
+                                        @(context.Type switch
+                                        {
+                                            PosOrderType.Sale => "بيع",
+                                            PosOrderType.Refund => "مرتجع",
+                                            PosOrderType.CreditSale => "بيع آجل",
+                                            _ => ""
+                                        })
+                                    </MudChip>
+                                </MudTd>
+                                <MudTd>
+                                    <MudIconButton Icon="@Icons.Material.Filled.Visibility" 
+                                                   Color="Color.Primary" 
+                                                   Size="Size.Small"
+                                                   OnClick="@(() => ShowInvoiceDetails(context))" />
+                                </MudTd>
+                            </RowTemplate>
+                            <NoRecordsContent>
+                                <div class="pa-4 text-center mud-text-secondary">لا توجد فواتير اليوم بعد.</div>
+                            </NoRecordsContent>
+                        </MudTable>
+                    </MudItem>
+                </MudGrid>
+            }
+        </MudTabPanel>
+
+        <!-- التبويب الثاني: تقرير مبيعات الفترة التفصيلي -->
+        <MudTabPanel Text="تقرير مبيعات الفترة" Icon="@Icons.Material.Filled.Assessment" OnClick="() => SetActiveTab(1)">
+            @RenderPeriodFilters()
+
+            @if (_loadingPeriod)
+            {
+                <div class="d-flex flex-column align-center justify-center py-12">
+                    <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Large" Class="mb-4" />
+                    <MudText Typo="Typo.body1" Class="bold">جاري تحميل تقرير المبيعات للفترة...</MudText>
+                </div>
+            }
+            else
+            {
+                <MudTable Items="_periodOrders" Hover="true" Striped="true" Elevation="2" Class="rounded-lg mt-4">
                     <ToolBarContent>
-                        <MudText Typo="Typo.subtitle1" Class="bold" Color="Color.Primary">
-                            <MudIcon Icon="@Icons.Material.Filled.AccessTime" Class="me-2 align-middle" />
-                            آخر 10 فواتير صادرة
-                        </MudText>
+                        <MudText Typo="Typo.subtitle1" Class="bold" Color="Color.Primary">سجل مبيعات الفترة المقارنة</MudText>
+                        <MudSpacer />
+                        <div class="d-flex align-center gap-3">
+                            <MudCheckBox T="bool" @bind-Value="_includeItemsInExport" Label="تضمين الأصناف في Excel" Color="Color.Primary" Dense="true" Class="font-cairo me-2" />
+                            <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.GridOn" OnClick="ExportSalesToExcel" Disabled="!_periodOrders.Any()" Class="bold">تصدير Excel</MudButton>
+                            <MudButton Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Print" OnClick='@(() => PrintReportAsync("sales"))' Disabled="!_periodOrders.Any()" Class="bold">تصدير PDF</MudButton>
+                        </div>
                     </ToolBarContent>
                     <HeaderContent>
+                        <MudTh style="width: 50px;"></MudTh>
                         <MudTh Class="bold text-right">رقم الفاتورة</MudTh>
-                        <MudTh Class="bold text-right">الوقت</MudTh>
+                        <MudTh Class="bold text-right">التاريخ والوقت</MudTh>
+                        <MudTh Class="bold text-right">الفرع</MudTh>
+                        <MudTh Class="bold text-right">نقطة البيع</MudTh>
                         <MudTh Class="bold text-right">العميل</MudTh>
-                        <MudTh Class="bold text-center">الإجمالي</MudTh>
                         <MudTh Class="bold text-center">النوع</MudTh>
-                        <MudTh style="width: 100px;"></MudTh>
+                        <MudTh Class="bold text-left">المجموع</MudTh>
+                        <MudTh Class="bold text-left">الخصم</MudTh>
+                        <MudTh Class="bold text-left">الصافي الكلي</MudTh>
+                        <MudTh Class="bold text-left text-primary">نقدي</MudTh>
+                        <MudTh Class="bold text-left text-info">مصرفي</MudTh>
+                        <MudTh Class="bold text-left text-warning">المتبقي</MudTh>
                     </HeaderContent>
                     <RowTemplate>
+                        <MudTd>
+                            <MudIconButton Icon="@(IsOrderExpanded(context.Id) ? Icons.Material.Filled.KeyboardArrowUp : Icons.Material.Filled.KeyboardArrowDown)"
+                                           Size="Size.Small"
+                                           OnClick="@(() => ToggleOrderDetails(context.Id))" />
+                        </MudTd>
                         <MudTd DataLabel="رقم الفاتورة" Class="bold">@context.OrderNumber</MudTd>
-                        <MudTd DataLabel="الوقت" Class="mud-text-secondary" Style="font-size: 12px;">@context.OrderDate.ToString("HH:mm")</MudTd>
+                        <MudTd DataLabel="التاريخ">@context.OrderDate.ToString("yyyy-MM-dd HH:mm")</MudTd>
+                        <MudTd DataLabel="الفرع">@context.BranchName</MudTd>
+                        <MudTd DataLabel="نقطة البيع">@context.SessionNumber</MudTd>
                         <MudTd DataLabel="العميل">@(context.CustomerName ?? "زبون نقدي")</MudTd>
-                        <MudTd DataLabel="الإجمالي" Class="text-center bold text-success">@context.TotalAmount.ToString("N2") د.ل</MudTd>
                         <MudTd DataLabel="النوع" Class="text-center">
                             <MudChip T="string" Color="@GetOrderTypeColor(context.Type)" Size="Size.Small" Variant="Variant.Text">
                                 @(context.Type switch
@@ -254,20 +339,125 @@
                                 })
                             </MudChip>
                         </MudTd>
-                        <MudTd>
-                            <MudIconButton Icon="@Icons.Material.Filled.Visibility" 
-                                           Color="Color.Primary" 
-                                           Size="Size.Small"
-                                           OnClick="@(() => ShowInvoiceDetails(context))" />
+                        <MudTd DataLabel="المجموع" Class="text-left">@context.SubTotal.ToString("N2") د.ل</MudTd>
+                        <MudTd DataLabel="الخصم" Class="text-left text-danger">@context.DiscountAmount.ToString("N2") د.ل</MudTd>
+                        <MudTd DataLabel="الصافي الكلي" Class="text-left bold text-success">@context.TotalAmount.ToString("N2") د.ل</MudTd>
+                        <MudTd DataLabel="نقدي" Class="text-left bold text-primary">@GetCashAmount(context).ToString("N2") د.ل</MudTd>
+                        <MudTd DataLabel="مصرفي" Class="text-left bold text-info">@GetBankAmount(context).ToString("N2") د.ل</MudTd>
+                        <MudTd DataLabel="المتبقي" Class="text-left bold text-warning">@GetRemainingAmount(context).ToString("N2") د.ل</MudTd>
+                    </RowTemplate>
+                    <ChildRowContent>
+                        @if (IsOrderExpanded(context.Id))
+                        {
+                            <MudTr>
+                                <td colspan="13" class="pa-4" style="background-color: var(--mud-palette-background-grey);">
+                                    <MudPaper Elevation="1" Class="pa-4 rounded-lg">
+                                        <MudText Typo="Typo.subtitle2" Class="bold mb-3 font-cairo" Color="Color.Primary">الأصناف والتفاصيل للفاتورة (@context.OrderNumber):</MudText>
+                                        <MudSimpleTable Hover="true" Dense="true" Elevation="0" Style="background-color: transparent;" Class="font-cairo">
+                                            <thead>
+                                                <tr>
+                                                    <th class="text-right bold">كود المنتج</th>
+                                                    <th class="text-right bold">اسم الصنف</th>
+                                                    <th class="text-center bold">الكمية</th>
+                                                    <th class="text-left bold">سعر الوحدة</th>
+                                                    <th class="text-left bold">الخصم المباشر</th>
+                                                    <th class="text-left bold">الخصم الموزع</th>
+                                                    <th class="text-left bold">إجمالي البند (الصافي)</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach (var line in context.Lines)
+                                                {
+                                                    var proratedDiscount = context.SubTotal > 0 ? (line.LineTotal / context.SubTotal) * context.DiscountAmount : 0m;
+                                                    var netLineTotal = line.LineTotal - proratedDiscount;
+                                                    <tr>
+                                                        <td class="text-right">@line.ItemCode</td>
+                                                        <td class="text-right bold">@line.ItemNameAr</td>
+                                                        <td class="text-center bold">@line.Quantity.ToString("N0")</td>
+                                                        <td class="text-left">@line.UnitPrice.ToString("N2") د.ل</td>
+                                                        <td class="text-left text-danger">@line.DiscountAmount.ToString("N2") د.ل</td>
+                                                        <td class="text-left text-danger">@proratedDiscount.ToString("N2") د.ل</td>
+                                                        <td class="text-left bold text-primary">@netLineTotal.ToString("N2") د.ل</td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </MudSimpleTable>
+                                    </MudPaper>
+                                </td>
+                            </MudTr>
+                        }
+                    </ChildRowContent>
+                    <NoRecordsContent>
+                        <div class="pa-4 text-center mud-text-secondary">لا توجد عمليات مبيعات للفترة المحددة.</div>
+                    </NoRecordsContent>
+                </MudTable>
+            }
+        </MudTabPanel>
+
+        <!-- التبويب الثالث: تقرير تفصيلي للمبيعات بالأصناف -->
+        <MudTabPanel Text="تقرير تفصيلي بالأصناف" Icon="@Icons.Material.Filled.FormatListBulleted" OnClick="() => SetActiveTab(2)">
+            @RenderPeriodFilters()
+
+            @if (_loadingPeriod)
+            {
+                <div class="d-flex flex-column align-center justify-center py-12">
+                    <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Large" Class="mb-4" />
+                    <MudText Typo="Typo.body1" Class="bold">جاري تحميل تقرير الأصناف للفترة...</MudText>
+                </div>
+            }
+            else
+            {
+                <MudTable Items="_itemSales" Hover="true" Striped="true" Elevation="2" Class="rounded-lg mt-4">
+                    <ToolBarContent>
+                        <MudText Typo="Typo.subtitle1" Class="bold" Color="Color.Primary">التقرير التفصيلي لحركة بيع الأصناف</MudText>
+                        <MudSpacer />
+                        <div class="d-flex gap-2">
+                            <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.GridOn" OnClick="ExportItemSalesToExcel" Disabled="!_itemSales.Any()" Class="bold">تصدير Excel</MudButton>
+                            <MudButton Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Print" OnClick='@(() => PrintReportAsync("items"))' Disabled="!_itemSales.Any()" Class="bold">تصدير PDF</MudButton>
+                        </div>
+                    </ToolBarContent>
+                    <HeaderContent>
+                        <MudTh Class="bold text-right">رقم الفاتورة</MudTh>
+                        <MudTh Class="bold text-right">التاريخ</MudTh>
+                        <MudTh Class="bold text-right">الفرع</MudTh>
+                        <MudTh Class="bold text-right">العميل</MudTh>
+                        <MudTh Class="bold text-right">كود المنتج</MudTh>
+                        <MudTh Class="bold text-right">اسم الصنف</MudTh>
+                        <MudTh Class="bold text-center">الكمية</MudTh>
+                        <MudTh Class="bold text-left">سعر البيع</MudTh>
+                        <MudTh Class="bold text-left text-danger">الخصم الموزع</MudTh>
+                        <MudTh Class="bold text-left text-success">صافي المبيعات</MudTh>
+                        <MudTh Class="bold text-left">إجمالي التكلفة</MudTh>
+                        <MudTh Class="bold text-left text-info">صافي الربح</MudTh>
+                        <MudTh Class="bold text-center">هامش الربح</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="رقم الفاتورة" Class="bold">@context.OrderNumber</MudTd>
+                        <MudTd DataLabel="التاريخ">@context.OrderDate.ToString("yyyy-MM-dd HH:mm")</MudTd>
+                        <MudTd DataLabel="الفرع">@context.BranchName</MudTd>
+                        <MudTd DataLabel="العميل">@context.CustomerName</MudTd>
+                        <MudTd DataLabel="كود المنتج">@context.ItemCode</MudTd>
+                        <MudTd DataLabel="اسم الصنف" Class="bold">@context.ItemName</MudTd>
+                        <MudTd DataLabel="الكمية" Class="text-center bold text-primary">@context.TotalQty.ToString("N0")</MudTd>
+                        <MudTd DataLabel="سعر البيع" Class="text-left">@context.UnitPrice.ToString("N2") د.ل</MudTd>
+                        <MudTd DataLabel="الخصم الموزع" Class="text-left text-danger">@context.ProratedDiscount.ToString("N2") د.ل</MudTd>
+                        <MudTd DataLabel="صافي المبيعات" Class="text-left bold text-success">@context.TotalSales.ToString("N2") د.ل</MudTd>
+                        <MudTd DataLabel="إجمالي التكلفة" Class="text-left">@context.TotalCost.ToString("N2") د.ل</MudTd>
+                        <MudTd DataLabel="صافي الربح" Class="text-left bold text-info">@context.TotalProfit.ToString("N2") د.ل</MudTd>
+                        <MudTd DataLabel="هامش الربح" Class="text-center">
+                            <MudChip T="string" Color="@(context.TotalProfit >= 0 ? Color.Success : Color.Error)" Size="Size.Small" Variant="Variant.Filled" Class="bold">
+                                @context.MarginPercent.ToString("N1")%
+                            </MudChip>
                         </MudTd>
                     </RowTemplate>
                     <NoRecordsContent>
-                        <div class="pa-4 text-center mud-text-secondary">لا توجد فواتير اليوم بعد.</div>
+                        <div class="pa-4 text-center mud-text-secondary">لا توجد حركة للأصناف في هذه الفترة.</div>
                     </NoRecordsContent>
                 </MudTable>
-            </MudItem>
-        </MudGrid>
-    }
+            }
+        </MudTabPanel>
+
+    </MudTabs>
 </MudContainer>
 
 <!-- حوار تفاصيل الفاتورة -->
@@ -483,9 +673,26 @@
 </MudDialog>
 
 @code {
-    private bool _loading = true;
+    private bool _loadingDashboard = true;
+    private bool _loadingPeriod = false;
+    private int _activeTabIdx = 0;
+    private bool _includeItemsInExport = true;
+
     private DateTime? _selectedDate = DateTime.Today;
     private PosDashboardDto? _dashboardData;
+
+    // بارامترات تقرير الفترة
+    private DateTime? _periodFromDate = DateTime.Today.AddDays(-7);
+    private DateTime? _periodToDate = DateTime.Today;
+    private int? _selectedConfigId;
+    private int? _selectedCustomerId;
+
+    private List<PosConfigDto> _configs = new();
+    private List<ERPSystem.Application.Accounting.Customers.CustomerDto> _customers = new();
+
+    private List<PosOrderDto> _periodOrders = new();
+    private List<ItemSalesReportRow> _itemSales = new();
+    private HashSet<int> _expandedOrderIds = new();
 
     // بيانات الرسوم البيانية
     private double[] _paymentChartData = Array.Empty<double>();
@@ -502,28 +709,38 @@
     protected override async Task OnInitializedAsync()
     {
         await LoadDashboardDataAsync();
+        await LoadFiltersAsync();
+    }
+
+    private async Task LoadFiltersAsync()
+    {
+        try
+        {
+            _configs = await ApiService.GetConfigsAsync(false);
+            _customers = await ApiService.GetCustomersAsync();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading filters: {ex.Message}");
+        }
     }
 
     private async Task LoadDashboardDataAsync()
     {
-        _loading = true;
+        _loadingDashboard = true;
         StateHasChanged();
 
         try
         {
-            // نمرر التاريخ المختار بالسيرفس. 
-            // لتحويل التاريخ لـ UTC المناسب لنقاط النهاية بالـ API
             var dateParam = _selectedDate?.Date;
             _dashboardData = await ApiService.GetPosDashboardAsync(dateParam);
 
             if (_dashboardData != null)
             {
-                // 1. تجهيز بيانات مخطط طرق الدفع
                 var payments = _dashboardData.SalesByPaymentMethod.Where(p => p.TotalAmount != 0).ToList();
                 _paymentChartData = payments.Select(p => (double)Math.Abs(p.TotalAmount)).ToArray();
                 _paymentChartLabels = payments.Select(p => $"{p.PaymentMethodName} ({p.TotalAmount:N0} د.ل)").ToArray();
 
-                // 2. تجهيز بيانات مخطط أداء نقاط البيع
                 _terminalChartLabels = _dashboardData.SalesByTerminal.Select(t => t.TerminalName).ToArray();
                 _terminalChartSeries = new List<ChartSeries<double>>
                 {
@@ -541,15 +758,116 @@
         }
         finally
         {
-            _loading = false;
+            _loadingDashboard = false;
             StateHasChanged();
         }
+    }
+
+    private async Task LoadPeriodSalesAsync()
+    {
+        _loadingPeriod = true;
+        _expandedOrderIds.Clear();
+        StateHasChanged();
+
+        try
+        {
+            var query = new SearchOrdersQuery
+            {
+                FromDate = _periodFromDate?.Date,
+                ToDate = _periodToDate?.Date.AddDays(1).AddTicks(-1),
+                PosConfigId = _selectedConfigId > 0 ? _selectedConfigId : null,
+                CustomerId = _selectedCustomerId > 0 ? _selectedCustomerId : null,
+                Status = PosOrderStatus.Completed,
+                DisableLimit = true
+            };
+
+            _periodOrders = await ApiService.SearchOrdersAsync(query);
+
+            // حساب التقرير التفصيلي للأصناف في الذاكرة بدون تجميع (لإظهار رقم الفاتورة والفرع والتكلفة والربح)
+            _itemSales = _periodOrders
+                .SelectMany(o => o.Lines.Select(l => new { Order = o, Line = l }))
+                .Select(x => {
+                    var proratedDiscount = x.Order.SubTotal > 0 ? (x.Line.LineTotal / x.Order.SubTotal) * x.Order.DiscountAmount : 0m;
+                    var lineSign = x.Order.Type == PosOrderType.Refund ? -1 : 1;
+                    return new ItemSalesReportRow
+                    {
+                        OrderNumber = x.Order.OrderNumber,
+                        OrderDate = x.Order.OrderDate,
+                        BranchName = x.Order.BranchName,
+                        CustomerName = x.Order.CustomerName ?? "زبون نقدي",
+                        ItemCode = x.Line.ItemCode,
+                        ItemName = x.Line.ItemNameAr,
+                        TotalQty = lineSign * x.Line.Quantity,
+                        UnitPrice = x.Line.UnitPrice,
+                        ProratedDiscount = proratedDiscount,
+                        TotalSales = lineSign * (x.Line.LineTotal - proratedDiscount),
+                        TotalCost = lineSign * (x.Line.Quantity * x.Line.UnitCost)
+                    };
+                })
+                .OrderByDescending(x => x.OrderDate)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"حدث خطأ أثناء جلب تقارير الفترة: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loadingPeriod = false;
+            StateHasChanged();
+        }
+    }
+
+    private decimal GetCashAmount(PosOrderDto order)
+    {
+        decimal sign = order.Type == PosOrderType.Refund ? -1 : 1;
+        return sign * order.Payments
+            .Where(p => p.PaymentMethodCode.Equals("CASH", StringComparison.OrdinalIgnoreCase))
+            .Sum(p => p.Amount);
+    }
+
+    private decimal GetBankAmount(PosOrderDto order)
+    {
+        decimal sign = order.Type == PosOrderType.Refund ? -1 : 1;
+        return sign * order.Payments
+            .Where(p => !p.PaymentMethodCode.Equals("CASH", StringComparison.OrdinalIgnoreCase) && 
+                        !p.PaymentMethodCode.Equals("CREDIT", StringComparison.OrdinalIgnoreCase))
+            .Sum(p => p.Amount);
+    }
+
+    private decimal GetRemainingAmount(PosOrderDto order)
+    {
+        decimal sign = order.Type == PosOrderType.Refund ? -1 : 1;
+        return sign * order.RemainingAmount;
     }
 
     private async Task OnDateChanged()
     {
         await LoadDashboardDataAsync();
     }
+
+    private void SetActiveTab(int index)
+    {
+        _activeTabIdx = index;
+        if (index > 0)
+        {
+            _ = LoadPeriodSalesAsync();
+        }
+    }
+
+    private void ToggleOrderDetails(int orderId)
+    {
+        if (_expandedOrderIds.Contains(orderId))
+        {
+            _expandedOrderIds.Remove(orderId);
+        }
+        else
+        {
+            _expandedOrderIds.Add(orderId);
+        }
+    }
+
+    private bool IsOrderExpanded(int orderId) => _expandedOrderIds.Contains(orderId);
 
     private void ShowInvoiceDetails(PosOrderDto order)
     {
@@ -585,4 +903,263 @@
         PosOrderType.CreditSale => Color.Info,
         _ => Color.Default
     };
+
+    // --- تصدير البيانات إلى Excel ---
+    private async Task ExportSalesToExcel()
+    {
+        try
+        {
+            var csv = new System.Text.StringBuilder();
+            csv.Append('\uFEFF'); // BOM لمنع Garbled Arabic في Excel
+
+            if (_includeItemsInExport)
+            {
+                csv.AppendLine("رقم الفاتورة,تاريخ الفاتورة,الفرع,نقطة البيع,العميل,النوع,كود الصنف,اسم الصنف,الكمية,سعر الوحدة,الخصم الموزع,الصافي,نقدي,مصرفي,المتبقي");
+
+                foreach (var o in _periodOrders)
+                {
+                    var typeStr = o.Type switch { PosOrderType.Sale => "بيع", PosOrderType.Refund => "مرتجع", PosOrderType.CreditSale => "بيع آجل", _ => "" };
+                    var branch = o.BranchName;
+                    var session = o.SessionNumber;
+                    var customer = o.CustomerName ?? "زبون نقدي";
+                    var cash = GetCashAmount(o);
+                    var bank = GetBankAmount(o);
+                    var remaining = GetRemainingAmount(o);
+
+                    foreach (var l in o.Lines)
+                    {
+                        var lineSign = o.Type == PosOrderType.Refund ? -1 : 1;
+                        var qty = lineSign * l.Quantity;
+                        var price = l.UnitPrice;
+                        var proratedDiscount = o.SubTotal > 0 ? (l.LineTotal / o.SubTotal) * o.DiscountAmount : 0m;
+                        var lineTotalWithDiscount = lineSign * (l.LineTotal - proratedDiscount);
+                        
+                        csv.AppendLine($"\"{o.OrderNumber}\",\"{o.OrderDate:yyyy-MM-dd HH:mm}\",\"{branch}\",\"{session}\",\"{customer}\",\"{typeStr}\",\"{l.ItemCode}\",\"{l.ItemNameAr}\",{qty},{price},{proratedDiscount},{lineTotalWithDiscount},{cash},{bank},{remaining}");
+                    }
+                }
+            }
+            else
+            {
+                csv.AppendLine("رقم الفاتورة,تاريخ الفاتورة,الفرع,نقطة البيع,العميل,النوع,المجموع,الخصم,الصافي النهائي,نقدي,مصرفي,المتبقي");
+
+                foreach (var o in _periodOrders)
+                {
+                    var typeStr = o.Type switch { PosOrderType.Sale => "بيع", PosOrderType.Refund => "مرتجع", PosOrderType.CreditSale => "بيع آجل", _ => "" };
+                    var branch = o.BranchName;
+                    var session = o.SessionNumber;
+                    var customer = o.CustomerName ?? "زبون نقدي";
+                    var cash = GetCashAmount(o);
+                    var bank = GetBankAmount(o);
+                    var remaining = GetRemainingAmount(o);
+                    var totalSign = o.Type == PosOrderType.Refund ? -1 : 1;
+                    
+                    csv.AppendLine($"\"{o.OrderNumber}\",\"{o.OrderDate:yyyy-MM-dd HH:mm}\",\"{branch}\",\"{session}\",\"{customer}\",\"{typeStr}\",{totalSign * o.SubTotal},{totalSign * o.DiscountAmount},{totalSign * o.TotalAmount},{cash},{bank},{remaining}");
+                }
+            }
+
+            var bytes = System.Text.Encoding.UTF8.GetBytes(csv.ToString());
+            var fileName = $"تقرير_المبيعات_الفترة_{_periodFromDate:yyyyMMdd}_إلى_{_periodToDate:yyyyMMdd}.csv";
+            await JS.InvokeVoidAsync("downloadFileFromByteArray", fileName, bytes);
+            Snackbar.Add("تم تصدير ملف Excel بنجاح.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"فشل التصدير: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task ExportItemSalesToExcel()
+    {
+        try
+        {
+            var csv = new System.Text.StringBuilder();
+            csv.Append('\uFEFF');
+            csv.AppendLine("رقم الفاتورة,التاريخ,الفرع,العميل,كود المنتج,اسم الصنف,الكمية,سعر البيع,الخصم الموزع,صافي المبيعات,إجمالي التكلفة,صافي الربح,هامش الربح %");
+
+            foreach (var r in _itemSales)
+            {
+                csv.AppendLine($"\"{r.OrderNumber}\",\"{r.OrderDate:yyyy-MM-dd HH:mm}\",\"{r.BranchName}\",\"{r.CustomerName}\",\"{r.ItemCode}\",\"{r.ItemName}\",{r.TotalQty},{r.UnitPrice},{r.ProratedDiscount},{r.TotalSales},{r.TotalCost},{r.TotalProfit},{r.MarginPercent:N1}");
+            }
+
+            var bytes = System.Text.Encoding.UTF8.GetBytes(csv.ToString());
+            var fileName = $"تقرير_تفصيلي_الأصناف_الفترة_{_periodFromDate:yyyyMMdd}_إلى_{_periodToDate:yyyyMMdd}.csv";
+            await JS.InvokeVoidAsync("downloadFileFromByteArray", fileName, bytes);
+            Snackbar.Add("تم تصدير ملف Excel للأصناف بنجاح.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"فشل التصدير: {ex.Message}", Severity.Error);
+        }
+    }
+
+    // --- طباعة PDF وتنسيق الطباعة ---
+    private async Task PrintReportAsync(string reportType)
+    {
+        try
+        {
+            var html = GetReportHtml(reportType);
+            await JS.InvokeVoidAsync("eval", $@"
+                var printWin = window.open('', '_blank');
+                printWin.document.write(`{html.Replace("`", "\\`").Replace("$", "\\$")}`);
+                printWin.document.close();
+                printWin.focus();
+                setTimeout(function() {{
+                    printWin.print();
+                }}, 500);
+            ");
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"فشل توليد التقرير للطباعة: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private string GetReportHtml(string type)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.Append("<html><head><meta charset='utf-8'/><title>تقرير مبيعات نقاط البيع</title>");
+        sb.Append("<link href='https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap' rel='stylesheet'>");
+        sb.Append("<style>");
+        sb.Append("body { font-family: 'Cairo', sans-serif; direction: rtl; padding: 30px; color: #1e293b; background-color: #fff; }");
+        sb.Append(".header { text-align: center; margin-bottom: 30px; border-bottom: 2px solid #3b82f6; padding-bottom: 15px; }");
+        sb.Append(".header h2 { margin: 0; color: #1e3a8a; }");
+        sb.Append(".header p { margin: 5px 0 0 0; color: #64748b; font-size: 14px; }");
+        sb.Append("table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }");
+        sb.Append("th, td { border: 1px solid #cbd5e1; padding: 10px; text-align: right; }");
+        sb.Append("th { background-color: #f1f5f9; color: #1e293b; font-weight: bold; }");
+        sb.Append("tr.total-row { font-weight: bold; background-color: #f8fafc; border-top: 2px solid #3b82f6; }");
+        sb.Append("tr.sub-row { background-color: #f8fafc; font-size: 11px; color: #475569; }");
+        sb.Append("</style></head><body>");
+
+        if (type == "sales")
+        {
+            sb.Append("<div class='header'>");
+            sb.Append("<h2>تقرير مبيعات الفترة</h2>");
+            sb.Append($"<p>من تاريخ: {_periodFromDate:yyyy-MM-dd} إلى تاريخ: {_periodToDate:yyyy-MM-dd}</p>");
+            sb.Append("</div>");
+
+            sb.Append("<table><thead><tr><th>رقم الفاتورة</th><th>التاريخ</th><th>الفرع</th><th>نقطة البيع</th><th>العميل</th><th>النوع</th><th>المجموع</th><th>الخصم</th><th>الصافي الكلي</th><th>نقدي</th><th>مصرفي</th><th>المتبقي</th></tr></thead><tbody>");
+            foreach (var o in _periodOrders)
+            {
+                var typeStr = o.Type switch { PosOrderType.Sale => "بيع", PosOrderType.Refund => "مرتجع", PosOrderType.CreditSale => "بيع آجل", _ => "" };
+                var cash = GetCashAmount(o);
+                var bank = GetBankAmount(o);
+                var remaining = GetRemainingAmount(o);
+                sb.Append($"<tr><td><b>{o.OrderNumber}</b></td><td>{o.OrderDate:yyyy-MM-dd HH:mm}</td><td>{o.BranchName}</td><td>{o.SessionNumber}</td><td>{o.CustomerName ?? "زبون نقدي"}</td><td>{typeStr}</td><td>{o.SubTotal:N2}</td><td>{o.DiscountAmount:N2}</td><td><b>{o.TotalAmount:N2}</b></td><td>{cash:N2}</td><td>{bank:N2}</td><td>{remaining:N2}</td></tr>");
+
+                foreach (var l in o.Lines)
+                {
+                    var lineSign = o.Type == PosOrderType.Refund ? -1 : 1;
+                    var proratedDiscount = o.SubTotal > 0 ? (l.LineTotal / o.SubTotal) * o.DiscountAmount : 0m;
+                    var lineTotalWithDiscount = lineSign * (l.LineTotal - proratedDiscount);
+                    sb.Append($"<tr class='sub-row'><td colspan='6' style='padding-right: 30px;'>&bull; {l.ItemNameAr} ({l.ItemCode})</td><td>الكمية: {l.Quantity:N0}</td><td>السعر: {l.UnitPrice:N2}</td><td>الخصم الموزع: {proratedDiscount:N2}</td><td>الصافي: {lineTotalWithDiscount:N2}</td><td colspan='2'></td></tr>");
+                }
+            }
+            var totalSales = _periodOrders.Where(o => o.Type == PosOrderType.Sale || o.Type == PosOrderType.CreditSale).Sum(o => o.TotalAmount);
+            var totalRefunds = _periodOrders.Where(o => o.Type == PosOrderType.Refund).Sum(o => o.TotalAmount);
+            sb.Append($"<tr class='total-row'><td colspan='6'>المجاميع العامة:</td><td>المبيعات: {totalSales:N2} د.ل</td><td>المرتجعات: {totalRefunds:N2} د.ل</td><td>صافي الدخل: {(totalSales - totalRefunds):N2} د.ل</td><td colspan='3'></td></tr>");
+            sb.Append("</tbody></table>");
+        }
+        else
+        {
+            sb.Append("<div class='header'>");
+            sb.Append("<h2>تقرير مبيعات الأصناف التفصيلي</h2>");
+            sb.Append($"<p>من تاريخ: {_periodFromDate:yyyy-MM-dd} إلى تاريخ: {_periodToDate:yyyy-MM-dd}</p>");
+            sb.Append("</div>");
+
+            sb.Append("<table><thead><tr><th>رقم الفاتورة</th><th>التاريخ</th><th>الفرع</th><th>العميل</th><th>كود المنتج</th><th>اسم الصنف</th><th>الكمية</th><th>سعر البيع</th><th>الخصم الموزع</th><th>صافي المبيعات</th><th>إجمالي التكلفة</th><th>صافي الربح</th><th>هامش الربح %</th></tr></thead><tbody>");
+            foreach (var r in _itemSales)
+            {
+                sb.Append($"<tr><td>{r.OrderNumber}</td><td>{r.OrderDate:yyyy-MM-dd HH:mm}</td><td>{r.BranchName}</td><td>{r.CustomerName}</td><td>{r.ItemCode}</td><td>{r.ItemName}</td><td>{r.TotalQty:N0}</td><td>{r.UnitPrice:N2}</td><td>{r.ProratedDiscount:N2}</td><td>{r.TotalSales:N2}</td><td>{r.TotalCost:N2}</td><td><b>{r.TotalProfit:N2}</b></td><td>{r.MarginPercent:N1}%</td></tr>");
+            }
+            var totalQty = _itemSales.Sum(s => s.TotalQty);
+            var totalSales = _itemSales.Sum(s => s.TotalSales);
+            var totalCost = _itemSales.Sum(s => s.TotalCost);
+            var totalProfit = _itemSales.Sum(s => s.TotalProfit);
+            var avgMargin = totalSales > 0 ? (totalProfit / totalSales * 100m) : 0m;
+            sb.Append($"<tr class='total-row'><td colspan='6'>الإجمالي العام:</td><td>{totalQty:N0}</td><td>-</td><td>-</td><td>{totalSales:N2} د.ل</td><td>{totalCost:N2} د.ل</td><td>{totalProfit:N2} د.ل</td><td>{avgMargin:N1}%</td></tr>");
+            sb.Append("</tbody></table>");
+        }
+
+        sb.Append("</body></html>");
+        return sb.ToString();
+    }
+
+    // --- مكون فلاتر البحث لتقارير الفترات المشتركة ---
+    private RenderFragment RenderPeriodFilters() => __builder => {
+        <MudPaper Elevation="2" Class="pa-5 mt-4 rounded-lg">
+            <MudGrid Class="font-cairo align-end">
+                <MudItem xs="12" sm="3">
+                    <MudDatePicker Label="من تاريخ" 
+                                   @bind-Date="_periodFromDate" 
+                                   Variant="Variant.Outlined" 
+                                   Margin="Margin.Dense" 
+                                   Color="Color.Primary" 
+                                   ShowTodayButton="true"
+                                   TodayButtonText="اليوم"
+                                   Format="yyyy-MM-dd"
+                                   Editable="true"
+                                   Culture="@System.Globalization.CultureInfo.GetCultureInfo("ar-LY")" />
+                </MudItem>
+                <MudItem xs="12" sm="3">
+                    <MudDatePicker Label="إلى تاريخ" 
+                                   @bind-Date="_periodToDate" 
+                                   Variant="Variant.Outlined" 
+                                   Margin="Margin.Dense" 
+                                   Color="Color.Primary" 
+                                   ShowTodayButton="true"
+                                   TodayButtonText="اليوم"
+                                   Format="yyyy-MM-dd"
+                                   Editable="true"
+                                   Culture="@System.Globalization.CultureInfo.GetCultureInfo("ar-LY")" />
+                </MudItem>
+                <MudItem xs="12" sm="3">
+                    <MudSelect T="int?" Label="نقطة البيع / الفرع" @bind-Value="_selectedConfigId" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        <MudSelectItem T="int?" Value="@(0)">كل الفروع ونقاط البيع</MudSelectItem>
+                        @foreach (var c in _configs)
+                        {
+                            <MudSelectItem T="int?" Value="@c.Id">@c.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="3">
+                    <MudSelect T="int?" Label="العميل" @bind-Value="_selectedCustomerId" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        <MudSelectItem T="int?" Value="@(0)">كل العملاء</MudSelectItem>
+                        @foreach (var cust in _customers)
+                        {
+                            <MudSelectItem T="int?" Value="@cust.Id">@(cust.NameAr ?? cust.NameEn)</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" Class="d-flex justify-end mt-2">
+                    <MudButton Variant="Variant.Filled" 
+                               Color="Color.Primary" 
+                               StartIcon="@Icons.Material.Filled.Search" 
+                               Class="bold" 
+                               OnClick="LoadPeriodSalesAsync">
+                        تحديث والبحث في الفترة
+                    </MudButton>
+                </MudItem>
+            </MudGrid>
+        </MudPaper>
+    };
+
+    // صف للتقرير التفصيلي
+    public class ItemSalesReportRow
+    {
+        public string OrderNumber { get; set; } = string.Empty;
+        public DateTime OrderDate { get; set; }
+        public string BranchName { get; set; } = string.Empty;
+        public string CustomerName { get; set; } = string.Empty;
+        public string ItemCode { get; set; } = string.Empty;
+        public string ItemName { get; set; } = string.Empty;
+        public decimal TotalQty { get; set; }
+        public decimal UnitPrice { get; set; }
+        public decimal ProratedDiscount { get; set; }
+        public decimal TotalSales { get; set; }
+        public decimal TotalCost { get; set; }
+        public decimal TotalProfit => TotalSales - TotalCost;
+        public decimal MarginPercent => TotalSales != 0 ? (TotalProfit / TotalSales * 100m) : 0m;
+    }
+}
 }

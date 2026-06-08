@@ -95,7 +95,7 @@ public class PosApiService
         var url = "api/PosOrders/dashboard";
         if (date.HasValue)
         {
-            url += $"?date={date.Value.ToString("o")}";
+            url += $"?date={date.Value.ToString("yyyy-MM-dd")}";
         }
         return await _http.GetFromJsonAsync<PosDashboardDto>(url);
     }
@@ -152,10 +152,11 @@ public class PosApiService
             if (query.PosConfigId.HasValue) url += $"&posConfigId={query.PosConfigId}";
             if (query.SessionId.HasValue) url += $"&sessionId={query.SessionId}";
             if (query.CustomerId.HasValue) url += $"&customerId={query.CustomerId}";
-            if (query.FromDate.HasValue) url += $"&fromDate={query.FromDate.Value.ToString("o")}";
-            if (query.ToDate.HasValue) url += $"&toDate={query.ToDate.Value.ToString("o")}";
+            if (query.FromDate.HasValue) url += $"&fromDate={query.FromDate.Value.ToString("yyyy-MM-dd")}";
+            if (query.ToDate.HasValue) url += $"&toDate={query.ToDate.Value.ToString("yyyy-MM-dd")}";
             if (query.Status.HasValue) url += $"&status={query.Status}";
             if (query.Type.HasValue) url += $"&type={query.Type}";
+            if (query.DisableLimit) url += $"&disableLimit={query.DisableLimit}";
 
             return await _http.GetFromJsonAsync<List<PosOrderDto>>(url) ?? new List<PosOrderDto>();
         }

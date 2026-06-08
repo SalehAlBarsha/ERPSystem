@@ -11,6 +11,7 @@ public class PosOrderDto
     public int SessionId { get; set; }
     public string SessionNumber { get; set; } = string.Empty;
     public string CashierName { get; set; } = string.Empty;
+    public string BranchName { get; set; } = string.Empty;
 
     public int? CustomerId { get; set; }
     public string? CustomerName { get; set; }

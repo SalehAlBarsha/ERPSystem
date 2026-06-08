@@ -36,6 +36,9 @@ public class GetPosDashboardQueryHandler : IRequestHandler<GetPosDashboardQuery,
         var todayOrders = await _context.PosOrders
             .Include(o => o.Session)
                 .ThenInclude(s => s.OpenedByUser)
+            .Include(o => o.Session)
+                .ThenInclude(s => s.PosConfig)
+                    .ThenInclude(c => c.DefaultWarehouse)
             .Include(o => o.Customer)
             .Include(o => o.Payments)
                 .ThenInclude(p => p.PaymentMethod)
@@ -86,9 +89,9 @@ public class GetPosDashboardQueryHandler : IRequestHandler<GetPosDashboardQuery,
             var sPayments = activePayments.Where(p => p.SessionId == session.Id).ToList();
             var sMovements = activeCashMovements.Where(m => m.SessionId == session.Id).ToList();
 
-            var cashSales = sPayments.Where(p => p.Type == PosPaymentType.Payment && p.PaymentMethod.Type == PaymentMethodType.Cash).Sum(p => p.Amount);
-            var cashRefunds = sPayments.Where(p => p.Type == PosPaymentType.Refund && p.PaymentMethod.Type == PaymentMethodType.Cash).Sum(p => p.Amount);
-            var cashDebt = sPayments.Where(p => p.Type == PosPaymentType.DebtCollection && p.PaymentMethod.Type == PaymentMethodType.Cash).Sum(p => p.Amount);
+            var cashSales = sPayments.Where(p => p.Type == PosPaymentType.Payment && p.PaymentMethod?.Type == PaymentMethodType.Cash).Sum(p => p.Amount);
+            var cashRefunds = sPayments.Where(p => p.Type == PosPaymentType.Refund && p.PaymentMethod?.Type == PaymentMethodType.Cash).Sum(p => p.Amount);
+            var cashDebt = sPayments.Where(p => p.Type == PosPaymentType.DebtCollection && p.PaymentMethod?.Type == PaymentMethodType.Cash).Sum(p => p.Amount);
             var cashIn = sMovements.Where(m => m.Type == PosCashMovementType.CashIn).Sum(m => m.Amount);
             var cashOut = sMovements.Where(m => m.Type == PosCashMovementType.CashOut || m.Type == PosCashMovementType.PettyCash).Sum(m => m.Amount);
             var cashDrop = sMovements.Where(m => m.Type == PosCashMovementType.CashDrop).Sum(m => m.Amount);
@@ -129,7 +132,7 @@ public class GetPosDashboardQueryHandler : IRequestHandler<GetPosDashboardQuery,
         var configs = await _context.PosConfigs.ToListAsync(cancellationToken);
         var salesByTerminal = configs.Select(c =>
         {
-            var terminalOrders = todayOrders.Where(o => o.Session.PosConfigId == c.Id).ToList();
+            var terminalOrders = todayOrders.Where(o => o.Session?.PosConfigId == c.Id).ToList();
             var tSales = terminalOrders.Where(o => o.Type == PosOrderType.Sale || o.Type == PosOrderType.CreditSale).Sum(o => o.TotalAmount);
             var tRefunds = terminalOrders.Where(o => o.Type == PosOrderType.Refund).Sum(o => o.TotalAmount);
             return new SalesByTerminalDto
@@ -144,7 +147,10 @@ public class GetPosDashboardQueryHandler : IRequestHandler<GetPosDashboardQuery,
         // 5. تجميع المبيعات حسب وسيلة الدفع اليوم
         var todayPayments = todayOrders.SelectMany(o => o.Payments).ToList();
         var salesByPaymentMethod = todayPayments
-            .GroupBy(p => new { p.PaymentMethod.NameAr, p.PaymentMethod.Code })
+            .GroupBy(p => new { 
+                NameAr = p.PaymentMethod?.NameAr ?? "أخرى", 
+                Code = p.PaymentMethod?.Code ?? "OTHER" 
+            })
             .Select(g => new SalesByPaymentMethodDto
             {
                 PaymentMethodName = g.Key.NameAr,
@@ -178,6 +184,7 @@ public class GetPosDashboardQueryHandler : IRequestHandler<GetPosDashboardQuery,
         // 6. المنتجات الأكثر مبيعاً اليوم
         var todayLines = await _context.PosOrderLines
             .Include(l => l.Item)
+            .Include(l => l.Order)
             .Where(l => l.Order.OrderDate >= targetDate && l.Order.OrderDate < nextDate && l.Order.Status == PosOrderStatus.Completed)
             .ToListAsync(cancellationToken);
 

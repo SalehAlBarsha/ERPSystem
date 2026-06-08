@@ -32,7 +32,12 @@
                                Variant="Variant.Outlined"
                                Margin="Margin.Dense"
                                Color="Color.Info"
-                               Style="color: #fff;" />
+                               Style="color: #fff;"
+                               ShowTodayButton="true"
+                               TodayButtonText="اليوم"
+                               Format="yyyy-MM-dd"
+                               Editable="true"
+                               Culture="@System.Globalization.CultureInfo.GetCultureInfo("ar-LY")" />
             </MudItem>
             <MudItem xs="6" sm="3">
                 <MudDatePicker @bind-Date="_toDate"
@@ -40,7 +45,12 @@
                                Variant="Variant.Outlined"
                                Margin="Margin.Dense"
                                Color="Color.Info"
-                               Style="color: #fff;" />
+                               Style="color: #fff;"
+                               ShowTodayButton="true"
+                               TodayButtonText="اليوم"
+                               Format="yyyy-MM-dd"
+                               Editable="true"
+                               Culture="@System.Globalization.CultureInfo.GetCultureInfo("ar-LY")" />
             </MudItem>
             <MudItem xs="12" sm="1" Class="d-flex align-center justify-end">
                 <MudIconButton Icon="@Icons.Material.Filled.Refresh" 

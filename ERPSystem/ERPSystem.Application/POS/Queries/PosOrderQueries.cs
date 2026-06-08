@@ -99,6 +99,7 @@ public class SearchOrdersQuery : IRequest<List<PosOrderDto>>
     public PosOrderStatus? Status { get; set; }
     public PosOrderType? Type { get; set; }
     public string? SearchTerm { get; set; } // رقم الفاتورة أو الباركود
+    public bool DisableLimit { get; set; }
 }
 
 public class SearchOrdersQueryHandler : IRequestHandler<SearchOrdersQuery, List<PosOrderDto>>
@@ -110,6 +111,7 @@ public class SearchOrdersQueryHandler : IRequestHandler<SearchOrdersQuery, List<
     {
         var query = _context.PosOrders
             .Include(o => o.Session).ThenInclude(s => s.OpenedByUser)
+            .Include(o => o.Session).ThenInclude(s => s.PosConfig).ThenInclude(c => c.DefaultWarehouse)
             .Include(o => o.Customer)
             .Include(o => o.OriginalOrder)
             .Include(o => o.Lines).ThenInclude(l => l.Item)
@@ -146,7 +148,9 @@ public class SearchOrdersQueryHandler : IRequestHandler<SearchOrdersQuery, List<
                                      o.Lines.Any(l => l.ItemBarcode == term || l.Item.ItemCode == term));
         }
 
-        var list = await query.OrderByDescending(o => o.OrderDate).Take(100).ToListAsync(cancellationToken);
+        var list = request.DisableLimit
+            ? await query.OrderByDescending(o => o.OrderDate).ToListAsync(cancellationToken)
+            : await query.OrderByDescending(o => o.OrderDate).Take(100).ToListAsync(cancellationToken);
         return list.Select(PosOrderMapper.MapToDto).ToList();
     }
 }
