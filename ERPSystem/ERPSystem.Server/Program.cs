@@ -1,0 +1,92 @@
+using ERPSystem.Application;
+using ERPSystem.Infrastructure.Data;
+using ERPSystem.Application.Common.Interfaces;
+using Microsoft.EntityFrameworkCore;
+using MudBlazor.Services;
+using MudBlazor;
+using Microsoft.AspNetCore.Components.Authorization;
+using ERPSystem.Services;
+using ERPSystem.Server.Components;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// Add services to the container.
+builder.Services.AddRazorComponents()
+    .AddInteractiveServerComponents()
+    .AddInteractiveWebAssemblyComponents();
+
+// Configure EF Core with SQL Server (same as API)
+builder.Services.AddDbContext<ERPDbContext>(options =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+
+builder.Services.AddScoped<IERPDbContext>(provider => provider.GetRequiredService<ERPDbContext>());
+builder.Services.AddApplication();
+
+// Register MudBlazor Services
+builder.Services.AddMudServices(config =>
+{
+    config.SnackbarConfiguration.PositionClass = Defaults.Classes.Position.BottomLeft;
+    config.SnackbarConfiguration.PreventDuplicates = false;
+    config.SnackbarConfiguration.NewestOnTop = false;
+    config.SnackbarConfiguration.ShowCloseIcon = true;
+});
+
+// Register Authentication Services
+builder.Services.AddScoped<AuthService>();
+builder.Services.AddScoped<AuthenticationStateProvider, CustomAuthStateProvider>();
+builder.Services.AddCascadingAuthenticationState();
+builder.Services.AddAuthentication(options =>
+{
+    options.DefaultScheme = "CustomScheme";
+})
+.AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, ERPSystem.Server.Security.CustomAuthHandler>("CustomScheme", null);
+
+builder.Services.AddAuthorization();
+
+// Register HttpClient to communicate with ERPSystem.API (needed for WASM components and general services)
+builder.Services.AddTransient<AuthTokenHandler>();
+builder.Services.AddHttpClient("ERPSystem.API", client => client.BaseAddress = new Uri("https://localhost:7107"))
+    .AddHttpMessageHandler<AuthTokenHandler>();
+
+builder.Services.AddScoped(sp => sp.GetRequiredService<IHttpClientFactory>().CreateClient("ERPSystem.API"));
+
+// Register Custom Authorization Providers
+builder.Services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationPolicyProvider, ERPSystem.Security.PermissionPolicyProvider>();
+builder.Services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, ERPSystem.Security.PermissionAuthorizationHandler>();
+
+// Register Procurement Services
+builder.Services.AddScoped<ERPSystem.Services.Procurement.IProcurementService, ERPSystem.Services.Procurement.ProcurementService>();
+
+// Register POS Services (some might be resolved on server during prerendering)
+builder.Services.AddScoped<PosLocalStorageService>();
+builder.Services.AddScoped<PosHardwareService>();
+builder.Services.AddScoped<PosApiService>();
+builder.Services.AddScoped<PosSyncService>();
+builder.Services.AddScoped<PosOfflineService>();
+
+var app = builder.Build();
+
+// Configure the HTTP request pipeline.
+if (app.Environment.IsDevelopment())
+{
+    app.UseWebAssemblyDebugging();
+}
+else
+{
+    app.UseExceptionHandler("/Error", createScopeForErrors: true);
+    app.UseHsts();
+}
+
+app.UseHttpsRedirection();
+app.UseStaticFiles();
+app.UseAntiforgery();
+
+app.MapStaticAssets();
+
+app.MapRazorComponents<App>()
+    .AddInteractiveServerRenderMode()
+    .AddInteractiveWebAssemblyRenderMode()
+    .AddAdditionalAssemblies(typeof(ERPSystem.Pages.NotFound).Assembly)
+    .AllowAnonymous();
+
+app.Run();

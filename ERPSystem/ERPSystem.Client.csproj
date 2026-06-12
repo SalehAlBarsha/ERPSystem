@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>ERPSystem</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.7" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Authentication" Version="10.0.8" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.8" />
+    <PackageReference Include="MudBlazor" Version="9.4.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="ERPSystem.Domain\**" />
+    <Content Remove="ERPSystem.Domain\**" />
+    <EmbeddedResource Remove="ERPSystem.Domain\**" />
+    <None Remove="ERPSystem.Domain\**" />
+    
+    <Compile Remove="ERPSystem.Application\**" />
+    <Content Remove="ERPSystem.Application\**" />
+    <EmbeddedResource Remove="ERPSystem.Application\**" />
+    <None Remove="ERPSystem.Application\**" />
+    
+    <Compile Remove="ERPSystem.Infrastructure\**" />
+    <Content Remove="ERPSystem.Infrastructure\**" />
+    <EmbeddedResource Remove="ERPSystem.Infrastructure\**" />
+    <None Remove="ERPSystem.Infrastructure\**" />
+    
+    <Compile Remove="ERPSystem.API\**" />
+    <Content Remove="ERPSystem.API\**" />
+    <EmbeddedResource Remove="ERPSystem.API\**" />
+    <None Remove="ERPSystem.API\**" />
+
+    <Compile Remove="ERPSystem.Server\**" />
+    <Content Remove="ERPSystem.Server\**" />
+    <EmbeddedResource Remove="ERPSystem.Server\**" />
+    <None Remove="ERPSystem.Server\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="ERPSystem.Application\ERPSystem.Application.csproj" />
+  </ItemGroup>
+</Project>

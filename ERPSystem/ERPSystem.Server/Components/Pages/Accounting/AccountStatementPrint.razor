@@ -1,0 +1,430 @@
+@page "/accounting/reports/account-statement/print"
+@layout PrintLayout
+@using ERPSystem.Application.Accounting.Accounts.DTOs
+@using ERPSystem.Application.Accounting.AccountStatements
+@using ERPSystem.Application.Accounting.CostCenters
+@using ERPSystem.Application.Accounting.Customers
+@using ERPSystem.Application.Accounting.Vendors
+@inject HttpClient Http
+@inject IJSRuntime JS
+@inject NavigationManager NavigationManager
+
+<style>
+    /* ===== SCREEN PREVIEW STYLES ===== */
+    .print-page {
+        width: 210mm;
+        min-height: 297mm;
+        margin: 0 auto;
+        padding: 15mm;
+        background: #fff;
+        box-shadow: 0 2px 20px rgba(0,0,0,0.15);
+        font-family: 'Segoe UI', Tahoma, sans-serif;
+        font-size: 13px;
+        color: #111;
+        direction: rtl;
+        box-sizing: border-box;
+    }
+
+    .print-actions {
+        max-width: 210mm;
+        margin: 0 auto 16px auto;
+        display: flex;
+        gap: 10px;
+    }
+
+    .doc-title { text-align: center; margin-bottom: 16px; }
+    .doc-title h1 { font-size: 24px; font-weight: 800; margin: 0; }
+    .doc-title .sub { font-size: 13px; color: #666; margin-top: 2px; }
+    .doc-title::after {
+        content: '';
+        display: block;
+        width: 100%;
+        height: 3px;
+        background: #333;
+        margin-top: 10px;
+    }
+
+    .info-tbl {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 15px;
+    }
+    .info-tbl td {
+        border: 1px solid #ccc;
+        padding: 7px 10px;
+        font-size: 12px;
+        vertical-align: top;
+    }
+    .info-tbl td strong { color: #333; }
+
+    .summary-tbl {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 20px;
+        background-color: #fdfdfd;
+    }
+    .summary-tbl td {
+        border: 1px solid #ccc;
+        padding: 8px 12px;
+        font-size: 12px;
+        text-align: center;
+        width: 25%;
+    }
+    .summary-tbl .value {
+        font-size: 14px;
+        font-weight: bold;
+        margin-top: 4px;
+    }
+
+    .data-tbl {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 16px;
+    }
+    .data-tbl th, .data-tbl td {
+        border: 1px solid #888;
+        padding: 6px 8px;
+        font-size: 11px;
+        text-align: right;
+    }
+    .data-tbl th {
+        background: #eee;
+        font-weight: 700;
+    }
+    .data-tbl .num { text-align: left; font-family: Consolas, monospace; }
+    .data-tbl .debit { color: #0a7c42; }
+    .data-tbl .credit { color: #c62828; }
+    .data-tbl .total-row td {
+        font-weight: 800;
+        background: #f5f5f5;
+        border-top: 2px solid #333;
+    }
+
+    .sigs {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 50px;
+    }
+    .sigs > div {
+        text-align: center;
+        width: 30%;
+    }
+    .sigs .sig-line {
+        border-top: 1.5px solid #333;
+        padding-top: 6px;
+        font-weight: 600;
+        font-size: 12px;
+    }
+
+    /* ===== PRINT OVERRIDES ===== */
+    @@media print {
+        .print-page {
+            width: auto !important;
+            min-height: auto !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            box-shadow: none !important;
+        }
+    }
+</style>
+
+@if (result == null)
+{
+    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+}
+else
+{
+    <div class="print-actions no-print">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print"
+                   OnClick="Print">طباعة</MudButton>
+        <MudButton Variant="Variant.Outlined" OnClick="GoBack">رجوع</MudButton>
+    </div>
+
+    <div class="print-page">
+        <div class="doc-title">
+            <h1>كشف حساب</h1>
+            <div class="sub">Account Statement</div>
+        </div>
+
+        <table class="info-tbl">
+            <tr>
+                <td colspan="2"><strong>الحساب:</strong> @result.AccountCode - @result.AccountNameAr</td>
+                <td><strong>الفترة:</strong> من @fromDateValue.ToString("yyyy/MM/dd") إلى @toDateValue.ToString("yyyy/MM/dd")</td>
+            </tr>
+            @if (selectedCostCenter != null || !string.IsNullOrEmpty(selectedPartyName))
+            {
+                <tr>
+                    <td colspan="2">
+                        @if (selectedCostCenter != null)
+                        {
+                            <strong>مركز التكلفة:</strong> @selectedCostCenter.Code @selectedCostCenter.NameAr
+                        }
+                        else
+                        {
+                            <span>-</span>
+                        }
+                    </td>
+                    <td>
+                        @if (!string.IsNullOrEmpty(selectedPartyName))
+                        {
+                            <strong>@(isCustomer == true ? "العميل" : "المورد"):</strong> @selectedPartyName
+                        }
+                        else
+                        {
+                            <span>-</span>
+                        }
+                    </td>
+                </tr>
+            }
+        </table>
+
+        <table class="summary-tbl">
+            <tr>
+                <td>
+                    <div>رصيد افتتاحي</div>
+                    <div class="value" style="@(result.OpeningBalance >= 0 ? "color: #0a7c42;" : "color: #c62828;")">
+                        @if (balanceDisplayStyle == "signed")
+                        {
+                            <span>@result.OpeningBalance.ToString("N")</span>
+                        }
+                        else
+                        {
+                            <span>@Math.Abs(result.OpeningBalance).ToString("N") @(result.OpeningBalance >= 0 ? "مدين" : "دائن")</span>
+                        }
+                    </div>
+                </td>
+                <td>
+                    <div>إجمالي الحركات (مدين)</div>
+                    <div class="value" style="color: #0a7c42;">
+                        @GetFilteredLines().Sum(l => l.Debit).ToString("N")
+                    </div>
+                </td>
+                <td>
+                    <div>إجمالي الحركات (دائن)</div>
+                    <div class="value" style="color: #c62828;">
+                        @GetFilteredLines().Sum(l => l.Credit).ToString("N")
+                    </div>
+                </td>
+                <td>
+                    <div>رصيد ختامي</div>
+                    <div class="value" style="@(GetClosingBalance() >= 0 ? "color: #0a7c42;" : "color: #c62828;")">
+                        @if (balanceDisplayStyle == "signed")
+                        {
+                            <span>@GetClosingBalance().ToString("N")</span>
+                        }
+                        else
+                        {
+                            <span>@Math.Abs(GetClosingBalance()).ToString("N") @(GetClosingBalance() >= 0 ? "مدين" : "دائن")</span>
+                        }
+                    </div>
+                </td>
+            </tr>
+        </table>
+
+        <table class="data-tbl">
+            <colgroup>
+                <col style="width:3%" />
+                <col style="width:10%" />
+                <col style="width:10%" />
+                <col style="width:15%" />
+                <col style="width:@(showCurrency ? "20%" : "28%")" />
+                @if (showCurrency)
+                {
+                    <col style="width:8%" />
+                }
+                <col style="width:11%" />
+                <col style="width:11%" />
+                <col style="width:12%" />
+            </colgroup>
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>التاريخ</th>
+                    <th>القيد</th>
+                    <th>المصدر</th>
+                    <th>البيان</th>
+                    @if (showCurrency)
+                    {
+                        <th>العملة</th>
+                    }
+                    <th class="num">مدين</th>
+                    <th class="num">دائن</th>
+                    <th class="num">الرصيد</th>
+                </tr>
+            </thead>
+            <tbody>
+                @{
+                    int idx = 1;
+                    var lines = GetFilteredLines();
+                }
+                @foreach (var line in lines)
+                {
+                    <tr>
+                        <td>@idx</td>
+                        <td>@line.Date.ToString("yyyy/MM/dd")</td>
+                        <td>@line.EntryNumber</td>
+                        <td>@line.Source</td>
+                        <td>@line.Description</td>
+                        @if (showCurrency)
+                        {
+                            <td>
+                                @(line.CurrencyName ?? "-")
+                                @if(line.ExchangeRate != 1) { <span style="font-size:9px;color:gray;">(@line.ExchangeRate)</span> }
+                            </td>
+                        }
+                        <td class="num debit">@(line.Debit > 0 ? line.Debit.ToString("N") : "-")</td>
+                        <td class="num credit">@(line.Credit > 0 ? line.Credit.ToString("N") : "-")</td>
+                        <td class="num" style="font-weight: bold; color: @(line.RunningBalance >= 0 ? "#0a7c42" : "#c62828");">
+                            @if (balanceDisplayStyle == "signed")
+                            {
+                                <span>@line.RunningBalance.ToString("N")</span>
+                            }
+                            else
+                            {
+                                <span>@Math.Abs(line.RunningBalance).ToString("N") @(line.RunningBalance >= 0 ? "مدين" : "دائن")</span>
+                            }
+                        </td>
+                    </tr>
+                    idx++;
+                }
+                @if (!lines.Any())
+                {
+                    <tr>
+                        <td colspan="@(showCurrency ? 9 : 8)" style="text-align: center; color: #666; padding: 20px;">لا يوجد حركات في هذه الفترة</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <div class="sigs">
+            <div><div class="sig-line">المحاسب</div></div>
+            <div><div class="sig-line">المراجع</div></div>
+            <div><div class="sig-line">المدير المالي</div></div>
+        </div>
+    </div>
+}
+
+@code {
+    private AccountStatementResult? result;
+    private int accountId;
+    private DateTime fromDateValue = DateTime.Today;
+    private DateTime toDateValue = DateTime.Today;
+    private int? costCenterId;
+    private int? partyId;
+    private bool? isCustomer;
+    private string? returnUrl;
+
+    private CostCenterDto? selectedCostCenter;
+    private string? selectedPartyName;
+
+    private string balanceDisplayStyle = "text";
+    private bool showCurrency = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var uri = NavigationManager.Uri;
+        var queryStart = uri.IndexOf('?');
+        if (queryStart >= 0)
+        {
+            var queryString = uri.Substring(queryStart + 1);
+            var pairs = queryString.Split('&');
+            foreach (var pair in pairs)
+            {
+                var parts = pair.Split('=');
+                if (parts.Length == 2)
+                {
+                    var key = parts[0];
+                    var val = Uri.UnescapeDataString(parts[1]);
+                    if (key == "accountId") int.TryParse(val, out accountId);
+                    else if (key == "fromDate") DateTime.TryParse(val, out fromDateValue);
+                    else if (key == "toDate") DateTime.TryParse(val, out toDateValue);
+                    else if (key == "costCenterId") { if (int.TryParse(val, out var cid)) costCenterId = cid; }
+                    else if (key == "partyId") { if (int.TryParse(val, out var pid)) partyId = pid; }
+                    else if (key == "isCustomer") { if (bool.TryParse(val, out var ic)) isCustomer = ic; }
+                    else if (key == "balanceStyle") balanceDisplayStyle = val;
+                    else if (key == "showCurrency") bool.TryParse(val, out showCurrency);
+                    else if (key == "returnUrl") returnUrl = val;
+                }
+            }
+        }
+
+        try
+        {
+            var url = $"api/AccountStatement?accountId={accountId}&fromDate={fromDateValue:yyyy-MM-dd}&toDate={toDateValue:yyyy-MM-dd}";
+            result = await Http.GetFromJsonAsync<AccountStatementResult>(url);
+
+            if (costCenterId.HasValue)
+            {
+                var costCenters = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters") ?? new();
+                selectedCostCenter = costCenters.FirstOrDefault(c => c.Id == costCenterId.Value);
+            }
+            if (partyId.HasValue && isCustomer.HasValue)
+            {
+                if (isCustomer.Value)
+                {
+                    var customers = await Http.GetFromJsonAsync<List<CustomerDto>>("api/Customers") ?? new();
+                    var cust = customers.FirstOrDefault(c => c.Id == partyId.Value);
+                    if (cust != null) selectedPartyName = cust.NameAr;
+                }
+                else
+                {
+                    var vendors = await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors") ?? new();
+                    var vend = vendors.FirstOrDefault(v => v.Id == partyId.Value);
+                    if (vend != null) selectedPartyName = vend.NameAr;
+                }
+            }
+        }
+        catch { }
+    }
+
+    private List<AccountStatementLine> GetFilteredLines()
+    {
+        if (result == null) return new();
+        var lines = result.Lines.AsEnumerable();
+
+        if (selectedCostCenter != null)
+            lines = lines.Where(l => l.CostCenterName == selectedCostCenter.NameAr);
+
+        if (!string.IsNullOrEmpty(selectedPartyName))
+        {
+            if (isCustomer == true)
+                lines = lines.Where(l => l.CustomerName == selectedPartyName);
+            else
+                lines = lines.Where(l => l.VendorName == selectedPartyName);
+        }
+
+        // Recalculate running balances after filter
+        decimal running = result.OpeningBalance;
+        var list = lines.ToList();
+        foreach (var l in list)
+        {
+            running += l.Debit - l.Credit;
+            l.RunningBalance = running;
+        }
+        return list;
+    }
+
+    private decimal GetClosingBalance()
+    {
+        if (result == null) return 0;
+        var lines = GetFilteredLines();
+        return result.OpeningBalance + lines.Sum(l => l.Debit - l.Credit);
+    }
+
+    private async Task Print()
+    {
+        await JS.InvokeVoidAsync("erpPrint.printPage");
+    }
+
+    private void GoBack()
+    {
+        if (!string.IsNullOrEmpty(returnUrl))
+        {
+            NavigationManager.NavigateTo(returnUrl);
+        }
+        else
+        {
+            NavigationManager.NavigateTo("/accounting/reports/account-statement");
+        }
+    }
+}

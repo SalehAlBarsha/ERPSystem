@@ -95,6 +95,7 @@ public class GetSessionOrdersQueryHandler : IRequestHandler<GetSessionOrdersQuer
 // ========================================================
 public class SearchOrdersQuery : IRequest<List<PosOrderDto>>
 {
+    public int? BranchId { get; set; }
     public int? PosConfigId { get; set; }
     public int? SessionId { get; set; }
     public int? CustomerId { get; set; }
@@ -123,6 +124,9 @@ public class SearchOrdersQueryHandler : IRequestHandler<SearchOrdersQuery, List<
             .Include(o => o.Lines).ThenInclude(l => l.UnitOfMeasure)
             .Include(o => o.Payments).ThenInclude(p => p.PaymentMethod)
             .AsQueryable();
+
+        if (request.BranchId.HasValue)
+            query = query.Where(o => o.Session.PosConfig.BranchId == request.BranchId.Value);
 
         if (request.PosConfigId.HasValue)
             query = query.Where(o => o.Session.PosConfigId == request.PosConfigId.Value);

@@ -1,0 +1,66 @@
+@page "/procurement/settings"
+@using ERPSystem.Application.Procurement.Settings.DTOs
+@using ERPSystem.Application.Procurement.Settings.Commands
+@using ERPSystem.Services.Procurement
+@inject IProcurementService ProcurementService
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h4" Class="mb-4">≈⁄œ«œ«  «·„‘ —Ì« </MudText>
+
+@if (_loading)
+{
+    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+}
+else
+{
+    <MudCard>
+        <MudCardContent>
+            <MudTextField @bind-Value="ProcurementSettings.PurchaseRequestPrefix" Label="»«œ∆… ÿ·»«  «·‘—«¡" Variant="Variant.Outlined" />
+            <MudTextField @bind-Value="ProcurementSettings.PurchaseOrderPrefix" Label="»«œ∆… √Ê«„— «·‘—«¡" Variant="Variant.Outlined" />
+            <MudTextField @bind-Value="ProcurementSettings.GoodsReceiptPrefix" Label="»«œ∆… „Õ«÷— «·«” ·«„" Variant="Variant.Outlined" />
+            <MudTextField @bind-Value="ProcurementSettings.ReceiptInspectionPrefix" Label="»«œ∆… ›Õ’ «·«” ·«„" Variant="Variant.Outlined" />
+            <MudCheckBox @bind-Value="ProcurementSettings.RequireApprovalForPurchaseRequest" Label="  ÿ·» ÿ·»«  «·‘—«¡ „Ê«›ﬁ… „”»ﬁ…" Color="Color.Primary" />
+            <MudCheckBox @bind-Value="ProcurementSettings.RequireApprovalForPurchaseOrder" Label="  ÿ·» √Ê«„— «·‘—«¡ „Ê«›ﬁ… „”»ﬁ…" Color="Color.Primary" />
+            <MudTextField @bind-Value="ProcurementSettings.DefaultPurchaseOrderTerms" Label="‘—Êÿ Ê√Õﬂ«„ √„— «·‘—«¡ «·«› —«÷Ì…" Variant="Variant.Outlined" Lines="4" />
+        </MudCardContent>
+        <MudCardActions>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveSettings">Õ›Ÿ «·≈⁄œ«œ« </MudButton>
+        </MudCardActions>
+    </MudCard>
+}
+
+@code {
+    private ProcurementSettingsDto ProcurementSettings = new();
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { ProcurementSettings = await ProcurementService.GetProcurementSettingsAsync(); }
+        catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+        finally { _loading = false; }
+    }
+
+    private async Task SaveSettings()
+    {
+        try
+        {
+            var cmd = new UpdateProcurementSettingsCommand
+            {
+                PurchaseRequestPrefix = ProcurementSettings.PurchaseRequestPrefix,
+                PurchaseOrderPrefix = ProcurementSettings.PurchaseOrderPrefix,
+                GoodsReceiptPrefix = ProcurementSettings.GoodsReceiptPrefix,
+                ReceiptInspectionPrefix = ProcurementSettings.ReceiptInspectionPrefix,
+                RequireApprovalForPurchaseRequest = ProcurementSettings.RequireApprovalForPurchaseRequest,
+                RequireApprovalForPurchaseOrder = ProcurementSettings.RequireApprovalForPurchaseOrder,
+                DefaultInspectionTiming = ProcurementSettings.DefaultInspectionTiming,
+                DefaultPurchaseOrderTerms = ProcurementSettings.DefaultPurchaseOrderTerms
+            };
+            await ProcurementService.UpdateProcurementSettingsAsync(cmd);
+            Snackbar.Add(" „ Õ›Ÿ «·≈⁄œ«œ«  »‰Ã«Õ", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Œÿ√ ›Ì «·Õ›Ÿ: {ex.Message}", Severity.Error);
+        }
+    }
+}

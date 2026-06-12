@@ -26,7 +26,7 @@
     }
     else
     {
-        <MudTable Items="_configs" Hover="true" Striped="true" Elevation="2" Class="rounded-lg">
+        <MudTable Items="_configs" GroupBy="@_configsGroupDefinition" Hover="true" Striped="true" Elevation="2" Class="rounded-lg">
             <HeaderContent>
                 <MudTh Class="bold text-right">الكود</MudTh>
                 <MudTh Class="bold text-right">الاسم (عربي)</MudTh>
@@ -36,6 +36,11 @@
                 <MudTh Class="bold text-center">الحالة</MudTh>
                 <MudTh style="width: 120px;"></MudTh>
             </HeaderContent>
+            <GroupHeaderTemplate>
+                <MudTh colspan="7" Class="font-cairo bold" Style="background-color: var(--mud-palette-background-grey); padding: 8px 16px;">
+                    @($"{context.GroupName}: {context.Key} (عدد النقاط: {context.Items.Count()})")
+                </MudTh>
+            </GroupHeaderTemplate>
             <RowTemplate>
                 <MudTd DataLabel="الكود" Class="bold">@context.Code</MudTd>
                 <MudTd DataLabel="الاسم">@context.NameAr</MudTd>
@@ -346,6 +351,11 @@
     private bool _submitting;
 
     private List<PosConfigDto> _configs = new();
+    private TableGroupDefinition<PosConfigDto> _configsGroupDefinition = new()
+    {
+        GroupName = "الفرع",
+        Selector = (c) => c.BranchName ?? "نقاط بيع مستقلة (بدون فرع)"
+    };
     private List<BranchDto> _branches = new();
     private List<ERPSystem.Application.Inventory.PriceLists.DTOs.PriceListDto> _priceLists = new();
     private List<ERPSystem.Application.Accounting.PaymentMethods.DTOs.PaymentMethodDto> _paymentMethods = new();

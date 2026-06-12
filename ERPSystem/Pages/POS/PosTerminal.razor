@@ -1298,7 +1298,7 @@ else
                 ["Color"] = Color.Warning
             };
 
-            var dialog = await DialogService.ShowAsync<ERPSystem.Pages.Accounting.Components.ConfirmDialog>("تنبيه استبدال السلة", parameters);
+            var dialog = await DialogService.ShowAsync<ERPSystem.Shared.ConfirmDialog>("تنبيه استبدال السلة", parameters);
             var result = await dialog.Result;
             if (result.Canceled)
             {
@@ -1354,7 +1354,7 @@ else
             ["Color"] = Color.Error
         };
 
-        var dialog = await DialogService.ShowAsync<ERPSystem.Pages.Accounting.Components.ConfirmDialog>("تأكيد الحذف", parameters);
+        var dialog = await DialogService.ShowAsync<ERPSystem.Shared.ConfirmDialog>("تأكيد الحذف", parameters);
         var result = await dialog.Result;
         if (!result.Canceled)
         {
@@ -1747,7 +1747,7 @@ else
             ["Color"] = Color.Warning
         };
 
-        var dialog = await DialogService.ShowAsync<ERPSystem.Pages.Accounting.Components.ConfirmDialog>("تأكيد إعادة فتح الوردية", parameters);
+        var dialog = await DialogService.ShowAsync<ERPSystem.Shared.ConfirmDialog>("تأكيد إعادة فتح الوردية", parameters);
         var result = await dialog.Result;
 
         if (!result.Canceled)
@@ -1778,7 +1778,7 @@ else
             ["Color"] = Color.Error
         };
 
-        var dialog = await DialogService.ShowAsync<ERPSystem.Pages.Accounting.Components.ConfirmDialog>("تأكيد استرجاع الإغلاق", parameters);
+        var dialog = await DialogService.ShowAsync<ERPSystem.Shared.ConfirmDialog>("تأكيد استرجاع الإغلاق", parameters);
         var result = await dialog.Result;
 
         if (!result.Canceled)
@@ -1808,7 +1808,7 @@ else
             ["Color"] = Color.Success
         };
 
-        var dialog = await DialogService.ShowAsync<ERPSystem.Pages.Accounting.Components.ConfirmDialog>("تأكيد الإغلاق والترحيل", parameters);
+        var dialog = await DialogService.ShowAsync<ERPSystem.Shared.ConfirmDialog>("تأكيد الإغلاق والترحيل", parameters);
         var result = await dialog.Result;
 
         if (!result.Canceled)

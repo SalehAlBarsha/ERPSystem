@@ -1,0 +1,175 @@
+@page "/accounting/safes"
+@using ERPSystem.Application.Accounting.Safes
+@using ERPSystem.Server.Components.Pages.Accounting.Components
+@using ERPSystem.Server.Components.Pages.Settings.Components
+@inject HttpClient Http
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h4" Class="mb-4">الخزائن</MudText>
+
+<MudPaper Elevation="2" Class="pa-4 mb-4">
+    <div class="d-flex align-center gap-3">
+        <MudText Typo="Typo.h6">إدارة الخزائن</MudText>
+        <MudSpacer />
+        <MudTextField @bind-Value="searchString" Placeholder="بحث بالاسم، الحساب..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Style="max-width:300px;" Immediate="true" Clearable="true" />
+        <AuthorizeView Policy="Safes.Create" Context="authContext">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OpenAddDialog" StartIcon="@Icons.Material.Filled.Add">
+                إضافة خزينة
+            </MudButton>
+        </AuthorizeView>
+    </div>
+</MudPaper>
+
+@if (loading)
+{
+    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+}
+else if (safes == null || !safes.Any())
+{
+    <MudAlert Severity="Severity.Info">لم يتم إضافة أي خزائن بعد.</MudAlert>
+}
+else
+{
+    <MudTable Items="@safes" Hover="true" Striped="true" Elevation="2" Filter="new Func<SafeDto, bool>(FilterFunc)">
+        <HeaderContent>
+            <MudTh>الاسم (عربي)</MudTh>
+            <MudTh>الاسم (إنجليزي)</MudTh>
+            <MudTh>الحساب المرتبط</MudTh>
+            <MudTh>الحالة</MudTh>
+            <MudTh>الإجراءات</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="الاسم (عربي)">@context.NameAr</MudTd>
+            <MudTd DataLabel="الاسم (إنجليزي)">@context.NameEn</MudTd>
+            <MudTd DataLabel="الحساب المرتبط">@context.AccountCode - @context.AccountNameAr</MudTd>
+            <MudTd DataLabel="الحالة">
+                <MudChip T="string" Color="@(context.IsActive ? Color.Success : Color.Error)" Size="Size.Small">
+                    @(context.IsActive ? "نشط" : "غير نشط")
+                </MudChip>
+            </MudTd>
+            <MudTd DataLabel="الإجراءات">
+                <AuthorizeView Policy="Safes.Edit" Context="authContext">
+                    <MudTooltip Text="تعديل الخزينة">
+                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEditDialog(context))" />
+                    </MudTooltip>
+                </AuthorizeView>
+                <AuthorizeView Policy="Settings.Users" Context="authContext">
+                        <MudTooltip Text="تحديد الموظفين المسموح لهم">
+                            <MudIconButton Icon="@Icons.Material.Filled.Group" Size="Size.Small" Color="Color.Info" OnClick="@(() => OpenUsersDialog(context))" />
+                        </MudTooltip>
+                </AuthorizeView>
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+}
+
+@code {
+    private List<SafeDto>? safes;
+    private bool loading = true;
+    private string searchString = "";
+
+    private bool FilterFunc(SafeDto element)
+    {
+        if (string.IsNullOrWhiteSpace(searchString)) return true;
+        if (element.NameAr.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
+        if (!string.IsNullOrEmpty(element.NameEn) && element.NameEn.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
+        if (!string.IsNullOrEmpty(element.AccountNameAr) && element.AccountNameAr.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
+        if (!string.IsNullOrEmpty(element.AccountCode) && element.AccountCode.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        loading = true;
+        try
+        {
+            safes = await Http.GetFromJsonAsync<List<SafeDto>>("api/Safes");
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task OpenAddDialog()
+    {
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<SafeDialog>("إضافة خزينة جديدة", options);
+        var result = await dialog.Result;
+
+        if (!result!.Canceled)
+        {
+            var model = (SafeDto)result.Data!;
+            var cmd = new CreateSafeCommand
+            {
+                NameAr = model.NameAr,
+                NameEn = model.NameEn,
+                IsActive = model.IsActive,
+                AccountId = model.AccountId
+            };
+
+            var response = await Http.PostAsJsonAsync("api/Safes", cmd);
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تمت الإضافة بنجاح", Severity.Success);
+                await LoadData();
+            }
+            else
+            {
+                Snackbar.Add("فشل في إضافة الخزينة", Severity.Error);
+            }
+        }
+    }
+
+    private async Task OpenEditDialog(SafeDto safe)
+    {
+        var parameters = new DialogParameters { ["SafeToEdit"] = safe };
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<SafeDialog>("تعديل خزينة", parameters, options);
+        var result = await dialog.Result;
+
+        if (!result!.Canceled)
+        {
+            var model = (SafeDto)result.Data!;
+            var cmd = new UpdateSafeCommand
+            {
+                NameAr = model.NameAr,
+                NameEn = model.NameEn,
+                IsActive = model.IsActive,
+                AccountId = model.AccountId
+            };
+
+            var response = await Http.PutAsJsonAsync($"api/Safes/{model.Id}", cmd);
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم التعديل بنجاح", Severity.Success);
+                await LoadData();
+            }
+            else
+            {
+                Snackbar.Add("فشل في تعديل الخزينة", Severity.Error);
+            }
+        }
+    }
+
+    private async Task OpenUsersDialog(SafeDto safe)
+    {
+        var parameters = new DialogParameters
+        {
+            { "RecordType", "Safe" },
+            { "RecordId", safe.Id }
+        };
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        await DialogService.ShowAsync<RecordUsersDialog>($"صلاحيات المستخدمين: {safe.NameAr}", parameters, options);
+    }
+}

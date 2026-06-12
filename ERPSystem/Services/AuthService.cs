@@ -63,7 +63,14 @@ public class AuthService
 
     public async Task<string?> GetTokenAsync()
     {
-        return await _jsRuntime.InvokeAsync<string>("localStorage.getItem", "authToken");
+        try
+        {
+            return await _jsRuntime.InvokeAsync<string>("localStorage.getItem", "authToken");
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     public async Task<bool> RefreshTokenAsync()

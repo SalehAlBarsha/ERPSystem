@@ -1,0 +1,819 @@
+@page "/accounting/journal-entries/{Id:int}"
+@using ERPSystem.Application.Accounting.JournalEntries.DTOs
+@using ERPSystem.Application.Accounting.JournalEntries.Commands
+@using ERPSystem.Application.Accounting.Accounts.DTOs
+@using ERPSystem.Application.Accounting.CostCenters
+@using ERPSystem.Application.Accounting.Currencies
+@using ERPSystem.Application.Accounting.Customers
+@using ERPSystem.Application.Accounting.Vendors
+@using ERPSystem.Domain.Accounting.Enums
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject NavigationManager Nav
+@inject IDialogService Dialog
+
+@if (entry == null)
+{
+    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+}
+else if (!_edit)
+{
+    @* VIEW MODE *@
+    <div class="d-flex align-center mb-4">
+        <MudText Typo="Typo.h4">قيد: @entry.EntryNumber</MudText>
+        <MudSpacer />
+        <MudChip T="string" Color="@StatusColor" Size="Size.Medium">@StatusText</MudChip>
+    </div>
+    @if (entry.HasDependentTransactions)
+    {
+        <MudAlert Severity="Severity.Info" Variant="Variant.Filled" Class="mb-4" Icon="@Icons.Material.Filled.Link">
+            هذا القيد مرتبط بحركة أساسية: <strong>@entry.DependentTransactionDescription</strong>. (لا يمكن تعديل أو حذف القيد مباشرةً، يرجى إجراء التعديل من السند الأساسي).
+        </MudAlert>
+    }
+    <MudPaper Elevation="2" Class="pa-4 mb-4">
+        <MudGrid>
+            <MudItem xs="3"><MudText Typo="Typo.caption">التاريخ</MudText><MudText>@entry.EntryDate.ToString("yyyy/MM/dd")</MudText></MudItem>
+            <MudItem xs="3"><MudText Typo="Typo.caption">البيان</MudText><MudText>@entry.Description</MudText></MudItem>
+            <MudItem xs="3"><MudText Typo="Typo.caption">العملة</MudText><MudText>@entry.CurrencyName (سعر الصرف: @entry.ExchangeRate)</MudText></MudItem>
+            <MudItem xs="3"><MudText Typo="Typo.caption">المرجع</MudText><MudText>@(entry.Reference ?? "-")</MudText></MudItem>
+        </MudGrid>
+    </MudPaper>
+    <MudPaper Elevation="2" Class="pa-4 mb-4">
+        <MudSimpleTable Dense="true" Hover="true" Striped="true">
+            <thead><tr><th>#</th><th>الحساب</th><th>البيان</th><th>م.تكلفة</th><th>العميل/المورد</th><th>مدين</th><th>دائن</th><th>إجراءات</th></tr></thead>
+            <tbody>
+                @foreach (var l in entry.Lines)
+                {
+                    <tr>
+                        <td>@l.LineOrder</td><td>@l.AccountCode - @l.AccountNameAr</td>
+                        <td>@(l.Description ?? "-")</td><td>@(l.CostCenterName ?? "-")</td>
+                        <td>
+                            @if (!string.IsNullOrEmpty(l.CustomerName)) { <span>@l.CustomerName (عميل)</span> }
+                            else if (!string.IsNullOrEmpty(l.VendorName)) { <span>@l.VendorName (مورد)</span> }
+                            else { <span>-</span> }
+                        </td>
+                        <td style="color:var(--erp-success)">@(l.DebitAmount > 0 ? l.DebitAmount.ToString("N") : "-")</td>
+                        <td style="color:var(--erp-danger)">@(l.CreditAmount > 0 ? l.CreditAmount.ToString("N") : "-")</td>
+                        <td>
+                            @if (entry.Status == JournalEntryStatus.Draft && (l.DebitAmount > 0 || l.CreditAmount > 0))
+                            {
+                                <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Secondary"
+                                           StartIcon="@Icons.Material.Filled.AccountTree"
+                                           OnClick="@(() => OpenDirectDistribution(l))">توزيع</MudButton>
+                            }
+                        </td>
+                    </tr>
+                }
+                <tr style="font-weight:bold;border-top:2px solid var(--erp-border)">
+                    <td colspan="5">الإجمالي</td>
+                    <td style="color:var(--erp-success)">@entry.TotalDebit.ToString("N")</td>
+                    <td style="color:var(--erp-danger)">@entry.TotalCredit.ToString("N")</td>
+                    <td></td>
+                </tr>
+            </tbody>
+        </MudSimpleTable>
+    </MudPaper>
+    <div class="d-flex gap-3 flex-wrap">
+        @if (entry.Status == JournalEntryStatus.Draft)
+        {
+            <AuthorizeView Policy="JournalEntries.Post" Context="authContext">
+                <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="OpenPostConfirmation" Disabled="_busy">ترحيل</MudButton>
+            </AuthorizeView>
+        }
+        else if (entry.Status == JournalEntryStatus.Posted)
+        {
+            <AuthorizeView Policy="JournalEntries.Unpost" Context="authContext">
+                <MudButton Variant="Variant.Filled" Color="Color.Warning" StartIcon="@Icons.Material.Filled.Undo" OnClick="UnpostEntry" Disabled="_busy">استرجاع القيد</MudButton>
+            </AuthorizeView>
+        }
+        <MudButton Variant="Variant.Filled" Color="Color.Default" OnClick="GoToPrint">طباعة</MudButton>
+        @if (entry.Status == JournalEntryStatus.Draft && !entry.HasDependentTransactions)
+        {
+            <AuthorizeView Policy="JournalEntries.Edit" Context="authContext">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="EnterEdit" Disabled="_busy">تعديل</MudButton>
+                @if (entry.IsDistributed)
+                {
+                    <MudButton Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.EditAttributes" OnClick="OpenMainDistribution" Disabled="_busy">تعديل توزيع مراكز التكلفة</MudButton>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Warning" StartIcon="@Icons.Material.Filled.ClearAll" OnClick="CancelDistribution" Disabled="_busy">إلغاء التوزيع</MudButton>
+                }
+                else
+                {
+                    <MudButton Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.AccountTree" OnClick="OpenMainDistribution" Disabled="_busy">توزيع مراكز التكلفة</MudButton>
+                }
+            </AuthorizeView>
+        }
+        @if (!entry.HasDependentTransactions)
+        {
+            <AuthorizeView Policy="JournalEntries.Delete" Context="authContext">
+                <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="DeleteEntry" Disabled="_busy">حذف القيد</MudButton>
+            </AuthorizeView>
+        }
+        <MudButton Variant="Variant.Outlined" OnClick="GoBack">رجوع</MudButton>
+    </div>
+}
+else
+{
+    @* EDIT MODE *@
+    <MudText Typo="Typo.h4" Class="mb-4">تعديل القيد: @entry.EntryNumber</MudText>
+    <MudPaper Elevation="2" Class="pa-4 mb-4">
+        <MudGrid>
+            <MudItem xs="2"><MudDatePicker @bind-Date="eDate" Label="التاريخ" DateFormat="yyyy/MM/dd" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="3"><MudTextField @bind-Value="eDesc" Label="البيان" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="2">
+                <MudSelect T="int" Value="eCurrencyId" ValueChanged="CurrencyChanged" Label="العملة" Variant="Variant.Outlined" Margin="Margin.Dense">
+                    @foreach(var cur in allCurrencies) { <MudSelectItem Value="@cur.Id">@cur.Code</MudSelectItem> }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="2"><MudTextField @bind-Value="eExchangeRate" Label="سعر الصرف" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="3"><MudTextField @bind-Value="eRef" Label="المرجع" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        </MudGrid>
+    </MudPaper>
+    <MudPaper Elevation="2" Class="pa-4 mb-4">
+        <div class="d-flex align-center mb-3">
+            <MudText Typo="Typo.h6">السطور</MudText><MudSpacer />
+            <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => eLines.Add(new()))">+ سطر</MudButton>
+        </div>
+        @for (int i = 0; i < eLines.Count; i++)
+        {
+            var idx = i;
+            <MudPaper Elevation="0" Class="pa-3 mb-2" Style="border:1px solid var(--erp-border);border-radius:8px">
+                <div class="d-flex align-center gap-2 flex-wrap flex-md-nowrap">
+                    <div style="flex: 2; min-width: 180px;">
+                        <MudAutocomplete T="AccountDto" Label="الحساب" @bind-Value="eLines[idx].Acc"
+                            SearchFunc="SearchAcc" ToStringFunc='@(a => a==null? string.Empty:$"{a.AccountCode} - {a.AccountNameAr}")'
+                            Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="15" />
+                    </div>
+                    <div style="flex: 1; min-width: 100px;">
+                        <MudTextField @bind-Value="eLines[idx].DbTxt" Label="مدين" Variant="Variant.Outlined" Margin="Margin.Dense" TextChanged="@((string v) => OnDb(idx,v))" />
+                    </div>
+                    <div style="flex: 1; min-width: 100px;">
+                        <MudTextField @bind-Value="eLines[idx].CrTxt" Label="دائن" Variant="Variant.Outlined" Margin="Margin.Dense" TextChanged="@((string v) => OnCr(idx,v))" />
+                    </div>
+                    <div style="flex: 2; min-width: 150px;">
+                        <MudTextField @bind-Value="eLines[idx].Desc" Label="البيان" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    </div>
+                    <div style="flex: 1.5; min-width: 150px;" class="d-flex align-center gap-1">
+                        <MudAutocomplete T="CostCenterDto" Label="م.تكلفة" @bind-Value="eLines[idx].CC"
+                            SearchFunc="SearchCC" ToStringFunc='@(c => c==null? string.Empty:$"{c.Code} - {c.NameAr}")'
+                            Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="10" Clearable="true" />
+                        <MudTooltip Text="إضافة مركز تكلفة جديد">
+                            <MudIconButton Icon="@Icons.Material.Filled.Add" Size="Size.Small" Color="Color.Primary"
+                                           OnClick="@(() => OpenAddCostCenterDialog(idx))" />
+                        </MudTooltip>
+                        <MudTooltip Text="توزيع المبلغ على مراكز تكلفة">
+                            <MudIconButton Icon="@Icons.Material.Filled.AccountTree" Size="Size.Small" Color="Color.Secondary"
+                                           OnClick="@(() => OpenDistributeCostCenterDialog(idx))" />
+                        </MudTooltip>
+                    </div>
+                    <div style="flex: 2; min-width: 160px;">
+                        <MudAutocomplete T="PartyItem" Label="العميل / المورد" @bind-Value="eLines[idx].Party"
+                            SearchFunc="SearchParty" ToStringFunc='@(p => p==null? string.Empty:p.DisplayText)'
+                            Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="10" Clearable="true" />
+                    </div>
+                    <div class="d-flex align-center justify-center" style="min-width: 40px;">
+                        @if (eLines.Count > 2) { <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" Color="Color.Error" OnClick="@(() => eLines.RemoveAt(idx))" /> }
+                    </div>
+                </div>
+            </MudPaper>
+        }
+        <MudPaper Elevation="0" Class="pa-3 mt-3" Style="@TotalStyle">
+            <MudGrid>
+                <MudItem xs="4"><MudText Style="font-weight:700">الإجمالي</MudText></MudItem>
+                <MudItem xs="2"><MudText Style="font-weight:700;color:var(--erp-success)">@TD.ToString("N")</MudText></MudItem>
+                <MudItem xs="2"><MudText Style="font-weight:700;color:var(--erp-danger)">@TC.ToString("N")</MudText></MudItem>
+                <MudItem xs="4">
+                    @if (Bal && TD > 0) { <MudText Color="Color.Success">✅ متوازن</MudText> }
+                    else if (TD > 0 || TC > 0) { <MudText Color="Color.Error">❌ فرق: @Math.Abs(TD-TC).ToString("N")</MudText> }
+                </MudItem>
+            </MudGrid>
+        </MudPaper>
+    </MudPaper>
+    <div class="d-flex gap-3">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveEdit" Disabled="@(!Bal||TD==0||_busy)">حفظ</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="SaveAndPost" Disabled="@(!Bal||TD==0||_busy)">حفظ وترحيل</MudButton>
+        <MudButton Variant="Variant.Outlined" OnClick="CancelEdit">إلغاء</MudButton>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    
+    private JournalEntryDto? entry;
+    private bool _busy;
+    private bool _edit;
+    
+    private DateTime? eDate;
+    private string eDesc = string.Empty;
+    private string? eRef;
+    private int eCurrencyId;
+    private decimal eExchangeRate = 1m;
+    private List<EditLine> eLines = new();
+    private string? returnUrl;
+    
+    private List<AccountDto> allAccounts = new();
+    private List<CostCenterDto> allCCs = new();
+    private List<CurrencyDto> allCurrencies = new();
+    private List<CustomerDto> allCustomers = new();
+    private List<VendorDto> allVendors = new();
+    private List<PartyItem> allParties = new();
+
+    private Color StatusColor => entry?.Status switch {
+        JournalEntryStatus.Draft => Color.Warning,
+        JournalEntryStatus.Posted => Color.Success,
+        JournalEntryStatus.Voided => Color.Error,
+        _ => Color.Default
+    };
+
+    private string StatusText => entry?.Status switch {
+        JournalEntryStatus.Draft => "مسودة",
+        JournalEntryStatus.Posted => "مرحّل",
+        JournalEntryStatus.Voided => "ملغي",
+        _ => "غير معروف"
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadEntry();
+        try {
+            allAccounts = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts") ?? new();
+            allCCs = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters") ?? new();
+            allCurrencies = await Http.GetFromJsonAsync<List<CurrencyDto>>("api/Currencies") ?? new();
+            allCustomers = await Http.GetFromJsonAsync<List<CustomerDto>>("api/Customers") ?? new();
+            allVendors = await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors") ?? new();
+            
+            allParties.Clear();
+            allParties.AddRange(allCustomers.Select(c => new PartyItem { Id = c.Id, Code = c.Code, NameAr = c.NameAr, IsCustomer = true }));
+            allParties.AddRange(allVendors.Select(v => new PartyItem { Id = v.Id, Code = v.Code, NameAr = v.NameAr, IsCustomer = false }));
+        } catch { }
+
+        var uri = Nav.Uri;
+        var queryStart = uri.IndexOf('?');
+        if (queryStart >= 0)
+        {
+            var queryString = uri.Substring(queryStart + 1);
+            var pairs = queryString.Split('&');
+            foreach (var pair in pairs)
+            {
+                var parts = pair.Split('=');
+                if (parts.Length == 2 && parts[0] == "returnUrl")
+                {
+                    returnUrl = Uri.UnescapeDataString(parts[1]);
+                    break;
+                }
+            }
+        }
+
+        if (Nav.Uri.Contains("edit=true"))
+        {
+            EnterEdit();
+        }
+    }
+
+    private async Task LoadEntry()
+    {
+        try
+        {
+            entry = await Http.GetFromJsonAsync<JournalEntryDto>($"api/JournalEntries/{Id}");
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في جلب القيد: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task OpenPostConfirmation()
+    {
+        if (entry == null) return;
+        var parameters = new DialogParameters { ["Entry"] = entry };
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var dialog = await Dialog.ShowAsync<PostConfirmationDialog>("تأكيد الترحيل", parameters, options);
+        var result = await dialog.Result;
+        if (result != null && !result.Canceled && result.Data != null)
+        {
+            if (result.Data is bool approved && approved)
+            {
+                await PostEntry();
+            }
+        }
+    }
+
+    private async Task PostEntry()
+    {
+        _busy = true;
+        try
+        {
+            var res = await Http.PostAsync($"api/JournalEntries/{Id}/post", null);
+            if (res.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم ترحيل القيد بنجاح", Severity.Success);
+                await LoadEntry();
+            }
+            else
+            {
+                var err = await res.Content.ReadAsStringAsync();
+                Snackbar.Add($"خطأ: {err}", Severity.Error);
+            }
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task UnpostEntry()
+    {
+        if (entry == null) return;
+
+        bool? confirm = await Dialog.ShowMessageBoxAsync(
+            "تأكيد استرجاع القيد", 
+            "هل أنت متأكد من رغبتك في استرجاع هذا القيد وإعادته إلى حالة مسودة؟", 
+            yesText: "نعم", 
+            cancelText: "لا"
+        );
+
+        if (confirm != true) return;
+
+        _busy = true;
+        try
+        {
+            var res = await Http.PostAsync($"api/JournalEntries/{Id}/unpost", null);
+            if (res.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم استرجاع القيد بنجاح ✅", Severity.Success);
+                await LoadEntry();
+            }
+            else
+            {
+                var err = await res.Content.ReadAsStringAsync();
+                Snackbar.Add($"خطأ في استرجاع القيد: {err}", Severity.Error);
+            }
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task OpenAddCostCenterDialog(int idx)
+    {
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialog = await Dialog.ShowAsync<CostCenterDialog>("إضافة مركز تكلفة جديد", options);
+        var result = await dialog.Result;
+        if (result != null && !result.Canceled)
+        {
+            allCCs = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters") ?? new();
+            var latest = allCCs.LastOrDefault();
+            if (latest != null) eLines[idx].CC = latest;
+            StateHasChanged();
+        }
+    }
+
+    private async Task OpenDistributeCostCenterDialog(int idx)
+    {
+        var db = decimal.TryParse(eLines[idx].DbTxt, out var d) ? d : 0;
+        var cr = decimal.TryParse(eLines[idx].CrTxt, out var c) ? c : 0;
+        var amt = db > 0 ? db : cr;
+        if (amt == 0)
+        {
+            Snackbar.Add("يرجى إدخال مبلغ المدين أو الدائن أولاً قبل التوزيع", Severity.Warning);
+            return;
+        }
+        var parameters = new DialogParameters
+        {
+            ["LineAmount"] = amt,
+            ["AllCostCenters"] = allCCs
+        };
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var dialog = await Dialog.ShowAsync<CostCenterDistributionDialog>("توزيع مركز التكلفة", parameters, options);
+        var result = await dialog.Result;
+        if (result != null && !result.Canceled && result.Data != null)
+        {
+            var distItems = result.Data as List<CostCenterDistributionDialog.DistRow>;
+            if (distItems != null && distItems.Any())
+            {
+                var isDebit = db > 0;
+                var firstAmt = decimal.TryParse(distItems[0].AmountText, out var fa) ? fa : 0;
+                eLines[idx].CC = distItems[0].CostCenter;
+                if (isDebit) { eLines[idx].DbTxt = firstAmt.ToString("G"); }
+                else { eLines[idx].CrTxt = firstAmt.ToString("G"); }
+
+                for (int i = 1; i < distItems.Count; i++)
+                {
+                    var curAmt = decimal.TryParse(distItems[i].AmountText, out var ca) ? ca : 0;
+                    var newLine = new EditLine
+                    {
+                        Acc = eLines[idx].Acc,
+                        CC = distItems[i].CostCenter,
+                        Desc = eLines[idx].Desc,
+                        Party = eLines[idx].Party
+                    };
+                    if (isDebit) { newLine.DbTxt = curAmt.ToString("G"); }
+                    else { newLine.CrTxt = curAmt.ToString("G"); }
+                    eLines.Insert(idx + i, newLine);
+                }
+                StateHasChanged();
+            }
+        }
+    }
+
+    private async Task OpenDirectDistribution(JournalEntryLineDto l)
+    {
+        if (entry == null) return;
+        var amt = l.DebitAmount > 0 ? l.DebitAmount : l.CreditAmount;
+        if (amt == 0) return;
+
+        var parameters = new DialogParameters
+        {
+            ["LineAmount"] = amt,
+            ["AllCostCenters"] = allCCs
+        };
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var dialog = await Dialog.ShowAsync<CostCenterDistributionDialog>("توزيع مركز التكلفة", parameters, options);
+        var result = await dialog.Result;
+        if (result != null && !result.Canceled && result.Data != null)
+        {
+            var distItems = result.Data as List<CostCenterDistributionDialog.DistRow>;
+            if (distItems != null && distItems.Any())
+            {
+                _busy = true;
+                try
+                {
+                    var updatedLines = new List<JournalEntryLineInput>();
+                    var isDebit = l.DebitAmount > 0;
+
+                    foreach (var existingLine in entry.Lines)
+                    {
+                        if (existingLine.Id == l.Id)
+                        {
+                            for (int i = 0; i < distItems.Count; i++)
+                            {
+                                var curAmt = decimal.TryParse(distItems[i].AmountText, out var ca) ? ca : 0;
+                                var newLineInput = new JournalEntryLineInput
+                                {
+                                    AccountId = l.AccountId,
+                                    CostCenterId = distItems[i].CostCenter?.Id,
+                                    CustomerId = l.CustomerId,
+                                    VendorId = l.VendorId,
+                                    Description = l.Description,
+                                    DebitAmount = isDebit ? curAmt : 0,
+                                    CreditAmount = isDebit ? 0 : curAmt
+                                };
+                                updatedLines.Add(newLineInput);
+                            }
+                        }
+                        else
+                        {
+                            updatedLines.Add(new JournalEntryLineInput
+                            {
+                                AccountId = existingLine.AccountId,
+                                CostCenterId = existingLine.CostCenterId,
+                                CustomerId = existingLine.CustomerId,
+                                VendorId = existingLine.VendorId,
+                                Description = existingLine.Description,
+                                DebitAmount = existingLine.DebitAmount,
+                                CreditAmount = existingLine.CreditAmount
+                            });
+                        }
+                    }
+
+                    var cmd = new UpdateJournalEntryCommand
+                    {
+                        EntryDate = entry.EntryDate,
+                        Description = entry.Description,
+                        Reference = entry.Reference,
+                        CurrencyId = entry.CurrencyId,
+                        ExchangeRate = entry.ExchangeRate,
+                        Lines = updatedLines
+                    };
+
+                    var res = await Http.PutAsJsonAsync($"api/JournalEntries/{Id}", cmd);
+                    if (res.IsSuccessStatusCode)
+                    {
+                        Snackbar.Add("تم تطبيق التوزيع وحفظ القيد بنجاح ✅", Severity.Success);
+                        await LoadEntry();
+                    }
+                    else
+                    {
+                        var err = await res.Content.ReadAsStringAsync();
+                        Snackbar.Add($"خطأ في الحفظ: {err}", Severity.Error);
+                    }
+                }
+                finally { _busy = false; }
+            }
+        }
+    }
+
+    private async Task OpenMainDistribution()
+    {
+        if (entry == null || !entry.Lines.Any()) return;
+
+        var parameters = new DialogParameters
+        {
+            ["Entry"] = entry,
+            ["AllCostCenters"] = allCCs
+        };
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Large, FullWidth = true };
+        var dialog = await Dialog.ShowAsync<CostCenterDistributionDialog>(entry.IsDistributed ? "تعديل توزيع مراكز التكلفة" : "توزيع مراكز التكلفة", parameters, options);
+        var result = await dialog.Result;
+        if (result != null && !result.Canceled && result.Data != null)
+        {
+            var distItems = result.Data as List<CostCenterDistributionDialog.EntryLineItem>;
+            if (distItems != null && distItems.Any())
+            {
+                _busy = true;
+                try
+                {
+                    var updatedLines = distItems.Select(l => new JournalEntryLineInput
+                    {
+                        AccountId = l.AccountId,
+                        CostCenterId = l.CostCenter?.Id,
+                        CustomerId = l.CustomerId,
+                        VendorId = l.VendorId,
+                        Description = l.Description ?? string.Empty,
+                        DebitAmount = l.DebitAmount,
+                        CreditAmount = l.CreditAmount
+                    }).ToList();
+
+                    var cmd = new UpdateJournalEntryCommand
+                    {
+                        Id = entry.Id,
+                        EntryDate = entry.EntryDate,
+                        Description = entry.Description,
+                        Reference = entry.Reference,
+                        CurrencyId = entry.CurrencyId,
+                        ExchangeRate = entry.ExchangeRate,
+                        Lines = updatedLines,
+                        IsCostCenterDistribution = true
+                    };
+
+                    var res = await Http.PutAsJsonAsync($"api/JournalEntries/{Id}", cmd);
+                    if (res.IsSuccessStatusCode)
+                    {
+                        Snackbar.Add("تم تطبيق التوزيع وحفظ القيد بنجاح ✅", Severity.Success);
+                        await LoadEntry();
+                    }
+                    else
+                    {
+                        var err = await res.Content.ReadAsStringAsync();
+                        Snackbar.Add($"خطأ في الحفظ: {err}", Severity.Error);
+                    }
+                }
+                finally { _busy = false; }
+            }
+        }
+    }
+
+    private async Task CancelDistribution()
+    {
+        if (entry == null) return;
+        bool? confirm = await Dialog.ShowMessageBoxAsync("تأكيد إلغاء التوزيع", "هل أنت متأكد من إلغاء توزيع مراكز التكلفة لهذا القيد وإعادة تجميع الأسطر؟", yesText: "نعم", cancelText: "لا");
+        if (confirm != true) return;
+
+        _busy = true;
+        try
+        {
+            var mergedLines = entry.Lines
+                .GroupBy(l => new { l.AccountId, l.Description, l.CustomerId, l.VendorId })
+                .Select(g => new JournalEntryLineInput
+                {
+                    AccountId = g.Key.AccountId,
+                    Description = g.Key.Description ?? string.Empty,
+                    CustomerId = g.Key.CustomerId,
+                    VendorId = g.Key.VendorId,
+                    CostCenterId = null,
+                    DebitAmount = g.Sum(l => l.DebitAmount),
+                    CreditAmount = g.Sum(l => l.CreditAmount)
+                }).ToList();
+
+            var cmd = new UpdateJournalEntryCommand
+            {
+                Id = entry.Id,
+                EntryDate = entry.EntryDate,
+                Description = entry.Description,
+                Reference = entry.Reference,
+                CurrencyId = entry.CurrencyId,
+                ExchangeRate = entry.ExchangeRate,
+                Lines = mergedLines,
+                IsCostCenterDistribution = true
+            };
+
+            var res = await Http.PutAsJsonAsync($"api/JournalEntries/{entry.Id}", cmd);
+            if (res.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم إلغاء التوزيع بنجاح ✅", Severity.Success);
+                await LoadEntry();
+            }
+            else
+            {
+                var err = await res.Content.ReadAsStringAsync();
+                Snackbar.Add($"خطأ في إلغاء التوزيع: {err}", Severity.Error);
+            }
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task DeleteEntry()
+    {
+        bool? result = await Dialog.ShowMessageBoxAsync("تأكيد", "هل أنت متأكد من حذف هذا القيد؟", yesText: "نعم", cancelText: "لا");
+        if (result != true) return;
+        
+        _busy = true;
+        try
+        {
+            var res = await Http.DeleteAsync($"api/JournalEntries/{Id}");
+            if (res.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم حذف القيد بنجاح", Severity.Success);
+                Nav.NavigateTo("/accounting/journal-entries");
+            }
+            else
+            {
+                var err = await res.Content.ReadAsStringAsync();
+                Snackbar.Add($"خطأ: {err}", Severity.Error);
+            }
+        }
+        finally { _busy = false; }
+    }
+
+    private void EnterEdit()
+    {
+        if (entry == null) return;
+        eDate = entry.EntryDate;
+        eDesc = entry.Description;
+        eRef = entry.Reference;
+        eCurrencyId = entry.CurrencyId;
+        eExchangeRate = entry.ExchangeRate;
+        eLines.Clear();
+        foreach (var l in entry.Lines)
+        {
+            var acc = allAccounts.FirstOrDefault(a => a.Id == l.AccountId);
+            var cc = l.CostCenterId.HasValue ? allCCs.FirstOrDefault(c => c.Id == l.CostCenterId.Value) : null;
+            var party = l.CustomerId.HasValue ? allParties.FirstOrDefault(p => p.IsCustomer && p.Id == l.CustomerId.Value) :
+                        l.VendorId.HasValue ? allParties.FirstOrDefault(p => !p.IsCustomer && p.Id == l.VendorId.Value) : null;
+            
+            eLines.Add(new EditLine
+            {
+                Acc = acc,
+                CC = cc,
+                Party = party,
+                DbTxt = l.DebitAmount > 0 ? l.DebitAmount.ToString("G") : "",
+                CrTxt = l.CreditAmount > 0 ? l.CreditAmount.ToString("G") : "",
+                Desc = l.Description ?? string.Empty
+            });
+        }
+        _edit = true;
+    }
+
+    private void CurrencyChanged(int value)
+    {
+        eCurrencyId = value;
+        var cur = allCurrencies.FirstOrDefault(c => c.Id == eCurrencyId);
+        if (cur != null)
+        {
+            eExchangeRate = cur.ExchangeRate;
+        }
+    }
+
+    private async Task SaveEdit() => await DoSave(false);
+    
+    private async Task SaveAndPost() => await DoSave(true);
+
+    private async Task DoSave(bool post)
+    {
+        _busy = true;
+        try
+        {
+            var cmd = new UpdateJournalEntryCommand
+            {
+                EntryDate = eDate ?? DateTime.Today,
+                Description = eDesc,
+                Reference = eRef,
+                CurrencyId = eCurrencyId,
+                ExchangeRate = eExchangeRate,
+                Lines = eLines.Select(l => new JournalEntryLineInput
+                {
+                    AccountId = l.Acc?.Id ?? 0,
+                    CostCenterId = l.CC?.Id,
+                    CustomerId = l.Party?.IsCustomer == true ? l.Party.Id : null,
+                    VendorId = l.Party?.IsCustomer == false ? l.Party.Id : null,
+                    DebitAmount = decimal.TryParse(l.DbTxt, out var d) ? d : 0,
+                    CreditAmount = decimal.TryParse(l.CrTxt, out var c) ? c : 0,
+                    Description = l.Desc
+                }).ToList()
+            };
+            
+            var res = await Http.PutAsJsonAsync($"api/JournalEntries/{Id}", cmd);
+            if (res.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم حفظ التعديلات بنجاح", Severity.Success);
+                _edit = false;
+                
+                if (post)
+                {
+                    var postRes = await Http.PostAsync($"api/JournalEntries/{Id}/post", null);
+                    if (postRes.IsSuccessStatusCode)
+                        Snackbar.Add("تم الترحيل", Severity.Success);
+                    else
+                        Snackbar.Add("تم الحفظ لكن فشل الترحيل", Severity.Warning);
+                }
+                
+                var cleanUrl = $"/accounting/journal-entries/{Id}";
+                if (!string.IsNullOrEmpty(returnUrl))
+                {
+                    cleanUrl += $"?returnUrl={Uri.EscapeDataString(returnUrl)}";
+                }
+                Nav.NavigateTo(cleanUrl);
+                await LoadEntry();
+            }
+            else
+            {
+                var err = await res.Content.ReadAsStringAsync();
+                Snackbar.Add($"خطأ: {err}", Severity.Error);
+            }
+        }
+        finally { _busy = false; }
+    }
+
+    private void CancelEdit()
+    {
+        _edit = false;
+        var cleanUrl = $"/accounting/journal-entries/{Id}";
+        if (!string.IsNullOrEmpty(returnUrl))
+        {
+            cleanUrl += $"?returnUrl={Uri.EscapeDataString(returnUrl)}";
+        }
+        Nav.NavigateTo(cleanUrl);
+    }
+
+    private void GoBack()
+    {
+        if (!string.IsNullOrEmpty(returnUrl))
+        {
+            Nav.NavigateTo(returnUrl);
+        }
+        else
+        {
+            Nav.NavigateTo("/accounting/journal-entries");
+        }
+    }
+    private void GoToPrint()
+    {
+        var url = $"/accounting/journal-entries/{Id}/print?returnUrl={Uri.EscapeDataString($"/accounting/journal-entries/{Id}")}";
+        Nav.NavigateTo(url);
+    }
+
+
+    private async Task<IEnumerable<AccountDto>> SearchAcc(string val, CancellationToken token)
+    {
+        await Task.Yield();
+        if (string.IsNullOrEmpty(val)) return allAccounts.Where(a => !a.IsSummary).Take(15);
+        return allAccounts.Where(a => !a.IsSummary && (a.AccountCode.Contains(val) || a.AccountNameAr.Contains(val))).Take(15);
+    }
+
+    private async Task<IEnumerable<CostCenterDto>> SearchCC(string val, CancellationToken token)
+    {
+        await Task.Yield();
+        if (string.IsNullOrEmpty(val)) return allCCs.Take(10);
+        return allCCs.Where(c => c.Code.Contains(val) || c.NameAr.Contains(val)).Take(10);
+    }
+    
+    private async Task<IEnumerable<PartyItem>> SearchParty(string val, CancellationToken token)
+    {
+        await Task.Yield();
+        if (string.IsNullOrEmpty(val)) return allParties.Take(10);
+        return allParties.Where(p => p.Code.Contains(val) || p.NameAr.Contains(val)).Take(10);
+    }
+
+    private void OnDb(int index, string val)
+    {
+        eLines[index].DbTxt = val;
+        if (!string.IsNullOrEmpty(val) && decimal.TryParse(val, out var d) && d > 0)
+            eLines[index].CrTxt = "";
+    }
+
+    private void OnCr(int index, string val)
+    {
+        eLines[index].CrTxt = val;
+        if (!string.IsNullOrEmpty(val) && decimal.TryParse(val, out var c) && c > 0)
+            eLines[index].DbTxt = "";
+    }
+
+    decimal TD => eLines.Sum(l => decimal.TryParse(l.DbTxt, out var d) ? d : 0);
+    decimal TC => eLines.Sum(l => decimal.TryParse(l.CrTxt, out var c) ? c : 0);
+    bool Bal => TD == TC && TD > 0;
+    string TotalStyle => Bal ? "background-color: rgba(16, 185, 129, 0.1);" : "background-color: rgba(239, 68, 68, 0.1);";
+
+    public class EditLine
+    {
+        public AccountDto? Acc { get; set; }
+        public CostCenterDto? CC { get; set; }
+        public PartyItem? Party { get; set; }
+        public string DbTxt { get; set; } = string.Empty;
+        public string CrTxt { get; set; } = string.Empty;
+        public string Desc { get; set; } = string.Empty;
+    }
+
+    public class PartyItem
+    {
+        public int Id { get; set; }
+        public string Code { get; set; } = "";
+        public string NameAr { get; set; } = "";
+        public bool IsCustomer { get; set; }
+        public string DisplayText => $"{Code} - {NameAr} ({(IsCustomer ? "عميل" : "مورد")})";
+    }
+}
+

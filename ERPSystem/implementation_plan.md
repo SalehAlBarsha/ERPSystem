@@ -1,15 +1,15 @@
-# خطة تطوير نظام ERP - Blazor WebAssembly
+# خطة تطوير نظام ERP - Blazor Web App
 
 ## الوضع الحالي
 
-المشروع حالياً عبارة عن قالب Blazor WebAssembly افتراضي على **.NET 10** مع الصفحات التجريبية (Counter, Weather). سنقوم بتحويله إلى نظام ERP متكامل.
+المشروع تم تحويله وترقيته بالكامل إلى بنية **Blazor Web App** الجديدة على **.NET 10** مع دعم **Per-page/component Render Modes** (Server + WebAssembly). تم الحفاظ على فصل الـ API لضمان بنية نظيفة (Clean Architecture) وفصل الاهتمامات.
 
 ---
 
 ## 🎯 رؤية المشروع وأهدافه
 
 ### الرؤية
-بناء نظام ERP عربي متكامل يعمل بالكامل في المتصفح (Blazor WebAssembly) مع واجهة API خلفية آمنة، مصمم خصيصاً للشركات الصغيرة والمتوسطة.
+بناء نظام ERP عربي متكامل يعمل باستخدام تقنية **Blazor Web App** (صفحات السيرفر السريعة والمباشرة، مع صفحات عميل WebAssembly للأقسام التي تتطلب العمل دون اتصال مثل POS)، مع واجهة API خلفية آمنة، مصمم خصيصاً للشركات الصغيرة والمتوسطة.
 
 ### الأهداف الرئيسية
 1. **نظام محاسبي كامل** يدعم القيد المزدوج (Double-Entry Bookkeeping)
@@ -24,130 +24,101 @@
 
 ---
 
-## 🏗️ الهيكلية المعمارية (Clean Architecture + Modular Monolith)
+## 🏗️ الهيكلية المعمارية (Clean Architecture + Blazor Web App)
 
 ### هيكل الحل (Solution Structure)
 
 ```
 ERPSystem/
-├── ERPSystem.slnx
+├── AllProjects.slnx                  # ملف الحل الجديد
 │
-├── src/
-│   ├── ERPSystem.Domain/              # الطبقة الأساسية - الكيانات وقواعد العمل
-│   │   ├── Common/                    # Base entities, Value Objects
-│   │   ├── Accounting/                # كيانات المحاسبة
-│   │   ├── Sales/                     # كيانات المبيعات
-│   │   ├── Purchasing/                # كيانات المشتريات
-│   │   ├── Inventory/                 # كيانات المخزون
-│   │   └── HR/                        # كيانات الموارد البشرية
-│   │
-│   ├── ERPSystem.Application/         # طبقة التطبيق - Use Cases, DTOs, Interfaces
-│   │   ├── Common/                    # CQRS base, Behaviors, Mappings
-│   │   ├── Accounting/                # أوامر واستعلامات المحاسبة
-│   │   ├── Sales/
-│   │   ├── Purchasing/
-│   │   ├── Inventory/
-│   │   └── HR/
-│   │
-│   ├── ERPSystem.Infrastructure/      # طبقة البنية التحتية - EF Core, External Services
-│   │   ├── Data/                      # DbContext, Migrations, Configurations
-│   │   ├── Repositories/             # تنفيذ الـ Repositories
-│   │   └── Services/                 # خدمات خارجية (Email, PDF, etc.)
-│   │
-│   ├── ERPSystem.API/                 # الخادم - ASP.NET Core Web API
-│   │   ├── Controllers/
-│   │   ├── Middleware/
-│   │   └── Program.cs
-│   │
-│   └── ERPSystem.Client/              # العميل - Blazor WebAssembly (المشروع الحالي)
-│       ├── Layout/
-│       ├── Pages/
-│       ├── Components/
-│       ├── Services/                  # HTTP clients للتواصل مع API
-│       └── wwwroot/
+├── ERPSystem.API/                    # بوابة الـ API الخلفية (ASP.NET Core Web API)
+│   ├── Controllers/
+│   ├── Security/
+│   └── Program.cs
 │
-└── tests/
-    ├── ERPSystem.Domain.Tests/
-    ├── ERPSystem.Application.Tests/
-    └── ERPSystem.API.Tests/
+├── ERPSystem.Server/                 # [جديد] مستضيف Blazor (Blazor Server Host + SSR)
+│   ├── Components/
+│   │   ├── App.razor                  # HTML entry point مع تحديد Render Modes
+│   │   ├── Routes.razor               # Router المطور لقراءة المكونات المشتركة
+│   │   ├── Layout/                    # التخطيطات المشتركة (MainLayout, NavMenu, etc.)
+│   │   └── Pages/                     # صفحات السيرفر (لوحة التحكم، المحاسبة، المخازن، إلخ)
+│   ├── Services/                      # خدمات السيرفر التي يمكنها الاتصال بالـ Application مباشرة
+│   ├── wwwroot/
+│   └── Program.cs
+│
+├── ERPSystem.Client/                 # [محوّل] صفحات ومكونات العميل (Blazor WebAssembly)
+│   ├── Pages/
+│   │   └── POS/                       # موديول نقطة البيع (يعمل بـ Offline Mode)
+│   ├── Layout/
+│   │   └── PosLayout.razor            # التخطيط الخاص بنقطة البيع
+│   ├── Services/                      # خدمات العميل (IndexedDB, Hardware API, etc.)
+│   └── wwwroot/                       # ملفات JS العامة، الـ CSS المشترك والـ favicon
+│
+├── ERPSystem.Domain/                 # طبقة النطاق (Entities, Enums)
+├── ERPSystem.Application/            # طبقة التطبيق (CQRS, MediatR, DTOs)
+└── ERPSystem.Infrastructure/         # طبقة البنية التحتية (EF Core, SQL Server)
 ```
 
-### مخطط الطبقات
+### مخطط الطبقات بعد التحويل
 
 ```mermaid
 graph TB
-    subgraph Client["🖥️ Blazor WebAssembly Client"]
-        UI[Razor Components]
-        CS[Client Services]
+    subgraph Server["🖥️ Blazor Server Host"]
+        PagesServer[Server Pages / SSR]
+        Layouts[Layouts & Routes]
+    end
+
+    subgraph Client["⚡ Blazor WASM Client"]
+        PagesClient[POS Pages / Offline]
+        PosServices[POS Services & DB]
     end
     
-    subgraph API["⚡ ASP.NET Core API"]
-        Controllers[Controllers]
-        Middleware[Auth Middleware]
+    subgraph API["🔌 Web API Backend"]
+        Controllers[API Controllers]
+        Auth[JWT Auth & Security]
     end
     
-    subgraph Application["📋 Application Layer"]
+    subgraph Core["📋 Core Application & Domain"]
         Commands[Commands / Handlers]
         Queries[Queries / Handlers]
-        DTOs[DTOs & Mappings]
+        Entities[Domain Entities]
     end
     
-    subgraph Domain["🧱 Domain Layer"]
-        Entities[Entities]
-        ValueObjects[Value Objects]
-        Rules[Business Rules]
-    end
-    
-    subgraph Infrastructure["🔧 Infrastructure"]
-        EF[EF Core / DbContext]
-        Repos[Repositories]
-        ExtServices[External Services]
-    end
-    
-    UI --> CS
-    CS -->|HTTP/JSON| Controllers
-    Controllers --> Commands
-    Controllers --> Queries
-    Commands --> Entities
-    Queries --> DTOs
-    Commands --> Repos
-    Queries --> Repos
-    Repos --> EF
+    PagesServer -->|إدخال مباشر / MediatR| Core
+    PagesClient -->|HTTP / JSON| API
+    Controllers -->|CQRS Commands & Queries| Core
 ```
 
 ---
 
 ## 📦 تقسيم الموديولات (Modules)
 
-| # | الموديول | الوصف | الأولوية | المرحلة |
-|---|---------|-------|---------|---------|
-| 1 | **المحاسبة (Accounting)** | دليل الحسابات، القيود، دفتر الأستاذ، ميزان المراجعة | 🔴 عالية | المرحلة 1 |
-| 2 | **العملاء والموردين (Contacts)** | إدارة بيانات العملاء والموردين | 🔴 عالية | المرحلة 2 |
-| 3 | **المبيعات (Sales)** | عروض الأسعار، الفواتير، المرتجعات | 🟡 متوسطة | المرحلة 3 |
-| 4 | **المشتريات (Purchasing)** | أوامر الشراء، فواتير الموردين | 🟡 متوسطة | المرحلة 3 |
-| 5 | **المخزون (Inventory)** | المنتجات، المستودعات، الحركات | 🟡 متوسطة | المرحلة 4 |
-| 6 | **الموارد البشرية (HR)** | الموظفين، الرواتب، الإجازات | 🟢 منخفضة | المرحلة 5 |
-| 7 | **التقارير (Reports)** | القوائم المالية، تقارير تحليلية | 🟡 متوسطة | مستمر |
-| 8 | **الإعدادات (Settings)** | المستخدمين، الصلاحيات، إعدادات النظام | 🔴 عالية | المرحلة 1 |
+| # | الموديول | وضع التشغيل (Render Mode) | الوصف | الأولوية |
+|---|---------|---------------------------|-------|---------|
+| 1 | **المحاسبة (Accounting)** | `InteractiveServer` | دليل الحسابات، القيود، دفتر الأستاذ، ميزان المراجعة | 🔴 عالية |
+| 2 | **المخازن (Inventory)** | `InteractiveServer` | المنتجات، المستودعات، الحركات والمخزون | 🔴 عالية |
+| 3 | **المبيعات والمشتريات** | `InteractiveServer` | الفواتير وعروض الأسعار وأوامر المشتريات | 🟡 متوسطة |
+| 4 | **نقطة البيع (POS)** | `InteractiveWebAssembly` | العمل دون اتصال، طباعة الفواتير، ودعم الأجهزة | 🔴 عالية |
+| 5 | **الموارد البشرية (HR)** | `InteractiveServer` | الموظفين، الرواتب، الإجازات | 🟢 منخفضة |
+| 6 | **الإعدادات والمصادقة** | `InteractiveServer` | إدارة الصلاحيات والمستخدمين وإعدادات الفروع | 🔴 عالية |
 
 ---
 
-## ⚙️ التقنيات والحزم المقترحة
+## ⚙️ التقنيات والحزم المستخدمة
 
 | التقنية | الغرض |
 |---------|-------|
-| **.NET 10** | الإطار الأساسي |
-| **Blazor WebAssembly** | واجهة المستخدم |
-| **ASP.NET Core Web API** | الخادم الخلفي |
-| **Entity Framework Core 10** | الوصول لقاعدة البيانات |
-| **SQL Server / SQLite** | قاعدة البيانات |
-| **MediatR** | نمط CQRS (Commands/Queries) |
-| **FluentValidation** | التحقق من المدخلات |
-| **Mapster** | تحويل الكيانات إلى DTOs |
-| **MudBlazor** | مكتبة UI جاهزة (Material Design) |
-| **ASP.NET Core Identity** | المصادقة والتفويض |
+| **.NET 10** | الإطار الأساسي المشترك |
+| **Blazor Web App** | إطار عرض واجهة المستخدم الجديد (دعم Server + WASM) |
+| **ASP.NET Core Web API** | بوابة خلفية مستقلة ونظيفة للخدمات والتكامل |
+| **Entity Framework Core 10** | الوصول لقاعدة البيانات وعمل الـ Migrations |
+| **SQL Server** | قاعدة البيانات الأساسية للنظام |
+| **IndexedDB** | قاعدة البيانات المحلية لـ POS للعمل دون اتصال |
+| **MediatR** | نمط CQRS للربط بين الواجهة وقاعدة البيانات |
+| **MudBlazor** | مكتبة التصميم وواجهات المستخدم العصرية |
+| **ASP.NET Core Identity + JWT** | المصادقة والتفويض المشترك |
 
----
 
 ## 🔍 المرحلة الأولى: موديول المحاسبة (Accounting Module)
 
@@ -195,20 +166,19 @@ graph TB
 - `JournalEntriesController` - CRUD والترحيل للقيود
 - `ReportsController` - ميزان المراجعة وكشوف الحسابات
 - Authentication/Authorization middleware
-- CORS configuration للـ Blazor Client
+- CORS configuration للـ Blazor Client (لم يعد مطلوباً محلياً بفضل دمج الصفحات في Server)
 
-#### [MODIFY] ERPSystem.Client (Blazor WebAssembly - المشروع الحالي)
-- إزالة الصفحات التجريبية (Counter, Weather)
-- تصميم Layout جديد احترافي مع sidebar
-- إضافة MudBlazor
-- صفحات المحاسبة:
-  - `ChartOfAccounts.razor` - شجرة دليل الحسابات (عرض شجري تفاعلي)
-  - `AccountForm.razor` - نموذج إضافة/تعديل حساب
-  - `JournalEntries.razor` - قائمة القيود مع فلترة وبحث
-  - `JournalEntryForm.razor` - نموذج إضافة قيد (جدول مدين/دائن)
-  - `TrialBalance.razor` - ميزان المراجعة
-  - `AccountStatement.razor` - كشف حساب
-  - `Dashboard.razor` - لوحة تحكم رئيسية
+#### [MODIFY] توزيع الصفحات والـ Layout (بين Server و Client)
+- **`ERPSystem.Server` (صفحات السيرفر المباشرة):**
+  - تصميم الـ Layout الرئيسي (`MainLayout.razor` مع sidebar) والتنقل الفوري.
+  - صفحة لوحة التحكم الرئيسية (`Home.razor`).
+  - صفحات المحاسبة وإدارتها:
+    - `ChartOfAccounts.razor` - شجرة دليل الحسابات (عرض شجري تفاعلي).
+    - `JournalEntries.razor` - قائمة القيود مع فلترة وبحث.
+    - `JournalEntryForm.razor` - نموذج إضافة قيد.
+    - `AccountStatement.razor` - كشف حساب.
+- **`ERPSystem.Client` (صفحات العميل WebAssembly):**
+  - الإبقاء على موديول نقطة البيع (POS) وتخطيطه الخاص ليعمل بكفاءة دون اتصال (Offline).
 
 ### 2. نموذج قاعدة البيانات (Database Schema)
 

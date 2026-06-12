@@ -1,5 +1,6 @@
 @page "/pos/reports"
 @attribute [Authorize(Policy = "PosSession.View")]
+@using ERPSystem.Application.System.DTOs
 @inject ERPSystem.Services.PosApiService ApiService
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
@@ -292,7 +293,7 @@
             }
             else
             {
-                <MudTable Items="_periodOrders" Hover="true" Striped="true" Elevation="2" Class="rounded-lg mt-4">
+                <MudTable Items="_periodOrders" GroupBy="@_ordersGroupDefinition" Hover="true" Striped="true" Elevation="2" Class="rounded-lg mt-4">
                     <ToolBarContent>
                         <MudText Typo="Typo.subtitle1" Class="bold" Color="Color.Primary">سجل مبيعات الفترة المقارنة</MudText>
                         <MudSpacer />
@@ -317,6 +318,19 @@
                         <MudTh Class="bold text-left text-info">مصرفي</MudTh>
                         <MudTh Class="bold text-left text-warning">المتبقي</MudTh>
                     </HeaderContent>
+                    <GroupHeaderTemplate>
+                        <MudTh colspan="13" Style="background-color: var(--mud-palette-primary-hover); color: var(--mud-palette-primary-text); font-weight: bold; padding: 10px 16px;">
+                            <div class="d-flex align-center justify-space-between font-cairo">
+                                <span>الفرع: @context.Key</span>
+                                <div class="d-flex gap-4" style="font-size: 0.9rem;">
+                                    <span>عدد الفواتير: @context.Items.Count()</span>
+                                    <span>إجمالي الصافي: @context.Items.Sum(o => o.TotalAmount).ToString("N2") د.ل</span>
+                                    <span>إجمالي نقدي: @context.Items.Sum(o => GetCashAmount(o)).ToString("N2") د.ل</span>
+                                    <span>إجمالي مصرفي: @context.Items.Sum(o => GetBankAmount(o)).ToString("N2") د.ل</span>
+                                </div>
+                            </div>
+                        </MudTh>
+                    </GroupHeaderTemplate>
                     <RowTemplate>
                         <MudTd>
                             <MudIconButton Icon="@(IsOrderExpanded(context.Id) ? Icons.Material.Filled.KeyboardArrowUp : Icons.Material.Filled.KeyboardArrowDown)"
@@ -407,7 +421,7 @@
             }
             else
             {
-                <MudTable Items="_itemSales" Hover="true" Striped="true" Elevation="2" Class="rounded-lg mt-4">
+                <MudTable Items="_itemSales" GroupBy="@_itemsGroupDefinition" Hover="true" Striped="true" Elevation="2" Class="rounded-lg mt-4">
                     <ToolBarContent>
                         <MudText Typo="Typo.subtitle1" Class="bold" Color="Color.Primary">التقرير التفصيلي لحركة بيع الأصناف</MudText>
                         <MudSpacer />
@@ -431,6 +445,18 @@
                         <MudTh Class="bold text-left text-info">صافي الربح</MudTh>
                         <MudTh Class="bold text-center">هامش الربح</MudTh>
                     </HeaderContent>
+                    <GroupHeaderTemplate>
+                        <MudTh colspan="13" Style="background-color: var(--mud-palette-primary-hover); color: var(--mud-palette-primary-text); font-weight: bold; padding: 10px 16px;">
+                            <div class="d-flex align-center justify-space-between font-cairo">
+                                <span>الفرع: @context.Key</span>
+                                <div class="d-flex gap-4" style="font-size: 0.9rem;">
+                                    <span>الكمية المباعة: @context.Items.Sum(r => r.TotalQty).ToString("N0")</span>
+                                    <span>صافي المبيعات: @context.Items.Sum(r => r.TotalSales).ToString("N2") د.ل</span>
+                                    <span>صافي الأرباح: @context.Items.Sum(r => r.TotalProfit).ToString("N2") د.ل</span>
+                                </div>
+                            </div>
+                        </MudTh>
+                    </GroupHeaderTemplate>
                     <RowTemplate>
                         <MudTd DataLabel="رقم الفاتورة" Class="bold">@context.OrderNumber</MudTd>
                         <MudTd DataLabel="التاريخ">@context.OrderDate.ToString("yyyy-MM-dd HH:mm")</MudTd>
@@ -684,9 +710,11 @@
     // بارامترات تقرير الفترة
     private DateTime? _periodFromDate = DateTime.Today.AddDays(-7);
     private DateTime? _periodToDate = DateTime.Today;
+    private int? _selectedBranchId;
     private int? _selectedConfigId;
     private int? _selectedCustomerId;
 
+    private List<BranchDto> _branches = new();
     private List<PosConfigDto> _configs = new();
     private List<ERPSystem.Application.Accounting.Customers.CustomerDto> _customers = new();
 
@@ -706,6 +734,31 @@
     private bool _zReportVisible;
     private PosSessionSummaryDto? _zReport;
 
+    private void OnBranchChanged(int? branchId)
+    {
+        _selectedBranchId = branchId;
+        _selectedConfigId = null;
+    }
+
+    private IEnumerable<PosConfigDto> GetFilteredConfigs()
+    {
+        if (!_selectedBranchId.HasValue)
+            return _configs;
+        return _configs.Where(c => c.BranchId == _selectedBranchId.Value);
+    }
+
+    private TableGroupDefinition<PosOrderDto> _ordersGroupDefinition = new()
+    {
+        GroupName = "الفرع",
+        Selector = (o) => o.BranchName ?? "بدون فرع (مستقل)"
+    };
+
+    private TableGroupDefinition<ItemSalesReportRow> _itemsGroupDefinition = new()
+    {
+        GroupName = "الفرع",
+        Selector = (r) => r.BranchName ?? "بدون فرع (مستقل)"
+    };
+
     protected override async Task OnInitializedAsync()
     {
         await LoadDashboardDataAsync();
@@ -718,6 +771,7 @@
         {
             _configs = await ApiService.GetConfigsAsync(false);
             _customers = await ApiService.GetCustomersAsync();
+            _branches = await ApiService.GetBranchesAsync();
         }
         catch (Exception ex)
         {
@@ -773,6 +827,7 @@
         {
             var query = new SearchOrdersQuery
             {
+                BranchId = _selectedBranchId,
                 FromDate = _periodFromDate?.Date,
                 ToDate = _periodToDate?.Date.AddDays(1).AddTicks(-1),
                 PosConfigId = _selectedConfigId > 0 ? _selectedConfigId : null,
@@ -1089,7 +1144,7 @@
     private RenderFragment RenderPeriodFilters() => __builder => {
         <MudPaper Elevation="2" Class="pa-5 mt-4 rounded-lg">
             <MudGrid Class="font-cairo align-end">
-                <MudItem xs="12" sm="3">
+                <MudItem xs="12" sm="2">
                     <MudDatePicker Label="من تاريخ" 
                                    @bind-Date="_periodFromDate" 
                                    Variant="Variant.Outlined" 
@@ -1101,7 +1156,7 @@
                                    Editable="true"
                                    Culture="@System.Globalization.CultureInfo.GetCultureInfo("ar-LY")" />
                 </MudItem>
-                <MudItem xs="12" sm="3">
+                <MudItem xs="12" sm="2">
                     <MudDatePicker Label="إلى تاريخ" 
                                    @bind-Date="_periodToDate" 
                                    Variant="Variant.Outlined" 
@@ -1113,12 +1168,21 @@
                                    Editable="true"
                                    Culture="@System.Globalization.CultureInfo.GetCultureInfo("ar-LY")" />
                 </MudItem>
-                <MudItem xs="12" sm="3">
-                    <MudSelect T="int?" Label="نقطة البيع / الفرع" @bind-Value="_selectedConfigId" Variant="Variant.Outlined" Margin="Margin.Dense">
-                        <MudSelectItem T="int?" Value="@(0)">كل الفروع ونقاط البيع</MudSelectItem>
-                        @foreach (var c in _configs)
+                <MudItem xs="12" sm="2">
+                    <MudSelect T="int?" Label="الفرع" Value="_selectedBranchId" ValueChanged="OnBranchChanged" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        <MudSelectItem T="int?" Value="@((int?)null)">كل الفروع</MudSelectItem>
+                        @foreach (var b in _branches)
                         {
-                            <MudSelectItem T="int?" Value="@c.Id">@c.NameAr</MudSelectItem>
+                            <MudSelectItem T="int?" Value="(int?)b.Id">@b.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="3">
+                    <MudSelect T="int?" Label="نقطة البيع" @bind-Value="_selectedConfigId" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        <MudSelectItem T="int?" Value="@((int?)null)">كل نقاط البيع</MudSelectItem>
+                        @foreach (var c in GetFilteredConfigs())
+                        {
+                            <MudSelectItem T="int?" Value="(int?)c.Id">@c.NameAr</MudSelectItem>
                         }
                     </MudSelect>
                 </MudItem>

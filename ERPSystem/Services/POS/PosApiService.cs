@@ -187,6 +187,7 @@ public class PosApiService
         try
         {
             var url = $"api/PosOrders/search?searchTerm={Uri.EscapeDataString(query.SearchTerm ?? "")}";
+            if (query.BranchId.HasValue) url += $"&branchId={query.BranchId}";
             if (query.PosConfigId.HasValue) url += $"&posConfigId={query.PosConfigId}";
             if (query.SessionId.HasValue) url += $"&sessionId={query.SessionId}";
             if (query.CustomerId.HasValue) url += $"&customerId={query.CustomerId}";

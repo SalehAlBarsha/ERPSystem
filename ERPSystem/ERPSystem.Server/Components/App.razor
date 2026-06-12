@@ -1,0 +1,41 @@
+@using Microsoft.AspNetCore.Components.Web
+@using static Microsoft.AspNetCore.Components.Web.RenderMode
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="mud-rtl">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ERPSystem</title>
+    <base href="/" />
+    <link rel="icon" type="image/png" href="@Assets["favicon.png"]" />
+
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css?family=Roboto:300,400,500,700&display=swap" rel="stylesheet" />
+    <link href="@Assets["_content/MudBlazor/MudBlazor.min.css"]" rel="stylesheet" />
+    <link href="@Assets["css/erp-theme.css"]" rel="stylesheet" />
+    <HeadOutlet @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+</head>
+
+<body>
+    <div id="app">
+        <Routes @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+    </div>
+
+    <div id="blazor-error-ui">
+        An unhandled error has occurred.
+        <a href="." class="reload">Reload</a>
+        <span class="dismiss">🗙</span>
+    </div>
+
+    <script src="_framework/blazor.web.js"></script>
+    <script src="@Assets["_content/MudBlazor/MudBlazor.min.js"]"></script>
+    <script src="@Assets["js/print-helper.js"]"></script>
+    <script src="@Assets["js/download-helper.js"]"></script>
+    <script src="@Assets["js/pos-indexeddb.js"]"></script>
+    <script src="@Assets["js/pos-sync.js"]"></script>
+    <script src="@Assets["js/pos-hardware.js"]"></script>
+    <script src="@Assets["js/pos-backup.js"]"></script>
+</body>
+
+</html>
