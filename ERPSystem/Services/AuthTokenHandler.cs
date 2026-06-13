@@ -4,54 +4,58 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.JSInterop;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
 
 namespace ERPSystem.Services;
 
 public class AuthTokenHandler : DelegatingHandler
 {
+    private readonly UserSession _userSession;
     private readonly IJSRuntime _jsRuntime;
     private readonly NavigationManager _navigationManager;
 
-    public AuthTokenHandler(IJSRuntime jsRuntime, NavigationManager navigationManager)
+    public AuthTokenHandler(UserSession _session, IJSRuntime jsRuntime, NavigationManager navigationManager)
     {
+        _userSession = _session;
         _jsRuntime = jsRuntime;
         _navigationManager = navigationManager;
     }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        try
-        {
-            var token = await _jsRuntime.InvokeAsync<string>("localStorage.getItem", cancellationToken, "authToken");
+        var requestUrl = request.RequestUri?.ToString() ?? "";
+        bool isAuthEndpoint = requestUrl.Contains("api/Auth/login") || requestUrl.Contains("api/Auth/refresh-token");
 
-            if (!string.IsNullOrWhiteSpace(token))
-            {
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            }
-        }
-        catch
+        if (isAuthEndpoint)
         {
-            // During prerendering, JSInterop might not be available
+            // Bypass token retrieval to prevent infinite recursion deadlock during login/refresh
+            return await base.SendAsync(request, cancellationToken);
+        }
+
+        string? token = _userSession.Token;
+
+        if (!string.IsNullOrWhiteSpace(token))
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         }
 
         var response = await base.SendAsync(request, cancellationToken);
 
         if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
         {
-            var requestUrl = request.RequestUri?.ToString() ?? "";
-            // Do not redirect on login or refresh-token endpoint failures
-            if (!requestUrl.Contains("api/Auth/login") && !requestUrl.Contains("api/Auth/refresh-token"))
+            if (!string.IsNullOrEmpty(_userSession.Token))
             {
                 try
                 {
                     await _jsRuntime.InvokeVoidAsync("localStorage.removeItem", "authToken");
-                    _navigationManager.NavigateTo("/login");
+                    _userSession.Token = null;
                 }
                 catch
                 {
                     // JSInterop might fail if page is unloading
                 }
             }
+            _navigationManager.NavigateTo("/login");
         }
 
         return response;

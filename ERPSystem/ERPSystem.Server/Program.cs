@@ -32,6 +32,7 @@ builder.Services.AddMudServices(config =>
 });
 
 // Register Authentication Services
+builder.Services.AddScoped<UserSession>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<AuthenticationStateProvider, CustomAuthStateProvider>();
 builder.Services.AddCascadingAuthenticationState();
@@ -44,11 +45,19 @@ builder.Services.AddAuthentication(options =>
 builder.Services.AddAuthorization();
 
 // Register HttpClient to communicate with ERPSystem.API (needed for WASM components and general services)
-builder.Services.AddTransient<AuthTokenHandler>();
-builder.Services.AddHttpClient("ERPSystem.API", client => client.BaseAddress = new Uri("https://localhost:7107"))
-    .AddHttpMessageHandler<AuthTokenHandler>();
-
-builder.Services.AddScoped(sp => sp.GetRequiredService<IHttpClientFactory>().CreateClient("ERPSystem.API"));
+builder.Services.AddScoped<AuthTokenHandler>();
+builder.Services.AddScoped(sp =>
+{
+    var handler = sp.GetRequiredService<AuthTokenHandler>();
+    if (handler.InnerHandler == null)
+    {
+        handler.InnerHandler = new HttpClientHandler();
+    }
+    return new HttpClient(handler)
+    {
+        BaseAddress = new Uri("https://localhost:7107")
+    };
+});
 
 // Register Custom Authorization Providers
 builder.Services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationPolicyProvider, ERPSystem.Security.PermissionPolicyProvider>();

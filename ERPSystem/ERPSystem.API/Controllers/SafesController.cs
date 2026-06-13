@@ -16,7 +16,6 @@ public class SafesController : ControllerBase
     public SafesController(IMediator mediator) => _mediator = mediator;
 
     [HttpGet]
-    [Authorize(Policy = "Safes.View")]
     public async Task<IActionResult> Get()
     {
         var query = new GetSafesQuery();

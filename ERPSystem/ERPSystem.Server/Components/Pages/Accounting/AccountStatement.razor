@@ -1,4 +1,5 @@
 @page "/accounting/reports/account-statement"
+@attribute [Authorize(Policy = "Reports.AccountStatement")]
 @using ERPSystem.Application.Accounting.Accounts.DTOs
 @using ERPSystem.Application.Accounting.AccountStatements
 @using ERPSystem.Application.Accounting.CostCenters

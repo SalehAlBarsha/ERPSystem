@@ -1,9 +1,11 @@
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Application.Accounting.Accounts.DTOs;
+using ERPSystem.Application.Common.Excel;
 using ERPSystem.Domain.Accounting.Entities;
 using ERPSystem.Domain.Accounting.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -12,120 +14,154 @@ using System.Threading.Tasks;
 
 namespace ERPSystem.Application.Accounting.Accounts.Commands;
 
-public class ImportAccountsBulkCommand : IRequest<ImportAccountsResult>
+public class ImportAccountsBulkCommand : IRequest<ExcelImportResult>
 {
     public List<ParsedAccountDto> Accounts { get; set; } = new();
+    public string FileName { get; set; } = string.Empty;
+    public string ImportedBy { get; set; } = string.Empty;
+    public Func<int, int, string, Task>? OnProgress { get; set; }
 }
 
-public class ImportAccountsResult
+public class ImportAccountsBulkCommandHandler : IRequestHandler<ImportAccountsBulkCommand, ExcelImportResult>
 {
-    public bool Success { get; set; }
-    public int ImportedCount { get; set; }
-    public List<string> Errors { get; set; } = new();
-}
+    private readonly AccountsExcelImportService _importService;
 
-public class ImportAccountsBulkCommandHandler : IRequestHandler<ImportAccountsBulkCommand, ImportAccountsResult>
-{
-    private readonly IERPDbContext _context;
-
-    public ImportAccountsBulkCommandHandler(IERPDbContext context)
+    public ImportAccountsBulkCommandHandler(AccountsExcelImportService importService)
     {
-        _context = context;
+        _importService = importService;
     }
 
-    public async Task<ImportAccountsResult> Handle(ImportAccountsBulkCommand request, CancellationToken cancellationToken)
+    public async Task<ExcelImportResult> Handle(ImportAccountsBulkCommand request, CancellationToken cancellationToken)
     {
-        var result = new ImportAccountsResult { Success = true };
-        var validAccounts = request.Accounts.Where(a => a.IsValid).ToList();
+        return await _importService.ImportAsync(
+            request.Accounts,
+            request.FileName,
+            request.ImportedBy,
+            request.OnProgress,
+            cancellationToken);
+    }
+}
 
-        if (!validAccounts.Any())
+public class AccountsExcelImportService : ExcelImportServiceBase<ParsedAccountDto>
+{
+    private Dictionary<string, Account> _existingAccounts = new();
+    private HashSet<string> _hasChildInBatch = new();
+
+    protected override string ModuleName => "Accounts";
+
+    public AccountsExcelImportService(IERPDbContext context, ILogger<AccountsExcelImportService> logger) 
+        : base(context, logger)
+    {
+    }
+
+    protected override async Task PreImportSetupAsync(List<ParsedAccountDto> validItems, CancellationToken cancellationToken)
+    {
+        _existingAccounts = await _context.Accounts
+            .ToDictionaryAsync(a => a.AccountCode.Trim().ToLower(), a => a, cancellationToken);
+
+        _hasChildInBatch = validItems
+            .Where(i => !string.IsNullOrEmpty(i.ParentCode))
+            .Select(i => i.ParentCode!.Trim().ToLower())
+            .ToHashSet();
+
+        // Topological sort
+        var sorted = new List<ParsedAccountDto>();
+        var remaining = new List<ParsedAccountDto>(validItems);
+        var processedCodes = _existingAccounts.Keys.ToHashSet();
+
+        int previousCount = -1;
+        while (remaining.Count > 0 && remaining.Count != previousCount)
         {
-            result.Success = false;
-            result.Errors.Add("لا توجد حسابات صالحة للاستيراد.");
-            return result;
-        }
-
-        try
-        {
-            var insertedCodes = await _context.Accounts.ToDictionaryAsync(a => a.AccountCode.Trim().ToLower(), a => a, cancellationToken);
-            var remaining = new List<ParsedAccountDto>(validAccounts);
-            int previousRemainingCount = -1;
-
-            while (remaining.Any() && remaining.Count != previousRemainingCount)
+            previousCount = remaining.Count;
+            for (int i = remaining.Count - 1; i >= 0; i--)
             {
-                previousRemainingCount = remaining.Count;
-                var toInsertThisIteration = new List<ParsedAccountDto>();
-
-                for (int i = remaining.Count - 1; i >= 0; i--)
+                var item = remaining[i];
+                if (string.IsNullOrWhiteSpace(item.ParentCode) || processedCodes.Contains(item.ParentCode.Trim().ToLower()))
                 {
-                    var acc = remaining[i];
-                    
-                    if (string.IsNullOrWhiteSpace(acc.ParentCode) || insertedCodes.ContainsKey(acc.ParentCode.Trim().ToLower()))
-                    {
-                        toInsertThisIteration.Add(acc);
-                        remaining.RemoveAt(i);
-                    }
-                }
-
-                if (toInsertThisIteration.Any())
-                {
-                    foreach (var acc in toInsertThisIteration)
-                    {
-                        int? parentId = null;
-                        int level = 1;
-                        if (!string.IsNullOrWhiteSpace(acc.ParentCode) && insertedCodes.TryGetValue(acc.ParentCode.Trim().ToLower(), out var parentAcc))
-                        {
-                            parentId = parentAcc.Id;
-                            level = parentAcc.Level + 1;
-                            
-                            if (!parentAcc.IsSummary)
-                            {
-                                parentAcc.IsSummary = true;
-                                _context.Accounts.Update(parentAcc);
-                            }
-                        }
-
-                        var newAcc = new Account
-                        {
-                            AccountCode = acc.AccountCode.Trim(),
-                            AccountNameAr = acc.AccountNameAr.Trim(),
-                            AccountNameEn = acc.AccountNameEn.Trim(),
-                            AccountType = MapAccountType(acc.AccountType) ?? AccountType.Asset,
-                            AccountNature = MapAccountNature(acc.AccountNature) ?? AccountNature.Debit,
-                            ParentAccountId = parentId,
-                            Level = level,
-                            IsSummary = acc.IsSummary,
-                            OpeningBalance = acc.OpeningBalance,
-                            IsActive = true,
-                            CreatedAt = DateTime.UtcNow
-                        };
-
-                        _context.Accounts.Add(newAcc);
-                        await _context.SaveChangesAsync(cancellationToken);
-                        
-                        insertedCodes[newAcc.AccountCode.ToLower()] = newAcc;
-                        result.ImportedCount++;
-                    }
-                }
-            }
-
-            if (remaining.Any())
-            {
-                result.Success = false;
-                foreach (var rem in remaining)
-                {
-                    result.Errors.Add($"فشل استيراد الحساب {rem.AccountCode} بسبب وجود اعتمادية دائرية أو كود أب غير موجود.");
+                    sorted.Add(item);
+                    processedCodes.Add(item.AccountCode.Trim().ToLower());
+                    remaining.RemoveAt(i);
                 }
             }
         }
-        catch (Exception ex)
+
+        if (remaining.Count > 0)
         {
-            result.Success = false;
-            result.Errors.Add($"حدث خطأ أثناء حفظ الحسابات: {ex.Message}");
+            sorted.AddRange(remaining); // Circular or missing parents
         }
 
-        return result;
+        validItems.Clear();
+        validItems.AddRange(sorted);
     }
+
+    protected override async Task<bool?> ProcessItemAsync(ParsedAccountDto acc, CancellationToken cancellationToken)
+    {
+        int? parentId = null;
+        int level = 1;
+        if (!string.IsNullOrWhiteSpace(acc.ParentCode))
+        {
+            var normParent = acc.ParentCode.Trim().ToLower();
+            if (_existingAccounts.TryGetValue(normParent, out var parentAcc))
+            {
+                parentId = parentAcc.Id;
+                level = parentAcc.Level + 1;
+
+                if (!parentAcc.IsSummary)
+                {
+                    parentAcc.IsSummary = true;
+                    _context.Accounts.Update(parentAcc);
+                    // Save parent right away to ensure state is persisted
+                    await _context.SaveChangesAsync(cancellationToken);
+                }
+            }
+        }
+
+        var key = acc.AccountCode.Trim().ToLower();
+        if (_existingAccounts.TryGetValue(key, out var existingAcc))
+        {
+            existingAcc.AccountNameAr = acc.AccountNameAr.Trim();
+            existingAcc.AccountNameEn = acc.AccountNameEn.Trim();
+            existingAcc.AccountType = MapAccountType(acc.AccountType) ?? AccountType.Asset;
+            existingAcc.AccountNature = MapAccountNature(acc.AccountNature) ?? AccountNature.Debit;
+            existingAcc.ParentAccountId = parentId;
+            existingAcc.Level = level;
+            existingAcc.IsSummary = acc.IsSummary;
+            existingAcc.OpeningBalance = acc.OpeningBalance;
+            existingAcc.UpdatedAt = DateTime.UtcNow;
+
+            _context.Accounts.Update(existingAcc);
+            return true;
+        }
+        else
+        {
+            var newAcc = new Account
+            {
+                AccountCode = acc.AccountCode.Trim(),
+                AccountNameAr = acc.AccountNameAr.Trim(),
+                AccountNameEn = acc.AccountNameEn.Trim(),
+                AccountType = MapAccountType(acc.AccountType) ?? AccountType.Asset,
+                AccountNature = MapAccountNature(acc.AccountNature) ?? AccountNature.Debit,
+                ParentAccountId = parentId,
+                Level = level,
+                IsSummary = acc.IsSummary,
+                OpeningBalance = acc.OpeningBalance,
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow
+            };
+            _context.Accounts.Add(newAcc);
+
+            // Save immediately if this new account is a parent to others in the batch
+            if (_hasChildInBatch.Contains(key))
+            {
+                await _context.SaveChangesAsync(cancellationToken);
+            }
+
+            _existingAccounts.Add(key, newAcc);
+            return false;
+        }
+    }
+
+    protected override string GetItemDisplayKey(ParsedAccountDto dto) => dto.AccountCode;
 
     private AccountType? MapAccountType(string value)
     {

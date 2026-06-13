@@ -5,6 +5,7 @@ using ERPSystem.Domain.Identity.Entities;
 using ERPSystem.Domain.Inventory.Entities;
 using ERPSystem.Domain.System.Entities;
 using ERPSystem.Domain.Procurement.Entities;
+using ERPSystem.Domain.Common.Entities;
 using ERPSystem.Domain.POS.Entities;
 using Microsoft.EntityFrameworkCore;
 using System;
@@ -117,6 +118,9 @@ public class ERPDbContext : DbContext, IERPDbContext
     public DbSet<ReceiptInspection> ReceiptInspections => Set<ReceiptInspection>();
     public DbSet<ReceiptInspectionLine> ReceiptInspectionLines => Set<ReceiptInspectionLine>();
     public DbSet<ProcurementSettings> ProcurementSettings => Set<ProcurementSettings>();
+
+    // Excel Import Audit Log
+    public DbSet<ExcelImportLog> ExcelImportLogs => Set<ExcelImportLog>();
 
     // Identity & System DbSets
     public DbSet<AppUser> AppUsers => Set<AppUser>();

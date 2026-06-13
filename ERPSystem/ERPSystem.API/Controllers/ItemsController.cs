@@ -237,6 +237,9 @@ public class ItemsController : ControllerBase
         if (file == null || file.Length == 0)
             return BadRequest("الرجاء اختيار ملف صالح.");
 
+        if (file.Length > 20 * 1024 * 1024)
+            return BadRequest("حجم الملف يتجاوز الحد المسموح (20 ميجابايت).");
+
         if (!file.FileName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
             return BadRequest("يجب أن يكون الملف بصيغة إكسيل (.xlsx).");
 

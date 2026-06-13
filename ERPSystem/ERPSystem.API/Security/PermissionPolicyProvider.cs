@@ -50,6 +50,18 @@ public class PermissionAuthorizationHandler : AuthorizationHandler<PermissionReq
             return Task.CompletedTask;
         }
 
+        // Safety bypass for administrators
+        if (context.User.IsInRole("System Admin") || 
+            context.User.IsInRole("Admin") || 
+            context.User.IsInRole("مدير النظام") ||
+            context.User.HasClaim(System.Security.Claims.ClaimTypes.Role, "System Admin") || 
+            context.User.HasClaim(System.Security.Claims.ClaimTypes.Role, "Admin") ||
+            context.User.HasClaim(System.Security.Claims.ClaimTypes.Role, "مدير النظام"))
+        {
+            context.Succeed(requirement);
+            return Task.CompletedTask;
+        }
+
         var permissionClaims = context.User.Claims
             .Where(c => string.Equals(c.Type, "Permission", StringComparison.OrdinalIgnoreCase))
             .Select(c => c.Value)

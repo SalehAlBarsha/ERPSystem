@@ -1,9 +1,11 @@
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Application.Inventory.Items.DTOs;
+using ERPSystem.Application.Common.Excel;
 using ERPSystem.Domain.Inventory.Entities;
 using ERPSystem.Domain.Inventory.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -12,164 +14,176 @@ using System.Threading.Tasks;
 
 namespace ERPSystem.Application.Inventory.Items.Commands;
 
-public class ImportItemsBulkCommand : IRequest<ImportItemsResult>
+public class ImportItemsBulkCommand : IRequest<ExcelImportResult>
 {
     public List<ParsedItemDto> Items { get; set; } = new();
+    public string FileName { get; set; } = string.Empty;
+    public string ImportedBy { get; set; } = string.Empty;
+    public Func<int, int, string, Task>? OnProgress { get; set; }
 }
 
-public class ImportItemsResult
+public class ImportItemsBulkCommandHandler : IRequestHandler<ImportItemsBulkCommand, ExcelImportResult>
 {
-    public bool Success { get; set; }
-    public int ImportedCount { get; set; }
-    public List<string> Errors { get; set; } = new();
+    private readonly ItemsExcelImportService _importService;
+
+    public ImportItemsBulkCommandHandler(ItemsExcelImportService importService)
+    {
+        _importService = importService;
+    }
+
+    public async Task<ExcelImportResult> Handle(ImportItemsBulkCommand request, CancellationToken cancellationToken)
+    {
+        return await _importService.ImportAsync(
+            request.Items,
+            request.FileName,
+            request.ImportedBy,
+            request.OnProgress,
+            cancellationToken);
+    }
 }
 
-public class ImportItemsBulkCommandHandler : IRequestHandler<ImportItemsBulkCommand, ImportItemsResult>
+public class ItemsExcelImportService : ExcelImportServiceBase<ParsedItemDto>
 {
-    private readonly IERPDbContext _context;
+    private Dictionary<string, Item> _existingItems = new();
+    private Dictionary<string, ItemCategory> _categories = new();
+    private Dictionary<string, UnitOfMeasure> _uoms = new();
 
-    public ImportItemsBulkCommandHandler(IERPDbContext context)
+    protected override string ModuleName => "Items";
+
+    public ItemsExcelImportService(IERPDbContext context, ILogger<ItemsExcelImportService> logger) 
+        : base(context, logger)
     {
-        _context = context;
     }
 
-    public async Task<ImportItemsResult> Handle(ImportItemsBulkCommand request, CancellationToken cancellationToken)
+    protected override async Task PreImportSetupAsync(List<ParsedItemDto> validItems, CancellationToken cancellationToken)
     {
-        var result = new ImportItemsResult { Success = true };
-        var validItems = request.Items.Where(i => i.IsValid).ToList();
+        var itemCodes = validItems.Select(i => i.ItemCode.Trim()).ToList();
+        _existingItems = await _context.Items
+            .Where(i => itemCodes.Contains(i.ItemCode))
+            .ToDictionaryAsync(i => i.ItemCode.Trim().ToLower(), cancellationToken);
 
-        if (!validItems.Any())
+        var categoryNames = validItems
+            .Where(i => !string.IsNullOrWhiteSpace(i.CategoryName))
+            .Select(i => i.CategoryName!.Trim())
+            .Distinct()
+            .ToList();
+
+        var existingCategories = await _context.ItemCategories
+            .Where(c => categoryNames.Contains(c.NameAr))
+            .ToDictionaryAsync(c => c.NameAr.Trim().ToLower(), c => c, cancellationToken);
+
+        var missingCategoryNames = categoryNames
+            .Where(name => !existingCategories.ContainsKey(name.ToLower()))
+            .ToList();
+
+        if (missingCategoryNames.Any())
         {
-            result.Success = false;
-            result.Errors.Add("لا توجد أصناف صالحة للاستيراد.");
-            return result;
-        }
-
-        try
-        {
-            // Prefetch lookups
-            var uoms = await _context.UnitsOfMeasure.ToDictionaryAsync(u => u.Code.Trim().ToLower(), u => u, cancellationToken);
-            var categories = await _context.ItemCategories.ToDictionaryAsync(c => c.NameAr.Trim().ToLower(), c => c, cancellationToken);
-
-            foreach (var itemDto in validItems)
+            var newCats = missingCategoryNames.Select(name => new ItemCategory
             {
-                try
-                {
-                    // 1. Resolve Category (Create on the fly if not found and has name)
-                    int? categoryId = null;
-                    if (!string.IsNullOrWhiteSpace(itemDto.CategoryName))
-                    {
-                        var normCat = itemDto.CategoryName.Trim().ToLower();
-                        if (categories.TryGetValue(normCat, out var existingCat))
-                        {
-                            categoryId = existingCat.Id;
-                        }
-                        else
-                        {
-                            var newCat = new ItemCategory
-                            {
-                                NameAr = itemDto.CategoryName.Trim(),
-                                NameEn = itemDto.CategoryName.Trim(),
-                                IsActive = true,
-                                CreatedAt = DateTime.UtcNow
-                            };
-                            _context.ItemCategories.Add(newCat);
-                            await _context.SaveChangesAsync(cancellationToken);
-                            categories.Add(normCat, newCat);
-                            categoryId = newCat.Id;
-                        }
-                    }
+                NameAr = name,
+                NameEn = name,
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow
+            }).ToList();
 
-                    // 2. Resolve UOMs
-                    int primaryUOMId = 0;
-                    if (uoms.TryGetValue(itemDto.PrimaryUOMCode.Trim().ToLower(), out var primUom))
-                    {
-                        primaryUOMId = primUom.Id;
-                    }
-                    else
-                    {
-                        result.Errors.Add($"الصنف {itemDto.ItemCode}: وحدة القياس الأساسية غير موجودة.");
-                        continue;
-                    }
+            _context.ItemCategories.AddRange(newCats);
+            await _context.SaveChangesAsync(cancellationToken);
 
-                    int? secondaryUOMId = null;
-                    if (!string.IsNullOrWhiteSpace(itemDto.SecondaryUOMCode))
-                    {
-                        if (uoms.TryGetValue(itemDto.SecondaryUOMCode.Trim().ToLower(), out var secUom))
-                        {
-                            secondaryUOMId = secUom.Id;
-                        }
-                    }
-
-                    // 3. Create or Update Item
-                    var existingItem = await _context.Items
-                        .FirstOrDefaultAsync(i => i.ItemCode == itemDto.ItemCode.Trim(), cancellationToken);
-
-                    if (existingItem != null)
-                    {
-                        existingItem.NameAr = itemDto.NameAr.Trim();
-                        existingItem.NameEn = itemDto.NameEn.Trim();
-                        existingItem.Description = itemDto.Description?.Trim();
-                        existingItem.Barcode = string.IsNullOrWhiteSpace(itemDto.Barcode) ? null : itemDto.Barcode.Trim();
-                        existingItem.ItemType = MapItemType(itemDto.ItemType);
-                        existingItem.CategoryId = categoryId;
-                        existingItem.PrimaryUOMId = primaryUOMId;
-                        existingItem.SecondaryUOMId = secondaryUOMId;
-                        existingItem.ConversionFactor = itemDto.ConversionFactor;
-                        existingItem.ReorderPoint = itemDto.ReorderPoint;
-                        existingItem.ReorderQuantity = itemDto.ReorderQuantity;
-                        existingItem.MaxStock = itemDto.MaxStock;
-                        existingItem.TrackInventory = itemDto.TrackInventory;
-                        existingItem.IsBatchTracked = itemDto.IsBatchTracked;
-                        existingItem.IsSerialTracked = itemDto.IsSerialTracked;
-                        existingItem.UpdatedAt = DateTime.UtcNow;
-                    }
-                    else
-                    {
-                        var newItem = new Item
-                        {
-                            ItemCode = itemDto.ItemCode.Trim(),
-                            NameAr = itemDto.NameAr.Trim(),
-                            NameEn = itemDto.NameEn.Trim(),
-                            Description = itemDto.Description?.Trim(),
-                            Barcode = string.IsNullOrWhiteSpace(itemDto.Barcode) ? null : itemDto.Barcode.Trim(),
-                            ItemType = MapItemType(itemDto.ItemType),
-                            CategoryId = categoryId,
-                            PrimaryUOMId = primaryUOMId,
-                            SecondaryUOMId = secondaryUOMId,
-                            ConversionFactor = itemDto.ConversionFactor,
-                            ReorderPoint = itemDto.ReorderPoint,
-                            ReorderQuantity = itemDto.ReorderQuantity,
-                            MaxStock = itemDto.MaxStock,
-                            TrackInventory = itemDto.TrackInventory,
-                            IsBatchTracked = itemDto.IsBatchTracked,
-                            IsSerialTracked = itemDto.IsSerialTracked,
-                            IsActive = true,
-                            CreatedAt = DateTime.UtcNow
-                        };
-                        _context.Items.Add(newItem);
-                    }
-                    result.ImportedCount++;
-                }
-                catch (Exception ex)
-                {
-                    result.Errors.Add($"خطأ عند إدخال الصنف {itemDto.ItemCode}: {ex.Message}");
-                }
-            }
-
-            if (result.ImportedCount > 0)
+            foreach (var cat in newCats)
             {
-                await _context.SaveChangesAsync(cancellationToken);
+                existingCategories.Add(cat.NameAr.ToLower(), cat);
             }
         }
-        catch (Exception ex)
-        {
-            result.Success = false;
-            result.Errors.Add($"حدث خطأ أثناء حفظ الأصناف: {ex.Message}");
-        }
+        _categories = existingCategories;
 
-        return result;
+        _uoms = await _context.UnitsOfMeasure
+            .ToDictionaryAsync(u => u.Code.Trim().ToLower(), u => u, cancellationToken);
     }
+
+    protected override async Task<bool?> ProcessItemAsync(ParsedItemDto itemDto, CancellationToken cancellationToken)
+    {
+        int? categoryId = null;
+        if (!string.IsNullOrWhiteSpace(itemDto.CategoryName))
+        {
+            var normCat = itemDto.CategoryName.Trim().ToLower();
+            if (_categories.TryGetValue(normCat, out var cat))
+            {
+                categoryId = cat.Id;
+            }
+        }
+
+        int primaryUOMId = 0;
+        if (_uoms.TryGetValue(itemDto.PrimaryUOMCode.Trim().ToLower(), out var primUom))
+        {
+            primaryUOMId = primUom.Id;
+        }
+        else
+        {
+            throw new InvalidOperationException($"وحدة القياس الأساسية '{itemDto.PrimaryUOMCode}' غير موجودة.");
+        }
+
+        int? secondaryUOMId = null;
+        if (!string.IsNullOrWhiteSpace(itemDto.SecondaryUOMCode))
+        {
+            if (_uoms.TryGetValue(itemDto.SecondaryUOMCode.Trim().ToLower(), out var secUom))
+            {
+                secondaryUOMId = secUom.Id;
+            }
+        }
+
+        var key = itemDto.ItemCode.Trim().ToLower();
+        if (_existingItems.TryGetValue(key, out var existingItem))
+        {
+            existingItem.NameAr = itemDto.NameAr.Trim();
+            existingItem.NameEn = itemDto.NameEn.Trim();
+            existingItem.Description = itemDto.Description?.Trim();
+            existingItem.Barcode = string.IsNullOrWhiteSpace(itemDto.Barcode) ? null : itemDto.Barcode.Trim();
+            existingItem.ItemType = MapItemType(itemDto.ItemType);
+            existingItem.CategoryId = categoryId;
+            existingItem.PrimaryUOMId = primaryUOMId;
+            existingItem.SecondaryUOMId = secondaryUOMId;
+            existingItem.ConversionFactor = itemDto.ConversionFactor;
+            existingItem.ReorderPoint = itemDto.ReorderPoint;
+            existingItem.ReorderQuantity = itemDto.ReorderQuantity;
+            existingItem.MaxStock = itemDto.MaxStock;
+            existingItem.TrackInventory = itemDto.TrackInventory;
+            existingItem.IsBatchTracked = itemDto.IsBatchTracked;
+            existingItem.IsSerialTracked = itemDto.IsSerialTracked;
+            existingItem.UpdatedAt = DateTime.UtcNow;
+
+            _context.Items.Update(existingItem);
+            return true;
+        }
+        else
+        {
+            var newItem = new Item
+            {
+                ItemCode = itemDto.ItemCode.Trim(),
+                NameAr = itemDto.NameAr.Trim(),
+                NameEn = itemDto.NameEn.Trim(),
+                Description = itemDto.Description?.Trim(),
+                Barcode = string.IsNullOrWhiteSpace(itemDto.Barcode) ? null : itemDto.Barcode.Trim(),
+                ItemType = MapItemType(itemDto.ItemType),
+                CategoryId = categoryId,
+                PrimaryUOMId = primaryUOMId,
+                SecondaryUOMId = secondaryUOMId,
+                ConversionFactor = itemDto.ConversionFactor,
+                ReorderPoint = itemDto.ReorderPoint,
+                ReorderQuantity = itemDto.ReorderQuantity,
+                MaxStock = itemDto.MaxStock,
+                TrackInventory = itemDto.TrackInventory,
+                IsBatchTracked = itemDto.IsBatchTracked,
+                IsSerialTracked = itemDto.IsSerialTracked,
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow
+            };
+            _context.Items.Add(newItem);
+            _existingItems.Add(key, newItem);
+            return false;
+        }
+    }
+
+    protected override string GetItemDisplayKey(ParsedItemDto dto) => dto.ItemCode;
 
     private ItemType MapItemType(string value)
     {

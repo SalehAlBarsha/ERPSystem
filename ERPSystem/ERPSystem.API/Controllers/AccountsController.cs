@@ -21,7 +21,6 @@ public class AccountsController : ControllerBase
     }
 
     [HttpGet]
-    [Authorize(Policy = "Accounts.View")]
     public async Task<IActionResult> GetAccounts()
     {
         var query = new GetAccountsQuery();

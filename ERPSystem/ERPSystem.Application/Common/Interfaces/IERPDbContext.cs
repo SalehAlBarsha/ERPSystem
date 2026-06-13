@@ -4,8 +4,11 @@ using ERPSystem.Domain.Identity.Entities;
 using ERPSystem.Domain.Inventory.Entities;
 using ERPSystem.Domain.System.Entities;
 using ERPSystem.Domain.Procurement.Entities;
+using ERPSystem.Domain.Common.Entities;
 using ERPSystem.Domain.POS.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 
 namespace ERPSystem.Application.Common.Interfaces;
 
@@ -110,6 +113,13 @@ public interface IERPDbContext
     DbSet<ReceiptInspection> ReceiptInspections { get; }
     DbSet<ReceiptInspectionLine> ReceiptInspectionLines { get; }
     DbSet<ProcurementSettings> ProcurementSettings { get; }
+    
+    // Excel Import Audit Log
+    DbSet<ExcelImportLog> ExcelImportLogs { get; }
+    
+    // Required for ExcelImportServiceBase (Transaction + ChangeTracker)
+    DatabaseFacade Database { get; }
+    ChangeTracker ChangeTracker { get; }
     
     Task<int> SaveChangesAsync(CancellationToken cancellationToken);
 }

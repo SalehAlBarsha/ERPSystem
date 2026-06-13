@@ -16,11 +16,20 @@ builder.Services.AddMudServices(config =>
 });
 
 // Register HttpClient with AuthTokenHandler for API calls
-builder.Services.AddTransient<AuthTokenHandler>();
-builder.Services.AddHttpClient("ERPSystem.API", client => client.BaseAddress = new Uri("https://localhost:7107"))
-    .AddHttpMessageHandler<AuthTokenHandler>();
-
-builder.Services.AddScoped(sp => sp.GetRequiredService<IHttpClientFactory>().CreateClient("ERPSystem.API"));
+builder.Services.AddScoped<UserSession>();
+builder.Services.AddScoped<AuthTokenHandler>();
+builder.Services.AddScoped(sp =>
+{
+    var handler = sp.GetRequiredService<AuthTokenHandler>();
+    if (handler.InnerHandler == null)
+    {
+        handler.InnerHandler = new HttpClientHandler();
+    }
+    return new HttpClient(handler)
+    {
+        BaseAddress = new Uri("https://localhost:7107")
+    };
+});
 
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<AuthenticationStateProvider, CustomAuthStateProvider>();

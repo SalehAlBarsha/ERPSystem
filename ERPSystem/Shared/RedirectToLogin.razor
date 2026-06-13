@@ -1,18 +1,21 @@
-﻿@inject NavigationManager NavigationManager
+@inject NavigationManager NavigationManager
 
 @code {
-    protected override void OnInitialized()
+    protected override void OnAfterRender(bool firstRender)
     {
-        var relativePath = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
-        Console.WriteLine("RedirectToLogin executed! Current path: " + relativePath);
-        if (string.IsNullOrEmpty(relativePath) || !relativePath.StartsWith("login", StringComparison.OrdinalIgnoreCase))
+        if (firstRender)
         {
-            Console.WriteLine("Navigating to /login...");
-            NavigationManager.NavigateTo("/login");
-        }
-        else
-        {
-            Console.WriteLine("Already on /login, doing nothing.");
+            var relativePath = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+            Console.WriteLine("RedirectToLogin executed! Current path: " + relativePath);
+            if (string.IsNullOrEmpty(relativePath) || !relativePath.StartsWith("login", StringComparison.OrdinalIgnoreCase))
+            {
+                Console.WriteLine("Navigating to /login...");
+                NavigationManager.NavigateTo("/login");
+            }
+            else
+            {
+                Console.WriteLine("Already on /login, doing nothing.");
+            }
         }
     }
 }

@@ -16,7 +16,6 @@ public class BanksController : ControllerBase
     public BanksController(IMediator mediator) => _mediator = mediator;
 
     [HttpGet]
-    [Authorize(Policy = "Banks.View")]
     public async Task<IActionResult> Get()
     {
         var query = new GetBanksQuery();

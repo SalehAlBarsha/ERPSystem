@@ -1,8 +1,9 @@
 using System.Collections.Generic;
+using ERPSystem.Application.Common.Excel;
 
 namespace ERPSystem.Application.Inventory.Items.DTOs;
 
-public class ParsedItemDto
+public class ParsedItemDto : ParsedDtoBase
 {
     public string ItemCode { get; set; } = string.Empty;
     public string NameAr { get; set; } = string.Empty;
@@ -21,10 +22,6 @@ public class ParsedItemDto
     public bool IsBatchTracked { get; set; }
     public bool IsSerialTracked { get; set; }
 
-    public bool IsValid { get; set; } = true;
-    public List<string> ValidationErrors { get; set; } = new();
-
-    public bool IsUpdate { get; set; }
     public string ExistingNameAr { get; set; } = string.Empty;
     public string ExistingNameEn { get; set; } = string.Empty;
     public string? ExistingBarcode { get; set; }

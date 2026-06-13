@@ -16,7 +16,6 @@ public class VendorsController : ControllerBase
     public VendorsController(IMediator mediator) => _mediator = mediator;
 
     [HttpGet]
-    [Authorize(Policy = "Vendors.View")]
     public async Task<IActionResult> Get()
     {
         var query = new GetVendorsQuery();

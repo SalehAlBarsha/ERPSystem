@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Options;
 using System.Threading.Tasks;
+using System.Linq;
+using System.Security.Claims;
 
 namespace ERPSystem.Security;
 
@@ -47,6 +49,27 @@ public class PermissionAuthorizationHandler : AuthorizationHandler<PermissionReq
     {
         if (context.User == null)
         {
+            Console.WriteLine("[Auth Debug Handler] User is null.");
+            return Task.CompletedTask;
+        }
+
+        Console.WriteLine($"[Auth Debug Handler] Checking permission requirement: '{requirement.Permission}' for user '{context.User.Identity?.Name}' (Authenticated: {context.User.Identity?.IsAuthenticated})");
+
+        foreach (var claim in context.User.Claims)
+        {
+            Console.WriteLine($"[Auth Debug Handler] User Claim - Type: '{claim.Type}', Value: '{claim.Value}'");
+        }
+
+        // Safety bypass for administrators
+        if (context.User.IsInRole("System Admin") || 
+            context.User.IsInRole("Admin") || 
+            context.User.IsInRole("مدير النظام") ||
+            context.User.HasClaim(ClaimTypes.Role, "System Admin") || 
+            context.User.HasClaim(ClaimTypes.Role, "Admin") ||
+            context.User.HasClaim(ClaimTypes.Role, "مدير النظام"))
+        {
+            Console.WriteLine("[Auth Debug Handler] Administrator bypass triggered. Succeeding requirement.");
+            context.Succeed(requirement);
             return Task.CompletedTask;
         }
 
@@ -57,10 +80,12 @@ public class PermissionAuthorizationHandler : AuthorizationHandler<PermissionReq
 
         if (permissionClaims.Contains(requirement.Permission))
         {
+            Console.WriteLine($"[Auth Debug Handler] Permission '{requirement.Permission}' found. Succeeding requirement.");
             context.Succeed(requirement);
             return Task.CompletedTask;
         }
 
+        Console.WriteLine($"[Auth Debug Handler] Permission '{requirement.Permission}' NOT found. Access denied.");
         return Task.CompletedTask;
     }
 }

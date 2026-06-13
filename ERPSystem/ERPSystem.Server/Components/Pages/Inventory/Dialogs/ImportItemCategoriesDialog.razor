@@ -2,8 +2,10 @@
 @using ERPSystem.Application.Inventory.ItemCategories.Commands
 @using System.IO
 @inject HttpClient Http
+@inject IMediator Mediator
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
+@inject AuthenticationStateProvider AuthStateProvider
 
 <MudDialog MaxWidth="MaxWidth.Large" FullWidth="true">
     <TitleContent>
@@ -12,16 +14,10 @@
                 <MudIcon Icon="@Icons.Material.Filled.FileUpload" Class="mr-2 text-primary" Size="Size.Large" />
                 <MudText Typo="Typo.h5" Class="font-weight-bold" Style="margin-right: 8px;">معاينة واستيراد تصنيفات الأصناف من ملف Excel</MudText>
             </div>
-            <MudIconButton Icon="@Icons.Material.Filled.Close" OnClick="Cancel" Size="Size.Medium" />
+            <MudIconButton Icon="@Icons.Material.Filled.Close" OnClick="Cancel" Size="Size.Medium" Disabled="_isImporting" />
         </div>
     </TitleContent>
     <DialogContent>
-        <MudOverlay Visible="_isImporting" DarkBackground="true" Absolute="true" ZIndex="9999">
-            <div class="d-flex flex-column align-center justify-center text-center">
-                <MudProgressCircular Color="Color.Primary" Size="Size.Large" Indeterminate="true" Class="mb-3" />
-                <MudText Typo="Typo.h6" Class="font-weight-bold" Style="color: white;">جاري استيراد التصنيفات وتحديث النظام...</MudText>
-            </div>
-        </MudOverlay>
         @if (_isUploading)
         {
             <div class="d-flex flex-column align-center justify-center my-8">
@@ -61,16 +57,39 @@
                 <div class="d-flex gap-2">
                     <MudFileUpload T="IBrowserFile" FilesChanged="OnFileUploaded" Accept=".xlsx">
                         <ActivatorContent>
-                            <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Refresh">
+                            <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Refresh" Disabled="_isImporting">
                                 رفع ملف آخر
                             </MudButton>
                         </ActivatorContent>
                     </MudFileUpload>
-                    <MudButton Variant="Variant.Text" Color="Color.Info" StartIcon="@Icons.Material.Filled.Download" OnClick="DownloadTemplate">
+                    <MudButton Variant="Variant.Text" Color="Color.Info" StartIcon="@Icons.Material.Filled.Download" OnClick="DownloadTemplate" Disabled="_isImporting">
                         تحميل النموذج
                     </MudButton>
                 </div>
             </div>
+
+            @if (_isImporting)
+            {
+                <div class="d-flex flex-column align-center p-6 my-4"
+                     style="border-radius: 16px; background: linear-gradient(135deg, var(--mud-palette-surface) 0%, var(--mud-palette-background-grey) 100%); border: 1px solid var(--mud-palette-divider);">
+                    <MudProgressLinear Color="Color.Primary" Rounded="true" Value="_importProgress" Max="100" Class="mb-4" Style="height: 12px; width: 100%;" />
+                    <MudText Typo="Typo.h4" Class="font-weight-bold mb-2" Color="Color.Primary">@_processedCount.ToString("N0") / @_totalCount.ToString("N0")</MudText>
+                    <MudText Typo="Typo.body1" Class="text-secondary mb-1">جاري معالجة: @_currentItemCode</MudText>
+                    <MudText Typo="Typo.body2" Class="text-disabled">@($"{_importProgress:F0}%")</MudText>
+                </div>
+            }
+
+            @if (_importResult != null && !_isImporting)
+            {
+                <MudAlert Severity="@(_importResult.Success ? Severity.Success : Severity.Warning)" Variant="Variant.Filled" Class="mb-4" Style="border-radius: 12px;">
+                    <div class="d-flex flex-wrap gap-4">
+                        <MudChip T="string" Color="Color.Success" Variant="Variant.Text" Icon="@Icons.Material.Filled.Add">إضافة: @_importResult.ImportedCount</MudChip>
+                        <MudChip T="string" Color="Color.Info" Variant="Variant.Text" Icon="@Icons.Material.Filled.Update">تحديث: @_importResult.UpdatedCount</MudChip>
+                        <MudChip T="string" Color="Color.Warning" Variant="Variant.Text" Icon="@Icons.Material.Filled.SkipNext">تخطي: @_importResult.SkippedCount</MudChip>
+                        <MudChip T="string" Color="Color.Default" Variant="Variant.Text" Icon="@Icons.Material.Filled.Timer">المدة: @_importResult.Duration.TotalSeconds.ToString("F1") ث</MudChip>
+                    </div>
+                </MudAlert>
+            }
 
             @if (InvalidCount > 0)
             {
@@ -78,7 +97,7 @@
                     الملف يحتوي على بيانات غير صحيحة. يرجى تصحيح الأخطاء الموضحة باللون الأحمر في الجدول أدناه وإعادة رفع الملف. زر الاستيراد معطل حتى يتم تصحيح كافة البيانات.
                 </MudAlert>
             }
-            else
+            else if (_importResult == null)
             {
                 <MudAlert Severity="Severity.Success" Variant="Variant.Filled" Class="mb-4" Style="border-radius: 8px;">
                     تم التحقق من جميع البيانات بنجاح وهي جاهزة للاستيراد الآمن. اضغط على زر تأكيد للاستيراد.
@@ -86,7 +105,7 @@
             }
 
             <div style="max-height: 450px; overflow-y: auto;">
-                <MudTable Items="_parsedCategories" Hover="true" Dense="true" Bordered="true" Striped="false" Elevation="0" RowStyleFunc="GetRowStyle">
+                <MudTable Items="_parsedCategories" Hover="true" Dense="true" Bordered="true" Striped="false" Elevation="0" RowStyleFunc="GetRowStyle" RowsPerPage="100">
                     <HeaderContent>
                         <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">الحالة</MudTh>
                         <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">كود التصنيف</MudTh>
@@ -97,52 +116,88 @@
                         <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">تفاصيل الخطأ</MudTh>
                     </HeaderContent>
                     <RowTemplate Context="cat">
-                            <MudTd>
-                                @if (cat.IsValid)
+                        <MudTd>
+                            @if (cat.IsValid)
+                            {
+                                <MudChip T="string" Color="Color.Success" Size="Size.Small" Variant="Variant.Filled">صحيح</MudChip>
+                                @if (cat.IsUpdate)
                                 {
-                                    <MudChip T="string" Color="Color.Success" Size="Size.Small" Variant="Variant.Filled">صحيح</MudChip>
+                                    <MudChip T="string" Color="Color.Info" Size="Size.Small" Variant="Variant.Filled" Style="margin-top: 2px;">تحديث</MudChip>
                                 }
-                                else
-                                {
-                                    <MudChip T="string" Color="Color.Error" Size="Size.Small" Variant="Variant.Filled">خطأ</MudChip>
-                                }
-                            </MudTd>
-                            <MudTd Class="font-weight-bold">@cat.Code</MudTd>
-                            <MudTd>@cat.NameAr</MudTd>
-                            <MudTd>@cat.NameEn</MudTd>
-                            <MudTd>@cat.ParentCode</MudTd>
-                            <MudTd>
-                                @if (cat.IsActive)
-                                {
-                                    <span style="color: var(--mud-palette-success); font-weight: bold;">نعم</span>
-                                }
-                                else
-                                {
-                                    <span style="color: var(--mud-palette-text-disabled);">لا</span>
-                                }
-                            </MudTd>
-                            <MudTd>
-                                @if (cat.ValidationErrors.Any())
-                                {
-                                    <div class="d-flex flex-column gap-1">
-                                        @foreach (var err in cat.ValidationErrors)
+                            }
+                            else
+                            {
+                                <MudChip T="string" Color="Color.Error" Size="Size.Small" Variant="Variant.Filled">خطأ</MudChip>
+                            }
+                        </MudTd>
+                        <MudTd Class="font-weight-bold">@cat.Code</MudTd>
+                        <MudTd>
+                            @cat.NameAr
+                            @if (cat.IsUpdate && cat.NameAr != cat.ExistingNameAr)
+                            {
+                                <div class="text-muted" style="font-size: 0.8rem;">(السابق: @cat.ExistingNameAr)</div>
+                            }
+                        </MudTd>
+                        <MudTd>
+                            @cat.NameEn
+                            @if (cat.IsUpdate && cat.NameEn != cat.ExistingNameEn)
+                            {
+                                <div class="text-muted" style="font-size: 0.8rem;">(السابق: @cat.ExistingNameEn)</div>
+                            }
+                        </MudTd>
+                        <MudTd>
+                            @cat.ParentCode
+                            @if (cat.IsUpdate && cat.ParentCode != cat.ExistingParentCode)
+                            {
+                                <div class="text-muted" style="font-size: 0.8rem;">(السابق: @(string.IsNullOrEmpty(cat.ExistingParentCode) ? "بلا أب" : cat.ExistingParentCode))</div>
+                            }
+                        </MudTd>
+                        <MudTd>
+                            @if (cat.IsActive)
+                            {
+                                <span style="color: var(--mud-palette-success); font-weight: bold;">نعم</span>
+                            }
+                            else
+                            {
+                                <span style="color: var(--mud-palette-text-disabled);">لا</span>
+                            }
+                            @if (cat.IsUpdate && cat.IsActive != cat.ExistingIsActive)
+                            {
+                                <div class="text-muted" style="font-size: 0.8rem;">(السابق: @(cat.ExistingIsActive ? "نعم" : "لا"))</div>
+                            }
+                        </MudTd>
+                        <MudTd>
+                            @if (cat.ValidationErrors.Any())
+                            {
+                                <div class="d-flex flex-column gap-1">
+                                    @foreach (var err in cat.ValidationErrors)
+                                    {
+                                        @if (err.StartsWith("تنبيه:"))
+                                        {
+                                            <span style="color: var(--mud-palette-warning-darker); font-size: 0.8rem; font-weight: bold;">⚠️ @err</span>
+                                        }
+                                        else
                                         {
                                             <span style="color: var(--mud-palette-error); font-size: 0.8rem; font-weight: bold;">❌ @err</span>
                                         }
-                                    </div>
-                                }
-                                else
-                                {
-                                    <span style="color: var(--mud-palette-success);">لا يوجد أخطاء</span>
-                                }
-                            </MudTd>
+                                    }
+                                </div>
+                            }
+                            else
+                            {
+                                <span style="color: var(--mud-palette-success);">لا يوجد أخطاء</span>
+                            }
+                        </MudTd>
                     </RowTemplate>
+                    <PagerContent>
+                        <MudTablePager PageSizeOptions="new int[] { 50, 100, 200, 500 }" RowsPerPageString="عدد الصفوف:" />
+                    </PagerContent>
                 </MudTable>
             </div>
         }
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Cancel" Variant="Variant.Text">إلغاء</MudButton>
+        <MudButton OnClick="Cancel" Variant="Variant.Text" Disabled="_isImporting">إلغاء</MudButton>
         <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="ImportCategories" Disabled="@(_parsedCategories == null || InvalidCount > 0 || _isImporting)">
             @if (_isImporting)
             {
@@ -163,6 +218,12 @@
     private bool _isUploading = false;
     private bool _isImporting = false;
     private List<ParsedItemCategoryDto>? _parsedCategories;
+
+    private int _processedCount;
+    private int _totalCount;
+    private double _importProgress;
+    private string _currentItemCode = "";
+    private ExcelImportResult? _importResult;
 
     private string GetRowStyle(ParsedItemCategoryDto cat, int index)
     {
@@ -199,30 +260,25 @@
         if (file == null) return;
         _isUploading = true;
         _parsedCategories = null;
+        _importResult = null;
 
         try
         {
-            using var content = new MultipartFormDataContent();
-            using var stream = file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024); // 10MB
-            using var streamContent = new StreamContent(stream);
-            streamContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(file.ContentType ?? "application/octet-stream");
-            content.Add(streamContent, "file", file.Name);
+            using var ms = new MemoryStream();
+            await file.OpenReadStream(maxAllowedSize: 20 * 1024 * 1024).CopyToAsync(ms); // 20MB limit
+            
+            var command = new ParseItemCategoriesExcelCommand
+            {
+                FileContent = ms.ToArray(),
+                FileName = file.Name
+            };
 
-            var response = await Http.PostAsync("api/inventory/item-categories/parse-excel", content);
-            if (response.IsSuccessStatusCode)
-            {
-                _parsedCategories = await response.Content.ReadFromJsonAsync<List<ParsedItemCategoryDto>>();
-                Snackbar.Add("تم تحليل ملف التصنيفات بنجاح، يرجى مراجعة الجدول.", Severity.Success);
-            }
-            else
-            {
-                var errorText = await response.Content.ReadAsStringAsync();
-                Snackbar.Add($"فشل تحليل الملف: {errorText}", Severity.Error);
-            }
+            _parsedCategories = await Mediator.Send(command);
+            Snackbar.Add("تم تحليل ملف التصنيفات بنجاح، يرجى مراجعة الجدول.", Severity.Success);
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"خطأ أثناء معالجة الملف: {ex.Message}", Severity.Error);
+            Snackbar.Add($"فشل تحليل الملف: {ex.Message}", Severity.Error);
         }
         finally
         {
@@ -234,32 +290,43 @@
     {
         if (_parsedCategories == null || InvalidCount > 0) return;
         _isImporting = true;
+        _processedCount = 0;
+        _totalCount = _parsedCategories.Count(c => c.IsValid);
+        _importProgress = 0;
+        _importResult = null;
 
         try
         {
-            var response = await Http.PostAsJsonAsync("api/inventory/item-categories/import-bulk", _parsedCategories);
-            if (response.IsSuccessStatusCode)
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            var username = authState.User.Identity?.Name ?? "user";
+
+            var command = new ImportItemCategoriesBulkCommand
             {
-                var result = await response.Content.ReadFromJsonAsync<ImportItemCategoriesResult>();
-                if (result != null && result.Success)
+                Categories = _parsedCategories,
+                FileName = "excel-import-categories",
+                ImportedBy = username,
+                OnProgress = async (processed, total, currentCode) =>
                 {
-                    Snackbar.Add($"تم استيراد {result.ImportedCount} تصنيف بنجاح.", Severity.Success);
-                    MudDialog.Close(DialogResult.Ok(true));
+                    _processedCount = processed;
+                    _importProgress = (double)processed / total * 100;
+                    _currentItemCode = currentCode;
+                    await InvokeAsync(StateHasChanged);
                 }
-                else if (result != null)
-                {
-                    Snackbar.Add($"تم استيراد {result.ImportedCount} تصنيف مع وجود بعض الأخطاء.", Severity.Warning);
-                    foreach (var err in result.Errors)
-                    {
-                        Snackbar.Add(err, Severity.Error);
-                    }
-                    MudDialog.Close(DialogResult.Ok(true));
-                }
+            };
+
+            _importResult = await Mediator.Send(command);
+
+            if (_importResult.Success)
+            {
+                Snackbar.Add($"تم استيراد {_importResult.ImportedCount} تصنيف بنجاح، وتحديث {_importResult.UpdatedCount}.", Severity.Success);
+                MudDialog.Close(DialogResult.Ok(true));
             }
             else
             {
-                var errorText = await response.Content.ReadAsStringAsync();
-                Snackbar.Add($"حدث خطأ أثناء الاستيراد: {errorText}", Severity.Error);
+                foreach (var err in _importResult.Errors.Take(10))
+                {
+                    Snackbar.Add(err, Severity.Error);
+                }
             }
         }
         catch (Exception ex)

@@ -1,5 +1,6 @@
 @page "/inventory/price-lists/{Id:int}"
 @attribute [Authorize(Policy = "PriceLists.Manage")]
+@using ERPSystem.Server.Components.Pages.Inventory.Dialogs
 @inject ERPSystem.Services.PosApiService ApiService
 @inject HttpClient Http
 @inject ISnackbar Snackbar
@@ -38,16 +39,13 @@
                     </MudButton>
                 </ActivatorContent>
             </MudFileUpload>
-            <MudFileUpload T="IBrowserFile" FilesChanged="UploadComponentsExcel" Accept=".xlsx" Class="d-inline-block">
-                <ActivatorContent>
-                    <MudButton Variant="Variant.Filled"
-                               Color="Color.Warning"
-                               StartIcon="@Icons.Material.Filled.Layers"
-                               Class="bold py-2 px-6 ml-2 text-white">
-                        رفع المكونات بالاكسل
-                    </MudButton>
-                </ActivatorContent>
-            </MudFileUpload>
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Warning"
+                       StartIcon="@Icons.Material.Filled.Layers"
+                       Class="bold py-2 px-6 ml-2 text-white"
+                       OnClick="OpenImportComponentsDialog">
+                رفع المكونات بالاكسل
+            </MudButton>
             <MudButton Variant="Variant.Filled" 
                        Color="Color.Success" 
                        StartIcon="@Icons.Material.Filled.Save"
@@ -351,42 +349,15 @@
         }
     }
 
-    private async Task UploadComponentsExcel(IBrowserFile file)
+    private async Task OpenImportComponentsDialog()
     {
-        if (file == null) return;
-        _saving = true;
-        try
+        var parameters = new DialogParameters { ["PriceListId"] = Id };
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Large, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<ImportPriceListComponentsDialog>("استيراد المكونات بالاكسل", parameters, options);
+        var result = await dialog.Result;
+        if (result != null && !result.Canceled)
         {
-            using var stream = file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024); // 10MB limit
-            using var memoryStream = new MemoryStream();
-            await stream.CopyToAsync(memoryStream);
-
-            var content = new MultipartFormDataContent();
-            var fileContent = new ByteArrayContent(memoryStream.ToArray());
-            fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-            content.Add(fileContent, "file", file.Name);
-
-            var response = await Http.PostAsync($"api/PriceLists/{Id}/upload-components-excel", content);
-            if (response.IsSuccessStatusCode)
-            {
-                Snackbar.Add("تم تحديث ومطابقة مكونات بنود قائمة الأسعار بنجاح.", Severity.Success);
-                await LoadDataAsync();
-            }
-            else
-            {
-                var errorObj = await response.Content.ReadFromJsonAsync<Dictionary<string, string>>();
-                var error = errorObj != null && errorObj.TryGetValue("error", out var val) ? val : 
-                            errorObj != null && errorObj.TryGetValue("Error", out var val2) ? val2 : "فشل تحديث المكونات من الاكسل.";
-                Snackbar.Add(error, Severity.Error);
-            }
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"خطأ أثناء معالجة الملف: {ex.Message}", Severity.Error);
-        }
-        finally
-        {
-            _saving = false;
+            await LoadDataAsync();
         }
     }
 

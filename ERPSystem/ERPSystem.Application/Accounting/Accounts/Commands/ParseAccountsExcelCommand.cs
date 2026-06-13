@@ -1,9 +1,11 @@
 using ClosedXML.Excel;
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Application.Accounting.Accounts.DTOs;
+using ERPSystem.Application.Common.Excel;
 using ERPSystem.Domain.Accounting.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -21,135 +23,150 @@ public class ParseAccountsExcelCommand : IRequest<List<ParsedAccountDto>>
 
 public class ParseAccountsExcelCommandHandler : IRequestHandler<ParseAccountsExcelCommand, List<ParsedAccountDto>>
 {
-    private readonly IERPDbContext _context;
+    private readonly AccountsExcelParser _parser;
 
-    public ParseAccountsExcelCommandHandler(IERPDbContext context)
+    public ParseAccountsExcelCommandHandler(AccountsExcelParser parser)
     {
-        _context = context;
+        _parser = parser;
     }
 
     public async Task<List<ParsedAccountDto>> Handle(ParseAccountsExcelCommand request, CancellationToken cancellationToken)
     {
-        var result = new List<ParsedAccountDto>();
-
-        if (request.FileContent == null || request.FileContent.Length == 0)
+        var result = await _parser.ParseAsync(request.FileContent, request.FileName, cancellationToken);
+        if (!result.IsSuccess)
         {
-            return result;
+            throw new InvalidOperationException(result.GlobalError);
         }
-
-        try
-        {
-            using var stream = new MemoryStream(request.FileContent);
-            using var workbook = new XLWorkbook(stream);
-            var worksheet = workbook.Worksheets.FirstOrDefault();
-
-            if (worksheet == null)
-            {
-                return result;
-            }
-
-            // Skip header row
-            var rows = worksheet.RangeUsed().RowsUsed().Skip(1);
-            
-            var existingCodes = await _context.Accounts.Select(a => a.AccountCode.Trim().ToLower()).ToListAsync(cancellationToken);
-            var seenCodesInExcel = new HashSet<string>();
-
-            foreach (var row in rows)
-            {
-                var dto = new ParsedAccountDto();
-                try
-                {
-                    dto.AccountCode = row.Cell(1).GetString().Trim();
-                    dto.AccountNameAr = row.Cell(2).GetString().Trim();
-                    dto.AccountNameEn = row.Cell(3).GetString().Trim();
-                    dto.AccountType = row.Cell(4).GetString().Trim();
-                    dto.AccountNature = row.Cell(5).GetString().Trim();
-                    dto.ParentCode = row.Cell(6).GetString().Trim();
-                    var isSummaryStr = row.Cell(7).GetString().Trim();
-                    var openingBalStr = row.Cell(8).GetString().Trim();
-
-                    dto.IsSummary = isSummaryStr.Equals("نعم", StringComparison.OrdinalIgnoreCase) || 
-                                    isSummaryStr.Equals("true", StringComparison.OrdinalIgnoreCase) ||
-                                    isSummaryStr.Equals("1");
-
-                    if (decimal.TryParse(openingBalStr, out var balance))
-                    {
-                        dto.OpeningBalance = balance;
-                    }
-
-                    // Validation
-                    if (string.IsNullOrEmpty(dto.AccountCode))
-                    {
-                        dto.ValidationErrors.Add("رمز الحساب مطلوب.");
-                        dto.IsValid = false;
-                    }
-                    else
-                    {
-                        var normCode = dto.AccountCode.ToLower();
-                        if (existingCodes.Contains(normCode))
-                        {
-                            dto.ValidationErrors.Add($"رمز الحساب '{dto.AccountCode}' موجود مسبقاً في دليل الحسابات.");
-                            dto.IsValid = false;
-                        }
-                        if (seenCodesInExcel.Contains(normCode))
-                        {
-                            dto.ValidationErrors.Add($"رمز الحساب '{dto.AccountCode}' مكرر داخل ملف الإكسيل.");
-                            dto.IsValid = false;
-                        }
-                        seenCodesInExcel.Add(normCode);
-                    }
-
-                    if (string.IsNullOrEmpty(dto.AccountNameAr))
-                    {
-                        dto.ValidationErrors.Add("اسم الحساب (عربي) مطلوب.");
-                        dto.IsValid = false;
-                    }
-
-                    var mappedType = MapAccountType(dto.AccountType);
-                    if (mappedType == null)
-                    {
-                        dto.ValidationErrors.Add($"نوع الحساب '{dto.AccountType}' غير صالح. يجب اختيار: أصول، خصوم، حقوق ملكية، إيرادات، أو مصروفات.");
-                        dto.IsValid = false;
-                    }
-
-                    var mappedNature = MapAccountNature(dto.AccountNature);
-                    if (mappedNature == null)
-                    {
-                        dto.ValidationErrors.Add($"طبيعة الحساب '{dto.AccountNature}' غير صالحة. يجب اختيار: مدين أو دائن.");
-                        dto.IsValid = false;
-                    }
-
-                    if (!string.IsNullOrEmpty(dto.ParentCode))
-                    {
-                        var normParentCode = dto.ParentCode.ToLower();
-                        if (!existingCodes.Contains(normParentCode) && !seenCodesInExcel.Contains(normParentCode))
-                        {
-                            dto.ValidationErrors.Add($"رمز الحساب الأب '{dto.ParentCode}' غير موجود في النظام ولم يتم تعريفه في السطور السابقة.");
-                            dto.IsValid = false;
-                        }
-                        if (normParentCode == dto.AccountCode.ToLower())
-                        {
-                            dto.ValidationErrors.Add("لا يمكن جعل الحساب أباً لنفسه.");
-                            dto.IsValid = false;
-                        }
-                    }
-                }
-                catch (Exception ex)
-                {
-                    dto.ValidationErrors.Add($"حدث خطأ أثناء قراءة السطر: {ex.Message}");
-                    dto.IsValid = false;
-                }
-
-                result.Add(dto);
-            }
-        }
-        catch (Exception ex)
-        {
-            // Return empty list or what was parsed
-        }
-
-        return result;
+        return result.Items;
     }
+}
+
+public class AccountsExcelParser : ExcelParserBase<ParsedAccountDto>
+{
+    private readonly IERPDbContext _context;
+    private Dictionary<string, AccountLookupDto> _dbAccounts = new();
+
+    public AccountsExcelParser(IERPDbContext context, ILogger<AccountsExcelParser> logger) : base(logger)
+    {
+        _context = context;
+    }
+
+    private class AccountLookupDto
+    {
+        public string NameAr { get; set; } = string.Empty;
+        public string NameEn { get; set; } = string.Empty;
+        public string AccountType { get; set; } = string.Empty;
+        public string AccountNature { get; set; } = string.Empty;
+        public string? ParentCode { get; set; }
+        public bool IsSummary { get; set; }
+        public decimal OpeningBalance { get; set; }
+    }
+
+    protected override async Task LoadLookupsAsync(CancellationToken cancellationToken)
+    {
+        _dbAccounts = await _context.Accounts
+            .AsNoTracking()
+            .Select(a => new
+            {
+                Code = a.AccountCode.Trim().ToLower(),
+                Lookup = new AccountLookupDto
+                {
+                    NameAr = a.AccountNameAr,
+                    NameEn = a.AccountNameEn,
+                    AccountType = a.AccountType == AccountType.Asset ? "أصول" :
+                                  a.AccountType == AccountType.Liability ? "خصوم" :
+                                  a.AccountType == AccountType.Equity ? "حقوق ملكية" :
+                                  a.AccountType == AccountType.Revenue ? "إيرادات" :
+                                  a.AccountType == AccountType.Expense ? "مصروفات" : string.Empty,
+                    AccountNature = a.AccountNature == AccountNature.Debit ? "مدين" :
+                                    a.AccountNature == AccountNature.Credit ? "دائن" : string.Empty,
+                    ParentCode = a.ParentAccount != null ? a.ParentAccount.AccountCode : null,
+                    IsSummary = a.IsSummary,
+                    OpeningBalance = a.OpeningBalance
+                }
+            })
+            .ToDictionaryAsync(x => x.Code, x => x.Lookup, cancellationToken);
+    }
+
+    protected override ParsedAccountDto ParseRow(IXLRow row, int rowNumber)
+    {
+        var dto = new ParsedAccountDto();
+        dto.AccountCode = row.Cell(1).GetString().Trim();
+        dto.AccountNameAr = row.Cell(2).GetString().Trim();
+        dto.AccountNameEn = row.Cell(3).GetString().Trim();
+        dto.AccountType = row.Cell(4).GetString().Trim();
+        dto.AccountNature = row.Cell(5).GetString().Trim();
+        dto.ParentCode = row.Cell(6).GetString().Trim();
+        var isSummaryStr = row.Cell(7).GetString().Trim();
+        var openingBalStr = row.Cell(8).GetString().Trim();
+
+        dto.IsSummary = isSummaryStr.Equals("نعم", StringComparison.OrdinalIgnoreCase) || 
+                        isSummaryStr.Equals("true", StringComparison.OrdinalIgnoreCase) ||
+                        isSummaryStr.Equals("1");
+
+        if (decimal.TryParse(openingBalStr, out var balance))
+        {
+            dto.OpeningBalance = balance;
+        }
+
+        return dto;
+    }
+
+    protected override void ValidateRow(ParsedAccountDto dto, HashSet<string> seenKeys)
+    {
+        if (string.IsNullOrEmpty(dto.AccountCode))
+        {
+            dto.AddError("رمز الحساب مطلوب.");
+            return;
+        }
+
+        var normCode = dto.AccountCode.ToLower();
+
+        if (_dbAccounts.TryGetValue(normCode, out var existingAcc))
+        {
+            dto.IsUpdate = true;
+            dto.AddWarning("رمز الحساب موجود مسبقاً، سيتم تحديث بيانات الحساب الحالي.");
+            dto.ExistingAccountNameAr = existingAcc.NameAr;
+            dto.ExistingAccountNameEn = existingAcc.NameEn;
+            dto.ExistingAccountType = existingAcc.AccountType;
+            dto.ExistingAccountNature = existingAcc.AccountNature;
+            dto.ExistingParentCode = existingAcc.ParentCode;
+            dto.ExistingIsSummary = existingAcc.IsSummary;
+            dto.ExistingOpeningBalance = existingAcc.OpeningBalance;
+        }
+
+        if (string.IsNullOrEmpty(dto.AccountNameAr))
+        {
+            dto.AddError("اسم الحساب (عربي) مطلوب.");
+        }
+
+        var mappedType = MapAccountType(dto.AccountType);
+        if (mappedType == null)
+        {
+            dto.AddError($"نوع الحساب '{dto.AccountType}' غير صالح. يجب اختيار: أصول، خصوم، حقوق ملكية، إيرادات، أو مصروفات.");
+        }
+
+        var mappedNature = MapAccountNature(dto.AccountNature);
+        if (mappedNature == null)
+        {
+            dto.AddError($"طبيعة الحساب '{dto.AccountNature}' غير صالحة. يجب اختيار: مدين أو دائن.");
+        }
+
+        if (!string.IsNullOrEmpty(dto.ParentCode))
+        {
+            var normParentCode = dto.ParentCode.ToLower();
+            if (!_dbAccounts.ContainsKey(normParentCode) && !seenKeys.Contains(normParentCode))
+            {
+                dto.AddError($"رمز الحساب الأب '{dto.ParentCode}' غير موجود في النظام ولم يتم تعريفه في السطور السابقة.");
+            }
+            if (normParentCode == normCode)
+            {
+                dto.AddError("لا يمكن جعل الحساب أباً لنفسه.");
+            }
+        }
+    }
+
+    protected override string? GetRowKey(ParsedAccountDto dto) => dto.AccountCode;
 
     private AccountType? MapAccountType(string value)
     {

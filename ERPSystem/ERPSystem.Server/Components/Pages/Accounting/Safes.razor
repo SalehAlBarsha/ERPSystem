@@ -1,4 +1,5 @@
 @page "/accounting/safes"
+@attribute [Authorize(Policy = "Safes.View")]
 @using ERPSystem.Application.Accounting.Safes
 @using ERPSystem.Server.Components.Pages.Accounting.Components
 @using ERPSystem.Server.Components.Pages.Settings.Components

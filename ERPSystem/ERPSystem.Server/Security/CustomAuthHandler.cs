@@ -8,17 +8,25 @@ using System.Collections.Generic;
 using System.Text.Json;
 using System;
 using System.Linq;
+using System.Text;
+using Microsoft.Extensions.Configuration;
+using Microsoft.IdentityModel.Tokens;
+using System.IdentityModel.Tokens.Jwt;
 
 namespace ERPSystem.Server.Security;
 
 public class CustomAuthHandler : AuthenticationHandler<AuthenticationSchemeOptions>
 {
+    private readonly IConfiguration _configuration;
+
     public CustomAuthHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options,
         ILoggerFactory logger,
-        UrlEncoder encoder)
+        UrlEncoder encoder,
+        IConfiguration configuration)
         : base(options, logger, encoder)
     {
+        _configuration = configuration;
     }
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
@@ -30,88 +38,77 @@ public class CustomAuthHandler : AuthenticationHandler<AuthenticationSchemeOptio
             var token = authHeader.Substring(7);
             try
             {
-                var claims = ParseClaimsFromJwt(token);
-                var identity = new ClaimsIdentity(claims, "jwt");
-                var principal = new ClaimsPrincipal(identity);
-                var ticket = new AuthenticationTicket(principal, "CustomScheme");
-                return Task.FromResult(AuthenticateResult.Success(ticket));
-            }
-            catch
-            {
-                // Fallback to anonymous on token error
-            }
-        }
+                 var claims = ParseClaimsFromJwt(token);
+                 var identity = new ClaimsIdentity(claims, "jwt", ClaimTypes.Name, ClaimTypes.Role);
+                 var principal = new ClaimsPrincipal(identity);
+                 var ticket = new AuthenticationTicket(principal, "CustomScheme");
+                 return Task.FromResult(AuthenticateResult.Success(ticket));
+             }
+             catch
+             {
+                 // Fallback to anonymous on token error
+             }
+         }
+ 
+         // Return success with an anonymous principal so ASP.NET Core doesn't block Blazor rendering
+         var anonymousIdentity = new ClaimsIdentity(); // Unauthenticated
+         var anonymousPrincipal = new ClaimsPrincipal(anonymousIdentity);
+         var anonymousTicket = new AuthenticationTicket(anonymousPrincipal, "CustomScheme");
+         return Task.FromResult(AuthenticateResult.Success(anonymousTicket));
+     }
+ 
+     protected override Task HandleChallengeAsync(AuthenticationProperties properties)
+     {
+         // Do not redirect or alter response. Let Blazor's Router/Routes.razor handle 
+         // redirecting the user to /login inside the browser.
+         return Task.CompletedTask;
+     }
+ 
+     private IEnumerable<Claim> ParseClaimsFromJwt(string jwt)
+     {
+         return ParseClaimsManually(jwt);
+     }
 
-        // Return success with an anonymous principal so ASP.NET Core doesn't block Blazor rendering
-        var anonymousIdentity = new ClaimsIdentity(); // Unauthenticated
-        var anonymousPrincipal = new ClaimsPrincipal(anonymousIdentity);
-        var anonymousTicket = new AuthenticationTicket(anonymousPrincipal, "CustomScheme");
-        return Task.FromResult(AuthenticateResult.Success(anonymousTicket));
-    }
+     private IEnumerable<Claim> ParseClaimsManually(string jwt)
+     {
+         var claims = new List<Claim>();
+         var payload = jwt.Split('.')[1];
+         var jsonBytes = ParseBase64WithoutPadding(payload);
 
-    protected override Task HandleChallengeAsync(AuthenticationProperties properties)
-    {
-        // Do not redirect or alter response. Let Blazor's Router/Routes.razor handle 
-        // redirecting the user to /login inside the browser.
-        return Task.CompletedTask;
-    }
+         using (var doc = JsonDocument.Parse(jsonBytes))
+         {
+             foreach (var element in doc.RootElement.EnumerateObject())
+             {
+                 var key = element.Name;
+                 var value = element.Value;
 
-    private IEnumerable<Claim> ParseClaimsFromJwt(string jwt)
-    {
-        var claims = new List<Claim>();
-        var payload = jwt.Split('.')[1];
-        var jsonBytes = ParseBase64WithoutPadding(payload);
-        var keyValuePairs = JsonSerializer.Deserialize<Dictionary<string, object>>(jsonBytes);
+                 // Map short JWT keys to standard .NET XML ClaimTypes
+                 string claimType = key switch
+                 {
+                     "sub" => ClaimTypes.NameIdentifier,
+                     "unique_name" => ClaimTypes.Name,
+                     "name" => ClaimTypes.Name,
+                     "role" => ClaimTypes.Role,
+                     "roles" => ClaimTypes.Role,
+                     _ => key
+                 };
 
-        if (keyValuePairs != null)
-        {
-            keyValuePairs.TryGetValue(ClaimTypes.Role, out object? roles);
-            if (roles != null)
-            {
-                if (roles.ToString()!.Trim().StartsWith("["))
-                {
-                    var parsedRoles = JsonSerializer.Deserialize<string[]>(roles.ToString()!);
-                    if (parsedRoles != null)
-                    {
-                        foreach (var parsedRole in parsedRoles)
-                        {
-                            claims.Add(new Claim(ClaimTypes.Role, parsedRole));
-                        }
-                    }
-                }
-                else
-                {
-                    claims.Add(new Claim(ClaimTypes.Role, roles.ToString()!));
-                }
-                keyValuePairs.Remove(ClaimTypes.Role);
-            }
+                 if (value.ValueKind == JsonValueKind.Array)
+                 {
+                     foreach (var item in value.EnumerateArray())
+                     {
+                         claims.Add(new Claim(claimType, item.ToString()));
+                     }
+                 }
+                 else
+                 {
+                     claims.Add(new Claim(claimType, value.ToString()));
+                 }
+             }
+         }
 
-            keyValuePairs.TryGetValue("Permission", out object? permissions);
-            if (permissions != null)
-            {
-                if (permissions.ToString()!.Trim().StartsWith("["))
-                {
-                    var parsedPermissions = JsonSerializer.Deserialize<string[]>(permissions.ToString()!);
-                    if (parsedPermissions != null)
-                    {
-                        foreach (var parsedPermission in parsedPermissions)
-                        {
-                            claims.Add(new Claim("Permission", parsedPermission));
-                        }
-                    }
-                }
-                else
-                {
-                    claims.Add(new Claim("Permission", permissions.ToString()!));
-                }
-                keyValuePairs.Remove("Permission");
-            }
-
-            claims.AddRange(keyValuePairs.Select(kvp => new Claim(kvp.Key, kvp.Value.ToString()!)));
-        }
-
-        return claims;
-    }
+         return claims;
+     }
 
     private byte[] ParseBase64WithoutPadding(string base64)
     {

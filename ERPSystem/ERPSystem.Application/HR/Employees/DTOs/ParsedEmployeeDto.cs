@@ -1,8 +1,9 @@
 using System.Collections.Generic;
+using ERPSystem.Application.Common.Excel;
 
 namespace ERPSystem.Application.HR.Employees.DTOs;
 
-public class ParsedEmployeeDto
+public class ParsedEmployeeDto : ParsedDtoBase
 {
     public string EmployeeNumber { get; set; } = string.Empty;
     public string FirstNameAr { get; set; } = string.Empty;
@@ -14,6 +15,12 @@ public class ParsedEmployeeDto
     public string? HireDateStr { get; set; }
     public string? BasicSalaryStr { get; set; }
 
-    public bool IsValid { get; set; } = true;
-    public List<string> ValidationErrors { get; set; } = new();
+    public string ExistingFirstNameAr { get; set; } = string.Empty;
+    public string ExistingLastNameAr { get; set; } = string.Empty;
+    public string ExistingFirstNameEn { get; set; } = string.Empty;
+    public string ExistingLastNameEn { get; set; } = string.Empty;
+    public string? ExistingDepartmentName { get; set; }
+    public string? ExistingPositionName { get; set; }
+    public string? ExistingHireDateStr { get; set; }
+    public string? ExistingBasicSalaryStr { get; set; }
 }

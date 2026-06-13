@@ -3,6 +3,10 @@ using System.Security.Claims;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Components.Authorization;
+using System.Text;
+using Microsoft.Extensions.Configuration;
+using Microsoft.IdentityModel.Tokens;
+using System.IdentityModel.Tokens.Jwt;
 
 namespace ERPSystem.Services;
 
@@ -10,12 +14,18 @@ public class CustomAuthStateProvider : AuthenticationStateProvider
 {
     private readonly HttpClient _httpClient;
     private readonly AuthService _authService;
+    private readonly IConfiguration _configuration;
+    private readonly UserSession _userSession;
     private bool _hasRefreshedOnLoad = false;
 
-    public CustomAuthStateProvider(HttpClient httpClient, AuthService authService)
+    public string? CachedToken => _userSession.Token;
+
+    public CustomAuthStateProvider(HttpClient httpClient, AuthService authService, IConfiguration configuration, UserSession userSession)
     {
         _httpClient = httpClient;
         _authService = authService;
+        _configuration = configuration;
+        _userSession = userSession;
     }
 
     public override async Task<AuthenticationState> GetAuthenticationStateAsync()
@@ -24,6 +34,7 @@ public class CustomAuthStateProvider : AuthenticationStateProvider
 
         if (string.IsNullOrWhiteSpace(token))
         {
+            _userSession.Token = null;
             return new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity()));
         }
 
@@ -37,9 +48,11 @@ public class CustomAuthStateProvider : AuthenticationStateProvider
                 {
                     token = await _authService.GetTokenAsync();
                 }
-                else
+                else if (IsTokenExpired(token!))
                 {
-                    await _authService.LogoutAsync();
+                    // Only force logout if the token has actually expired
+                    _userSession.Token = null;
+                    _ = _authService.LogoutAsync();
                     return new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity()));
                 }
             }
@@ -49,30 +62,34 @@ public class CustomAuthStateProvider : AuthenticationStateProvider
             }
         }
 
+        _userSession.Token = token;
         _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("bearer", token);
 
         try
         {
             var claims = ParseClaimsFromJwt(token!);
-            return new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity(claims, "jwt")));
+            return new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity(claims, "jwt", ClaimTypes.Name, ClaimTypes.Role)));
         }
         catch
         {
             // If token is corrupted/invalid, clear it and return anonymous state
-            await _authService.LogoutAsync();
+            _userSession.Token = null;
+            _ = _authService.LogoutAsync();
             return new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity()));
         }
     }
 
     public void NotifyUserAuthentication(string token)
     {
-        var authenticatedUser = new ClaimsPrincipal(new ClaimsIdentity(ParseClaimsFromJwt(token), "jwt"));
+        _userSession.Token = token;
+        var authenticatedUser = new ClaimsPrincipal(new ClaimsIdentity(ParseClaimsFromJwt(token), "jwt", ClaimTypes.Name, ClaimTypes.Role));
         var authState = Task.FromResult(new AuthenticationState(authenticatedUser));
         NotifyAuthenticationStateChanged(authState);
     }
 
     public void NotifyUserLogout()
     {
+        _userSession.Token = null;
         var anonymousUser = new ClaimsPrincipal(new ClaimsIdentity());
         var authState = Task.FromResult(new AuthenticationState(anonymousUser));
         NotifyAuthenticationStateChanged(authState);
@@ -98,61 +115,71 @@ public class CustomAuthStateProvider : AuthenticationStateProvider
         }
     }
 
+    private bool IsTokenExpired(string token)
+    {
+        try
+        {
+            var claims = ParseClaimsManually(token);
+            var expClaim = claims.FirstOrDefault(c => c.Type == "exp");
+            if (expClaim != null && long.TryParse(expClaim.Value, out var expUnix))
+            {
+                var expTime = DateTimeOffset.FromUnixTimeSeconds(expUnix).UtcDateTime;
+                return expTime <= DateTime.UtcNow;
+            }
+        }
+        catch
+        {
+            return true;
+        }
+        return true;
+    }
+
     private IEnumerable<Claim> ParseClaimsFromJwt(string jwt)
     {
+        // For UI client, we decode the claims manually without validating signature.
+        // The API project is responsible for validating the signature of the token on every request.
+        return ParseClaimsManually(jwt);
+    }
+
+    private IEnumerable<Claim> ParseClaimsManually(string jwt)
+    {
+        Console.WriteLine("[Auth Debug] Parsing claims manually on client-side.");
         var claims = new List<Claim>();
         var payload = jwt.Split('.')[1];
         var jsonBytes = ParseBase64WithoutPadding(payload);
-        var keyValuePairs = JsonSerializer.Deserialize<Dictionary<string, object>>(jsonBytes);
 
-        if (keyValuePairs != null)
+        using (var doc = JsonDocument.Parse(jsonBytes))
         {
-            keyValuePairs.TryGetValue(ClaimTypes.Role, out object? roles);
-
-            if (roles != null)
+            foreach (var element in doc.RootElement.EnumerateObject())
             {
-                if (roles.ToString()!.Trim().StartsWith("["))
+                var key = element.Name;
+                var value = element.Value;
+
+                // Map short JWT keys to standard .NET XML ClaimTypes
+                string claimType = key switch
                 {
-                    var parsedRoles = JsonSerializer.Deserialize<string[]>(roles.ToString()!);
-                    if (parsedRoles != null)
+                    "sub" => ClaimTypes.NameIdentifier,
+                    "unique_name" => ClaimTypes.Name,
+                    "name" => ClaimTypes.Name,
+                    "role" => ClaimTypes.Role,
+                    "roles" => ClaimTypes.Role,
+                    _ => key
+                };
+
+                if (value.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var item in value.EnumerateArray())
                     {
-                        foreach (var parsedRole in parsedRoles)
-                        {
-                            claims.Add(new Claim(ClaimTypes.Role, parsedRole));
-                        }
+                        Console.WriteLine($"[Auth Debug] Manual Claim (Array): {claimType} = {item}");
+                        claims.Add(new Claim(claimType, item.ToString()));
                     }
                 }
                 else
                 {
-                    claims.Add(new Claim(ClaimTypes.Role, roles.ToString()!));
+                    Console.WriteLine($"[Auth Debug] Manual Claim: {claimType} = {value}");
+                    claims.Add(new Claim(claimType, value.ToString()));
                 }
-
-                keyValuePairs.Remove(ClaimTypes.Role);
             }
-
-            // Handle Permission claims correctly
-            keyValuePairs.TryGetValue("Permission", out object? permissions);
-            if (permissions != null)
-            {
-                if (permissions.ToString()!.Trim().StartsWith("["))
-                {
-                    var parsedPermissions = JsonSerializer.Deserialize<string[]>(permissions.ToString()!);
-                    if (parsedPermissions != null)
-                    {
-                        foreach (var parsedPermission in parsedPermissions)
-                        {
-                            claims.Add(new Claim("Permission", parsedPermission));
-                        }
-                    }
-                }
-                else
-                {
-                    claims.Add(new Claim("Permission", permissions.ToString()!));
-                }
-                keyValuePairs.Remove("Permission");
-            }
-
-            claims.AddRange(keyValuePairs.Select(kvp => new Claim(kvp.Key, kvp.Value.ToString()!)));
         }
 
         return claims;
@@ -168,4 +195,5 @@ public class CustomAuthStateProvider : AuthenticationStateProvider
         }
         return Convert.FromBase64String(base64);
     }
+    // Dummy comment to change build hash
 }
