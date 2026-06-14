@@ -17,5 +17,15 @@ public class Customer : AuditableEntity
     public int? CategoryId { get; set; }
     public CustomerCategory? Category { get; set; }
     
+    public decimal CreditLimit { get; set; }              // الحد الائتماني للآجل والتقسيط
+    public decimal Balance { get; set; }                  // الرصيد المالي التراكمي
+    public int? LinkedVendorId { get; set; }              // المورد المرتبط للمقاصة
+    public Vendor? LinkedVendor { get; set; }
+    
+    public string? SecondaryPhone { get; set; }           // رقم بديل
+    public string? IdNumber { get; set; }                 // رقم الهوية (للتقسيط والضامن)
+    public int Points { get; set; }                      // نقاط الولاء للعميل
+    
     public bool IsActive { get; set; } = true;
 }
+

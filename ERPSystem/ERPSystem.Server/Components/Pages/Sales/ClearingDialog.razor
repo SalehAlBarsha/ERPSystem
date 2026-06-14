@@ -1,0 +1,179 @@
+@using ERPSystem.Application.Sales.Commands
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@Icons.Material.Filled.CompareArrows" Class="me-2" />
+            تسوية مقاصة (متقاطعة) بين عميل ومورد
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (loading)
+        {
+            <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-4" />
+        }
+        else
+        {
+            <MudGrid>
+                <!-- Customer Selection -->
+                <MudItem xs="12">
+                    <MudSelect T="int" Value="command.CustomerId" ValueChanged="OnCustomerSelected" Label="العميل المدين" Variant="Variant.Outlined" Required="true">
+                        <MudSelectItem T="int" Value="0">اختر العميل...</MudSelectItem>
+                        @foreach (var c in customers.Where(x => x.LinkedVendorId.HasValue))
+                        {
+                            <MudSelectItem T="int" Value="@c.Id">@c.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+
+                @if (selectedCustomer != null)
+                {
+                    <!-- Balances comparison -->
+                    <MudItem xs="12" md="6">
+                        <MudCard Outlined="true" Class="pa-4" Style="background-color: var(--mud-palette-background-grey);">
+                            <MudText Typo="Typo.subtitle2" Color="Color.Primary" Class="font-weight-bold">حساب العميل (ذمم مدينة)</MudText>
+                            <MudText Typo="Typo.h5" Class="font-weight-bold mt-2">@selectedCustomer.Balance.ToString("N2") د.أ</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">الرصيد المستحق على العميل للمنشأة</MudText>
+                        </MudCard>
+                    </MudItem>
+
+                    <MudItem xs="12" md="6">
+                        <MudCard Outlined="true" Class="pa-4" Style="background-color: var(--mud-palette-background-grey);">
+                            <MudText Typo="Typo.subtitle2" Color="Color.Secondary" Class="font-weight-bold">المورد المرتبط: @selectedCustomer.LinkedVendorName</MudText>
+                            <MudText Typo="Typo.h5" Class="font-weight-bold mt-2">@selectedCustomer.LinkedVendorBalance.ToString("N2") د.أ</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">الرصيد المستحق للمورد على المنشأة</MudText>
+                        </MudCard>
+                    </MudItem>
+
+                    <MudItem xs="12">
+                        <MudAlert Severity="Severity.Info" Class="mb-2">
+                            الحد الأقصى للمقاصة المقترح (القيمة الأقل): <strong>@maxSuggestedAmount.ToString("N2") د.أ</strong>
+                        </MudAlert>
+                    </MudItem>
+
+                    <!-- Clearing fields -->
+                    <MudItem xs="12" md="6">
+                        <MudNumericField T="decimal" @bind-Value="command.Amount" Label="قيمة المقاصة المحسوبة" Variant="Variant.Outlined" Min="0.01m" Max="maxSuggestedAmount" Required="true" Format="N2" />
+                    </MudItem>
+
+                    <MudItem xs="12" md="6">
+                        <MudTextField @bind-Value="command.Notes" Label="ملاحظات التسوية" Variant="Variant.Outlined" />
+                    </MudItem>
+                }
+                else
+                {
+                    <MudItem xs="12">
+                        <MudText Align="Align.Center" Color="Color.Secondary" Class="pa-4">يرجى اختيار عميل لديه مورد مرتبط لتشغيل المقاصة.</MudText>
+                    </MudItem>
+                }
+            </MudGrid>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">إلغاء</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Submit" Disabled="@(selectedCustomer == null || submitting || command.Amount <= 0)">
+            @(submitting ? "جاري التسوية..." : "تأكيد وإجراء المقاصة")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = null!;
+    [Parameter] public int? CustomerId { get; set; }
+
+    private bool loading = true;
+    private bool submitting = false;
+    private CreateClearingCommand command = new();
+    private List<CustomerDto> customers = new();
+    private CustomerDto? selectedCustomer;
+    private decimal maxSuggestedAmount = 0m;
+
+    private class CustomerDto
+    {
+        public int Id { get; set; }
+        public string NameAr { get; set; } = "";
+        public decimal Balance { get; set; }
+        public int? LinkedVendorId { get; set; }
+        public string? LinkedVendorName { get; set; }
+        public decimal LinkedVendorBalance { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            customers = await Http.GetFromJsonAsync<List<CustomerDto>>("api/customers") ?? new();
+            if (CustomerId.HasValue && CustomerId.Value > 0)
+            {
+                OnCustomerSelected(CustomerId.Value);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"فشل تحميل بيانات المقاصة: {ex.Message}", Severity.Error);
+        }
+        loading = false;
+    }
+
+    private void OnCustomerSelected(int custId)
+    {
+        command.CustomerId = custId;
+        selectedCustomer = customers.FirstOrDefault(c => c.Id == custId);
+        if (selectedCustomer != null && selectedCustomer.LinkedVendorId.HasValue)
+        {
+            command.VendorId = selectedCustomer.LinkedVendorId.Value;
+            
+            // max suggested clearing is the minimum of customer debit balance and vendor credit balance
+            // ensuring we only clear absolute values that can be matched.
+            var custBal = Math.Abs(selectedCustomer.Balance);
+            var vendBal = Math.Abs(selectedCustomer.LinkedVendorBalance);
+            maxSuggestedAmount = Math.Min(custBal, vendBal);
+            command.Amount = maxSuggestedAmount;
+            command.Notes = $"تسوية مقاصة متبادلة آلياً بين العميل {selectedCustomer.NameAr} والمورد {selectedCustomer.LinkedVendorName}";
+        }
+        else
+        {
+            selectedCustomer = null;
+            maxSuggestedAmount = 0;
+            command.Amount = 0;
+            command.VendorId = 0;
+        }
+    }
+
+    private async Task Submit()
+    {
+        if (command.Amount <= 0)
+        {
+            Snackbar.Add("يجب إدخال قيمة مقاصة أكبر من الصفر.", Severity.Warning);
+            return;
+        }
+
+        submitting = true;
+        try
+        {
+            var response = await Http.PostAsJsonAsync("api/sales/clearings", command);
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم إتمام تسوية المقاصة وتوليد قيد التسوية المحاسبي بنجاح.", Severity.Success);
+                MudDialog.Close(DialogResult.Ok(true));
+            }
+            else
+            {
+                var errorObj = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                Snackbar.Add($"فشلت العملية: {errorObj?.Error}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في الاتصال بالسيرفر: {ex.Message}", Severity.Error);
+        }
+        submitting = false;
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private class ErrorResponse { public string Error { get; set; } = ""; }
+}

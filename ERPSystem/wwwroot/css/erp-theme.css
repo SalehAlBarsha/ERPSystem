@@ -966,3 +966,16 @@ html, body {
     background-color: rgba(59, 130, 246, 0.2) !important;
     color: #60a5fa !important;
 }
+
+/* Hide spin buttons globally for MudNumericField and standard inputs */
+.mud-input input::-webkit-outer-spin-button,
+.mud-input input::-webkit-inner-spin-button,
+input::-webkit-outer-spin-button,
+input::-webkit-inner-spin-button {
+    -webkit-appearance: none !important;
+    margin: 0 !important;
+}
+.mud-input input[type=number],
+input[type=number] {
+    -moz-appearance: textfield !important;
+}

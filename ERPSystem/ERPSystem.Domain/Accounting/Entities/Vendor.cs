@@ -17,5 +17,10 @@ public class Vendor : AuditableEntity
     public int? CategoryId { get; set; }
     public VendorCategory? Category { get; set; }
     
+    public Customer? LinkedCustomer { get; set; }
+    public decimal Balance { get; set; }                  // الرصيد التراكمي للمورد (دائن)
+    
     public bool IsActive { get; set; } = true;
 }
+
+

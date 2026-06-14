@@ -6,7 +6,9 @@ using ERPSystem.Domain.System.Entities;
 using ERPSystem.Domain.Procurement.Entities;
 using ERPSystem.Domain.Common.Entities;
 using ERPSystem.Domain.POS.Entities;
+using ERPSystem.Domain.Sales.Entities;
 using Microsoft.EntityFrameworkCore;
+
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 
@@ -99,6 +101,20 @@ public interface IERPDbContext
     DbSet<PosOrderLine> PosOrderLines { get; }
     DbSet<PosPayment> PosPayments { get; }
     DbSet<PosCashMovement> PosCashMovements { get; }
+
+    // Sales DbSets
+    DbSet<SalesSettings> SalesSettings { get; }
+    DbSet<SalesPostingRule> SalesPostingRules { get; }
+    DbSet<SalesInvoice> SalesInvoices { get; }
+    DbSet<SalesInvoiceLine> SalesInvoiceLines { get; }
+    DbSet<SalesQuote> SalesQuotes { get; }
+    DbSet<SalesQuoteLine> SalesQuoteLines { get; }
+    DbSet<InstallmentSchedule> InstallmentSchedules { get; }
+    DbSet<CustomerLedger> CustomerLedgers { get; }
+    DbSet<ClearingTransaction> ClearingTransactions { get; }
+    DbSet<TradeInTransaction> TradeInTransactions { get; }
+    DbSet<UserBranch> UserBranches { get; }
+
     
     // Procurement DbSets
     DbSet<PurchaseRequest> PurchaseRequests { get; }

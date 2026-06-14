@@ -1,0 +1,337 @@
+@page "/sales/reports"
+@using ERPSystem.Application.Sales.Queries
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h4" Class="mb-4 font-weight-bold" Color="Color.Primary">التقارير التجارية للمبيعات</MudText>
+
+<MudTabs Elevation="4" Rounded="true" Color="Color.Primary" ApplyEffectsToInnerViews="true" PanelClass="pa-6">
+    <!-- Tab 1: Debt Aging -->
+    <MudTabPanel Text="أعمار الديون (Debt Aging)" Icon="@Icons.Material.Filled.HourglassBottom">
+        <div class="d-flex justify-between align-center mb-4 flex-wrap gap-2">
+            <MudText Typo="Typo.h6" Color="Color.Primary">تقرير أعمار ديون العملاء والأقساط المتأخرة</MudText>
+            <div class="d-flex gap-3">
+                <MudSelect T="int?" Value="agingBranchId" ValueChanged="OnAgingBranchChanged" Label="الفرع" Style="width: 180px;" Clearable="true" Variant="Variant.Outlined" Dense="true">
+                    @foreach (var b in branches)
+                    {
+                        <MudSelectItem T="int?" Value="@((int?)b.Id)">@b.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadDebtAging">تحديث</MudButton>
+            </div>
+        </div>
+
+        <MudTable Items="debtAgingList" Hover="true" Striped="true" Elevation="1" Dense="true" Loading="@loadingAging">
+            <HeaderContent>
+                <MudTh>العميل</MudTh>
+                <MudTh Style="text-align: right;">إجمالي الدين</MudTh>
+                <MudTh Style="text-align: right;">0 - 30 يوم</MudTh>
+                <MudTh Style="text-align: right;">31 - 60 يوم</MudTh>
+                <MudTh Style="text-align: right;">61 - 90 يوم</MudTh>
+                <MudTh Style="text-align: right;">أكثر من 90 يوم</MudTh>
+                <MudTh>الضامنين</MudTh>
+            </HeaderContent>
+            <RowTemplate Context="row">
+                <MudTd font-weight-bold="true">@row.CustomerName</MudTd>
+                <MudTd Style="text-align: right; font-weight: bold; color: red;">@row.TotalDebt.ToString("N2") د.أ</MudTd>
+                <MudTd Style="text-align: right; color: var(--mud-palette-info);">@row.Age0To30.ToString("N2") د.أ</MudTd>
+                <MudTd Style="text-align: right; color: var(--mud-palette-warning);">@row.Age31To60.ToString("N2") د.أ</MudTd>
+                <MudTd Style="text-align: right; color: var(--mud-palette-orange);">@row.Age61To90.ToString("N2") د.أ</MudTd>
+                <MudTd Style="text-align: right; color: var(--mud-palette-error); font-weight: bold;">@row.AgeAbove90.ToString("N2") د.أ</MudTd>
+                <MudTd>@row.GuarantorNames</MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Align="Align.Center" Class="pa-4">لا توجد ديون مستحقة حالياً.</MudText>
+            </NoRecordsContent>
+        </MudTable>
+    </MudTabPanel>
+
+    <!-- Tab 2: Device Lifecycle -->
+    <MudTabPanel Text="تتبع السيريال (Device Lifecycle)" Icon="@Icons.Material.Filled.History">
+        <MudText Typo="Typo.h6" Color="Color.Primary" Class="mb-4">تتبع شجرة حياة الأجهزة المعقدة بالأرقام التسلسلية</MudText>
+        
+        <div class="d-flex gap-3 mb-6" style="max-width: 500px;">
+            <MudTextField @bind-Value="searchSerialNumber" Label="أدخل الرقم التسلسلي (Serial / IMEI)" Variant="Variant.Outlined" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.QrCodeScanner" Immediate="true" OnKeyDown="OnSerialSearchKeyDown" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="SearchSerial" Disabled="@string.IsNullOrEmpty(searchSerialNumber)" Class="px-6">بحث</MudButton>
+        </div>
+
+        @if (loadingLifecycle)
+        {
+            <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-4" />
+        }
+        else if (lifecycleData != null)
+        {
+            <MudPaper Elevation="3" Class="pa-6 mb-4" Style="border-radius: 8px;">
+                <MudGrid>
+                    <MudItem xs="12" md="4">
+                        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">اسم المنتج</MudText>
+                        <MudText Typo="Typo.h6" Class="font-weight-bold">@lifecycleData.ItemName</MudText>
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">كود المنتج</MudText>
+                        <MudText Typo="Typo.h6" Class="font-weight-bold">@lifecycleData.ItemCode</MudText>
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">الرقم التسلسلي المفحوص</MudText>
+                        <MudText Typo="Typo.h6" Color="Color.Primary" Class="font-weight-bold">@lifecycleData.SerialNumber</MudText>
+                    </MudItem>
+                </MudGrid>
+            </MudPaper>
+
+            <MudText Typo="Typo.subtitle1" Class="font-weight-bold mb-3 mt-4" Color="Color.Primary">الخط الزمني لحركة الجهاز (Timeline):</MudText>
+            
+            <div class="timeline-container pa-4" style="border-right: 3px solid var(--mud-palette-primary); margin-right: 15px; position: relative;">
+                @foreach (var ev in lifecycleData.Events)
+                {
+                    <div class="timeline-event mb-6" style="position: relative; padding-right: 20px;">
+                        <span class="timeline-dot" style="position: absolute; right: -28px; top: 4px; width: 14px; height: 14px; border-radius: 50%; background-color: @GetEventDotColor(ev.EventType); border: 2px solid white; box-shadow: 0 0 4px rgba(0,0,0,0.3);"></span>
+                        <div class="d-flex align-center gap-2 flex-wrap">
+                            <MudChip T="string" Color="@GetEventChipColor(ev.EventType)" Size="Size.Small">@GetEventTypeTextAr(ev.EventType)</MudChip>
+                            <MudText Typo="Typo.subtitle2" Color="Color.Secondary">@ev.EventDate.ToString("yyyy-MM-dd HH:mm")</MudText>
+                            <MudSpacer />
+                            <MudText Typo="Typo.caption">المستند: <strong style="color:var(--mud-palette-primary);">@ev.ReferenceNumber</strong></MudText>
+                        </div>
+                        <MudCard Outlined="true" Class="mt-2 pa-3" Style="background-color: var(--mud-palette-background-grey);">
+                            <MudText Typo="Typo.body2">@ev.Description</MudText>
+                            <div class="d-flex justify-between mt-2 flex-wrap text-caption" style="color: gray; font-size: 0.8rem;">
+                                <span>الموقع/الفرع: <strong>@ev.Location</strong></span>
+                                <span>العميل/المسؤول: <strong>@ev.UserOrCustomer</strong></span>
+                            </div>
+                        </MudCard>
+                    </div>
+                }
+            </div>
+        }
+        else if (hasSearchedSerial)
+        {
+            <MudAlert Severity="Severity.Error">لم يتم العثور على أي حركات أو بيانات لهذا الرقم التسلسلي.</MudAlert>
+        }
+    </MudTabPanel>
+
+    <!-- Tab 3: Profitability (Authorized Only) -->
+    <MudTabPanel T="string" Text="تقرير الربحية (Margins)" Icon="@Icons.Material.Filled.TrendingUp">
+        <AuthorizeView Policy="Sales.ViewCostAndProfit" Context="authContext">
+            <Authorized>
+                <div class="d-flex justify-between align-center mb-4 flex-wrap gap-2">
+                    <MudText Typo="Typo.h6" Color="Color.Primary">تقرير الربحية وهامش المساهمة للمبيعات</MudText>
+                    <div class="d-flex gap-3 flex-wrap">
+                        <MudDatePicker @bind-Date="profitFromDate" Label="من تاريخ" Variant="Variant.Outlined" Dense="true" Style="width: 150px;" />
+                        <MudDatePicker @bind-Date="profitToDate" Label="إلى تاريخ" Variant="Variant.Outlined" Dense="true" Style="width: 150px;" />
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="LoadProfitability">تطبيق الفلتر</MudButton>
+                    </div>
+                </div>
+
+                <!-- Margin Summary Cards -->
+                <MudGrid Class="mb-4">
+                    <MudItem xs="12" sm="3">
+                        <MudPaper Elevation="3" Class="pa-4" Style="background-color: var(--mud-palette-primary-hover); color: white; border-radius: 8px;">
+                            <MudText Typo="Typo.subtitle2">إجمالي المبيعات (بدون ضريبة)</MudText>
+                            <MudText Typo="Typo.h5" Class="font-weight-bold">@totalNetSales.ToString("N2") د.أ</MudText>
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="12" sm="3">
+                        <MudPaper Elevation="3" Class="pa-4" Style="background-color: var(--mud-palette-background-grey); border-radius: 8px;">
+                            <MudText Typo="Typo.subtitle2">إجمالي التكلفة (COGS)</MudText>
+                            <MudText Typo="Typo.h5" Class="font-weight-bold">@totalSalesCost.ToString("N2") د.أ</MudText>
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="12" sm="3">
+                        <MudPaper Elevation="3" Class="pa-4" Style="border-left: 5px solid var(--mud-palette-success); border-radius: 8px;">
+                            <MudText Typo="Typo.subtitle2" Color="Color.Success">الأرباح الإجمالية</MudText>
+                            <MudText Typo="Typo.h5" Class="font-weight-bold" Color="Color.Success">@totalNetProfit.ToString("N2") د.أ</MudText>
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="12" sm="3">
+                        <MudPaper Elevation="3" Class="pa-4" Style="border-left: 5px solid var(--mud-palette-info); border-radius: 8px;">
+                            <MudText Typo="Typo.subtitle2" Color="Color.Info">متوسط هامش الربح %</MudText>
+                            <MudText Typo="Typo.h5" Class="font-weight-bold" Color="Color.Info">@averageProfitMargin.ToString("F1")%</MudText>
+                        </MudPaper>
+                    </MudItem>
+                </MudGrid>
+
+                <MudTable Items="profitabilityList" Hover="true" Striped="true" Elevation="1" Dense="true" Loading="@loadingProfit">
+                    <HeaderContent>
+                        <MudTh>رقم الفاتورة</MudTh>
+                        <MudTh>التاريخ</MudTh>
+                        <MudTh>العميل</MudTh>
+                        <MudTh>الفرع</MudTh>
+                        <MudTh Style="text-align: right;">إجمالي الفاتورة</MudTh>
+                        <MudTh Style="text-align: right;">صافي المبيعات</MudTh>
+                        <MudTh Style="text-align: right;">التكلفة COGS</MudTh>
+                        <MudTh Style="text-align: right;">الربح الإجمالي</MudTh>
+                        <MudTh Style="text-align: right;">هامش الربح</MudTh>
+                    </HeaderContent>
+                    <RowTemplate Context="row">
+                        <MudTd>@row.InvoiceNumber</MudTd>
+                        <MudTd>@row.InvoiceDate.ToString("yyyy-MM-dd")</MudTd>
+                        <MudTd>@row.CustomerName</MudTd>
+                        <MudTd>@row.BranchName</MudTd>
+                        <MudTd Style="text-align: right;">@row.TotalAmount.ToString("N2")</MudTd>
+                        <MudTd Style="text-align: right;">@((row.TotalAmount - row.TaxAmount).ToString("N2"))</MudTd>
+                        <MudTd Style="text-align: right; color: darkred;">@row.CostAmount.ToString("N2")</MudTd>
+                        <MudTd Style="text-align: right; color: green; font-weight: bold;">@row.ProfitAmount.ToString("N2")</MudTd>
+                        <MudTd Style="text-align: right; font-weight: bold;">
+                            <MudChip T="string" Color="@GetMarginChipColor(row.MarginPercentage)" Size="Size.Small">
+                                @row.MarginPercentage.ToString("F1")%
+                            </MudChip>
+                        </MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent>
+                        <MudText Align="Align.Center" Class="pa-4">لا توجد بيانات مطابقة للفترة المحددة.</MudText>
+                    </NoRecordsContent>
+                </MudTable>
+            </Authorized>
+            <NotAuthorized>
+                <MudAlert Severity="Severity.Warning">عذراً، لا تمتلك الصلاحية الكافية لعرض تقارير الربحية وتكلفة المنتجات.</MudAlert>
+            </NotAuthorized>
+        </AuthorizeView>
+    </MudTabPanel>
+</MudTabs>
+
+@code {
+    private bool loadingAging = false;
+    private bool loadingLifecycle = false;
+    private bool loadingProfit = false;
+    private bool hasSearchedSerial = false;
+
+    private int? agingBranchId;
+    private string searchSerialNumber = "";
+    private DateTime? profitFromDate = DateTime.Today.AddDays(-30);
+    private DateTime? profitToDate = DateTime.Today;
+
+    private List<DebtAgingDto> debtAgingList = new();
+    private DeviceLifecycleDto? lifecycleData;
+    private List<ProfitabilityReportDto> profitabilityList = new();
+
+    // Stats variables
+    private decimal totalNetSales = 0m;
+    private decimal totalSalesCost = 0m;
+    private decimal totalNetProfit = 0m;
+    private decimal averageProfitMargin = 0m;
+
+    private List<BranchDto> branches = new();
+    private class BranchDto { public int Id { get; set; } public string NameAr { get; set; } = ""; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            branches = await Http.GetFromJsonAsync<List<BranchDto>>("api/branches") ?? new();
+        }
+        catch { }
+        await LoadDebtAging();
+        await LoadProfitability();
+    }
+
+    private async Task OnAgingBranchChanged(int? val)
+    {
+        agingBranchId = val;
+        await LoadDebtAging();
+    }
+
+    private async Task LoadDebtAging()
+    {
+        loadingAging = true;
+        try
+        {
+            var url = "api/sales/invoices/reports/debt-aging";
+            if (agingBranchId.HasValue) url += $"?branchId={agingBranchId.Value}";
+            
+            debtAgingList = await Http.GetFromJsonAsync<List<DebtAgingDto>>(url) ?? new();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"فشل تحميل تقرير أعمار الديون: {ex.Message}", Severity.Error);
+        }
+        loadingAging = false;
+    }
+
+    private async Task SearchSerial()
+    {
+        if (string.IsNullOrWhiteSpace(searchSerialNumber)) return;
+        loadingLifecycle = true;
+        hasSearchedSerial = true;
+        try
+        {
+            lifecycleData = await Http.GetFromJsonAsync<DeviceLifecycleDto>($"api/sales/invoices/reports/device-lifecycle/{searchSerialNumber}");
+        }
+        catch
+        {
+            lifecycleData = null;
+        }
+        loadingLifecycle = false;
+    }
+
+    private async Task OnSerialSearchKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await SearchSerial();
+        }
+    }
+
+    private async Task LoadProfitability()
+    {
+        loadingProfit = true;
+        try
+        {
+            var url = "api/sales/invoices/reports/profitability";
+            var qps = new List<string>();
+            if (profitFromDate.HasValue) qps.Add($"fromDate={profitFromDate.Value.ToString("yyyy-MM-dd")}");
+            if (profitToDate.HasValue) qps.Add($"toDate={profitToDate.Value.ToString("yyyy-MM-dd")}");
+            
+            if (qps.Any()) url += "?" + string.Join("&", qps);
+
+            profitabilityList = await Http.GetFromJsonAsync<List<ProfitabilityReportDto>>(url) ?? new();
+
+            // Calculate totals
+            totalNetSales = profitabilityList.Sum(x => x.TotalAmount - x.TaxAmount);
+            totalSalesCost = profitabilityList.Sum(x => x.CostAmount);
+            totalNetProfit = profitabilityList.Sum(x => x.ProfitAmount);
+            averageProfitMargin = totalNetSales > 0 ? (totalNetProfit / totalNetSales) * 100 : 0m;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"فشل تحميل تقرير الأرباح: {ex.Message}", Severity.Error);
+        }
+        loadingProfit = false;
+    }
+
+    private Color GetEventChipColor(string eventType) => eventType switch
+    {
+        "Purchase" => Color.Info,
+        "Sale" => Color.Success,
+        "Return" => Color.Warning,
+        "TradeIn" => Color.Secondary,
+        "Service" => Color.Dark,
+        _ => Color.Default
+    };
+
+    private string GetEventDotColor(string eventType) => eventType switch
+    {
+        "Purchase" => "var(--mud-palette-info)",
+        "Sale" => "var(--mud-palette-success)",
+        "Return" => "var(--mud-palette-warning)",
+        "TradeIn" => "var(--mud-palette-secondary)",
+        "Service" => "var(--mud-palette-dark)",
+        _ => "gray"
+    };
+
+    private string GetEventTypeTextAr(string eventType) => eventType switch
+    {
+        "Purchase" => "إدخال للمستودع",
+        "Sale" => "عملية بيع",
+        "Return" => "مرتجع",
+        "TradeIn" => "مقايضة مستعمل",
+        "Service" => "صيانة بضمان",
+        _ => "حركة أخرى"
+    };
+
+    private Color GetMarginChipColor(decimal margin) => margin switch
+    {
+        <= 5 => Color.Error,
+        <= 15 => Color.Warning,
+        _ => Color.Success
+    };
+}

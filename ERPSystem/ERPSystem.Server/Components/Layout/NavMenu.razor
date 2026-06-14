@@ -272,7 +272,7 @@ else if (CurrentModule == "procurement")
 }
 else if (CurrentModule == "sales")
 {
-    <div class="erp-nav-label">نقاط البيع (POS)</div>
+    <div class="erp-nav-label">نقاط البيع السريعة (POS)</div>
     <AuthorizeView Policy="PosOrder.Create">
         <a href="/pos" class="erp-nav-item @IsActive("/pos", true)">
             <MudIcon Icon="@Icons.Material.Filled.Storefront" class="nav-icon" Size="Size.Small" />
@@ -295,6 +295,51 @@ else if (CurrentModule == "sales")
         <a href="/pos/configs" class="erp-nav-item @IsActive("/pos/configs")">
             <MudIcon Icon="@Icons.Material.Filled.SettingsInputComponent" class="nav-icon" Size="Size.Small" />
             <span>إعدادات نقاط البيع</span>
+        </a>
+    </AuthorizeView>
+
+    <div class="erp-nav-divider"></div>
+    <div class="erp-nav-label">المبيعات التجارية والمتقدمة</div>
+    <AuthorizeView Policy="SalesInvoices.Create">
+        <a href="/sales/invoices/new" class="erp-nav-item @IsActive("/sales/invoices/new", true)">
+            <MudIcon Icon="@Icons.Material.Filled.AddShoppingCart" class="nav-icon" Size="Size.Small" />
+            <span>إنشاء فاتورة مبيعات</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="SalesInvoices.View">
+        <a href="/sales/invoices" class="erp-nav-item @IsActive("/sales/invoices", true)">
+            <MudIcon Icon="@Icons.Material.Filled.Description" class="nav-icon" Size="Size.Small" />
+            <span>فواتير المبيعات</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="SalesQuotes.Create">
+        <a href="/sales/quotes/new" class="erp-nav-item @IsActive("/sales/quotes/new", true)">
+            <MudIcon Icon="@Icons.Material.Filled.AddCircleOutline" class="nav-icon" Size="Size.Small" />
+            <span>إنشاء عرض سعر</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="SalesQuotes.View">
+        <a href="/sales/quotes" class="erp-nav-item @IsActive("/sales/quotes", true)">
+            <MudIcon Icon="@Icons.Material.Filled.RequestQuote" class="nav-icon" Size="Size.Small" />
+            <span>عروض الأسعار</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="Installments.View">
+        <a href="/sales/installments" class="erp-nav-item @IsActive("/sales/installments")">
+            <MudIcon Icon="@Icons.Material.Filled.FormatListBulleted" class="nav-icon" Size="Size.Small" />
+            <span>إدارة الأقساط والتحصيل</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="Sales.DebtReport.View">
+        <a href="/sales/reports" class="erp-nav-item @IsActive("/sales/reports")">
+            <MudIcon Icon="@Icons.Material.Filled.BarChart" class="nav-icon" Size="Size.Small" />
+            <span>التقارير التجارية</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="SalesSettings.View">
+        <a href="/sales/settings" class="erp-nav-item @IsActive("/sales/settings")">
+            <MudIcon Icon="@Icons.Material.Filled.Settings" class="nav-icon" Size="Size.Small" />
+            <span>إعدادات المبيعات والتوجيه</span>
         </a>
     </AuthorizeView>
 }

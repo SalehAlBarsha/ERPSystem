@@ -398,6 +398,34 @@ public static class DbInitializer
             new Permission { Code = "PriceLists.Manage", NameAr = "إدارة قوائم الأسعار", Module = "Inventory", Group = "PriceLists" },
             new Permission { Code = "PaymentMethods.View", NameAr = "عرض طرق الدفع", Module = "Accounting", Group = "PaymentMethods" },
             new Permission { Code = "PaymentMethods.Manage", NameAr = "إدارة طرق الدفع", Module = "Accounting", Group = "PaymentMethods" },
+
+            // Sales Module Permissions
+            new Permission { Code = "SalesSettings.View", NameAr = "عرض إعدادات المبيعات والتوجيه المحاسبي", Module = "Sales", Group = "SalesSettings" },
+            new Permission { Code = "SalesSettings.Edit", NameAr = "تعديل إعدادات المبيعات والتوجيه المحاسبي", Module = "Sales", Group = "SalesSettings" },
+            
+            new Permission { Code = "SalesQuotes.View", NameAr = "عرض عروض الأسعار", Module = "Sales", Group = "SalesQuotes" },
+            new Permission { Code = "SalesQuotes.Create", NameAr = "إنشاء عرض سعر", Module = "Sales", Group = "SalesQuotes" },
+            new Permission { Code = "SalesQuotes.Edit", NameAr = "تعديل عرض سعر", Module = "Sales", Group = "SalesQuotes" },
+            new Permission { Code = "SalesQuotes.Delete", NameAr = "حذف عرض سعر", Module = "Sales", Group = "SalesQuotes" },
+            
+            new Permission { Code = "SalesInvoices.View", NameAr = "عرض فواتير المبيعات", Module = "Sales", Group = "SalesInvoices" },
+            new Permission { Code = "SalesInvoices.Create", NameAr = "إنشاء فاتورة مبيعات", Module = "Sales", Group = "SalesInvoices" },
+            new Permission { Code = "SalesInvoices.Edit", NameAr = "تعديل فاتورة مبيعات", Module = "Sales", Group = "SalesInvoices" },
+            new Permission { Code = "SalesInvoices.Delete", NameAr = "حذف فاتورة مبيعات", Module = "Sales", Group = "SalesInvoices" },
+            new Permission { Code = "SalesInvoices.Post", NameAr = "اعتماد وترحيل فاتورة مبيعات", Module = "Sales", Group = "SalesInvoices" },
+            
+            new Permission { Code = "Installments.View", NameAr = "عرض حركات الأقساط", Module = "Sales", Group = "Installments" },
+            new Permission { Code = "Installments.Manage", NameAr = "إدارة وجدولة الأقساط", Module = "Sales", Group = "Installments" },
+            new Permission { Code = "Installments.Collect", NameAr = "تحصيل الأقساط", Module = "Sales", Group = "Installments" },
+            
+            new Permission { Code = "Clearing.View", NameAr = "عرض حركات المقاصة", Module = "Sales", Group = "Clearing" },
+            new Permission { Code = "Clearing.Create", NameAr = "تسجيل حركة مقاصة مع مورد", Module = "Sales", Group = "Clearing" },
+            
+            new Permission { Code = "TradeIn.View", NameAr = "عرض حركات المقايضة والمستعمل", Module = "Sales", Group = "TradeIn" },
+            new Permission { Code = "TradeIn.Create", NameAr = "تسجيل شراء جهاز مستعمل", Module = "Sales", Group = "TradeIn" },
+            
+            new Permission { Code = "Sales.DebtReport.View", NameAr = "عرض تقرير أعمار ديون المبيعات", Module = "Sales", Group = "SalesReports" },
+            new Permission { Code = "Sales.ViewCostAndProfit", NameAr = "عرض تكاليف ومربحية المبيعات", Module = "Sales", Group = "SalesReports" },
         };
 
         var existingPermissions = context.Permissions.ToDictionary(p => p.Code);

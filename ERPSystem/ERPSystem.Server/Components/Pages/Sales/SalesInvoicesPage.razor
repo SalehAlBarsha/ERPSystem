@@ -1,0 +1,262 @@
+@page "/sales/invoices"
+@using ERPSystem.Application.Sales.DTOs
+@using ERPSystem.Application.Sales.Queries
+@using ERPSystem.Domain.Sales.Enums
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+@inject NavigationManager Navigation
+
+<MudText Typo="Typo.h4" Class="mb-4 font-weight-bold" Color="Color.Primary">فواتير المبيعات التجارية والمتقدمة</MudText>
+
+<MudPaper Elevation="3" Class="pa-4 mb-4" Style="border-radius: 8px;">
+    <div class="d-flex align-center gap-3 flex-wrap">
+        <MudText Typo="Typo.h6">إدارة فواتير المبيعات</MudText>
+        <MudSpacer />
+        
+        <MudTextField @bind-Value="searchString" Placeholder="بحث برقم الفاتورة، الملاحظات..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Style="max-width:280px;" Immediate="true" Clearable="true" OnDebounceIntervalElapsed="LoadInvoices" DebounceInterval="300" />
+        
+        <MudSelect T="int?" Value="filterBranchId" ValueChanged="OnBranchChanged" Label="الفرع" Style="max-width:160px;" Clearable="true" Variant="Variant.Outlined" Dense="true">
+            @foreach (var b in branches)
+            {
+                <MudSelectItem T="int?" Value="@((int?)b.Id)">@b.NameAr</MudSelectItem>
+            }
+        </MudSelect>
+
+        <MudSelect T="string" Value="filterType" ValueChanged="OnTypeChanged" Label="نوع الدفع" Style="max-width:160px;" Clearable="true" Variant="Variant.Outlined" Dense="true">
+            <MudSelectItem Value="@("Standard")">نقدي</MudSelectItem>
+            <MudSelectItem Value="@("CreditSale")">آجل</MudSelectItem>
+            <MudSelectItem Value="@("InstallmentSale")">تقسيط</MudSelectItem>
+        </MudSelect>
+
+        <MudSelect T="string" Value="filterStatus" ValueChanged="OnStatusChanged" Label="الحالة" Style="max-width:160px;" Clearable="true" Variant="Variant.Outlined" Dense="true">
+            <MudSelectItem Value="@("Draft")">مسودة</MudSelectItem>
+            <MudSelectItem Value="@("Approved")">معتمدة</MudSelectItem>
+            <MudSelectItem Value="@("Cancelled")">ملغاة</MudSelectItem>
+            <MudSelectItem Value="@("Modified")">معدلة</MudSelectItem>
+        </MudSelect>
+
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OpenAdd" StartIcon="@Icons.Material.Filled.Add" Class="py-2">إنشاء فاتورة</MudButton>
+    </div>
+</MudPaper>
+
+<MudTable Items="invoices" Hover="true" Striped="true" Elevation="3" Dense="true" Loading="@loading" Style="border-radius: 8px;">
+    <HeaderContent>
+        <MudTh>رقم الفاتورة</MudTh>
+        <MudTh>التاريخ</MudTh>
+        <MudTh>العميل</MudTh>
+        <MudTh>النوع</MudTh>
+        <MudTh Style="text-align: right;">المجموع</MudTh>
+        <MudTh Style="text-align: right;">الخصم</MudTh>
+        <MudTh Style="text-align: right;">الضريبة</MudTh>
+        <MudTh Style="text-align: right;">الإجمالي</MudTh>
+        <MudTh Style="text-align: right;">المدفوع</MudTh>
+        <MudTh Style="text-align: right;">المتبقي</MudTh>
+        <MudTh>الحالة</MudTh>
+        <MudTh Style="width: 160px; text-align: center;">الإجراءات</MudTh>
+    </HeaderContent>
+    <RowTemplate Context="inv">
+        <MudTd>@inv.InvoiceNumber</MudTd>
+        <MudTd>@inv.InvoiceDate.ToString("yyyy-MM-dd")</MudTd>
+        <MudTd>@inv.CustomerName</MudTd>
+        <MudTd>
+            <MudChip T="string" Size="Size.Small" Color="@GetInvoiceTypeColor(inv.InvoiceType)">
+                @GetInvoiceTypeText(inv.InvoiceType)
+            </MudChip>
+        </MudTd>
+        <MudTd Style="text-align: right;">@inv.SubTotal.ToString("N2")</MudTd>
+        <MudTd Style="text-align: right;">@inv.DiscountAmount.ToString("N2")</MudTd>
+        <MudTd Style="text-align: right;">@inv.TaxAmount.ToString("N2")</MudTd>
+        <MudTd Style="text-align: right; font-weight: bold; color: var(--mud-palette-primary);">@inv.TotalAmount.ToString("N2")</MudTd>
+        <MudTd Style="text-align: right; color: green;">@inv.PaidAmount.ToString("N2")</MudTd>
+        <MudTd Style="text-align: right; color: red;">@inv.RemainingAmount.ToString("N2")</MudTd>
+        <MudTd>
+            <MudChip T="string" Color="@GetStatusColor(inv.Status)" Size="Size.Small" Variant="Variant.Text" Class="font-weight-bold">
+                @GetStatusText(inv.Status)
+            </MudChip>
+        </MudTd>
+        <MudTd Style="text-align: center;">
+            <MudIconButton Icon="@Icons.Material.Filled.Visibility" Size="Size.Small" Color="Color.Info" OnClick="@(() => ViewInvoice(inv.Id))" />
+            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEdit(inv.Id))" Disabled="@(inv.Status != SalesInvoiceStatus.Draft)" />
+            <MudIconButton Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" Color="Color.Success" OnClick="@(() => PostInvoice(inv))" Disabled="@(inv.Status != SalesInvoiceStatus.Draft)" Tooltip="اعتماد الفاتورة وتوليد القيود" />
+            <MudIconButton Icon="@Icons.Material.Filled.Cancel" Size="Size.Small" Color="Color.Error" OnClick="@(() => CancelInvoice(inv))" Disabled="@(inv.Status != SalesInvoiceStatus.Approved)" Tooltip="إلغاء وتوليد قيود عكسية" />
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText Align="Align.Center" Class="pa-4">لا توجد فواتير مبيعات متطابقة.</MudText>
+    </NoRecordsContent>
+</MudTable>
+
+@code {
+    private bool loading = true;
+    private string searchString = "";
+    private int? filterBranchId;
+    private string? filterType;
+    private string? filterStatus;
+    private List<SalesInvoiceDto> invoices = new();
+    private List<BranchDto> branches = new();
+
+    private class BranchDto { public int Id { get; set; } public string NameAr { get; set; } = ""; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            branches = await Http.GetFromJsonAsync<List<BranchDto>>("api/branches") ?? new();
+            await LoadInvoices();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في تحميل البيانات: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task OnBranchChanged(int? val)
+    {
+        filterBranchId = val;
+        await LoadInvoices();
+    }
+
+    private async Task OnTypeChanged(string val)
+    {
+        filterType = val;
+        await LoadInvoices();
+    }
+
+    private async Task OnStatusChanged(string val)
+    {
+        filterStatus = val;
+        await LoadInvoices();
+    }
+
+    private async Task LoadInvoices()
+    {
+        loading = true;
+        try
+        {
+            var url = "api/sales/invoices";
+            var qp = new List<string>();
+            if (!string.IsNullOrWhiteSpace(searchString)) qp.Add($"searchTerm={Uri.EscapeDataString(searchString)}");
+            if (filterBranchId.HasValue) qp.Add($"branchId={filterBranchId}");
+            if (!string.IsNullOrWhiteSpace(filterType)) qp.Add($"invoiceType={filterType}");
+            if (!string.IsNullOrWhiteSpace(filterStatus)) qp.Add($"status={filterStatus}");
+            
+            if (qp.Any()) url += "?" + string.Join("&", qp);
+            
+            invoices = await Http.GetFromJsonAsync<List<SalesInvoiceDto>>(url) ?? new();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"فشل تحديث البيانات: {ex.Message}", Severity.Error);
+        }
+        loading = false;
+    }
+
+    private void OpenAdd()
+    {
+        Navigation.NavigateTo("/sales/invoices/new");
+    }
+
+    private void OpenEdit(int id)
+    {
+        Navigation.NavigateTo($"/sales/invoices/edit/{id}");
+    }
+
+    private void ViewInvoice(int id)
+    {
+        Navigation.NavigateTo($"/sales/invoices/view/{id}");
+    }
+
+    private async Task PostInvoice(SalesInvoiceDto invoice)
+    {
+        var confirm = await DialogService.ShowMessageBoxAsync("تأكيد الاعتماد والترحيل", 
+            $"هل أنت متأكد من اعتماد الفاتورة {invoice.InvoiceNumber}؟ سيقوم النظام بتأثيرها مخزنياً وتوليد قيود الاستحقاق والسداد وتكلفة المبيعات تلقائياً.", 
+            yesText: "نعم، اعتماد وتأثير مالي", noText: "إلغاء");
+            
+        if (confirm == true)
+        {
+            try
+            {
+                var response = await Http.PostAsync($"api/sales/invoices/{invoice.Id}/post", null);
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم اعتماد وترحيل الفاتورة بنجاح كمسودة قيود محاسبية.", Severity.Success);
+                    await LoadInvoices();
+                }
+                else
+                {
+                    var err = await response.Content.ReadFromJsonAsync<dynamic>();
+                    Snackbar.Add($"فشل الاعتماد: {err?.Error}", Severity.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+            }
+        }
+    }
+
+    private async Task CancelInvoice(SalesInvoiceDto invoice)
+    {
+        var confirm = await DialogService.ShowMessageBoxAsync("تأكيد الإلغاء والقيود العكسية", 
+            $"هل ترغب بالفعل في إلغاء الفاتورة {invoice.InvoiceNumber}؟ سيقوم النظام بتوليد قيد عكسي كامل (Storno) وإرجاع البضائع للمخزن وإلغاء أرصدة العميل المترتبة.", 
+            yesText: "نعم، إلغاء وعكس مالي", noText: "إلغاء");
+            
+        if (confirm == true)
+        {
+            try
+            {
+                var response = await Http.PostAsync($"api/sales/invoices/{invoice.Id}/cancel", null);
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم إلغاء الفاتورة وتوليد القيود العكسية بنجاح كمسودة.", Severity.Success);
+                    await LoadInvoices();
+                }
+                else
+                {
+                    var err = await response.Content.ReadFromJsonAsync<dynamic>();
+                    Snackbar.Add($"فشل الإلغاء: {err?.Error}", Severity.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+            }
+        }
+    }
+
+    private Color GetInvoiceTypeColor(SalesInvoiceType type) => type switch
+    {
+        SalesInvoiceType.Standard => Color.Info,
+        SalesInvoiceType.CreditSale => Color.Warning,
+        SalesInvoiceType.InstallmentSale => Color.Secondary,
+        _ => Color.Default
+    };
+
+    private string GetInvoiceTypeText(SalesInvoiceType type) => type switch
+    {
+        SalesInvoiceType.Standard => "نقدي",
+        SalesInvoiceType.CreditSale => "آجل",
+        SalesInvoiceType.InstallmentSale => "تقسيط",
+        _ => "غير معروف"
+    };
+
+    private Color GetStatusColor(SalesInvoiceStatus status) => status switch
+    {
+        SalesInvoiceStatus.Draft => Color.Default,
+        SalesInvoiceStatus.Approved => Color.Success,
+        SalesInvoiceStatus.Cancelled => Color.Error,
+        SalesInvoiceStatus.Modified => Color.Warning,
+        _ => Color.Default
+    };
+
+    private string GetStatusText(SalesInvoiceStatus status) => status switch
+    {
+        SalesInvoiceStatus.Draft => "مسودة",
+        SalesInvoiceStatus.Approved => "معتمدة",
+        SalesInvoiceStatus.Cancelled => "ملغاة",
+        SalesInvoiceStatus.Modified => "معدلة",
+        _ => "غير معروف"
+    };
+}

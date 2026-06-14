@@ -37,6 +37,8 @@ public class Item : AuditableEntity
     public bool TrackInventory { get; set; } = true;
     public bool IsBatchTracked { get; set; } = false;
     public bool IsSerialTracked { get; set; } = false;
+    public int WarrantyPeriodMonths { get; set; }         // مدة الضمان بالأشهر (مثال: 12، 24)
     public ICollection<ItemBarcode> Barcodes { get; set; } = new List<ItemBarcode>();
     public ICollection<ItemComponent> Components { get; set; } = new List<ItemComponent>();
 }
+

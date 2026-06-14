@@ -22,4 +22,11 @@ public class PaymentMethod : AuditableEntity
 
     public bool RequiresReference { get; set; }  // يتطلب رقم مرجعي (رقم العملية)
     public bool AllowRefund { get; set; } = true;
+
+    // إعدادات عمولات البطاقات البنكية والحسابات الوسيطة
+    public decimal AdjustmentRate { get; set; }           // نسبة عمولة البنك (مثال: 1.5%)
+    public int? IntermediaryAccountId { get; set; }       // حساب وسيط للتحصيل البنكي
+    public Account? IntermediaryAccount { get; set; }
+    public bool UseIntermediaryAccount { get; set; }      // تشغيل خيار الحساب الوسيط
 }
+

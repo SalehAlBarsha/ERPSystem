@@ -1,5 +1,7 @@
 using ERPSystem.Domain.Common;
 using ERPSystem.Domain.Inventory.Enums;
+using ERPSystem.Domain.Sales.Entities;
+using ERPSystem.Domain.POS.Entities;
 
 namespace ERPSystem.Domain.Inventory.Entities;
 
@@ -18,4 +20,12 @@ public class ItemSerial : AuditableEntity
     public int? ItemBatchId { get; set; }
     public ItemBatch? ItemBatch { get; set; }
     public DateTime? WarrantyExpirationDate { get; set; }
+
+    // مرجع تتبع آخر مستند بيع تم سحبه عليه
+    public int? LastSalesInvoiceId { get; set; }
+    public SalesInvoice? LastSalesInvoice { get; set; }
+    
+    public int? LastPosOrderId { get; set; }
+    public PosOrder? LastPosOrder { get; set; }
 }
+

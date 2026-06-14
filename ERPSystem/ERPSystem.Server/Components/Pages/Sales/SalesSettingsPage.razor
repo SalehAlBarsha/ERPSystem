@@ -1,0 +1,377 @@
+@page "/sales/settings"
+@using ERPSystem.Application.Sales.Commands
+@using ERPSystem.Application.Sales.Queries
+@using ERPSystem.Application.Sales.DTOs
+@using ERPSystem.Domain.Sales.Enums
+@using ERPSystem.Application.Inventory.ItemCategories.DTOs
+@using ERPSystem.Application.Inventory.Items.DTOs
+@using ERPSystem.Application.Common.Models
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<MudText Typo="Typo.h4" Class="mb-4 font-weight-bold" Color="Color.Primary">إعدادات المبيعات والتوجيه المحاسبي</MudText>
+
+@if (loading)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-4" />
+}
+else
+{
+    <MudGrid>
+        <!-- General Settings Panel -->
+        <MudItem xs="12" md="4">
+            <MudPaper Elevation="3" Class="pa-6" Style="border-top: 4px solid var(--mud-palette-primary); border-radius: 8px;">
+                <MudText Typo="Typo.h6" Class="mb-4" Color="Color.Primary">الإعدادات العامة لمستندات المبيعات</MudText>
+                
+                <MudTextField @bind-Value="settings.SalesInvoicePrefix" Label="بادئة رقم فاتورة المبيعات" Variant="Variant.Outlined" Class="mb-3" />
+                <MudTextField @bind-Value="settings.SalesQuotePrefix" Label="بادئة رقم عرض السعر" Variant="Variant.Outlined" Class="mb-3" />
+                <MudTextField @bind-Value="settings.TradeInPrefix" Label="بادئة رقم شراء المستعمل" Variant="Variant.Outlined" Class="mb-3" />
+                <MudTextField @bind-Value="settings.ClearingPrefix" Label="بادئة رقم المقاصة" Variant="Variant.Outlined" Class="mb-3" />
+
+                <MudSelect T="InvoiceCorrectionMethod" @bind-Value="settings.CorrectionMethod" Label="طريقة تصحيح الفواتير المعتمدة" Variant="Variant.Outlined" Class="mb-3">
+                    <MudSelectItem T="InvoiceCorrectionMethod" Value="InvoiceCorrectionMethod.CancelAndRecreate">إلغاء كامل (Storno) وإعادة إنشاء</MudSelectItem>
+                    <MudSelectItem T="InvoiceCorrectionMethod" Value="InvoiceCorrectionMethod.AdjustDifference">قيد تسوية بفارق القيم فقط</MudSelectItem>
+                </MudSelect>
+
+                <MudSwitch @bind-Value="settings.RequireGuarantorForInstallments" Label="اشتراط وجود ضامن للمبيعات بالتقسيط" Color="Color.Primary" Class="mb-2" />
+                <MudSwitch @bind-Value="settings.RequireGuarantorPin" Label="التحقق من رمز PIN للضامن" Color="Color.Primary" Class="mb-4" />
+
+                <MudSelect T="int?" @bind-Value="settings.DefaultSalesBranchId" Label="الفرع الافتراضي للمبيعات" Variant="Variant.Outlined" Class="mb-3" Clearable="true">
+                    @foreach (var b in branches)
+                    {
+                        <MudSelectItem T="int?" Value="@((int?)b.Id)">@b.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+
+                <MudSelect T="int?" @bind-Value="settings.DefaultSalesWarehouseId" Label="المستودع الافتراضي للمبيعات" Variant="Variant.Outlined" Class="mb-4" Clearable="true">
+                    @foreach (var w in warehouses)
+                    {
+                        <MudSelectItem T="int?" Value="@((int?)w.Id)">@w.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveSettings" FullWidth="true" Class="py-3" StartIcon="@Icons.Material.Filled.Save">حفظ الإعدادات</MudButton>
+            </MudPaper>
+        </MudItem>
+
+        <!-- Posting Rules Panel -->
+        <MudItem xs="12" md="8">
+            <MudPaper Elevation="3" Class="pa-6" Style="border-top: 4px solid var(--mud-palette-secondary); border-radius: 8px;">
+                <div class="d-flex justify-between align-center mb-4 flex-wrap gap-2">
+                    <MudText Typo="Typo.h6" Color="Color.Secondary">قواعد التوجيه المحاسبي المرن للمبيعات ونقاط البيع</MudText>
+                    <MudButton Variant="Variant.Filled" Color="Color.Secondary" OnClick="OpenAddRule" StartIcon="@Icons.Material.Filled.Add" Size="Size.Small">إضافة قاعدة جديدة</MudButton>
+                </div>
+
+                <MudTable Items="rules" Dense="true" Hover="true" Striped="true" Elevation="0">
+                    <HeaderContent>
+                        <MudTh>اسم القاعدة</MudTh>
+                        <MudTh>الفرع</MudTh>
+                        <MudTh>التصنيف</MudTh>
+                        <MudTh>حساب الإيرادات</MudTh>
+                        <MudTh>حساب التكلفة (COGS)</MudTh>
+                        <MudTh>حساب المخزون</MudTh>
+                        <MudTh Style="width: 100px;"></MudTh>
+                    </HeaderContent>
+                    <RowTemplate Context="rule">
+                        <MudTd DataLabel="اسم القاعدة">@rule.Name</MudTd>
+                        <MudTd DataLabel="الفرع">@(rule.BranchName ?? "كل الفروع")</MudTd>
+                        <MudTd DataLabel="التصنيف">@(rule.ItemCategoryName ?? "كل التصنيفات")</MudTd>
+                        <MudTd DataLabel="حساب الإيرادات">@rule.RevenueAccountName</MudTd>
+                        <MudTd DataLabel="حساب التكلفة">@rule.CostOfGoodsAccountName</MudTd>
+                        <MudTd DataLabel="حساب المخزون">@rule.InventoryAccountName</MudTd>
+                        <MudTd Style="text-align: center;">
+                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEditRule(rule))" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteRule(rule.Id))" />
+                        </MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent>
+                        <MudText Align="Align.Center" Class="pa-4">لا توجد قواعد توجيه معرفة حالياً.</MudText>
+                    </NoRecordsContent>
+                </MudTable>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <!-- Rule Editor Dialog -->
+    <MudDialog @bind-Visible="ruleDialogVisible" Options="dialogOptions">
+        <TitleContent><MudText Typo="Typo.h6">@(isEditRule ? "تعديل قاعدة التوجيه المحاسبي" : "إنشاء قاعدة توجيه محاسبي جديدة")</MudText></TitleContent>
+        <DialogContent>
+            <MudGrid>
+                <MudItem xs="12"><MudTextField @bind-Value="ruleModel.Name" Label="اسم القاعدة" Variant="Variant.Outlined" Required="true" /></MudItem>
+                
+                <MudItem xs="12" md="6">
+                    <MudSelect T="int?" @bind-Value="ruleModel.BranchId" Label="مطبقة في الفرع (اختياري)" Variant="Variant.Outlined" Clearable="true">
+                        @foreach (var b in branches)
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)b.Id)">@b.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudSelect T="int?" @bind-Value="ruleModel.ItemCategoryId" Label="مطبقة لتصنيف الأصناف (اختياري)" Variant="Variant.Outlined" Clearable="true">
+                        @foreach (var cat in flatCategories)
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)cat.Id)">@cat.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+
+                <MudItem xs="12" md="4">
+                    <MudSelect T="int" @bind-Value="ruleModel.RevenueAccountId" Label="حساب إيرادات المبيعات" Variant="Variant.Outlined" Required="true">
+                        @foreach (var acc in accounts)
+                        {
+                            <MudSelectItem T="int" Value="@acc.Id">@acc.Code - @acc.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="4">
+                    <MudSelect T="int" @bind-Value="ruleModel.CostOfGoodsAccountId" Label="حساب تكلفة البضاعة (COGS)" Variant="Variant.Outlined" Required="true">
+                        @foreach (var acc in accounts)
+                        {
+                            <MudSelectItem T="int" Value="@acc.Id">@acc.Code - @acc.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="4">
+                    <MudSelect T="int" @bind-Value="ruleModel.InventoryAccountId" Label="حساب المخزون" Variant="Variant.Outlined" Required="true">
+                        @foreach (var acc in accounts)
+                        {
+                            <MudSelectItem T="int" Value="@acc.Id">@acc.Code - @acc.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudSelect T="int?" @bind-Value="ruleModel.DiscountAccountId" Label="حساب الخصومات (اختياري)" Variant="Variant.Outlined" Clearable="true">
+                        @foreach (var acc in accounts)
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)acc.Id)">@acc.Code - @acc.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudSelect T="int?" @bind-Value="ruleModel.TaxAccountId" Label="حساب ضريبة القيمة المضافة (اختياري)" Variant="Variant.Outlined" Clearable="true">
+                        @foreach (var acc in accounts)
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)acc.Id)">@acc.Code - @acc.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+            </MudGrid>
+        </DialogContent>
+        <DialogActions>
+            <MudButton OnClick="@(() => ruleDialogVisible = false)">إلغاء</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveRule">حفظ القاعدة</MudButton>
+        </DialogActions>
+    </MudDialog>
+}
+
+@code {
+    private bool loading = true;
+    private bool ruleDialogVisible = false;
+    private bool isEditRule = false;
+    private SalesSettingsDto settings = new();
+    private List<SalesPostingRuleDto> rules = new();
+    
+    // Master data
+    private List<BranchDto> branches = new();
+    private List<WarehouseDto> warehouses = new();
+    private List<FlatCategory> flatCategories = new();
+    private List<AccountDto> accounts = new();
+    
+    private PostingRuleModel ruleModel = new();
+    private DialogOptions dialogOptions = new() { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+
+    private class FlatCategory { public int Id { get; set; } public string NameAr { get; set; } = ""; }
+    private class BranchDto { public int Id { get; set; } public string NameAr { get; set; } = ""; }
+    private class WarehouseDto { public int Id { get; set; } public string NameAr { get; set; } = ""; }
+    private class AccountDto { public int Id { get; set; } public string Code { get; set; } = ""; public string NameAr { get; set; } = ""; }
+    
+    private class PostingRuleModel
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+        public int? BranchId { get; set; }
+        public int? ItemCategoryId { get; set; }
+        public int RevenueAccountId { get; set; }
+        public int CostOfGoodsAccountId { get; set; }
+        public int InventoryAccountId { get; set; }
+        public int? DiscountAccountId { get; set; }
+        public int? TaxAccountId { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        loading = true;
+        try
+        {
+            // Load Settings
+            settings = await Http.GetFromJsonAsync<SalesSettingsDto>("api/sales/settings") ?? new();
+            rules = await Http.GetFromJsonAsync<List<SalesPostingRuleDto>>("api/sales/settings/posting-rules") ?? new();
+
+            // Load master data
+            branches = await Http.GetFromJsonAsync<List<BranchDto>>("api/branches") ?? new();
+            warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/warehouses") ?? new();
+            accounts = await Http.GetFromJsonAsync<List<AccountDto>>("api/accounts") ?? new();
+            
+            var cats = await Http.GetFromJsonAsync<List<ItemCategoryDto>>("api/inventory/item-categories") ?? new();
+            void FlattenCategories(List<ItemCategoryDto> list, string prefix)
+            {
+                foreach (var c in list)
+                {
+                    flatCategories.Add(new FlatCategory { Id = c.Id, NameAr = prefix + c.NameAr });
+                    FlattenCategories(c.SubCategories, prefix + "  ← ");
+                }
+            }
+            FlattenCategories(cats, "");
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"حدث خطأ أثناء تحميل البيانات: {ex.Message}", Severity.Error);
+        }
+        loading = false;
+    }
+
+    private async Task SaveSettings()
+    {
+        try
+        {
+            var response = await Http.PutAsJsonAsync("api/sales/settings", new UpdateSalesSettingsCommand
+            {
+                SalesInvoicePrefix = settings.SalesInvoicePrefix,
+                SalesQuotePrefix = settings.SalesQuotePrefix,
+                TradeInPrefix = settings.TradeInPrefix,
+                ClearingPrefix = settings.ClearingPrefix,
+                CorrectionMethod = settings.CorrectionMethod,
+                RequireGuarantorForInstallments = settings.RequireGuarantorForInstallments,
+                RequireGuarantorPin = settings.RequireGuarantorPin,
+                DefaultSalesBranchId = settings.DefaultSalesBranchId,
+                DefaultSalesWarehouseId = settings.DefaultSalesWarehouseId
+            });
+
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم حفظ إعدادات المبيعات بنجاح.", Severity.Success);
+            }
+            else
+            {
+                var err = await response.Content.ReadFromJsonAsync<dynamic>();
+                Snackbar.Add($"فشل الحفظ: {err?.Error}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"حدث خطأ: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private void OpenAddRule()
+    {
+        isEditRule = false;
+        ruleModel = new PostingRuleModel();
+        ruleDialogVisible = true;
+    }
+
+    private void OpenEditRule(SalesPostingRuleDto rule)
+    {
+        isEditRule = true;
+        ruleModel = new PostingRuleModel
+        {
+            Id = rule.Id,
+            Name = rule.Name,
+            BranchId = rule.BranchId,
+            ItemCategoryId = rule.ItemCategoryId,
+            RevenueAccountId = rule.RevenueAccountId,
+            CostOfGoodsAccountId = rule.CostOfGoodsAccountId,
+            InventoryAccountId = rule.InventoryAccountId,
+            DiscountAccountId = rule.DiscountAccountId,
+            TaxAccountId = rule.TaxAccountId
+        };
+        ruleDialogVisible = true;
+    }
+
+    private async Task SaveRule()
+    {
+        if (string.IsNullOrWhiteSpace(ruleModel.Name) || ruleModel.RevenueAccountId == 0 || ruleModel.CostOfGoodsAccountId == 0 || ruleModel.InventoryAccountId == 0)
+        {
+            Snackbar.Add("يرجى تعبئة الحقول الإلزامية.", Severity.Warning);
+            return;
+        }
+
+        try
+        {
+            HttpResponseMessage response;
+            if (isEditRule)
+            {
+                response = await Http.PutAsJsonAsync($"api/sales/settings/posting-rules/{ruleModel.Id}", new UpdateSalesPostingRuleCommand
+                {
+                    Id = ruleModel.Id,
+                    Name = ruleModel.Name,
+                    BranchId = ruleModel.BranchId,
+                    ItemCategoryId = ruleModel.ItemCategoryId,
+                    RevenueAccountId = ruleModel.RevenueAccountId,
+                    CostOfGoodsAccountId = ruleModel.CostOfGoodsAccountId,
+                    InventoryAccountId = ruleModel.InventoryAccountId,
+                    DiscountAccountId = ruleModel.DiscountAccountId,
+                    TaxAccountId = ruleModel.TaxAccountId
+                });
+            }
+            else
+            {
+                response = await Http.PostAsJsonAsync("api/sales/settings/posting-rules", new CreateSalesPostingRuleCommand
+                {
+                    Name = ruleModel.Name,
+                    BranchId = ruleModel.BranchId,
+                    ItemCategoryId = ruleModel.ItemCategoryId,
+                    RevenueAccountId = ruleModel.RevenueAccountId,
+                    CostOfGoodsAccountId = ruleModel.CostOfGoodsAccountId,
+                    InventoryAccountId = ruleModel.InventoryAccountId,
+                    DiscountAccountId = ruleModel.DiscountAccountId,
+                    TaxAccountId = ruleModel.TaxAccountId
+                });
+            }
+
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم حفظ قاعدة التوجيه المحاسبي بنجاح.", Severity.Success);
+                ruleDialogVisible = false;
+                rules = await Http.GetFromJsonAsync<List<SalesPostingRuleDto>>("api/sales/settings/posting-rules") ?? new();
+            }
+            else
+            {
+                var err = await response.Content.ReadFromJsonAsync<dynamic>();
+                Snackbar.Add($"فشل الحفظ: {err?.Error}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"حدث خطأ: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task DeleteRule(int id)
+    {
+        var confirm = await DialogService.ShowMessageBoxAsync("تأكيد الحذف", "هل أنت متأكد من رغبتك في حذف قاعدة التوجيه المحاسبي هذه؟", yesText: "نعم", noText: "إلغاء");
+        if (confirm == true)
+        {
+            try
+            {
+                var response = await Http.DeleteAsync($"api/sales/settings/posting-rules/{id}");
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم حذف القاعدة بنجاح.", Severity.Success);
+                    rules = await Http.GetFromJsonAsync<List<SalesPostingRuleDto>>("api/sales/settings/posting-rules") ?? new();
+                }
+                else
+                {
+                    Snackbar.Add("حدث خطأ أثناء الحذف.", Severity.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+            }
+        }
+    }
+}

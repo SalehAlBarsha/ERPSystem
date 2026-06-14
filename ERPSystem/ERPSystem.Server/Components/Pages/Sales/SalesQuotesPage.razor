@@ -1,0 +1,221 @@
+@page "/sales/quotes"
+@using ERPSystem.Application.Sales.DTOs
+@using ERPSystem.Application.Sales.Queries
+@using ERPSystem.Domain.Sales.Enums
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+@inject NavigationManager Navigation
+
+<MudText Typo="Typo.h4" Class="mb-4 font-weight-bold" Color="Color.Primary">عروض الأسعار التجارية</MudText>
+
+<MudPaper Elevation="3" Class="pa-4 mb-4" Style="border-radius: 8px;">
+    <div class="d-flex align-center gap-3 flex-wrap">
+        <MudText Typo="Typo.h6">إدارة عروض الأسعار</MudText>
+        <MudSpacer />
+        
+        <MudTextField @bind-Value="searchString" Placeholder="بحث برقم العرض، الملاحظات..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Style="max-width:300px;" Immediate="true" Clearable="true" OnDebounceIntervalElapsed="LoadQuotes" DebounceInterval="300" />
+        
+        <MudSelect T="int?" Value="filterBranchId" ValueChanged="OnBranchChanged" Label="الفرع" Style="max-width:200px;" Clearable="true" Variant="Variant.Outlined" Dense="true">
+            @foreach (var b in branches)
+            {
+                <MudSelectItem T="int?" Value="@((int?)b.Id)">@b.NameAr</MudSelectItem>
+            }
+        </MudSelect>
+
+        <MudSelect T="string" Value="filterStatus" ValueChanged="OnStatusChanged" Label="الحالة" Style="max-width:180px;" Clearable="true" Variant="Variant.Outlined" Dense="true">
+            <MudSelectItem Value="@("Draft")">مسودة</MudSelectItem>
+            <MudSelectItem Value="@("Sent")">مرسلة</MudSelectItem>
+            <MudSelectItem Value="@("Accepted")">مقبولة</MudSelectItem>
+            <MudSelectItem Value="@("Rejected")">مرفوضة</MudSelectItem>
+            <MudSelectItem Value="@("Expired")">منتهية الصلاحية</MudSelectItem>
+            <MudSelectItem Value="@("ConvertedToInvoice")">محولة لفاتورة</MudSelectItem>
+        </MudSelect>
+
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OpenAdd" StartIcon="@Icons.Material.Filled.Add" Class="py-2">إنشاء عرض سعر</MudButton>
+    </div>
+</MudPaper>
+
+<MudTable Items="quotes" Hover="true" Striped="true" Elevation="3" Dense="true" Loading="@loading" Style="border-radius: 8px;">
+    <HeaderContent>
+        <MudTh>رقم العرض</MudTh>
+        <MudTh>التاريخ</MudTh>
+        <MudTh>تاريخ الانتهاء</MudTh>
+        <MudTh>العميل</MudTh>
+        <MudTh>الفرع</MudTh>
+        <MudTh Style="text-align: right;">المجموع</MudTh>
+        <MudTh Style="text-align: right;">الخصم</MudTh>
+        <MudTh Style="text-align: right;">الضريبة</MudTh>
+        <MudTh Style="text-align: right;">الإجمالي</MudTh>
+        <MudTh>الحالة</MudTh>
+        <MudTh Style="width: 150px; text-align: center;">الإجراءات</MudTh>
+    </HeaderContent>
+    <RowTemplate Context="q">
+        <MudTd>@q.QuoteNumber</MudTd>
+        <MudTd>@q.QuoteDate.ToString("yyyy-MM-dd")</MudTd>
+        <MudTd>@q.ExpiryDate?.ToString("yyyy-MM-dd")</MudTd>
+        <MudTd>@q.CustomerName</MudTd>
+        <MudTd>@q.BranchName</MudTd>
+        <MudTd Style="text-align: right;">@q.SubTotal.ToString("N2")</MudTd>
+        <MudTd Style="text-align: right;">@q.DiscountAmount.ToString("N2")</MudTd>
+        <MudTd Style="text-align: right;">@q.TaxAmount.ToString("N2")</MudTd>
+        <MudTd Style="text-align: right; font-weight: bold; color: var(--mud-palette-primary);">@q.TotalAmount.ToString("N2")</MudTd>
+        <MudTd>
+            <MudChip T="string" Color="@GetStatusColor(q.Status)" Size="Size.Small" Variant="Variant.Text" Class="font-weight-bold">
+                @GetStatusText(q.Status)
+            </MudChip>
+        </MudTd>
+        <MudTd Style="text-align: center;">
+            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEdit(q.Id))" Disabled="@(q.Status == QuoteStatus.ConvertedToInvoice || q.Status == QuoteStatus.Accepted)" />
+            <MudIconButton Icon="@Icons.Material.Filled.Transform" Size="Size.Small" Color="Color.Secondary" OnClick="@(() => ConvertToInvoice(q))" Disabled="@(q.Status == QuoteStatus.ConvertedToInvoice)" Tooltip="تحويل لفاتورة" />
+            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => Delete(q.Id))" Disabled="@(q.Status == QuoteStatus.ConvertedToInvoice)" />
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText Align="Align.Center" Class="pa-4">لا توجد عروض أسعار متطابقة.</MudText>
+    </NoRecordsContent>
+</MudTable>
+
+@code {
+    private bool loading = true;
+    private string searchString = "";
+    private int? filterBranchId;
+    private string? filterStatus;
+    private List<SalesQuoteDto> quotes = new();
+    private List<BranchDto> branches = new();
+
+    private class BranchDto { public int Id { get; set; } public string NameAr { get; set; } = ""; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            branches = await Http.GetFromJsonAsync<List<BranchDto>>("api/branches") ?? new();
+            await LoadQuotes();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في تحميل البيانات: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task LoadQuotes()
+    {
+        loading = true;
+        try
+        {
+            var url = "api/SalesQuotes";
+            var qp = new List<string>();
+            if (!string.IsNullOrWhiteSpace(searchString)) qp.Add($"searchTerm={Uri.EscapeDataString(searchString)}");
+            if (filterBranchId.HasValue) qp.Add($"branchId={filterBranchId}");
+            if (!string.IsNullOrWhiteSpace(filterStatus)) qp.Add($"status={filterStatus}");
+            
+            if (qp.Any()) url += "?" + string.Join("&", qp);
+            
+            quotes = await Http.GetFromJsonAsync<List<SalesQuoteDto>>(url) ?? new();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"فشل تحديث البيانات: {ex.Message}", Severity.Error);
+        }
+        loading = false;
+    }
+
+    private void OpenAdd()
+    {
+        Navigation.NavigateTo("/sales/quotes/new");
+    }
+
+    private void OpenEdit(int id)
+    {
+        Navigation.NavigateTo($"/sales/quotes/edit/{id}");
+    }
+
+    private async Task Delete(int id)
+    {
+        var confirm = await DialogService.ShowMessageBoxAsync("تأكيد الحذف", "هل أنت متأكد من رغبتك في حذف عرض السعر هذا؟", yesText: "نعم", noText: "إلغاء");
+        if (confirm == true)
+        {
+            try
+            {
+                var response = await Http.DeleteAsync($"api/SalesQuotes/{id}");
+                if (response.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم حذف عرض السعر بنجاح.", Severity.Success);
+                    await LoadQuotes();
+                }
+                else
+                {
+                    Snackbar.Add("فشل الحذف. قد يكون عرض السعر محولاً بالفعل.", Severity.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+            }
+        }
+    }
+
+    private async Task ConvertToInvoice(SalesQuoteDto quote)
+    {
+        var confirm = await DialogService.ShowMessageBoxAsync("تحويل الفاتورة", $"هل ترغب في تحويل عرض السعر {quote.QuoteNumber} إلى فاتورة مبيعات مسودة الآن؟", yesText: "نعم، تحويل", noText: "إلغاء");
+        if (confirm == true)
+        {
+            try
+            {
+                var response = await Http.PostAsync($"api/SalesQuotes/{quote.Id}/convert", null);
+                if (response.IsSuccessStatusCode)
+                {
+                    var result = await response.Content.ReadFromJsonAsync<dynamic>();
+                    int invoiceId = result?.invoiceId ?? 0;
+                    Snackbar.Add("تم تحويل عرض السعر إلى فاتورة مبيعات بنجاح كمسودة.", Severity.Success);
+                    Navigation.NavigateTo($"/sales/invoices/edit/{invoiceId}");
+                }
+                else
+                {
+                    var err = await response.Content.ReadFromJsonAsync<dynamic>();
+                    Snackbar.Add($"فشل التحويل: {err?.Error}", Severity.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+            }
+        }
+    }
+
+    private async Task OnBranchChanged(int? val)
+    {
+        filterBranchId = val;
+        await LoadQuotes();
+    }
+
+    private async Task OnStatusChanged(string val)
+    {
+        filterStatus = val;
+        await LoadQuotes();
+    }
+
+    private Color GetStatusColor(QuoteStatus status) => status switch
+    {
+        QuoteStatus.Draft => Color.Default,
+        QuoteStatus.Sent => Color.Info,
+        QuoteStatus.Accepted => Color.Success,
+        QuoteStatus.Rejected => Color.Error,
+        QuoteStatus.Expired => Color.Warning,
+        QuoteStatus.ConvertedToInvoice => Color.Secondary,
+        _ => Color.Default
+    };
+
+    private string GetStatusText(QuoteStatus status) => status switch
+    {
+        QuoteStatus.Draft => "مسودة",
+        QuoteStatus.Sent => "مرسل للعميل",
+        QuoteStatus.Accepted => "مقبول",
+        QuoteStatus.Rejected => "مرفوض",
+        QuoteStatus.Expired => "منتهي الصلاحية",
+        QuoteStatus.ConvertedToInvoice => "محول لفاتورة مبيعات",
+        _ => "غير معروف"
+    };
+}

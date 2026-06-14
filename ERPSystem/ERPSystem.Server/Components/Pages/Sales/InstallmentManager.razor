@@ -1,0 +1,378 @@
+@page "/sales/installments"
+@using ERPSystem.Application.Sales.DTOs
+@using ERPSystem.Application.Sales.Queries
+@using ERPSystem.Application.Sales.Commands
+@using ERPSystem.Domain.Sales.Enums
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+@inject NavigationManager Navigation
+
+<MudText Typo="Typo.h4" Class="mb-4 font-weight-bold" Color="Color.Primary">إدارة وتحصيل الأقساط التجارية</MudText>
+
+<MudGrid>
+    <!-- Summary Cards -->
+    <MudItem xs="12" sm="4">
+        <MudPaper Elevation="3" Class="pa-4 d-flex align-center" Style="border-left: 5px solid var(--mud-palette-warning); border-radius: 8px;">
+            <MudIcon Icon="@Icons.Material.Filled.HourglassEmpty" Color="Color.Warning" Size="Size.Large" Class="me-3" />
+            <div>
+                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">إجمالي الأقساط المستحقة</MudText>
+                <MudText Typo="Typo.h5" Class="font-weight-bold">@dueTotal.ToString("N2") د.أ</MudText>
+            </div>
+        </MudPaper>
+    </MudItem>
+    <MudItem xs="12" sm="4">
+        <MudPaper Elevation="3" Class="pa-4 d-flex align-center" Style="border-left: 5px solid var(--mud-palette-error); border-radius: 8px;">
+            <MudIcon Icon="@Icons.Material.Filled.Warning" Color="Color.Error" Size="Size.Large" Class="me-3" />
+            <div>
+                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">إجمالي المتأخرات المتراكمة</MudText>
+                <MudText Typo="Typo.h5" Class="font-weight-bold" Color="Color.Error">@overdueTotal.ToString("N2") د.أ</MudText>
+            </div>
+        </MudPaper>
+    </MudItem>
+    <MudItem xs="12" sm="4">
+        <MudPaper Elevation="3" Class="pa-4 d-flex align-center" Style="border-left: 5px solid var(--mud-palette-success); border-radius: 8px;">
+            <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Size="Size.Large" Class="me-3" />
+            <div>
+                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">المحصل هذا الشهر</MudText>
+                <MudText Typo="Typo.h5" Class="font-weight-bold" Color="Color.Success">@collectedThisMonth.ToString("N2") د.أ</MudText>
+            </div>
+        </MudPaper>
+    </MudItem>
+
+    <!-- Filters & Actions -->
+    <MudItem xs="12">
+        <MudPaper Elevation="3" Class="pa-4 mb-2" Style="border-radius: 8px;">
+            <div class="d-flex align-center gap-3 flex-wrap">
+                <MudSelect T="int?" Value="filterCustomerId" Label="العميل" Style="max-width:280px;" Clearable="true" Variant="Variant.Outlined" Dense="true" ValueChanged="OnCustomerChanged">
+                    @foreach (var c in customers)
+                    {
+                        <MudSelectItem T="int?" Value="@((int?)c.Id)">@c.NameAr (الرصيد: @c.Balance.ToString("N2") د.أ)</MudSelectItem>
+                    }
+                </MudSelect>
+
+                <MudSelect T="string" Value="filterStatus" Label="الحالة" Style="max-width:180px;" Clearable="true" Variant="Variant.Outlined" Dense="true" ValueChanged="OnStatusChanged">
+                    <MudSelectItem Value="@("Pending")">لم يحن موعدها</MudSelectItem>
+                    <MudSelectItem Value="@("Due")">مستحقة</MudSelectItem>
+                    <MudSelectItem Value="@("PartiallyPaid")">مدفوعة جزئياً</MudSelectItem>
+                    <MudSelectItem Value="@("Paid")">مدفوعة بالكامل</MudSelectItem>
+                    <MudSelectItem Value="@("Overdue")">متأخرة</MudSelectItem>
+                    <MudSelectItem Value="@("Waived")">معفاة</MudSelectItem>
+                </MudSelect>
+
+                <MudSpacer />
+
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Payment" OnClick="OpenPaymentDialog" Disabled="@(filterCustomerId == null)" Class="py-2">
+                    تحصيل دفعة (FIFO)
+                </MudButton>
+
+                <MudButton Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.CompareArrows" OnClick="OpenClearingDialog" Class="py-2">
+                    تسوية مقاصة
+                </MudButton>
+
+                <MudButton Variant="Variant.Filled" Color="Color.Info" StartIcon="@Icons.Material.Filled.SettingsBackupRestore" OnClick="OpenTradeInDialog" Class="py-2">
+                    مقايضة / مستعمل
+                </MudButton>
+            </div>
+        </MudPaper>
+    </MudItem>
+
+    <!-- Installments Grid -->
+    <MudItem xs="12">
+        <MudTable Items="installments" Hover="true" Striped="true" Elevation="3" Dense="true" Loading="@loading" Style="border-radius: 8px;">
+            <HeaderContent>
+                <MudTh>العميل</MudTh>
+                <MudTh>رقم الفاتورة</MudTh>
+                <MudTh>رقم القسط</MudTh>
+                <MudTh>تاريخ الاستحقاق</MudTh>
+                <MudTh Style="text-align: right;">قيمة القسط</MudTh>
+                <MudTh Style="text-align: right;">المدفوع</MudTh>
+                <MudTh Style="text-align: right;">المتبقي</MudTh>
+                <MudTh>الحالة</MudTh>
+                <MudTh>تاريخ السداد</MudTh>
+                <MudTh>ملاحظات</MudTh>
+                <MudTh Style="width: 120px; text-align: center;">الإجراءات</MudTh>
+            </HeaderContent>
+            <RowTemplate Context="ins">
+                <MudTd>@(customers.FirstOrDefault(c => c.Id == filterCustomerId)?.NameAr ?? "العميل المحدد")</MudTd>
+                <MudTd>
+                    <MudLink OnClick="@(() => ViewInvoice(ins.SalesInvoiceId))" Color="Color.Primary" Style="cursor: pointer;">@ins.SalesInvoiceNumber</MudLink>
+                </MudTd>
+                <MudTd>@ins.InstallmentNumber</MudTd>
+                <MudTd Color="@(ins.Status == InstallmentStatus.Overdue ? Color.Error : Color.Default)">@ins.DueDate.ToString("yyyy-MM-dd")</MudTd>
+                <MudTd Style="text-align: right;">@ins.Amount.ToString("N2")</MudTd>
+                <MudTd Style="text-align: right; color: green;">@ins.PaidAmount.ToString("N2")</MudTd>
+                <MudTd Style="text-align: right; color: red; font-weight: bold;">@ins.RemainingAmount.ToString("N2")</MudTd>
+                <MudTd>
+                    <MudChip T="string" Color="@GetStatusColor(ins.Status)" Size="Size.Small" Variant="Variant.Text" Class="font-weight-bold">
+                        @GetStatusText(ins.Status)
+                    </MudChip>
+                </MudTd>
+                <MudTd>@ins.PaidDate?.ToString("yyyy-MM-dd")</MudTd>
+                <MudTd>@ins.Notes</MudTd>
+                <MudTd Style="text-align: center;">
+                    <MudIconButton Icon="@Icons.Material.Filled.Paid" Size="Size.Small" Color="Color.Success" OnClick="@(() => PaySpecificInstallment(ins))" Disabled="@(ins.Status == InstallmentStatus.Paid)" Tooltip="سداد هذا القسط عيناً" />
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Align="Align.Center" Class="pa-4">لا توجد أقساط متطابقة مع الفلاتر المحددة.</MudText>
+            </NoRecordsContent>
+        </MudTable>
+    </MudItem>
+</MudGrid>
+
+<!-- Collection Dialog (FIFO / Specific) -->
+<MudDialog @bind-Visible="payDialogVisible" Options="dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@Icons.Material.Filled.Payments" Class="me-2" />
+            تحصيل دفعة مالية - @(selectedSpecificInstallment != null ? $"القسط رقم {selectedSpecificInstallment.InstallmentNumber}" : "توزيع FIFO")
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (selectedSpecificInstallment != null)
+        {
+            <MudAlert Severity="Severity.Info" Class="mb-4">
+                سداد مباشر للقسط رقم @selectedSpecificInstallment.InstallmentNumber للفاتورة @selectedSpecificInstallment.SalesInvoiceNumber. المبلغ المطلوب: @selectedSpecificInstallment.RemainingAmount.ToString("N2") د.أ
+            </MudAlert>
+        }
+        else
+        {
+            <MudAlert Severity="Severity.Warning" Class="mb-4">
+                سيتم سداد هذا المبلغ بنظام FIFO (سداد الفواتير والأقساط الأقدم فالأحدث تلقائياً).
+            </MudAlert>
+        }
+
+        <MudGrid>
+            <MudItem xs="12" md="6">
+                <MudNumericField T="decimal" @bind-Value="collectCommand.Amount" Label="المبلغ المحصل" Variant="Variant.Outlined" Min="0.01m" Required="true" Format="N2" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudSelect T="int" @bind-Value="collectCommand.PaymentMethodId" Label="طريقة التحصيل" Variant="Variant.Outlined" Required="true">
+                    @foreach (var m in paymentMethods)
+                    {
+                        <MudSelectItem T="int" Value="@m.Id">@m.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="collectCommand.Reference" Label="رقم المرجع / التحويل" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="collectCommand.Notes" Label="ملاحظات" Variant="Variant.Outlined" />
+            </MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => payDialogVisible = false)">إلغاء</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="SubmitCollection" Disabled="@collecting">
+            @(collecting ? "جاري الحفظ..." : "تأكيد التحصيل")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private bool loading = false;
+    private bool collecting = false;
+    private bool payDialogVisible = false;
+
+    private int? filterCustomerId;
+    private string? filterStatus;
+
+    private List<InstallmentScheduleDto> installments = new();
+    private List<CustomerDto> customers = new();
+    private List<PaymentMethodDto> paymentMethods = new();
+
+    private decimal dueTotal = 0;
+    private decimal overdueTotal = 0;
+    private decimal collectedThisMonth = 0;
+
+    private CollectInstallmentCommand collectCommand = new();
+    private InstallmentScheduleDto? selectedSpecificInstallment;
+    private DialogOptions dialogOptions = new() { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+
+    private class CustomerDto { public int Id { get; set; } public string NameAr { get; set; } = ""; public decimal Balance { get; set; } }
+    private class PaymentMethodDto { public int Id { get; set; } public string NameAr { get; set; } = ""; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            customers = await Http.GetFromJsonAsync<List<CustomerDto>>("api/customers") ?? new();
+            paymentMethods = await Http.GetFromJsonAsync<List<PaymentMethodDto>>("api/PaymentMethods") ?? new();
+            await CalculateStats();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"فشل تحميل قائمة العملاء: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task CalculateStats()
+    {
+        try
+        {
+            // Fetch all installments to compute metrics
+            var all = await Http.GetFromJsonAsync<List<InstallmentScheduleDto>>("api/sales/installments") ?? new();
+            dueTotal = all.Where(i => i.Status == InstallmentStatus.Due).Sum(i => i.RemainingAmount);
+            overdueTotal = all.Where(i => i.Status == InstallmentStatus.Overdue).Sum(i => i.RemainingAmount);
+            
+            var firstDayOfMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+            collectedThisMonth = all
+                .Where(i => i.PaidDate.HasValue && i.PaidDate.Value >= firstDayOfMonth)
+                .Sum(i => i.PaidAmount);
+        }
+        catch { }
+    }
+
+    private async Task OnCustomerChanged(int? custId)
+    {
+        filterCustomerId = custId;
+        await LoadInstallments();
+    }
+
+    private async Task OnStatusChanged(string status)
+    {
+        filterStatus = status;
+        await LoadInstallments();
+    }
+
+    private async Task LoadInstallments()
+    {
+        if (filterCustomerId == null)
+        {
+            installments.Clear();
+            return;
+        }
+
+        loading = true;
+        try
+        {
+            var url = $"api/sales/installments?customerId={filterCustomerId}";
+            if (!string.IsNullOrEmpty(filterStatus))
+            {
+                url += $"&status={filterStatus}";
+            }
+
+            installments = await Http.GetFromJsonAsync<List<InstallmentScheduleDto>>(url) ?? new();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"فشل تحميل الأقساط: {ex.Message}", Severity.Error);
+        }
+        loading = false;
+    }
+
+    private void ViewInvoice(int invoiceId)
+    {
+        Navigation.NavigateTo($"/sales/invoices/view/{invoiceId}");
+    }
+
+    private void OpenPaymentDialog()
+    {
+        if (filterCustomerId == null) return;
+        selectedSpecificInstallment = null;
+        collectCommand = new CollectInstallmentCommand
+        {
+            CustomerId = filterCustomerId.Value,
+            Amount = installments.Where(i => i.Status != InstallmentStatus.Paid).Sum(i => i.RemainingAmount),
+            PaymentMethodId = paymentMethods.FirstOrDefault()?.Id ?? 0,
+            Notes = "سداد أقساط مبيعات بنظام FIFO"
+        };
+        payDialogVisible = true;
+    }
+
+    private void PaySpecificInstallment(InstallmentScheduleDto ins)
+    {
+        selectedSpecificInstallment = ins;
+        collectCommand = new CollectInstallmentCommand
+        {
+            CustomerId = filterCustomerId ?? 0,
+            Amount = ins.RemainingAmount,
+            PaymentMethodId = paymentMethods.FirstOrDefault()?.Id ?? 0,
+            SpecificInstallmentId = ins.Id,
+            Notes = $"سداد القسط رقم {ins.InstallmentNumber} للفاتورة {ins.SalesInvoiceNumber}"
+        };
+        payDialogVisible = true;
+    }
+
+    private async Task SubmitCollection()
+    {
+        if (collectCommand.Amount <= 0)
+        {
+            Snackbar.Add("يجب إدخال قيمة تحصيل صالحة أكبر من الصفر.", Severity.Warning);
+            return;
+        }
+
+        collecting = true;
+        try
+        {
+            var response = await Http.PostAsJsonAsync("api/sales/installments/collect", collectCommand);
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم تسجيل السداد وتوليد القيود المحاسبية بنجاح.", Severity.Success);
+                payDialogVisible = false;
+                
+                // Refresh data
+                customers = await Http.GetFromJsonAsync<List<CustomerDto>>("api/customers") ?? new();
+                await CalculateStats();
+                await LoadInstallments();
+            }
+            else
+            {
+                var errorObj = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                Snackbar.Add($"خطأ أثناء السداد: {errorObj?.Error}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في الاتصال بالسيرفر: {ex.Message}", Severity.Error);
+        }
+        collecting = false;
+    }
+
+    private async Task OpenClearingDialog()
+    {
+        var parameters = new DialogParameters();
+        if (filterCustomerId.HasValue)
+        {
+            parameters.Add("CustomerId", filterCustomerId.Value);
+        }
+        await DialogService.ShowAsync<ClearingDialog>("إجراء مقاصة عميل - مورد", parameters, dialogOptions);
+    }
+
+    private async Task OpenTradeInDialog()
+    {
+        var parameters = new DialogParameters();
+        if (filterCustomerId.HasValue)
+        {
+            parameters.Add("CustomerId", filterCustomerId.Value);
+        }
+        await DialogService.ShowAsync<TradeInDialog>("شراء ومقايضة الأجهزة المستعملة", parameters, dialogOptions);
+    }
+
+    private Color GetStatusColor(InstallmentStatus status) => status switch
+    {
+        InstallmentStatus.Pending => Color.Default,
+        InstallmentStatus.Due => Color.Warning,
+        InstallmentStatus.Paid => Color.Success,
+        InstallmentStatus.PartiallyPaid => Color.Info,
+        InstallmentStatus.Overdue => Color.Error,
+        InstallmentStatus.Waived => Color.Dark,
+        _ => Color.Default
+    };
+
+    private string GetStatusText(InstallmentStatus status) => status switch
+    {
+        InstallmentStatus.Pending => "قيد الانتظار",
+        InstallmentStatus.Due => "مستحق",
+        InstallmentStatus.Paid => "مسدد بالكامل",
+        InstallmentStatus.PartiallyPaid => "مسدد جزئياً",
+        InstallmentStatus.Overdue => "متأخر",
+        InstallmentStatus.Waived => "معفى",
+        _ => "غير معروف"
+    };
+
+    private class ErrorResponse { public string Error { get; set; } = ""; }
+}

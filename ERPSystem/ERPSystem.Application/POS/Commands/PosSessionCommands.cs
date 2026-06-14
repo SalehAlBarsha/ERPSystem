@@ -4,6 +4,8 @@ using ERPSystem.Domain.POS.Entities;
 using ERPSystem.Domain.POS.Enums;
 using ERPSystem.Domain.Accounting.Entities;
 using ERPSystem.Domain.Accounting.Enums;
+using ERPSystem.Domain.Sales.Entities;
+using System.Collections.Generic;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using System;
@@ -146,6 +148,14 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
     private readonly IERPDbContext _context;
     public HardCloseSessionCommandHandler(IERPDbContext context) => _context = context;
 
+    private class AccountsRoute
+    {
+        public int RevenueAccountId { get; set; }
+        public int CostOfGoodsAccountId { get; set; }
+        public int InventoryAccountId { get; set; }
+        public int TaxAccountId { get; set; }
+    }
+
     private static readonly SemaphoreSlim _jeLock = new SemaphoreSlim(1, 1);
 
     public async Task<bool> Handle(HardCloseSessionCommand request, CancellationToken cancellationToken)
@@ -158,7 +168,7 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
             .Include(s => s.PosConfig).ThenInclude(pc => pc.Branch)
             .Include(s => s.PosConfig).ThenInclude(pc => pc.PaymentMethods).ThenInclude(pm => pm.Bank)
             .Include(s => s.Orders).ThenInclude(o => o.Payments).ThenInclude(p => p.PaymentMethod)
-            .Include(s => s.Orders).ThenInclude(o => o.Lines)
+            .Include(s => s.Orders).ThenInclude(o => o.Lines).ThenInclude(l => l.Item)
             .FirstOrDefaultAsync(s => s.Id == request.SessionId, cancellationToken)
             ?? throw new Exception("الوردية غير موجودة.");
 
@@ -169,33 +179,78 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
         session.Status = PosSessionStatus.HardClosed;
         session.UpdatedAt = DateTime.UtcNow;
 
-        // تحديد التوجيهات المحاسبية ومركز التكلفة (من الفرع أو من نقطة البيع)
-        var revenueAccountId = session.PosConfig.Branch?.RevenueAccountId 
-            ?? session.PosConfig.RevenueAccountId 
-            ?? throw new Exception("حساب إيرادات المبيعات غير معرف في الفرع أو إعدادات نقطة البيع.");
+        // تحديد مركز التكلفة والتوجيه المحاسبي المرن
+        var costCenterId = session.PosConfig.Branch?.CostCenterId ?? session.PosConfig.CostCenterId;
 
-        var costOfGoodsAccountId = session.PosConfig.Branch?.CostOfGoodsAccountId 
-            ?? session.PosConfig.CostOfGoodsAccountId 
-            ?? throw new Exception("حساب تكلفة البضاعة المباعة غير معرف في الفرع أو إعدادات نقطة البيع.");
+        // Load rules and settings
+        var rules = await _context.SalesPostingRules.ToListAsync(cancellationToken);
+        var systemSettings = await _context.SystemSettings.ToDictionaryAsync(s => s.Key, s => s.Value, cancellationToken);
 
-        var inventoryAccountId = session.PosConfig.Branch?.InventoryAccountId 
-            ?? session.PosConfig.InventoryAccountId 
-            ?? throw new Exception("حساب المخزون غير معرف في الفرع أو إعدادات نقطة البيع.");
+        AccountsRoute GetAccountsRoute(int branchId, int? itemId, int? categoryId)
+        {
+            // 1. Branch + Item
+            var rule = rules.FirstOrDefault(r => r.BranchId == branchId && r.ItemId == itemId && itemId.HasValue);
+            if (rule != null) return MapRule(rule);
 
-        var discountAccountId = session.PosConfig.Branch?.DiscountAccountId 
-            ?? session.PosConfig.DiscountAccountId 
-            ?? throw new Exception("حساب الخصم غير معرف في الفرع أو إعدادات نقطة البيع.");
+            // 2. Item only
+            rule = rules.FirstOrDefault(r => r.BranchId == null && r.ItemId == itemId && itemId.HasValue);
+            if (rule != null) return MapRule(rule);
 
-        var taxAccountId = session.PosConfig.Branch?.TaxAccountId 
-            ?? session.PosConfig.TaxAccountId 
-            ?? throw new Exception("حساب الضريبة غير معرف في الفرع أو إعدادات نقطة البيع.");
+            // 3. Branch + Category
+            rule = rules.FirstOrDefault(r => r.BranchId == branchId && r.ItemCategoryId == categoryId && categoryId.HasValue);
+            if (rule != null) return MapRule(rule);
+
+            // 4. Category only
+            rule = rules.FirstOrDefault(r => r.BranchId == null && r.ItemCategoryId == categoryId && categoryId.HasValue);
+            if (rule != null) return MapRule(rule);
+
+            // 5. Branch only
+            rule = rules.FirstOrDefault(r => r.BranchId == branchId && r.ItemId == null && r.ItemCategoryId == null);
+            if (rule != null) return MapRule(rule);
+
+            // 6. Global default rule
+            rule = rules.FirstOrDefault(r => r.BranchId == null && r.ItemId == null && r.ItemCategoryId == null);
+            if (rule != null) return MapRule(rule);
+
+            // Fallbacks
+            int revenueId = session.PosConfig.Branch?.RevenueAccountId ?? session.PosConfig.RevenueAccountId ?? ParseInt(systemSettings.GetValueOrDefault("POSRevenueAccountId") ?? systemSettings.GetValueOrDefault("RevenueAccountId"));
+            int cogsId = session.PosConfig.Branch?.CostOfGoodsAccountId ?? session.PosConfig.CostOfGoodsAccountId ?? ParseInt(systemSettings.GetValueOrDefault("COGSAccountId"));
+            int invId = session.PosConfig.Branch?.InventoryAccountId ?? session.PosConfig.InventoryAccountId ?? ParseInt(systemSettings.GetValueOrDefault("InventoryAccountId"));
+            int taxId = session.PosConfig.Branch?.TaxAccountId ?? session.PosConfig.TaxAccountId ?? ParseInt(systemSettings.GetValueOrDefault("POSTaxAccountId") ?? systemSettings.GetValueOrDefault("TaxAccountId"));
+
+            return new AccountsRoute
+            {
+                RevenueAccountId = revenueId,
+                CostOfGoodsAccountId = cogsId,
+                InventoryAccountId = invId,
+                TaxAccountId = taxId
+            };
+        }
+
+        AccountsRoute MapRule(SalesPostingRule rule)
+        {
+            return new AccountsRoute
+            {
+                RevenueAccountId = rule.RevenueAccountId,
+                CostOfGoodsAccountId = rule.CostOfGoodsAccountId,
+                InventoryAccountId = rule.InventoryAccountId,
+                TaxAccountId = rule.TaxAccountId ?? rule.RevenueAccountId
+            };
+        }
+
+        int ParseInt(string? val)
+        {
+            return int.TryParse(val, out var res) ? res : 0;
+        }
 
         var receivableAccountId = session.PosConfig.Branch?.CustomerReceivableAccountId 
             ?? session.PosConfig.CustomerReceivableAccountId 
-            ?? throw new Exception("حساب ذمم العملاء غير معرف في الفرع أو إعدادات نقطة البيع.");
+            ?? ParseInt(systemSettings.GetValueOrDefault("CustomerReceivableAccountId"));
 
-        var costCenterId = session.PosConfig.Branch?.CostCenterId 
-            ?? session.PosConfig.CostCenterId;
+        if (receivableAccountId == 0)
+        {
+            throw new Exception("حساب ذمم العملاء غير معرف في الفرع أو إعدادات نقطة البيع أو النظام.");
+        }
 
         // ==========================================
         // 1. توليد القيد المحاسبي المجمع للوردية
@@ -207,22 +262,86 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
         var fiscalPeriod = await _context.FiscalPeriods.FirstOrDefaultAsync(p => !p.IsClosed, cancellationToken)
             ?? throw new Exception("لا توجد فترة مالية مفتوحة.");
 
-        // حساب إجمالي المبيعات، المرتجعات، الضرائب، الخصومات
+        // حساب إجمالي المبيعات، المرتجعات، الضرائب، الخصومات ديناميكياً
         var salesOrders = session.Orders.Where(o => o.Status == PosOrderStatus.Completed && (o.Type == PosOrderType.Sale || o.Type == PosOrderType.CreditSale)).ToList();
         var refundOrders = session.Orders.Where(o => o.Status == PosOrderStatus.Completed && o.Type == PosOrderType.Refund).ToList();
 
-        var totalSalesSubTotal = salesOrders.Sum(o => o.SubTotal);
-        var totalSalesTax = salesOrders.Sum(o => o.TaxAmount);
-        var totalSalesDiscount = salesOrders.Sum(o => o.DiscountAmount);
+        var revenueAmounts = new Dictionary<int, decimal>();
+        var taxAmounts = new Dictionary<int, decimal>();
+        var discountAmounts = new Dictionary<int, decimal>();
+        var cogsAmounts = new Dictionary<int, decimal>();
+        var inventoryAmounts = new Dictionary<int, decimal>();
 
-        var totalRefundSubTotal = refundOrders.Sum(o => o.SubTotal);
-        var totalRefundTax = refundOrders.Sum(o => o.TaxAmount);
-        var totalRefundDiscount = refundOrders.Sum(o => o.DiscountAmount);
+        // Default discount account fallback
+        var discountAccountId = session.PosConfig.Branch?.DiscountAccountId 
+            ?? session.PosConfig.DiscountAccountId 
+            ?? ParseInt(systemSettings.GetValueOrDefault("DiscountAccountId"));
 
-        // القيم الصافية للترحيل
-        var netRevenue = totalSalesSubTotal - totalRefundSubTotal;
-        var netTax = totalSalesTax - totalRefundTax;
-        var netDiscount = totalSalesDiscount - totalRefundDiscount;
+        foreach (var order in salesOrders)
+        {
+            foreach (var line in order.Lines)
+            {
+                var route = GetAccountsRoute(session.PosConfig.BranchId ?? 0, line.ItemId, line.Item?.CategoryId);
+                
+                var lineRevenue = (line.Quantity * line.UnitPrice) - line.DiscountAmount;
+                var lineTax = line.TaxAmount;
+                var lineDiscount = line.DiscountAmount;
+                var lineCost = line.Quantity * line.UnitCost;
+
+                if (lineRevenue != 0)
+                {
+                    revenueAmounts[route.RevenueAccountId] = revenueAmounts.GetValueOrDefault(route.RevenueAccountId) + lineRevenue;
+                }
+                if (lineTax != 0)
+                {
+                    taxAmounts[route.TaxAccountId] = taxAmounts.GetValueOrDefault(route.TaxAccountId) + lineTax;
+                }
+                if (lineDiscount != 0)
+                {
+                    var discId = route.RevenueAccountId; // fallback
+                    var actualDiscId = discountAccountId > 0 ? discountAccountId : discId;
+                    discountAmounts[actualDiscId] = discountAmounts.GetValueOrDefault(actualDiscId) + lineDiscount;
+                }
+                if (lineCost != 0)
+                {
+                    cogsAmounts[route.CostOfGoodsAccountId] = cogsAmounts.GetValueOrDefault(route.CostOfGoodsAccountId) + lineCost;
+                    inventoryAmounts[route.InventoryAccountId] = inventoryAmounts.GetValueOrDefault(route.InventoryAccountId) + lineCost;
+                }
+            }
+        }
+
+        foreach (var order in refundOrders)
+        {
+            foreach (var line in order.Lines)
+            {
+                var route = GetAccountsRoute(session.PosConfig.BranchId ?? 0, line.ItemId, line.Item?.CategoryId);
+                
+                var lineRevenue = (line.Quantity * line.UnitPrice) - line.DiscountAmount;
+                var lineTax = line.TaxAmount;
+                var lineDiscount = line.DiscountAmount;
+                var lineCost = line.Quantity * line.UnitCost;
+
+                if (lineRevenue != 0)
+                {
+                    revenueAmounts[route.RevenueAccountId] = revenueAmounts.GetValueOrDefault(route.RevenueAccountId) - lineRevenue;
+                }
+                if (lineTax != 0)
+                {
+                    taxAmounts[route.TaxAccountId] = taxAmounts.GetValueOrDefault(route.TaxAccountId) - lineTax;
+                }
+                if (lineDiscount != 0)
+                {
+                    var discId = route.RevenueAccountId;
+                    var actualDiscId = discountAccountId > 0 ? discountAccountId : discId;
+                    discountAmounts[actualDiscId] = discountAmounts.GetValueOrDefault(actualDiscId) - lineDiscount;
+                }
+                if (lineCost != 0)
+                {
+                    cogsAmounts[route.CostOfGoodsAccountId] = cogsAmounts.GetValueOrDefault(route.CostOfGoodsAccountId) - lineCost;
+                    inventoryAmounts[route.InventoryAccountId] = inventoryAmounts.GetValueOrDefault(route.InventoryAccountId) - lineCost;
+                }
+            }
+        }
 
         // جلب جميع مدفوعات هذه الوردية من قاعدة البيانات
         var dbPayments = await _context.PosPayments
@@ -236,7 +355,6 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
         var allPayments = dbPayments
             .Where(p => p.PaymentMethod.Type != PaymentMethodType.Credit)
             .GroupBy(p => {
-                // 1. التوجيه المالي بناءً على إعدادات طريقة الدفع بنقطة البيع الحالية
                 var configMethod = session.PosConfig.PaymentMethods
                     .FirstOrDefault(pm => pm.PaymentMethodId == p.PaymentMethodId);
                 
@@ -245,12 +363,11 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
                     return configMethod.Bank.AccountId;
                 }
 
-                // 2. كبديل احتياطي: استخدام حسابات طريقة الدفع العامة
                 if (p.PaymentMethod.AccountId.HasValue) return p.PaymentMethod.AccountId.Value;
                 if (p.PaymentMethod.Safe != null) return p.PaymentMethod.Safe.AccountId;
                 if (p.PaymentMethod.Bank != null) return p.PaymentMethod.Bank.AccountId;
                 if (session.PosConfig.Safe != null) return session.PosConfig.Safe.AccountId;
-                return 0; // سنعالج الصفر كخطأ تهيئة
+                return 0;
             })
             .Select(g => new
             {
@@ -260,20 +377,12 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
             .Where(g => g.Amount != 0)
             .ToList();
 
-        // التحقق من تهيئة الحسابات المحاسبية لطرق الدفع
         if (allPayments.Any(p => p.AccountId == 0))
         {
             throw new Exception("خطأ في التهيئة المحاسبية: يرجى ربط طرق الدفع المستخدمة (نقدي/بطاقة) بحساب محاسبي أو خزينة/بنك، أو تحديد خزينة افتراضية لنقطة البيع.");
         }
 
-        // حساب إجمالي البيع الآجل (ذمم العملاء)
-        // وهو عبارة عن المبالغ المتبقية غير المدفوعة للفواتير الآجلة ناقص المرتجعات الآجلة ناقص تحصيلات الديون بالوردية
-        var totalCreditSaleAmount = salesOrders.Where(o => o.Type == PosOrderType.CreditSale).Sum(o => o.RemainingAmount);
-        var totalCreditRefundAmount = refundOrders.Where(o => o.Type == PosOrderType.CreditSale).Sum(o => o.RemainingAmount); // إن وجد جزء آجل مرتجع
-        var totalDebtCollectionAmount = dbPayments.Where(p => p.Type == PosPaymentType.DebtCollection).Sum(p => p.Amount);
-        var netReceivables = totalCreditSaleAmount - totalCreditRefundAmount - totalDebtCollectionAmount;
-
-        // حساب أرقام تسلسل القيود (البحث عن آخر قيد يبدأ بـ -JE لضمان تسلسل موحد لجميع القيود في النظام)
+        // حساب تسلسل القيود
         var entries = await _context.JournalEntries
             .AsNoTracking()
             .Where(j => j.EntryNumber.StartsWith("JE-"))
@@ -298,7 +407,7 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
             EntryDate = DateTime.Today,
             Description = $"قيد مبيعات مجمع لنقاط البيع - الوردية {session.SessionNumber}",
             Reference = session.SessionNumber,
-            Status = JournalEntryStatus.Posted, // ترحيل مباشر عند الإغلاق النهائي
+            Status = JournalEntryStatus.Posted,
             FiscalPeriodId = fiscalPeriod.Id,
             CurrencyId = baseCurr.Id,
             ExchangeRate = 1m,
@@ -320,13 +429,12 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
                 BaseDebitAmount = p.Amount > 0 ? p.Amount : 0m,
                 BaseCreditAmount = p.Amount < 0 ? Math.Abs(p.Amount) : 0m,
                 Description = $"مقبوضات مبيعات الوردية {session.SessionNumber}",
-                CostCenterId = session.PosConfig.CostCenterId,
+                CostCenterId = costCenterId,
                 LineOrder = lineOrder++
             });
         }
 
-        // 2. حساب ذمم العملاء لكل عميل بشكل منفصل لربط القيود الفرعية
-
+        // 2. حساب ذمم العملاء لكل عميل بشكل منفصل
         var creditSalesByCustomer = salesOrders
             .Where(o => o.Type == PosOrderType.CreditSale && o.CustomerId.HasValue)
             .GroupBy(o => o.CustomerId!.Value)
@@ -342,7 +450,6 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
             .GroupBy(p => p.Order.CustomerId!.Value)
             .ToDictionary(g => g.Key, g => g.Sum(p => p.Amount));
 
-        // الحصول على قائمة بجميع العملاء المشاركين في العمليات الآجلة أو التحصيل بالوردية
         var allCustomerIds = creditSalesByCustomer.Keys
             .Union(creditRefundsByCustomer.Keys)
             .Union(collectionsByCustomer.Keys)
@@ -375,16 +482,16 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
             }
         }
 
-        // 3. حساب الخصومات الممنوحة (المدين بالخصم الصافي)
-        if (netDiscount != 0)
+        // 3. حساب الخصومات الممنوحة لكل حساب خصم
+        foreach (var entry in discountAmounts.Where(e => e.Value != 0))
         {
             journalEntry.Lines.Add(new JournalEntryLine
             {
-                AccountId = discountAccountId,
-                DebitAmount = netDiscount > 0 ? netDiscount : 0m,
-                CreditAmount = netDiscount < 0 ? Math.Abs(netDiscount) : 0m,
-                BaseDebitAmount = netDiscount > 0 ? netDiscount : 0m,
-                BaseCreditAmount = netDiscount < 0 ? Math.Abs(netDiscount) : 0m,
+                AccountId = entry.Key,
+                DebitAmount = entry.Value > 0 ? entry.Value : 0m,
+                CreditAmount = entry.Value < 0 ? Math.Abs(entry.Value) : 0m,
+                BaseDebitAmount = entry.Value > 0 ? entry.Value : 0m,
+                BaseCreditAmount = entry.Value < 0 ? Math.Abs(entry.Value) : 0m,
                 Description = $"صافي الخصومات الممنوحة الوردية {session.SessionNumber}",
                 CostCenterId = costCenterId,
                 LineOrder = lineOrder++
@@ -392,32 +499,32 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
         }
 
         // أسطر الدائن:
-        // 4. حساب الإيرادات (المبيعات)
-        if (netRevenue != 0)
+        // 4. حساب الإيرادات لكل حساب إيراد
+        foreach (var entry in revenueAmounts.Where(e => e.Value != 0))
         {
             journalEntry.Lines.Add(new JournalEntryLine
             {
-                AccountId = revenueAccountId,
-                DebitAmount = netRevenue < 0 ? Math.Abs(netRevenue) : 0m,
-                CreditAmount = netRevenue > 0 ? netRevenue : 0m,
-                BaseDebitAmount = netRevenue < 0 ? Math.Abs(netRevenue) : 0m,
-                BaseCreditAmount = netRevenue > 0 ? netRevenue : 0m,
+                AccountId = entry.Key,
+                DebitAmount = entry.Value < 0 ? Math.Abs(entry.Value) : 0m,
+                CreditAmount = entry.Value > 0 ? entry.Value : 0m,
+                BaseDebitAmount = entry.Value < 0 ? Math.Abs(entry.Value) : 0m,
+                BaseCreditAmount = entry.Value > 0 ? entry.Value : 0m,
                 Description = $"صافي إيرادات مبيعات الوردية {session.SessionNumber}",
                 CostCenterId = costCenterId,
                 LineOrder = lineOrder++
             });
         }
 
-        // 5. حساب الضريبة
-        if (netTax != 0)
+        // 5. حساب الضريبة لكل حساب ضريبة
+        foreach (var entry in taxAmounts.Where(e => e.Value != 0))
         {
             journalEntry.Lines.Add(new JournalEntryLine
             {
-                AccountId = taxAccountId,
-                DebitAmount = netTax < 0 ? Math.Abs(netTax) : 0m,
-                CreditAmount = netTax > 0 ? netTax : 0m,
-                BaseDebitAmount = netTax < 0 ? Math.Abs(netTax) : 0m,
-                BaseCreditAmount = netTax > 0 ? netTax : 0m,
+                AccountId = entry.Key,
+                DebitAmount = entry.Value < 0 ? Math.Abs(entry.Value) : 0m,
+                CreditAmount = entry.Value > 0 ? entry.Value : 0m,
+                BaseDebitAmount = entry.Value < 0 ? Math.Abs(entry.Value) : 0m,
+                BaseCreditAmount = entry.Value > 0 ? entry.Value : 0m,
                 Description = $"صافي ضريبة مبيعات الوردية {session.SessionNumber}",
                 CostCenterId = costCenterId,
                 LineOrder = lineOrder++
@@ -430,9 +537,8 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
 
         if (Math.Round(jeTotalDebit, 2) != Math.Round(jeTotalCredit, 2))
         {
-            // إذا وجد فرق طفيف جداً بسبب التقريب العشري، نقوم بتعديل طفيف على الإيرادات
             var diff = jeTotalDebit - jeTotalCredit;
-            var revLine = journalEntry.Lines.FirstOrDefault(l => l.AccountId == revenueAccountId);
+            var revLine = journalEntry.Lines.FirstOrDefault(l => revenueAmounts.ContainsKey(l.AccountId));
             if (revLine != null)
             {
                 if (revLine.CreditAmount > 0) revLine.CreditAmount += diff;
@@ -450,11 +556,8 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
         // ==========================================
         // 2. توليد قيد التكلفة (COGS) المنفصل
         // ==========================================
-        var salesCost = salesOrders.SelectMany(o => o.Lines).Sum(l => l.Quantity * l.UnitCost);
-        var refundCost = refundOrders.SelectMany(o => o.Lines).Sum(l => l.Quantity * l.UnitCost);
-        var netCOGS = salesCost - refundCost;
-
-        if (netCOGS != 0)
+        var totalCogsSum = cogsAmounts.Values.Sum();
+        if (totalCogsSum != 0)
         {
             nextNum++;
             var cogsJeNumber = $"JE-{nextNum:D6}";
@@ -472,31 +575,39 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
                 PostedAt = DateTime.UtcNow
             };
 
-            // مدين: حساب تكلفة البضاعة المباعة (COGS)
-            cogsJournalEntry.Lines.Add(new JournalEntryLine
-            {
-                AccountId = costOfGoodsAccountId,
-                DebitAmount = netCOGS > 0 ? netCOGS : 0m,
-                CreditAmount = netCOGS < 0 ? Math.Abs(netCOGS) : 0m,
-                BaseDebitAmount = netCOGS > 0 ? netCOGS : 0m,
-                BaseCreditAmount = netCOGS < 0 ? Math.Abs(netCOGS) : 0m,
-                Description = $"تكلفة مبيعات الوردية {session.SessionNumber}",
-                CostCenterId = costCenterId,
-                LineOrder = 1
-            });
+            int cogsLineOrder = 1;
 
-            // دائن: حساب المخزون
-            cogsJournalEntry.Lines.Add(new JournalEntryLine
+            // Debit: COGS accounts
+            foreach (var entry in cogsAmounts.Where(e => e.Value != 0))
             {
-                AccountId = inventoryAccountId,
-                DebitAmount = netCOGS < 0 ? Math.Abs(netCOGS) : 0m,
-                CreditAmount = netCOGS > 0 ? netCOGS : 0m,
-                BaseDebitAmount = netCOGS < 0 ? Math.Abs(netCOGS) : 0m,
-                BaseCreditAmount = netCOGS > 0 ? netCOGS : 0m,
-                Description = $"مخزون مبيعات الوردية {session.SessionNumber}",
-                CostCenterId = costCenterId,
-                LineOrder = 2
-            });
+                cogsJournalEntry.Lines.Add(new JournalEntryLine
+                {
+                    AccountId = entry.Key,
+                    DebitAmount = entry.Value > 0 ? entry.Value : 0m,
+                    CreditAmount = entry.Value < 0 ? Math.Abs(entry.Value) : 0m,
+                    BaseDebitAmount = entry.Value > 0 ? entry.Value : 0m,
+                    BaseCreditAmount = entry.Value < 0 ? Math.Abs(entry.Value) : 0m,
+                    Description = $"تكلفة مبيعات الوردية {session.SessionNumber}",
+                    CostCenterId = costCenterId,
+                    LineOrder = cogsLineOrder++
+                });
+            }
+
+            // Credit: Inventory accounts
+            foreach (var entry in inventoryAmounts.Where(e => e.Value != 0))
+            {
+                cogsJournalEntry.Lines.Add(new JournalEntryLine
+                {
+                    AccountId = entry.Key,
+                    DebitAmount = entry.Value < 0 ? Math.Abs(entry.Value) : 0m,
+                    CreditAmount = entry.Value > 0 ? entry.Value : 0m,
+                    BaseDebitAmount = entry.Value < 0 ? Math.Abs(entry.Value) : 0m,
+                    BaseCreditAmount = entry.Value > 0 ? entry.Value : 0m,
+                    Description = $"مخزون مبيعات الوردية {session.SessionNumber}",
+                    CostCenterId = costCenterId,
+                    LineOrder = cogsLineOrder++
+                });
+            }
 
             _context.JournalEntries.Add(cogsJournalEntry);
             await _context.SaveChangesAsync(cancellationToken);

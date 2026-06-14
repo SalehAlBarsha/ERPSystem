@@ -1,4 +1,8 @@
 @inject ISnackbar Snackbar
+@inject HttpClient Http
+@using System.Net.Http.Json
+@using ERPSystem.Application.POS.DTOs
+@using ERPSystem.Domain.POS.Enums
 
 <MudDialog Style="background-color: #111827; color: #f8fafc; direction: rtl; min-width: 550px;">
     <TitleContent>
@@ -70,6 +74,20 @@
                                     {
                                         <span style="font-size: 9px; color: #f87171;" class="font-cairo mt-1">(يتطلب تحديد العميل)</span>
                                     }
+                                </MudButton>
+                            </MudItem>
+                        }
+                        @if (_showClearingOption)
+                        {
+                            <MudItem xs="6">
+                                <MudButton Variant="Variant.Filled" 
+                                           FullWidth="true"
+                                           OnClick="@(() => SelectMode(PaymentMode.Clearing))"
+                                           Style="background-color: #1f2937; color: #f8fafc; border: 1px solid #a78bfa; border-radius: 12px; height: 100px;"
+                                           Class="font-cairo bold flex-column justify-center align-center">
+                                    <MudIcon Icon="@Icons.Material.Filled.CompareArrows" Style="font-size: 32px; color: #a78bfa;" Class="mb-1" />
+                                    دفع متقاطع / مقاصة
+                                    <span style="font-size: 9px; color: #10b981;" class="font-cairo mt-1">(المورد: @_customer?.LinkedVendorName)</span>
                                 </MudButton>
                             </MudItem>
                         }
@@ -202,6 +220,20 @@
                     <MudText Typo="Typo.h6" Class="bold font-cairo mt-2" Style="color: #f8fafc;">تأكيد البيع الآجل للعميل</MudText>
                     <MudText Typo="Typo.body1" Class="font-cairo mt-1" Style="color: #94a3b8;">
                         سيتم ترحيل كامل قيمة الفاتورة <span class="bold" style="color: #fbbf24;">@TotalAmount.ToString("N2") د.ل</span> إلى حساب العميل الجاري.
+                    </MudText>
+                </MudItem>
+            }
+            else if (_activeMode == PaymentMode.Clearing)
+            {
+                <!-- واجهة الدفع المتقاطع / المقاصة -->
+                <MudItem xs="12" Class="text-center py-6">
+                    <MudIcon Icon="@Icons.Material.Filled.CompareArrows" Style="font-size: 64px; color: #a78bfa;" />
+                    <MudText Typo="Typo.h6" Class="bold font-cairo mt-2" Style="color: #f8fafc;">تأكيد الدفع المتقاطع (المقاصة)</MudText>
+                    <MudText Typo="Typo.body1" Class="font-cairo mt-2" Style="color: #94a3b8;">
+                        سيتم سداد قيمة الفاتورة بالكامل <span class="bold" style="color: #a78bfa;">@TotalAmount.ToString("N2") د.ل</span> بالخصم من حساب المورد المرتبط:
+                    </MudText>
+                    <MudText Typo="Typo.subtitle1" Class="bold font-cairo mt-1" Style="color: #60a5fa;">
+                        @_customer?.LinkedVendorName (الرصيد الدائن: @_customer?.LinkedVendorBalance.ToString("N2") د.ل)
                     </MudText>
                 </MudItem>
             }
@@ -356,7 +388,8 @@
         Bank,            // مصرف
         Check,           // شيك
         Credit,          // آجل
-        Multi            // سداد متعدد
+        Multi,           // سداد متعدد
+        Clearing         // دفع متقاطع / مقاصة
     }
 
     private PaymentMode _activeMode = PaymentMode.Choose;
@@ -385,7 +418,21 @@
     private decimal MultiRemainingToPay => Math.Max(0, TotalAmount - MultiTotalPaid);
     private decimal MultiChangeAmount { get; set; }
 
-    protected override void OnInitialized()
+    private class CustomerDto
+    {
+        public int Id { get; set; }
+        public string NameAr { get; set; } = string.Empty;
+        public decimal Balance { get; set; }
+        public int? LinkedVendorId { get; set; }
+        public string? LinkedVendorName { get; set; }
+        public decimal LinkedVendorBalance { get; set; }
+    }
+
+    private CustomerDto? _customer;
+    private bool _showClearingOption = false;
+    private int? _clearingMethodId;
+
+    protected override async Task OnInitializedAsync()
     {
         // تهيئة قائمة السداد المسموح بها لنقطة البيع
         foreach (var pm in AllowedPaymentMethods)
@@ -397,6 +444,35 @@
                 Code = pm.PaymentMethodCode,
                 RequiresReference = pm.RequiresReference
             });
+        }
+
+        // تحديد معرف طريقة الدفع للمقاصة
+        var clearingMethod = _paymentList.FirstOrDefault(p => p.Code.Contains("CLEARING") || p.Code.Contains("CROSS") || p.Name.Contains("مقاصة"));
+        if (clearingMethod != null)
+        {
+            _clearingMethodId = clearingMethod.PaymentMethodId;
+        }
+        else
+        {
+            var fallback = _paymentList.FirstOrDefault(p => p.Code != "CASH");
+            if (fallback != null)
+            {
+                _clearingMethodId = fallback.PaymentMethodId;
+            }
+        }
+
+        if (CustomerId.HasValue)
+        {
+            try
+            {
+                var customers = await Http.GetFromJsonAsync<List<CustomerDto>>("api/customers");
+                _customer = customers?.FirstOrDefault(c => c.Id == CustomerId.Value);
+                if (_customer != null && _customer.LinkedVendorId.HasValue)
+                {
+                    _showClearingOption = true;
+                }
+            }
+            catch { }
         }
     }
 
@@ -441,6 +517,10 @@
             _multiSelectedMethodId = 0;
             _multiNewPaymentAmount = TotalAmount;
             RecalculateMultiChange();
+        }
+        else if (mode == PaymentMode.Clearing)
+        {
+            // لا حاجة لتهيئة قيم خاصة
         }
     }
 
@@ -545,6 +625,10 @@
         {
             return CustomerId.HasValue;
         }
+        else if (_activeMode == PaymentMode.Clearing)
+        {
+            return _showClearingOption && _clearingMethodId.HasValue;
+        }
         else if (_activeMode == PaymentMode.Multi)
         {
             var totalPaid = MultiTotalPaid;
@@ -625,6 +709,20 @@
         else if (_activeMode == PaymentMode.Credit)
         {
             remainingAmount = TotalAmount;
+        }
+        else if (_activeMode == PaymentMode.Clearing)
+        {
+            if (_clearingMethodId.HasValue)
+            {
+                payments.Add(new CreatePosPaymentRequest
+                {
+                    PaymentMethodId = _clearingMethodId.Value,
+                    Amount = TotalAmount,
+                    Reference = $"مقاصة متقاطعة - مورد: {_customer?.LinkedVendorName}",
+                    Type = PosPaymentType.Payment
+                });
+                paidAmount = TotalAmount;
+            }
         }
         else if (_activeMode == PaymentMode.Multi)
         {

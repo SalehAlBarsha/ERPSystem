@@ -7,7 +7,9 @@ using ERPSystem.Domain.System.Entities;
 using ERPSystem.Domain.Procurement.Entities;
 using ERPSystem.Domain.Common.Entities;
 using ERPSystem.Domain.POS.Entities;
+using ERPSystem.Domain.Sales.Entities;
 using Microsoft.EntityFrameworkCore;
+
 using System;
 using System.Linq;
 using System.Reflection;
@@ -105,6 +107,20 @@ public class ERPDbContext : DbContext, IERPDbContext
     public DbSet<PosPayment> PosPayments => Set<PosPayment>();
     public DbSet<PosCashMovement> PosCashMovements => Set<PosCashMovement>();
 
+    // Sales DbSets
+    public DbSet<SalesSettings> SalesSettings => Set<SalesSettings>();
+    public DbSet<SalesPostingRule> SalesPostingRules => Set<SalesPostingRule>();
+    public DbSet<SalesInvoice> SalesInvoices => Set<SalesInvoice>();
+    public DbSet<SalesInvoiceLine> SalesInvoiceLines => Set<SalesInvoiceLine>();
+    public DbSet<SalesQuote> SalesQuotes => Set<SalesQuote>();
+    public DbSet<SalesQuoteLine> SalesQuoteLines => Set<SalesQuoteLine>();
+    public DbSet<InstallmentSchedule> InstallmentSchedules => Set<InstallmentSchedule>();
+    public DbSet<CustomerLedger> CustomerLedgers => Set<CustomerLedger>();
+    public DbSet<ClearingTransaction> ClearingTransactions => Set<ClearingTransaction>();
+    public DbSet<TradeInTransaction> TradeInTransactions => Set<TradeInTransaction>();
+    public DbSet<UserBranch> UserBranches => Set<UserBranch>();
+
+
     // Procurement DbSets
     public DbSet<PurchaseRequest> PurchaseRequests => Set<PurchaseRequest>();
     public DbSet<PurchaseRequestLine> PurchaseRequestLines => Set<PurchaseRequestLine>();
@@ -192,10 +208,102 @@ public class ERPDbContext : DbContext, IERPDbContext
 
         modelBuilder.Entity<UserBank>().HasKey(x => new { x.UserId, x.BankId });
         modelBuilder.Entity<UserSafe>().HasKey(x => new { x.UserId, x.SafeId });
+        // Force rebuild infrastructure to reset Smart App Control cache
         modelBuilder.Entity<UserAccount>().HasKey(x => new { x.UserId, x.AccountId });
         modelBuilder.Entity<UserCustomer>().HasKey(x => new { x.UserId, x.CustomerId });
         modelBuilder.Entity<UserVendor>().HasKey(x => new { x.UserId, x.VendorId });
         modelBuilder.Entity<UserWarehouse>().HasKey(x => new { x.UserId, x.WarehouseId });
+        modelBuilder.Entity<UserBranch>(entity =>
+        {
+            entity.HasKey(ub => new { ub.UserId, ub.BranchId });
+            
+            entity.HasOne(ub => ub.User)
+                  .WithMany()
+                  .HasForeignKey(ub => ub.UserId)
+                  .OnDelete(DeleteBehavior.Cascade);
+                  
+            entity.HasOne(ub => ub.Branch)
+                  .WithMany()
+                  .HasForeignKey(ub => ub.BranchId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Customer>()
+            .HasOne(c => c.LinkedVendor)
+            .WithOne(v => v.LinkedCustomer)
+            .HasForeignKey<Customer>(c => c.LinkedVendorId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<SalesPostingRule>(entity =>
+        {
+            entity.HasOne(e => e.RevenueAccount).WithMany().HasForeignKey(e => e.RevenueAccountId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.CostOfGoodsAccount).WithMany().HasForeignKey(e => e.CostOfGoodsAccountId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.InventoryAccount).WithMany().HasForeignKey(e => e.InventoryAccountId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.DiscountAccount).WithMany().HasForeignKey(e => e.DiscountAccountId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.TaxAccount).WithMany().HasForeignKey(e => e.TaxAccountId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.Branch).WithMany().HasForeignKey(e => e.BranchId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.ItemCategory).WithMany().HasForeignKey(e => e.ItemCategoryId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.Item).WithMany().HasForeignKey(e => e.ItemId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SalesInvoice>(entity =>
+        {
+            entity.HasOne(e => e.Customer).WithMany().HasForeignKey(e => e.CustomerId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.Branch).WithMany().HasForeignKey(e => e.BranchId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.Warehouse).WithMany().HasForeignKey(e => e.WarehouseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.PriceList).WithMany().HasForeignKey(e => e.PriceListId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.GuarantorEmployee).WithMany().HasForeignKey(e => e.GuarantorEmployeeId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.SourceQuote).WithMany().HasForeignKey(e => e.SourceQuoteId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.JournalEntry).WithMany().HasForeignKey(e => e.JournalEntryId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.ModifiedFromInvoice).WithMany().HasForeignKey(e => e.ModifiedFromInvoiceId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SalesInvoiceLine>(entity =>
+        {
+            entity.HasOne(e => e.SalesInvoice).WithMany(i => i.Lines).HasForeignKey(e => e.SalesInvoiceId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.Item).WithMany().HasForeignKey(e => e.ItemId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.ItemSerial).WithMany().HasForeignKey(e => e.ItemSerialId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SalesQuote>(entity =>
+        {
+            entity.HasOne(e => e.Customer).WithMany().HasForeignKey(e => e.CustomerId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.Branch).WithMany().HasForeignKey(e => e.BranchId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SalesQuoteLine>(entity =>
+        {
+            entity.HasOne(e => e.SalesQuote).WithMany(q => q.Lines).HasForeignKey(e => e.SalesQuoteId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.Item).WithMany().HasForeignKey(e => e.ItemId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<InstallmentSchedule>(entity =>
+        {
+            entity.HasOne(e => e.SalesInvoice).WithMany(i => i.Installments).HasForeignKey(e => e.SalesInvoiceId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.PosPayment).WithMany().HasForeignKey(e => e.PosPaymentId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<CustomerLedger>(entity =>
+        {
+            entity.HasOne(e => e.Customer).WithMany().HasForeignKey(e => e.CustomerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ClearingTransaction>(entity =>
+        {
+            entity.HasOne(e => e.Customer).WithMany().HasForeignKey(e => e.CustomerId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.Vendor).WithMany().HasForeignKey(e => e.VendorId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.JournalEntry).WithMany().HasForeignKey(e => e.JournalEntryId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<TradeInTransaction>(entity =>
+        {
+            entity.HasOne(e => e.Customer).WithMany().HasForeignKey(e => e.CustomerId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.Item).WithMany().HasForeignKey(e => e.ItemId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.DestinationWarehouse).WithMany().HasForeignKey(e => e.DestinationWarehouseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.Branch).WithMany().HasForeignKey(e => e.BranchId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.SalesInvoice).WithMany().HasForeignKey(e => e.SalesInvoiceId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.JournalEntry).WithMany().HasForeignKey(e => e.JournalEntryId).OnDelete(DeleteBehavior.Restrict);
+        });
 
         modelBuilder.Entity<UserRefreshToken>(entity =>
         {

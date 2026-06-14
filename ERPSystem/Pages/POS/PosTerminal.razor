@@ -330,6 +330,15 @@ else
                                     <td class="p-2 text-right">
                                         <MudText Typo="Typo.body2" Class="bold truncate-1" Style="font-size: 12px;">@item.Name</MudText>
                                         <MudText Typo="Typo.caption" Style="color: #64748b;">@item.UnitPrice.ToString("N2") د.ل</MudText>
+                                        @if (_products.FirstOrDefault(p => p.Id == item.ItemId)?.IsSerialTracked ?? false)
+                                        {
+                                            <MudTextField T="string" @bind-Value="item.SerialNumber" 
+                                                          Placeholder="أدخل الرقم التسلسلي (سيريال)" 
+                                                          Variant="Variant.Outlined" 
+                                                          Margin="Margin.Dense" 
+                                                          Style="color: #fbbf24; font-size: 11px;" 
+                                                          Class="mt-1" />
+                                        }
                                     </td>
                                     <td class="p-2 text-center">
                                         <div class="d-flex align-center justify-center gap-1">
@@ -1459,6 +1468,17 @@ else
     {
         if (!_cart.Any() || _activeSession == null || _config == null) return;
 
+        // التحقق من إدخال الأرقام التسلسلية للأصناف المتتبعة
+        foreach (var item in _cart)
+        {
+            var isSerialTracked = _products.FirstOrDefault(p => p.Id == item.ItemId)?.IsSerialTracked ?? false;
+            if (isSerialTracked && string.IsNullOrWhiteSpace(item.SerialNumber))
+            {
+                Snackbar.Add($"يرجى إدخال الرقم التسلسلي للصنف المتتبع: {item.Name}", Severity.Error);
+                return;
+            }
+        }
+
         var parameters = new DialogParameters
         {
             ["TotalAmount"] = CartTotal,
@@ -1526,7 +1546,8 @@ else
                         UnitOfMeasureId = i.UnitOfMeasureId,
                         UnitPrice = i.UnitPrice,
                         UnitCost = i.UnitCost,
-                        LineTotal = i.LineTotal
+                        LineTotal = i.LineTotal,
+                        Notes = i.SerialNumber
                     }).ToList(),
                     Payments = payRes.Payments
                 };
@@ -1869,5 +1890,6 @@ else
         public int UnitOfMeasureId { get; set; }
         public decimal LineTotal { get; set; }
         public decimal UnitCost { get; set; }
+        public string? SerialNumber { get; set; }
     }
 }

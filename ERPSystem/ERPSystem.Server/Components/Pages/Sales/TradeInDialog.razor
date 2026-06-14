@@ -1,0 +1,190 @@
+@using ERPSystem.Application.Sales.Commands
+@using ERPSystem.Application.Common.Models
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@Icons.Material.Filled.SettingsBackupRestore" Class="me-2" />
+            شراء ومقايضة الأجهزة المستعملة (Trade-In)
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (loading)
+        {
+            <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-4" />
+        }
+        else
+        {
+            <MudGrid>
+                <!-- Customer Selection -->
+                <MudItem xs="12" md="6">
+                    <MudSelect T="int" @bind-Value="command.CustomerId" Label="العميل البائع" Variant="Variant.Outlined" Required="true">
+                        <MudSelectItem T="int" Value="0">اختر العميل...</MudSelectItem>
+                        @foreach (var c in customers)
+                        {
+                            <MudSelectItem T="int" Value="@c.Id">@c.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+
+                <!-- Product Catalog Item (Must match a product in database for inventory tracking) -->
+                <MudItem xs="12" md="6">
+                    <MudSelect T="int" @bind-Value="command.ItemId" Label="المنتج المقابل في المخزن" Variant="Variant.Outlined" Required="true" HelperText="صنف محدد في شجرة المنتجات لربط حركات المخزون">
+                        <MudSelectItem T="int" Value="0">اختر المنتج...</MudSelectItem>
+                        @foreach (var it in items)
+                        {
+                            <MudSelectItem T="int" Value="@it.Id">@it.ItemCode - @it.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+
+                <!-- Branch & Warehouse -->
+                <MudItem xs="12" md="6">
+                    <MudSelect T="int" @bind-Value="command.BranchId" Label="فرع العملية" Variant="Variant.Outlined" Required="true">
+                        @foreach (var b in branches)
+                        {
+                            <MudSelectItem T="int" Value="@b.Id">@b.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+
+                <MudItem xs="12" md="6">
+                    <MudSelect T="int" @bind-Value="command.DestinationWarehouseId" Label="مستودع الأجهزة المستعملة المستلمة" Variant="Variant.Outlined" Required="true">
+                        @foreach (var w in warehouses)
+                        {
+                            <MudSelectItem T="int" Value="@w.Id">@w.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+
+                <MudDivider Class="my-3 col-span-12" />
+
+                <!-- Device Technical Evaluation -->
+                <MudItem xs="12" md="4">
+                    <MudTextField @bind-Value="command.DeviceDescription" Label="وصف ومواصفات الجهاز" Placeholder="مثال: iPhone 13 Pro Max 256GB Gold" Variant="Variant.Outlined" Required="true" />
+                </MudItem>
+
+                <MudItem xs="12" md="4">
+                    <MudTextField @bind-Value="command.SerialNumber" Label="الرقم التسلسلي للجهاز (Serial/IMEI)" Variant="Variant.Outlined" Required="true" />
+                </MudItem>
+
+                <MudItem xs="12" md="4">
+                    <MudSelect T="string" @bind-Value="command.DeviceCondition" Label="فئة الفحص والحالة الفنية" Variant="Variant.Outlined" Required="true">
+                        <MudSelectItem Value="@("Excellent")">ممتاز (شبه جديد بدون خدوش)</MudSelectItem>
+                        <MudSelectItem Value="@("Good")">جيد جداً (خدوش بسيطة، فحص سليم)</MudSelectItem>
+                        <MudSelectItem Value="@("Fair")">مقبول (استهلاك واضح، شغال)</MudSelectItem>
+                        <MudSelectItem Value="@("Damaged")">تالف / يحتاج صيانة (شاشة مكسورة أو عطل)</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+
+                <!-- Financial Settlement -->
+                <MudItem xs="12" md="6">
+                    <MudNumericField T="decimal" @bind-Value="command.PurchasePrice" Label="سعر الشراء المتفق عليه" Variant="Variant.Outlined" Min="0.01m" Required="true" Format="N2" Adornment="Adornment.End" AdornmentText="د.أ" />
+                </MudItem>
+
+                <MudItem xs="12" md="6">
+                    <MudSelect T="string" @bind-Value="command.SettlementType" Label="طريقة تسوية القيمة للعميل" Variant="Variant.Outlined" Required="true">
+                        <MudSelectItem Value="@("InvoiceOffset")">رصيد دائن / خصم من حساب العميل</MudSelectItem>
+                        <MudSelectItem Value="@("CashOut")">صرف نقدي مباشر من الخزينة للعميل</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="command.Notes" Label="تقرير الفحص الفني والملاحظات العامة" Variant="Variant.Outlined" Lines="2" />
+                </MudItem>
+            </MudGrid>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">إلغاء</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Submit" Disabled="@(submitting || command.CustomerId == 0 || command.ItemId == 0 || command.PurchasePrice <= 0 || string.IsNullOrEmpty(command.SerialNumber))">
+            @(submitting ? "جاري تسجيل المقايضة..." : "تسجيل عملية شراء المستعمل")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = null!;
+    [Parameter] public int? CustomerId { get; set; }
+
+    private bool loading = true;
+    private bool submitting = false;
+    private CreateTradeInCommand command = new();
+
+    private List<CustomerDto> customers = new();
+    private List<BranchDto> branches = new();
+    private List<WarehouseDto> warehouses = new();
+    private List<ItemDto> items = new();
+
+    private class CustomerDto { public int Id { get; set; } public string NameAr { get; set; } = ""; }
+    private class BranchDto { public int Id { get; set; } public string NameAr { get; set; } = ""; }
+    private class WarehouseDto { public int Id { get; set; } public string NameAr { get; set; } = ""; }
+    private class ItemDto { public int Id { get; set; } public string ItemCode { get; set; } = ""; public string NameAr { get; set; } = ""; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            customers = await Http.GetFromJsonAsync<List<CustomerDto>>("api/customers") ?? new();
+            branches = await Http.GetFromJsonAsync<List<BranchDto>>("api/branches") ?? new();
+            warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/warehouses") ?? new();
+            
+            var itemsPaged = await Http.GetFromJsonAsync<PagedResult<ItemDto>>("api/inventory/items?pageSize=200");
+            items = itemsPaged?.Items ?? new();
+
+            command.CustomerId = CustomerId ?? 0;
+            command.BranchId = branches.FirstOrDefault()?.Id ?? 0;
+            command.DestinationWarehouseId = warehouses.FirstOrDefault()?.Id ?? 0;
+            command.SettlementType = "InvoiceOffset";
+            command.DeviceCondition = "Excellent";
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"فشل تحميل بيانات المقايضة: {ex.Message}", Severity.Error);
+        }
+        loading = false;
+    }
+
+    private async Task Submit()
+    {
+        if (command.PurchasePrice <= 0)
+        {
+            Snackbar.Add("يجب أن تكون قيمة الشراء أكبر من الصفر.", Severity.Warning);
+            return;
+        }
+
+        if (string.IsNullOrEmpty(command.SerialNumber))
+        {
+            Snackbar.Add("يرجى إدخال الرقم التسلسلي للجهاز.", Severity.Warning);
+            return;
+        }
+
+        submitting = true;
+        try
+        {
+            var response = await Http.PostAsJsonAsync("api/sales/trade-ins", command);
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم تسجيل معاملة شراء المستعمل وإضافته للمستودع وتوليد القيد بنجاح.", Severity.Success);
+                MudDialog.Close(DialogResult.Ok(true));
+            }
+            else
+            {
+                var errorObj = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                Snackbar.Add($"فشلت العملية: {errorObj?.Error}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في الاتصال بالسيرفر: {ex.Message}", Severity.Error);
+        }
+        submitting = false;
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private class ErrorResponse { public string Error { get; set; } = ""; }
+}
