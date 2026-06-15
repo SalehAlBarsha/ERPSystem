@@ -1,0 +1,553 @@
+@page "/sales/returns/new"
+@page "/sales/returns/edit/{Id:int}"
+@page "/sales/returns/view/{Id:int}"
+@using ERPSystem.Application.Sales.Commands
+@using ERPSystem.Application.Sales.Queries
+@using ERPSystem.Application.Sales.DTOs
+@using ERPSystem.Domain.Sales.Enums
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+@inject IDialogService DialogService
+
+<div class="d-flex flex-column" style="height: 100%; max-height: 100%; overflow: hidden; font-family: 'Cairo', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 12px; direction: rtl; text-align: right;">
+    
+    <div class="d-flex align-center justify-between mb-4">
+        <MudText Typo="Typo.h4" Class="font-weight-bold" Color="Color.Primary">
+            @(isViewOnly ? "تفاصيل مرتجع المبيعات" : (IsEdit ? "تعديل مرتجع المبيعات" : "إنشاء مرتجع مبيعات تجاري جديد"))
+        </MudText>
+        <MudButton Variant="Variant.Outlined" Color="Color.Default" StartIcon="@Icons.Material.Filled.ArrowBack" OnClick="BackToList">رجوع للقائمة</MudButton>
+    </div>
+
+    @if (loading)
+    {
+        <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-4" />
+    }
+    else
+    {
+        @if (selectedInvoice == null && !IsEdit && !isViewOnly)
+        {
+            <!-- Step 1: Select original invoice -->
+            <div class="d-flex justify-center align-center flex-grow-1" style="min-height: 400px; width: 100%;">
+                <MudPaper Elevation="4" Class="pa-6" Style="width: 100%; max-width: 600px; border-radius: 16px; border-top: 6px solid var(--mud-palette-error);">
+                    <div class="text-center mb-6">
+                        <MudIcon Icon="@Icons.Material.Filled.AssignmentReturn" Color="Color.Error" Style="font-size: 3.5rem;" />
+                        <MudText Typo="Typo.h5" Class="font-weight-bold mt-2" Color="Color.Error">البدء بمرتجع مبيعات جديد</MudText>
+                        <MudText Typo="Typo.body2" Class="text-secondary mt-1">يرجى إدخال أو اختيار رقم فاتورة المبيعات الأصلية المعتمدة لاستيراد بياناتها وتحديد الأصناف المراد إرجاعها.</MudText>
+                    </div>
+                    
+                    <MudAutocomplete T="SalesInvoiceDto" 
+                                     SearchFunc="SearchSourceInvoices" 
+                                     Value="selectedInvoice" 
+                                     ValueChanged="OnSourceInvoiceSelected"
+                                     Placeholder="اكتب رقم الفاتورة للبحث (مثال: SINV-)..." 
+                                     Label="رقم فاتورة المبيعات الأصلية"
+                                     Variant="Variant.Outlined" 
+                                     AdornmentIcon="@Icons.Material.Filled.Search"
+                                     AdornmentColor="Color.Primary"
+                                     ResetValueOnEmptyText="true" 
+                                     CoerceText="true" 
+                                     CoerceValue="true"
+                                     ToStringFunc="@(i => i == null ? "" : $"{i.InvoiceNumber} - {i.CustomerName} ({i.TotalAmount:N2} {currencySymbol})")"
+                                     Required="true" />
+                                     
+                    <div class="d-flex justify-center mt-6">
+                        <MudButton Variant="Variant.Text" Color="Color.Default" OnClick="BackToList" StartIcon="@Icons.Material.Filled.ArrowBack">رجوع لقائمة المرتجعات</MudButton>
+                    </div>
+                </MudPaper>
+            </div>
+        }
+        else
+        {
+            <!-- Step 2: Show original invoice details and edit returned quantities -->
+            <MudGrid Spacing="3" Class="flex-grow-1 overflow-hidden" Style="max-height: calc(100% - 60px);">
+                <!-- Right Panel: Return Details & Items Grid -->
+                <MudItem xs="12" md="8" Style="max-height: 100%; overflow-y: auto;">
+                    <MudPaper Elevation="3" Class="pa-4 mb-4" Style="border-radius: 12px; border-top: 4px solid var(--mud-palette-error);">
+                        <div class="d-flex align-center justify-between mb-3">
+                            <MudText Typo="Typo.h6" Class="font-weight-bold" Color="Color.Error">تفاصيل الفاتورة الأصلية المستوردة</MudText>
+                            @if (!IsEdit && !isViewOnly)
+                            {
+                                <MudButton Variant="Variant.Outlined" Color="Color.Error" Size="Size.Small" OnClick="ClearSelectedInvoice" StartIcon="@Icons.Material.Filled.Clear">تغيير الفاتورة</MudButton>
+                            }
+                        </div>
+                        
+                        <MudGrid Spacing="2">
+                            <MudItem xs="12" sm="6" md="4">
+                                <MudTextField Value="@selectedInvoice?.InvoiceNumber" Label="رقم الفاتورة الأصلية" Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly="true" />
+                            </MudItem>
+                            <MudItem xs="12" sm="6" md="4">
+                                <MudTextField Value="@selectedInvoice?.CustomerName" Label="العميل" Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly="true" />
+                            </MudItem>
+                            <MudItem xs="12" sm="6" md="4">
+                                <MudTextField Value="@selectedInvoice?.BranchName" Label="الفرع" Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly="true" />
+                            </MudItem>
+                            <MudItem xs="12" sm="6" md="4">
+                                <MudTextField Value="@selectedInvoice?.WarehouseName" Label="المستودع الأصلي" Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly="true" />
+                            </MudItem>
+                            <MudItem xs="12" sm="6" md="4">
+                                <MudTextField Value="@selectedInvoice?.InvoiceDate.ToString("yyyy-MM-dd")" Label="تاريخ البيع الأصلي" Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly="true" />
+                            </MudItem>
+                            <MudItem xs="12" sm="6" md="4">
+                                <MudDatePicker @bind-Date="invoiceDate" Label="تاريخ مستند المرتجع" Variant="Variant.Outlined" Margin="Margin.Dense" Required="true" Disabled="@isViewOnly" />
+                            </MudItem>
+                        </MudGrid>
+                    </MudPaper>
+
+                    <!-- Items Grid -->
+                    <MudPaper Elevation="3" Class="pa-4" Style="border-radius: 12px; min-height: 250px;">
+                        <MudText Typo="Typo.h6" Class="font-weight-bold mb-3">أصناف الفاتورة الأصلية وتحديد كمية الإرجاع</MudText>
+                        
+                        <MudTable Items="returnLines" Hover="true" Striped="true" Dense="true" Elevation="0">
+                            <HeaderContent>
+                                <MudTh>اسم الصنف / البند</MudTh>
+                                <MudTh Style="width: 110px; text-align: right;">الكمية المباعة</MudTh>
+                                <MudTh Style="width: 130px; text-align: right;">الكمية المرتجعة</MudTh>
+                                <MudTh Style="width: 110px; text-align: right;">سعر البيع</MudTh>
+                                <MudTh Style="width: 90px; text-align: right;">الخصم%</MudTh>
+                                <MudTh Style="width: 120px; text-align: right;">إجمالي المرتجع</MudTh>
+                            </HeaderContent>
+                            <RowTemplate Context="line">
+                                <MudTd>
+                                    <div class="d-flex flex-column">
+                                        <span class="font-weight-bold">@line.ItemName</span>
+                                        <span style="font-size: 0.75rem; color: var(--mud-palette-text-secondary);">@line.ItemCode</span>
+                                        @if (line.ItemSerialId.HasValue)
+                                        {
+                                            <div class="mt-1">
+                                                <span style="font-size: 0.72rem; color: #1e3a8a; background-color: #eff6ff; padding: 2px 6px; border-radius: 4px; border: 1px solid #bfdbfe;">
+                                                    رقم تسلسلي: @line.ItemSerialNumber
+                                                </span>
+                                            </div>
+                                        }
+                                    </div>
+                                </MudTd>
+                                <MudTd Style="text-align: right; font-weight: 500;">
+                                    @line.OriginalQuantity.ToString("N2")
+                                </MudTd>
+                                <MudTd>
+                                    <MudNumericField T="decimal" 
+                                                     Value="line.ReturnedQuantity" 
+                                                     ValueChanged="@((val) => { line.ReturnedQuantity = Math.Min(line.OriginalQuantity, Math.Max(0m, val)); CalculateTotals(); })" 
+                                                     Min="0m" 
+                                                     Max="@line.OriginalQuantity" 
+                                                     Format="N2" 
+                                                     Dense="true" 
+                                                     HideSpinButtons="false" 
+                                                     Margin="Margin.None" 
+                                                     Style="text-align: right; font-weight: bold; color: var(--mud-palette-error);" 
+                                                     Disabled="@isViewOnly" />
+                                </MudTd>
+                                <MudTd Style="text-align: right;">
+                                    @line.UnitPrice.ToString("N2")
+                                </MudTd>
+                                <MudTd Style="text-align: right;">
+                                    @line.DiscountPercentage.ToString("N1")%
+                                </MudTd>
+                                <MudTd Style="text-align: right; font-weight: bold; color: var(--mud-palette-error);">
+                                    @(((line.ReturnedQuantity * line.UnitPrice) - ((line.ReturnedQuantity * line.UnitPrice) * (line.DiscountPercentage / 100))).ToString("N2"))
+                                </MudTd>
+                            </RowTemplate>
+                            <NoRecordsContent>
+                                <MudText Align="Align.Center" Class="pa-4 text-secondary">لا توجد أصناف في الفاتورة المحددة.</MudText>
+                            </NoRecordsContent>
+                        </MudTable>
+                    </MudPaper>
+                </MudItem>
+
+                <!-- Left Panel: Summary & Saving -->
+                <MudItem xs="12" md="4" Style="max-height: 100%; overflow-y: auto;">
+                    <MudPaper Elevation="3" Class="pa-4 mb-4" Style="border-radius: 12px; border-top: 4px solid var(--mud-palette-primary);">
+                        <MudText Typo="Typo.h6" Class="font-weight-bold mb-3" Color="Color.Primary">ملخص المرتجع المالي</MudText>
+                        
+                        <div class="d-flex flex-column gap-3 mb-4">
+                            <div class="d-flex justify-between">
+                                <MudText Color="Color.Secondary">المجموع المرتجع قبل الخصم:</MudText>
+                                <MudText Typo="Typo.body1" Class="font-weight-bold">@SubTotal.ToString("N2") @currencySymbol</MudText>
+                            </div>
+                            <div class="d-flex justify-between">
+                                <MudText Color="Color.Secondary">خصم البنود المرتجعة:</MudText>
+                                <MudText Typo="Typo.body1" Class="font-weight-bold" Color="Color.Error">-@TotalLineDiscount.ToString("N2") @currencySymbol</MudText>
+                            </div>
+                            <div class="d-flex justify-between">
+                                <MudText Color="Color.Secondary">الضريبة المرتجعة (15%):</MudText>
+                                <MudText Typo="Typo.body1" Class="font-weight-bold">@TaxAmount.ToString("N2") @currencySymbol</MudText>
+                            </div>
+                            <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 8px 0;" />
+                            <div class="d-flex justify-between align-center">
+                                <MudText Color="Color.Primary" Class="font-weight-bold">إجمالي المبلغ المرتجع:</MudText>
+                                <MudText Typo="Typo.h5" Color="Color.Primary" Class="font-weight-bold">@TotalAmount.ToString("N2") @currencySymbol</MudText>
+                            </div>
+                        </div>
+
+                        <div class="d-flex flex-column gap-3">
+                            <MudSelect T="string" Value="@commandPaymentMethod" ValueChanged="OnPaymentMethodChanged" Label="طريقة رد القيمة" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Disabled="@isViewOnly">
+                                <MudSelectItem Value="@("Credit")">إلى رصيد حساب العميل (آجل/ذمة)</MudSelectItem>
+                                <MudSelectItem Value="@("Cash")">رد نقدي فوري (خزينة/نقداً)</MudSelectItem>
+                            </MudSelect>
+
+                            @if (commandPaymentMethod == "Cash")
+                            {
+                                <MudNumericField T="decimal" Value="@commandPaidAmount" ValueChanged="OnPaidAmountChanged" Label="المبلغ المردود نقداً" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Format="N2" Disabled="true" Description="يساوي قيمة إجمالي البنود المرتجعة" />
+                            }
+
+                            <MudTextField @bind-Value="commandNotes" Label="الملاحظات وأسباب الإرجاع" Variant="Variant.Outlined" Lines="3" Placeholder="اكتب هنا سبب إرجاع البضاعة..." Disabled="@isViewOnly" />
+
+                            @if (!isViewOnly)
+                            {
+                                <div class="d-flex gap-2 mt-2">
+                                    <MudButton Variant="Variant.Filled" Color="Color.Error" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveReturn" Class="py-3 font-weight-bold flex-grow-1">
+                                        @(IsEdit ? "حفظ التعديلات" : "حفظ مسودة المرتجع")
+                                    </MudButton>
+                                    @if (!IsEdit)
+                                    {
+                                        <MudButton Variant="Variant.Outlined" Color="Color.Default" OnClick="ClearSelectedInvoice" Class="py-3">
+                                            إلغاء التحديد
+                                        </MudButton>
+                                    }
+                                    else
+                                    {
+                                        <MudButton Variant="Variant.Outlined" Color="Color.Default" OnClick="BackToList" Class="py-3">
+                                            إلغاء
+                                        </MudButton>
+                                    }
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="pa-3 rounded text-center mt-2" style="background-color: #f0fdf4; border: 1px solid #bbf7d0; color: #15803d; font-weight: bold;">
+                                    <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" Class="mr-1" />
+                                    عرض فقط - المستند غير قابل للتعديل
+                                </div>
+                            }
+                        </div>
+                    </MudPaper>
+                </MudItem>
+            </MudGrid>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public int? Id { get; set; }
+    private bool IsEdit => Id.HasValue;
+    private bool isViewOnly = false;
+    private bool loading = true;
+    private string currencySymbol = "د.ل";
+
+    private CreateSalesInvoiceCommand command = new();
+    private DateTime? invoiceDate = DateTime.Today;
+    private string commandPaymentMethod = "Credit";
+    private decimal commandPaidAmount = 0m;
+    private string? commandNotes;
+    
+    private SalesInvoiceDto? selectedInvoice;
+    private List<ReturnLineInput> returnLines = new();
+
+    private decimal SubTotal => returnLines.Sum(l => l.ReturnedQuantity * l.UnitPrice);
+    private decimal TotalLineDiscount => returnLines.Sum(l => l.ReturnedQuantity * l.UnitPrice * (l.DiscountPercentage / 100));
+    private decimal TaxAmount => returnLines.Sum(l => {
+        var lineNet = (l.ReturnedQuantity * l.UnitPrice) - (l.ReturnedQuantity * l.UnitPrice * (l.DiscountPercentage / 100));
+        return lineNet * (l.TaxPercentage / 100);
+    });
+    private decimal TotalAmount => SubTotal - TotalLineDiscount + TaxAmount;
+
+    private class ReturnLineInput
+    {
+        public int Id { get; set; }
+        public InvoiceLineType LineType { get; set; }
+        public int? ItemId { get; set; }
+        public string ItemName { get; set; } = "";
+        public string ItemCode { get; set; } = "";
+        public int? ItemSerialId { get; set; }
+        public string? ItemSerialNumber { get; set; }
+        public string? FreeTextDescription { get; set; }
+        public decimal OriginalQuantity { get; set; }
+        public decimal ReturnedQuantity { get; set; }
+        public decimal UnitPrice { get; set; }
+        public decimal DiscountPercentage { get; set; }
+        public decimal TaxPercentage { get; set; } = 15m;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            isViewOnly = Navigation.Uri.Contains("/view");
+
+            if (IsEdit || isViewOnly)
+            {
+                var returnInvoice = await Http.GetFromJsonAsync<SalesInvoiceDto>($"api/sales/invoices/{Id}");
+                if (returnInvoice != null)
+                {
+                    command.CustomerId = returnInvoice.CustomerId;
+                    command.BranchId = returnInvoice.BranchId;
+                    command.WarehouseId = returnInvoice.WarehouseId;
+                    command.DiscountAmount = returnInvoice.DiscountAmount;
+                    commandNotes = returnInvoice.Notes;
+                    invoiceDate = returnInvoice.InvoiceDate;
+
+                    if (returnInvoice.PaidAmount > 0)
+                    {
+                        commandPaymentMethod = "Cash";
+                        commandPaidAmount = returnInvoice.PaidAmount;
+                    }
+                    else
+                    {
+                        commandPaymentMethod = "Credit";
+                        commandPaidAmount = 0m;
+                    }
+
+                    if (returnInvoice.ModifiedFromInvoiceId.HasValue)
+                    {
+                        var originalInvoice = await Http.GetFromJsonAsync<SalesInvoiceDto>($"api/sales/invoices/{returnInvoice.ModifiedFromInvoiceId.Value}");
+                        if (originalInvoice != null)
+                        {
+                            selectedInvoice = originalInvoice;
+                            returnLines.Clear();
+                            foreach (var origLine in originalInvoice.Lines)
+                            {
+                                // Find corresponding line in return invoice (by ItemId & ItemSerialId)
+                                var retLine = returnInvoice.Lines.FirstOrDefault(rl => 
+                                    rl.ItemId == origLine.ItemId && 
+                                    rl.ItemSerialId == origLine.ItemSerialId);
+
+                                returnLines.Add(new ReturnLineInput
+                                {
+                                    Id = origLine.Id,
+                                    LineType = origLine.LineType,
+                                    ItemId = origLine.ItemId,
+                                    ItemName = origLine.ItemName ?? origLine.FreeTextDescription ?? "",
+                                    ItemCode = origLine.ItemCode ?? "",
+                                    ItemSerialId = origLine.ItemSerialId,
+                                    ItemSerialNumber = origLine.ItemSerialNumber,
+                                    FreeTextDescription = origLine.FreeTextDescription,
+                                    OriginalQuantity = origLine.Quantity,
+                                    ReturnedQuantity = retLine?.Quantity ?? 0m,
+                                    UnitPrice = origLine.UnitPrice,
+                                    DiscountPercentage = origLine.DiscountPercentage,
+                                    TaxPercentage = origLine.TaxPercentage
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            else
+            {
+                command.InvoiceType = SalesInvoiceType.Return;
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في تهيئة الصفحة: {ex.Message}", Severity.Error);
+        }
+        loading = false;
+    }
+
+    private async Task<IEnumerable<SalesInvoiceDto>> SearchSourceInvoices(string searchText, CancellationToken token)
+    {
+        try
+        {
+            // Fetch all approved invoices
+            var invoices = await Http.GetFromJsonAsync<List<SalesInvoiceDto>>("api/sales/invoices?status=Approved", token) ?? new();
+            // Filter to only normal invoices (sales), excluding returns, and search text
+            var filtered = invoices.Where(i => i.InvoiceType != SalesInvoiceType.Return);
+            if (string.IsNullOrWhiteSpace(searchText))
+                return filtered.Take(10);
+            return filtered.Where(i => i.InvoiceNumber.Contains(searchText, StringComparison.OrdinalIgnoreCase) 
+                                    || i.CustomerName.Contains(searchText, StringComparison.OrdinalIgnoreCase));
+        }
+        catch
+        {
+            return Array.Empty<SalesInvoiceDto>();
+        }
+    }
+
+    private async Task OnSourceInvoiceSelected(SalesInvoiceDto? invoice)
+    {
+        selectedInvoice = invoice;
+        if (invoice != null)
+        {
+            loading = true;
+            try
+            {
+                var details = await Http.GetFromJsonAsync<SalesInvoiceDto>($"api/sales/invoices/{invoice.Id}");
+                if (details != null)
+                {
+                    selectedInvoice = details;
+                    command.CustomerId = details.CustomerId;
+                    command.BranchId = details.BranchId;
+                    command.WarehouseId = details.WarehouseId;
+                    
+                    returnLines.Clear();
+                    foreach (var l in details.Lines)
+                    {
+                        returnLines.Add(new ReturnLineInput
+                        {
+                            Id = l.Id,
+                            LineType = l.LineType,
+                            ItemId = l.ItemId,
+                            ItemName = l.ItemName ?? l.FreeTextDescription ?? "",
+                            ItemCode = l.ItemCode ?? "",
+                            ItemSerialId = l.ItemSerialId,
+                            ItemSerialNumber = l.ItemSerialNumber,
+                            FreeTextDescription = l.FreeTextDescription,
+                            OriginalQuantity = l.Quantity,
+                            ReturnedQuantity = 0m, // defaults to zero, user inputs quantity
+                            UnitPrice = l.UnitPrice,
+                            DiscountPercentage = l.DiscountPercentage,
+                            TaxPercentage = l.TaxPercentage
+                        });
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"فشل تحميل تفاصيل الفاتورة الأصلية: {ex.Message}", Severity.Error);
+            }
+            loading = false;
+            CalculateTotals();
+        }
+    }
+
+    private void ClearSelectedInvoice()
+    {
+        selectedInvoice = null;
+        returnLines.Clear();
+        CalculateTotals();
+    }
+
+    private void OnPaymentMethodChanged(string method)
+    {
+        commandPaymentMethod = method;
+        CalculateTotals();
+    }
+
+    private void OnPaidAmountChanged(decimal val)
+    {
+        // For cash return, the paid amount is forced to equal TotalAmount
+        CalculateTotals();
+    }
+
+    private void CalculateTotals()
+    {
+        if (commandPaymentMethod == "Cash")
+        {
+            commandPaidAmount = TotalAmount;
+        }
+        else
+        {
+            commandPaidAmount = 0m;
+        }
+    }
+
+    private async Task SaveReturn()
+    {
+        if (selectedInvoice == null)
+        {
+            Snackbar.Add("يرجى اختيار الفاتورة الأصلية أولاً.", Severity.Warning);
+            return;
+        }
+
+        var activeReturnLines = returnLines.Where(l => l.ReturnedQuantity > 0).ToList();
+        if (!activeReturnLines.Any())
+        {
+            Snackbar.Add("يرجى إدخال كمية مرتجعة أكبر من الصفر لصنف واحد على الأقل.", Severity.Warning);
+            return;
+        }
+
+        // Validate quantities don't exceed original quantities
+        foreach (var l in activeReturnLines)
+        {
+            if (l.ReturnedQuantity > l.OriginalQuantity)
+            {
+                Snackbar.Add($"كمية المرتجع للصنف {l.ItemName} تتجاوز الكمية الأصلية المباعة ({l.OriginalQuantity}).", Severity.Warning);
+                return;
+            }
+        }
+
+        CalculateTotals();
+
+        try
+        {
+            HttpResponseMessage response;
+            if (IsEdit)
+            {
+                // Prepare UpdateSalesInvoiceCommand
+                var updateCommand = new UpdateSalesInvoiceCommand
+                {
+                    Id = Id!.Value,
+                    CustomerId = selectedInvoice.CustomerId,
+                    BranchId = selectedInvoice.BranchId,
+                    WarehouseId = selectedInvoice.WarehouseId,
+                    InvoiceDate = invoiceDate ?? DateTime.Today,
+                    DiscountAmount = TotalLineDiscount,
+                    PaidAmount = commandPaidAmount,
+                    Notes = commandNotes,
+                    Lines = activeReturnLines.Select(l => new SalesInvoiceLineInput
+                    {
+                        LineType = l.LineType,
+                        ItemId = l.ItemId,
+                        ItemSerialId = l.ItemSerialId,
+                        FreeTextDescription = l.FreeTextDescription ?? l.ItemName,
+                        Quantity = l.ReturnedQuantity,
+                        UnitPrice = l.UnitPrice,
+                        DiscountPercentage = l.DiscountPercentage
+                    }).ToList()
+                };
+
+                response = await Http.PutAsJsonAsync($"api/sales/invoices/{Id}", updateCommand);
+            }
+            else
+            {
+                // Prepare CreateSalesInvoiceCommand
+                var createCommand = new CreateSalesInvoiceCommand
+                {
+                    CustomerId = selectedInvoice.CustomerId,
+                    BranchId = selectedInvoice.BranchId,
+                    WarehouseId = selectedInvoice.WarehouseId,
+                    InvoiceType = SalesInvoiceType.Return,
+                    InvoiceDate = invoiceDate ?? DateTime.Today,
+                    DiscountAmount = TotalLineDiscount,
+                    PaidAmount = commandPaidAmount,
+                    Notes = commandNotes,
+                    ModifiedFromInvoiceId = selectedInvoice.Id, // Link to original invoice
+                    Lines = activeReturnLines.Select(l => new SalesInvoiceLineInput
+                    {
+                        LineType = l.LineType,
+                        ItemId = l.ItemId,
+                        ItemSerialId = l.ItemSerialId,
+                        FreeTextDescription = l.FreeTextDescription ?? l.ItemName,
+                        Quantity = l.ReturnedQuantity,
+                        UnitPrice = l.UnitPrice,
+                        DiscountPercentage = l.DiscountPercentage
+                    }).ToList()
+                };
+
+                response = await Http.PostAsJsonAsync("api/sales/invoices", createCommand);
+            }
+
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add(IsEdit ? "تم تحديث مسودة المرتجع بنجاح." : "تم حفظ مسودة مرتجع المبيعات بنجاح.", Severity.Success);
+                Navigation.NavigateTo("/sales/returns");
+            }
+            else
+            {
+                var errContent = await response.Content.ReadAsStringAsync();
+                Snackbar.Add($"فشل الحفظ: {errContent}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private void BackToList()
+    {
+        Navigation.NavigateTo("/sales/returns");
+    }
+}

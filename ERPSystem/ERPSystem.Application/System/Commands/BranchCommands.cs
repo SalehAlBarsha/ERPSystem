@@ -16,6 +16,7 @@ public class CreateBranchCommand : IRequest<int>
     public string? NameEn { get; set; }
     public bool IsActive { get; set; } = true;
     public int? CostCenterId { get; set; }
+    public int? DefaultWarehouseId { get; set; }
     public int RevenueAccountId { get; set; }
     public int CostOfGoodsAccountId { get; set; }
     public int InventoryAccountId { get; set; }
@@ -64,6 +65,7 @@ public class CreateBranchCommandHandler : IRequestHandler<CreateBranchCommand, i
             NameEn = request.NameEn,
             IsActive = request.IsActive,
             CostCenterId = request.CostCenterId,
+            DefaultWarehouseId = request.DefaultWarehouseId,
             RevenueAccountId = request.RevenueAccountId,
             CostOfGoodsAccountId = request.CostOfGoodsAccountId,
             InventoryAccountId = request.InventoryAccountId,
@@ -87,6 +89,7 @@ public class UpdateBranchCommand : IRequest<bool>
     public string? NameEn { get; set; }
     public bool IsActive { get; set; }
     public int? CostCenterId { get; set; }
+    public int? DefaultWarehouseId { get; set; }
     public int RevenueAccountId { get; set; }
     public int CostOfGoodsAccountId { get; set; }
     public int InventoryAccountId { get; set; }
@@ -138,6 +141,7 @@ public class UpdateBranchCommandHandler : IRequestHandler<UpdateBranchCommand, b
         entity.NameEn = request.NameEn;
         entity.IsActive = request.IsActive;
         entity.CostCenterId = request.CostCenterId;
+        entity.DefaultWarehouseId = request.DefaultWarehouseId;
         entity.RevenueAccountId = request.RevenueAccountId;
         entity.CostOfGoodsAccountId = request.CostOfGoodsAccountId;
         entity.InventoryAccountId = request.InventoryAccountId;

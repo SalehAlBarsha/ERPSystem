@@ -358,4 +358,26 @@
             TextSecondary = "#94a3b8",
         }
     };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await JS.InvokeVoidAsync("eval", @"
+                document.addEventListener('keypress', function (e) {
+                    if (e.target && e.target.tagName === 'INPUT') {
+                        var isNumeric = e.target.closest('.compact-table-input') || 
+                                        e.target.getAttribute('type') === 'number' || 
+                                        e.target.closest('.mud-input-numeric') ||
+                                        e.target.classList.contains('mud-input-number-input');
+                        if (isNumeric && (e.key === '.' || e.key === ',')) {
+                            if (e.target.value.includes('.') || e.target.value.includes(',')) {
+                                e.preventDefault();
+                            }
+                        }
+                    }
+                });
+            ");
+        }
+    }
 }

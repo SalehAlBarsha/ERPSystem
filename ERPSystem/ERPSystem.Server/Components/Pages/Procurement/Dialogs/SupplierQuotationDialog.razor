@@ -4,6 +4,7 @@
 @using ERPSystem.Application.Accounting.Vendors
 @using ERPSystem.Application.Procurement.PurchaseRequests.DTOs
 @using ERPSystem.Services.Procurement
+@using ERPSystem.Domain.System.Entities
 @inject IProcurementService ProcurementService
 @inject HttpClient Http
 @inject ISnackbar Snackbar
@@ -106,7 +107,7 @@
                                                  @onkeydown="@((KeyboardEventArgs e) => OnKeyDownInRow(e, lineContext))" />
                             </MudTd>
                             <MudTd>
-                                @((lineContext.Quantity * lineContext.UnitPrice).ToString("N2"))
+                                @((lineContext.Quantity * lineContext.UnitPrice).ToString("N2")) @currencySymbol
                             </MudTd>
                             <MudTd>
                                 <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" OnClick="@(() => Model.Lines.Remove(lineContext))" />
@@ -145,6 +146,7 @@
     private List<ItemDto> items = new();
     private List<PurchaseRequestDto> purchaseRequests = new();
     private Dictionary<object, MudAutocomplete<ItemDto>> _itemAutocompletes = new();
+    private string currencySymbol = "د.أ";
     public MudAutocomplete<ItemDto> this[object line]
     {
         get => _itemAutocompletes.TryGetValue(line, out var comp) ? comp : null!;
@@ -160,9 +162,26 @@
     {
         try
         {
-            vendors = await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors") ?? new();
-            items = await Http.GetFromJsonAsync<List<ItemDto>>("api/Items") ?? new();
-            purchaseRequests = await ProcurementService.GetPurchaseRequestsAsync() ?? new();
+            var vendorsTask = Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors");
+            var itemsTask = Http.GetFromJsonAsync<List<ItemDto>>("api/Items");
+            var purchaseRequestsTask = ProcurementService.GetPurchaseRequestsAsync();
+            var settingsTask = Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings");
+
+            await Task.WhenAll(vendorsTask, itemsTask, purchaseRequestsTask, settingsTask);
+
+            vendors = await vendorsTask ?? new();
+            items = await itemsTask ?? new();
+            purchaseRequests = await purchaseRequestsTask ?? new();
+
+            var settingsResult = await settingsTask;
+            if (settingsResult != null)
+            {
+                var defaultCurrencySetting = settingsResult.FirstOrDefault(s => s.Key == "DefaultCurrency")?.Value;
+                if (!string.IsNullOrEmpty(defaultCurrencySetting))
+                {
+                    currencySymbol = defaultCurrencySetting == "LYD" ? "د.ل" : (defaultCurrencySetting == "SAR" ? "ر.س." : defaultCurrencySetting);
+                }
+            }
         }
         catch (Exception ex)
         {
@@ -207,7 +226,19 @@
     private Task<IEnumerable<ItemDto>> SearchItems(string value, CancellationToken token)
     {
         if (string.IsNullOrEmpty(value)) return Task.FromResult(items.AsEnumerable());
-        return Task.FromResult(items.Where(i => i.ItemCode.Contains(value, StringComparison.OrdinalIgnoreCase) || i.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+        
+        var searchParts = value.Split('*', StringSplitOptions.RemoveEmptyEntries)
+            .Select(p => p.Trim())
+            .Where(p => !string.IsNullOrEmpty(p))
+            .ToList();
+            
+        if (!searchParts.Any()) return Task.FromResult(items.AsEnumerable());
+        
+        var filtered = items.Where(i => searchParts.All(part => 
+            i.ItemCode.Contains(part, StringComparison.OrdinalIgnoreCase) || 
+            i.NameAr.Contains(part, StringComparison.OrdinalIgnoreCase)));
+            
+        return Task.FromResult(filtered);
     }
 
     private Task<IEnumerable<PurchaseRequestDto>> SearchPurchaseRequests(string value, CancellationToken token)

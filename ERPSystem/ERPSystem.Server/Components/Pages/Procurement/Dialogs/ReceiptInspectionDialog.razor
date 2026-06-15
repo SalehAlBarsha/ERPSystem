@@ -221,7 +221,19 @@
     private Task<IEnumerable<ItemDto>> SearchItems(string value, CancellationToken token)
     {
         if (string.IsNullOrEmpty(value)) return Task.FromResult(items.AsEnumerable());
-        return Task.FromResult(items.Where(i => i.ItemCode.Contains(value, StringComparison.OrdinalIgnoreCase) || i.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+        
+        var searchParts = value.Split('*', StringSplitOptions.RemoveEmptyEntries)
+            .Select(p => p.Trim())
+            .Where(p => !string.IsNullOrEmpty(p))
+            .ToList();
+            
+        if (!searchParts.Any()) return Task.FromResult(items.AsEnumerable());
+        
+        var filtered = items.Where(i => searchParts.All(part => 
+            i.ItemCode.Contains(part, StringComparison.OrdinalIgnoreCase) || 
+            i.NameAr.Contains(part, StringComparison.OrdinalIgnoreCase)));
+            
+        return Task.FromResult(filtered);
     }
 
     private Task<IEnumerable<GoodsReceiptDto>> SearchGoodsReceipts(string value, CancellationToken token)

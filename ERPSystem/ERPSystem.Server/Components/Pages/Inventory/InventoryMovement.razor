@@ -10,6 +10,7 @@
 @using ERPSystem.Application.Inventory.Items.DTOs
 @using ERPSystem.Application.Inventory.Warehouses.DTOs
 @using ERPSystem.Domain.Inventory.Enums
+@using ERPSystem.Domain.System.Entities
 @using ERPSystem.Application.Common.Models
 @using System.Net.Http.Json
 @inject HttpClient Http
@@ -189,7 +190,7 @@ else
                         <MudTh>الصنف</MudTh>
                         <MudTh>الكمية</MudTh>
                         <MudTh>التتبع</MudTh>
-                        @if (isIncomingMovement) { <MudTh>تكلفة الوحدة</MudTh> }
+                        @if (isIncomingMovement) { <MudTh>تكلفة الوحدة (@currencySymbol)</MudTh> }
                         <MudTh>ملاحظات</MudTh>
                         <MudTh></MudTh>
                     </HeaderContent>
@@ -328,15 +329,35 @@ else
         public List<InventoryMovementLineInput> Lines { get; set; } = new();
     }
 
+    private string currencySymbol = "د.أ";
+
     protected override async Task OnInitializedAsync()
     {
         Nav.LocationChanged += OnLocationChanged;
         try
         {
-            warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses") ?? new();
-            vendors = await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors") ?? new();
-            customers = await Http.GetFromJsonAsync<List<CustomerDto>>("api/Customers") ?? new();
-            costCenters = await Http.GetFromJsonAsync<List<ERPSystem.Application.Accounting.CostCenters.CostCenterDto>>("api/CostCenters") ?? new();
+            var warehousesTask = Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses");
+            var vendorsTask = Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors");
+            var customersTask = Http.GetFromJsonAsync<List<CustomerDto>>("api/Customers");
+            var costCentersTask = Http.GetFromJsonAsync<List<ERPSystem.Application.Accounting.CostCenters.CostCenterDto>>("api/CostCenters");
+            var settingsTask = Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings");
+
+            await Task.WhenAll(warehousesTask, vendorsTask, customersTask, costCentersTask, settingsTask);
+
+            warehouses = await warehousesTask ?? new();
+            vendors = await vendorsTask ?? new();
+            customers = await customersTask ?? new();
+            costCenters = await costCentersTask ?? new();
+
+            var settingsResult = await settingsTask;
+            if (settingsResult != null)
+            {
+                var defaultCurrencySetting = settingsResult.FirstOrDefault(s => s.Key == "DefaultCurrency")?.Value;
+                if (!string.IsNullOrEmpty(defaultCurrencySetting))
+                {
+                    currencySymbol = defaultCurrencySetting == "LYD" ? "د.ل" : (defaultCurrencySetting == "SAR" ? "ر.س." : defaultCurrencySetting);
+                }
+            }
         }
         catch { }
     }

@@ -4,5 +4,6 @@ public enum SalesInvoiceType
 {
     Standard,           // فاتورة مبيعات قياسية
     CreditSale,         // بيع آجل
-    InstallmentSale     // بيع بالتقسيط
+    InstallmentSale,    // بيع بالتقسيط
+    Return              // مرتجع مبيعات تجاري
 }

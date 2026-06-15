@@ -34,6 +34,7 @@ public class GetBranchesQueryHandler : IRequestHandler<GetBranchesQuery, List<Br
         foreach (var b in branches)
         {
             var costCenterName = b.CostCenterId.HasValue ? await _context.CostCenters.Where(cc => cc.Id == b.CostCenterId).Select(cc => cc.NameAr).FirstOrDefaultAsync(cancellationToken) : null;
+            var defaultWarehouseName = b.DefaultWarehouseId.HasValue ? await _context.Warehouses.Where(w => w.Id == b.DefaultWarehouseId).Select(w => w.NameAr).FirstOrDefaultAsync(cancellationToken) : null;
             var revAccName = await _context.Accounts.Where(a => a.Id == b.RevenueAccountId).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken);
             var cogsAccName = await _context.Accounts.Where(a => a.Id == b.CostOfGoodsAccountId).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken);
             var invAccName = await _context.Accounts.Where(a => a.Id == b.InventoryAccountId).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken);
@@ -50,6 +51,8 @@ public class GetBranchesQueryHandler : IRequestHandler<GetBranchesQuery, List<Br
                 IsActive = b.IsActive,
                 CostCenterId = b.CostCenterId,
                 CostCenterName = costCenterName,
+                DefaultWarehouseId = b.DefaultWarehouseId,
+                DefaultWarehouseName = defaultWarehouseName,
                 RevenueAccountId = b.RevenueAccountId,
                 RevenueAccountName = revAccName ?? string.Empty,
                 CostOfGoodsAccountId = b.CostOfGoodsAccountId,
@@ -85,6 +88,7 @@ public class GetBranchByIdQueryHandler : IRequestHandler<GetBranchByIdQuery, Bra
         if (b == null) return null;
 
         var costCenterName = b.CostCenterId.HasValue ? await _context.CostCenters.Where(cc => cc.Id == b.CostCenterId).Select(cc => cc.NameAr).FirstOrDefaultAsync(cancellationToken) : null;
+        var defaultWarehouseName = b.DefaultWarehouseId.HasValue ? await _context.Warehouses.Where(w => w.Id == b.DefaultWarehouseId).Select(w => w.NameAr).FirstOrDefaultAsync(cancellationToken) : null;
         var revAccName = await _context.Accounts.Where(a => a.Id == b.RevenueAccountId).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken);
         var cogsAccName = await _context.Accounts.Where(a => a.Id == b.CostOfGoodsAccountId).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken);
         var invAccName = await _context.Accounts.Where(a => a.Id == b.InventoryAccountId).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken);
@@ -101,6 +105,8 @@ public class GetBranchByIdQueryHandler : IRequestHandler<GetBranchByIdQuery, Bra
             IsActive = b.IsActive,
             CostCenterId = b.CostCenterId,
             CostCenterName = costCenterName,
+            DefaultWarehouseId = b.DefaultWarehouseId,
+            DefaultWarehouseName = defaultWarehouseName,
             RevenueAccountId = b.RevenueAccountId,
             RevenueAccountName = revAccName ?? string.Empty,
             CostOfGoodsAccountId = b.CostOfGoodsAccountId,

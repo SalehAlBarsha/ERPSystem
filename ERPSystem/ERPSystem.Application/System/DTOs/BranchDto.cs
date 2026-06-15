@@ -11,6 +11,9 @@ public class BranchDto
     public int? CostCenterId { get; set; }
     public string? CostCenterName { get; set; }
 
+    public int? DefaultWarehouseId { get; set; }
+    public string? DefaultWarehouseName { get; set; }
+
     public int RevenueAccountId { get; set; }
     public string RevenueAccountName { get; set; } = string.Empty;
 

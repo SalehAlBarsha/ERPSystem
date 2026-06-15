@@ -1,0 +1,594 @@
+@page "/pos/quick-purchase"
+@using ERPSystem.Application.Procurement.Commands
+@using ERPSystem.Domain.Inventory.Enums
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+@inject NavigationManager Navigation
+
+<style>
+    .erp-main {
+        overflow: hidden !important;
+        padding: 4px 6px !important;
+    }
+    .compact-table-input .mud-input-outlined-border {
+        border-radius: 4px !important;
+    }
+    .compact-table-input .mud-input {
+        font-size: 0.75rem !important;
+        height: 28px !important;
+    }
+    .compact-table-input input {
+        padding: 2px 4px !important;
+        font-size: 0.75rem !important;
+    }
+    .hover-elevate:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+    }
+</style>
+
+<div class="d-flex flex-column" style="height: 100%; max-height: 100%; overflow: hidden; font-family: 'Cairo', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 2px; direction: rtl; text-align: right;">
+    
+    <!-- Top Header & Buttons -->
+    <div class="d-flex align-center justify-between mb-2 px-2" style="height: 35px; min-height: 35px;">
+        <MudText Typo="Typo.h5" Class="font-weight-bold" Color="Color.Primary" Style="font-size: 1.25rem;">
+            المشتريات السريعة المتقدمة بفروع نقاط البيع
+        </MudText>
+        <MudButton Variant="Variant.Outlined" Color="Color.Default" StartIcon="@Icons.Material.Filled.Dashboard" OnClick="BackToDashboard" Size="Size.Small">لوحة التحكم</MudButton>
+    </div>
+
+    @if (loading)
+    {
+        <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-4" />
+    }
+    else
+    {
+        <!-- Split-Screen Container -->
+        <div class="d-flex gap-3 flex-grow-1 overflow-hidden ma-0" style="height: calc(100% - 40px); direction: rtl;">
+            
+            <!-- Column 1: Purchases Cart & Details (flex-grow-1 width, on the right) -->
+            <div class="d-flex flex-column flex-grow-1" style="height: 100%; overflow: hidden;">
+                <MudPaper Elevation="3" Class="pa-3 flex-grow-1 d-flex flex-column" Style="border-radius: 12px; height: 100%; overflow: hidden; border-top: 4px solid var(--mud-palette-success); background-color: #ffffff;">
+                    
+                    <!-- Scrollable Settings & Cart Section -->
+                    <div class="overflow-y-auto pr-1 flex-grow-1 mb-2" style="max-height: calc(100% - 140px); overflow-y: auto;">
+                        
+                        <MudText Typo="Typo.subtitle2" Class="font-weight-bold mb-1" Color="Color.Success">معلومات الشراء والفرع</MudText>
+                        <MudGrid Spacing="1" Class="mb-3">
+                            <MudItem xs="12" sm="6">
+                                <MudSelect T="int" @bind-Value="command.VendorId" Label="المورد" Variant="Variant.Outlined" Margin="Margin.Dense" Required="true" Dense="true">
+                                    @foreach (var v in vendors)
+                                    {
+                                        <MudSelectItem T="int" Value="@v.Id">@v.NameAr</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            </MudItem>
+                            <MudItem xs="12" sm="6">
+                                <MudSelect T="int" @bind-Value="command.BranchId" Label="الفرع المستلم" Variant="Variant.Outlined" Margin="Margin.Dense" Required="true" Dense="true">
+                                    @foreach (var b in branches)
+                                    {
+                                        <MudSelectItem T="int" Value="@b.Id">@b.NameAr</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            </MudItem>
+                            <MudItem xs="12" sm="6">
+                                <MudSelect T="int" @bind-Value="command.WarehouseId" Label="مستودع الاستلام" Variant="Variant.Outlined" Margin="Margin.Dense" Required="true" Dense="true">
+                                    @foreach (var w in warehouses)
+                                    {
+                                        <MudSelectItem T="int" Value="@w.Id">@w.NameAr</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            </MudItem>
+                            <MudItem xs="12" sm="6">
+                                <MudDatePicker @bind-Date="purchaseDate" Label="تاريخ الشراء" Variant="Variant.Outlined" Margin="Margin.Dense" Required="true" />
+                            </MudItem>
+                        </MudGrid>
+
+                        <!-- Compact Items Table -->
+                        <div style="border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; background-color: #f8fafc;">
+                            <MudTable Items="command.Lines" Dense="true" Hover="true" Elevation="0" Style="background-color: transparent;">
+                                <HeaderContent>
+                                    <MudTh Style="font-size: 0.75rem; padding: 4px 6px;">البند والصنف</MudTh>
+                                    <MudTh Style="font-size: 0.75rem; padding: 4px 6px; width: 80px; text-align: right;">الكمية</MudTh>
+                                    <MudTh Style="font-size: 0.75rem; padding: 4px 6px; width: 110px; text-align: right;">السعر</MudTh>
+                                    <MudTh Style="font-size: 0.75rem; padding: 4px 6px; width: 110px; text-align: right;">الإجمالي</MudTh>
+                                    <MudTh Style="font-size: 0.75rem; padding: 4px 6px; width: 50px; text-align: center;"></MudTh>
+                                </HeaderContent>
+                                <RowTemplate Context="line">
+                                    <MudTd Style="padding: 4px 6px; font-size: 0.8rem;">
+                                        <div class="d-flex flex-column text-truncate" style="max-width: 100%;">
+                                            <div class="d-flex align-center gap-1 text-truncate" style="white-space: nowrap;">
+                                                <span class="font-weight-bold text-truncate">@getItemName(line.ItemId)</span>
+                                                <span style="font-size: 0.75rem; color: #64748b;">(@getItemCode(line.ItemId))</span>
+                                            </div>
+                                            
+                                            @if (itemBatchTracking.GetValueOrDefault(line.ItemId, false))
+                                            {
+                                                <div class="d-flex gap-1 mt-1 pa-1 rounded border" style="background-color: #ffffff; border-color: #cbd5e1; font-size: 0.75rem;">
+                                                    <MudTextField @bind-Value="line.BatchNumber" Placeholder="رقم التشغيلة/الدفعة" Margin="Margin.None" Dense="true" Style="font-size: 0.72rem;" Class="compact-table-input" Required="true" />
+                                                    <MudDatePicker @bind-Date="line.ExpiryDate" Placeholder="تاريخ الصلاحية" Margin="Margin.None" Dense="true" Style="font-size: 0.72rem;" Class="compact-table-input" Required="true" />
+                                                </div>
+                                            }
+
+                                            @if (itemSerialTracking.GetValueOrDefault(line.ItemId, false))
+                                            {
+                                                <div class="mt-1 border pa-2 rounded" style="background-color: #ffffff; border-color: #cbd5e1;">
+                                                    <div class="d-flex align-center justify-between mb-1">
+                                                        <span style="font-size: 0.72rem; color: var(--mud-palette-warning-darker); font-weight: bold;">أرقام تسلسلية مطلوبة: @((int)line.Quantity)</span>
+                                                    </div>
+                                                    <MudTextField T="string" 
+                                                                  Value="GetTempSerial(line.ItemId)"
+                                                                  ValueChanged="@((val) => SetTempSerial(line.ItemId, val))"
+                                                                  Placeholder="مسح أو إدخال السيريال وضغط Enter..." 
+                                                                  Margin="Margin.None" 
+                                                                  Dense="true" 
+                                                                  Style="font-size: 0.72rem;"
+                                                                  OnKeyDown="@((e) => OnSerialInputKeyDown(e, line))"
+                                                                  Class="compact-table-input" />
+                                                    <div class="d-flex flex-wrap gap-1 mt-1">
+                                                        @foreach (var sn in line.SerialNumbers)
+                                                        {
+                                                            <MudChip T="string" Size="Size.Small" Color="Color.Secondary" OnClose="@(() => RemoveSerial(line, sn))" Closeable="true" Style="font-size: 0.7rem; height: 20px;">@sn</MudChip>
+                                                        }
+                                                    </div>
+                                                </div>
+                                            }
+                                        </div>
+                                    </MudTd>
+                                    <MudTd Style="padding: 4px 6px; width: 80px;">
+                                        <MudNumericField T="decimal" Value="line.Quantity" ValueChanged="@((val) => { line.Quantity = val; CalculateTotals(); })" Min="0.001m" Format="N2" Dense="true" Margin="Margin.None" Style="text-align: right; font-size: 0.8rem;" Disabled="@(itemSerialTracking.GetValueOrDefault(line.ItemId, false))" HideSpinButtons="true" Class="compact-table-input" />
+                                    </MudTd>
+                                    <MudTd Style="padding: 4px 6px; width: 110px;">
+                                        <MudNumericField T="decimal" Value="line.UnitPrice" ValueChanged="@((val) => { line.UnitPrice = val; CalculateTotals(); })" Min="0m" Format="N2" Dense="true" Margin="Margin.None" Style="text-align: right; font-size: 0.8rem;" HideSpinButtons="true" Class="compact-table-input" />
+                                    </MudTd>
+                                    <MudTd Style="padding: 4px 6px; width: 110px; text-align: right; font-weight: bold; font-size: 0.8rem; color: var(--mud-palette-success);">
+                                        @((line.Quantity * line.UnitPrice).ToString("N2"))
+                                    </MudTd>
+                                    <MudTd Style="padding: 4px 6px; width: 50px; text-align: center;">
+                                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Class="pa-0" OnClick="@(() => { command.Lines.Remove(line); CalculateTotals(); })" />
+                                    </MudTd>
+                                </RowTemplate>
+                                <NoRecordsContent>
+                                    <MudText Align="Align.Center" Class="pa-3 text-secondary" Style="font-size: 0.8rem;">السلة فارغة. اختر أصنافاً من كتالوج المشتريات على اليسار.</MudText>
+                                </NoRecordsContent>
+                            </MudTable>
+                        </div>
+                    </div>
+
+                    <!-- Footer Checkout Summary (Sticky Bottom) -->
+                    <div class="pt-2 mt-auto border-t" style="border-top: 1px solid #e2e8f0; background-color: #ffffff;">
+                        <div class="d-flex justify-between mb-1" style="font-size: 0.8rem; color: #475569;">
+                            <span>المجموع المالي: @SubTotal.ToString("N2") @currencySymbol</span>
+                            <span>الضريبة (15%): @TaxAmount.ToString("N2") @currencySymbol</span>
+                        </div>
+
+                        <div class="d-flex justify-between align-center mb-2">
+                            <div class="d-flex flex-column">
+                                <span style="font-size: 0.75rem; color: #64748b;">إجمالي تكلفة المشتريات</span>
+                                <MudText Typo="Typo.h5" Color="Color.Success" Class="font-weight-bold">@TotalAmount.ToString("N2") @currencySymbol</MudText>
+                            </div>
+                        </div>
+
+                        <div class="d-flex gap-2">
+                            <MudSelect T="string" Value="@command.PaymentMethod" ValueChanged="OnPaymentMethodChanged" Label="طريقة الدفع" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 150px; font-size: 0.8rem;" Dense="true">
+                                <MudSelectItem Value="@("Cash")">نقدي صندوق</MudSelectItem>
+                                <MudSelectItem Value="@("Bank")">تحويل/شيك</MudSelectItem>
+                                <MudSelectItem Value="@("Credit")">آجل موردين</MudSelectItem>
+                            </MudSelect>
+                            @if (command.PaymentMethod != "Credit")
+                            {
+                                <MudNumericField T="decimal" @bind-Value="command.PaidAmount" Label="المدفوع" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Format="N2" Style="max-width: 120px; font-size: 0.8rem;" />
+                            }
+                            <MudTextField @bind-Value="command.Notes" Label="الملاحظات" Variant="Variant.Outlined" Margin="Margin.Dense" Style="font-size: 0.8rem;" />
+                            <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="SavePurchase" Size="Size.Medium" Class="px-6 font-weight-bold" StartIcon="@Icons.Material.Filled.Check" Disabled="@saving">
+                                @(saving ? "جاري الاعتماد..." : "تأكيد واعتماد الشراء")
+                            </MudButton>
+                        </div>
+                    </div>
+                </MudPaper>
+            </div>
+
+            <!-- Column 2: Product Catalog (fixed 520px width, on the left) -->
+            <div class="d-flex flex-column" style="width: 520px; min-width: 520px; max-width: 520px; height: 100%; overflow: hidden;">
+                <MudPaper Elevation="3" Class="pa-3 flex-grow-1 d-flex flex-column" Style="border-radius: 12px; height: 100%; overflow: hidden; background-color: #ffffff;">
+                    
+                    <!-- Search Controls -->
+                    <div class="d-flex gap-2 mb-2 align-center flex-wrap">
+                        <MudTextField T="string" Value="searchTerm" ValueChanged="OnSearchTextChanged" Placeholder="ابحث بالاسم أو الرمز (متقطع باستخدام *)..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" Class="flex-grow-1" Style="background-color: #f8fafc;" />
+                        <MudTextField @bind-Value="barcodeInput" Placeholder="امسح الباركود واضغط Enter..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.QrCodeScanner" Variant="Variant.Outlined" Margin="Margin.Dense" OnKeyDown="OnBarcodeKeyDown" Class="max-width-180" Style="background-color: #f8fafc;" />
+                    </div>
+
+                    <!-- Items & Categories Grid Container -->
+                    <div class="flex-grow-1 overflow-y-auto pa-1" style="max-height: 100%;">
+                        <MudGrid Spacing="2" Class="ma-0">
+                            @if (catalogView == "Categories")
+                            {
+                                <!-- Clickable Category Folder Cards -->
+                                <MudItem xs="6" sm="4" Class="pa-1">
+                                    <MudCard Elevation="2" Class="hover-elevate cursor-pointer h-100 d-flex flex-column justify-center align-center pa-3" Style="border-radius: 8px; border: 1px solid #e2e8f0; transition: all 0.2s; min-height: 110px; background-color: #f0fdf4;" @onclick='() => SelectCategoryAndShowItems("الكل")'>
+                                        <MudIcon Icon="@Icons.Material.Filled.Category" Color="Color.Success" Size="Size.Medium" Class="mb-1" />
+                                        <MudText Typo="Typo.body2" Class="font-weight-bold text-center">الكل</MudText>
+                                        <MudText Typo="Typo.caption" Color="Color.Secondary">@itemsList.Count صنف</MudText>
+                                    </MudCard>
+                                </MudItem>
+                                @foreach (var cat in categories)
+                                {
+                                    <MudItem xs="6" sm="4" Class="pa-1">
+                                        <MudCard Elevation="2" Class="hover-elevate cursor-pointer h-100 d-flex flex-column justify-center align-center pa-3" Style="border-radius: 8px; border: 1px solid #e2e8f0; transition: all 0.2s; min-height: 110px; background-color: #faf5ff;" @onclick="() => SelectCategoryAndShowItems(cat)">
+                                            <MudIcon Icon="@Icons.Material.Filled.Folder" Color="Color.Primary" Size="Size.Medium" Class="mb-1" />
+                                            <MudText Typo="Typo.body2" Class="font-weight-bold text-center text-truncate" Style="max-width: 100%;">@cat</MudText>
+                                            <MudText Typo="Typo.caption" Color="Color.Secondary">@(itemsList.Count(i => i.CategoryName == cat)) صنف</MudText>
+                                        </MudCard>
+                                    </MudItem>
+                                }
+                            }
+                            else
+                            {
+                                <!-- Back Button and Current Category Name Header -->
+                                <MudItem xs="12" Class="d-flex align-center justify-between mb-1 pa-1">
+                                    <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Filled.ArrowForward" OnClick="BackToCategories" Size="Size.Small">الرجوع للتصنيفات</MudButton>
+                                    <MudText Typo="Typo.subtitle2" Class="font-weight-bold text-primary">@selectedCategory</MudText>
+                                </MudItem>
+
+                                @foreach (var item in GetFilteredItems())
+                                {
+                                    <MudItem xs="6" sm="4" Class="pa-1">
+                                        <MudCard Elevation="2" Class="hover-elevate cursor-pointer h-100 d-flex flex-column justify-between pa-2" Style="border-radius: 8px; border: 1px solid #e2e8f0; transition: all 0.2s; min-height: 130px;" @onclick="() => AddItemToCart(item)">
+                                            <div>
+                                                <div class="d-flex justify-between align-center mb-1">
+                                                    <MudText Typo="Typo.caption" Color="Color.Secondary" Style="font-size: 0.7rem; font-family: monospace;">@item.ItemCode</MudText>
+                                                    @if (item.IsSerialTracked)
+                                                    {
+                                                        <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Text" Class="ma-0 px-1 font-weight-bold" Style="font-size: 0.65rem; height: 16px;">سيريال</MudChip>
+                                                    }
+                                                    @if (item.IsBatchTracked)
+                                                    {
+                                                        <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Text" Class="ma-0 px-1 font-weight-bold" Style="font-size: 0.65rem; height: 16px;">تشغيلة</MudChip>
+                                                    }
+                                                </div>
+                                                <MudText Typo="Typo.body2" Class="font-weight-bold mb-1" Style="overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.2; height: 34px;">@item.NameAr</MudText>
+                                            </div>
+                                            <div class="d-flex justify-between align-center mt-2 pt-1" style="border-top: 1px dashed #f1f5f9;">
+                                                <MudText Typo="Typo.body2" Color="Color.Success" Class="font-weight-bold">@item.CurrentCost.ToString("N2") @currencySymbol</MudText>
+                                                <MudIcon Icon="@Icons.Material.Filled.Add" Color="Color.Success" Size="Size.Small" />
+                                            </div>
+                                        </MudCard>
+                                    </MudItem>
+                                }
+                                @if (!GetFilteredItems().Any())
+                                {
+                                    <MudItem xs="12">
+                                        <div class="d-flex flex-column align-center justify-center pa-8 text-secondary text-center">
+                                            <MudIcon Icon="@Icons.Material.Filled.Inventory" Size="Size.Large" Class="mb-2" />
+                                            <MudText Typo="Typo.body1">لا توجد أصناف مطابقة للبحث والتصفية.</MudText>
+                                        </div>
+                                    </MudItem>
+                                }
+                            }
+                        </MudGrid>
+                    </div>
+                </MudPaper>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private bool loading = true;
+    private bool saving = false;
+    private string currencySymbol = "د.ل";
+    private CreateQuickPurchaseCommand command = new();
+    private DateTime? purchaseDate = DateTime.Today;
+
+    private List<VendorDto> vendors = new();
+    private List<BranchDto> branches = new();
+    private List<WarehouseDto> warehouses = new();
+    private List<ItemDto> itemsList = new();
+
+    private Dictionary<int, bool> itemSerialTracking = new();
+    private Dictionary<int, bool> itemBatchTracking = new();
+
+    // Catalog state variables
+    private List<string> categories = new();
+    private string selectedCategory = "الكل";
+    private string searchTerm = "";
+    private string barcodeInput = "";
+    private string catalogView = "Categories"; // "Categories" or "Items"
+
+    private decimal SubTotal => command.Lines.Sum(l => l.Quantity * l.UnitPrice);
+    private decimal TaxAmount => SubTotal * 0.15m;
+    private decimal TotalAmount => SubTotal + TaxAmount;
+
+    private class VendorDto { public int Id { get; set; } public string NameAr { get; set; } = ""; }
+    private class BranchDto { public int Id { get; set; } public string NameAr { get; set; } = ""; }
+    private class WarehouseDto { public int Id { get; set; } public string NameAr { get; set; } = ""; }
+    private class ItemDto { public int Id { get; set; } public string NameAr { get; set; } = ""; public string ItemCode { get; set; } = ""; public decimal CurrentCost { get; set; } public bool IsSerialTracked { get; set; } public bool IsBatchTracked { get; set; } public string? CategoryName { get; set; } }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            vendors = await Http.GetFromJsonAsync<List<VendorDto>>("api/accounting/vendors") ?? new();
+            branches = await Http.GetFromJsonAsync<List<BranchDto>>("api/branches") ?? new();
+            warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/warehouses") ?? new();
+            itemsList = await Http.GetFromJsonAsync<List<ItemDto>>("api/items") ?? new();
+
+            // Populate Category lists
+            categories = itemsList.Select(i => i.CategoryName).Distinct().Where(c => !string.IsNullOrEmpty(c)).ToList()!;
+
+            // Register item serial/batch tracking status in dictionary
+            foreach (var it in itemsList)
+            {
+                itemSerialTracking[it.Id] = it.IsSerialTracked;
+                itemBatchTracking[it.Id] = it.IsBatchTracked;
+            }
+
+            if (vendors.Any()) command.VendorId = vendors.First().Id;
+            if (branches.Any()) command.BranchId = branches.First().Id;
+            if (warehouses.Any()) command.WarehouseId = warehouses.First().Id;
+            
+            command.PaymentMethod = "Cash";
+            CalculateTotals();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في تهيئة الصفحة: {ex.Message}", Severity.Error);
+        }
+        loading = false;
+    }
+
+    private string getItemName(int itemId)
+    {
+        return itemsList.FirstOrDefault(i => i.Id == itemId)?.NameAr ?? $"صنف رقم {itemId}";
+    }
+
+    private string getItemCode(int itemId)
+    {
+        return itemsList.FirstOrDefault(i => i.Id == itemId)?.ItemCode ?? "";
+    }
+
+    private IEnumerable<ItemDto> GetFilteredItems()
+    {
+        var query = itemsList.AsEnumerable();
+        if (selectedCategory == "نتائج البحث")
+        {
+            if (!string.IsNullOrWhiteSpace(searchTerm))
+            {
+                var searchParts = searchTerm.Split('*', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(p => p.Trim())
+                    .Where(p => !string.IsNullOrEmpty(p))
+                    .ToList();
+
+                if (searchParts.Any())
+                {
+                    query = query.Where(i => searchParts.All(part =>
+                        i.NameAr.Contains(part, StringComparison.OrdinalIgnoreCase) || 
+                        i.ItemCode.Contains(part, StringComparison.OrdinalIgnoreCase)
+                    ));
+                }
+            }
+        }
+        else if (selectedCategory != "الكل")
+        {
+            query = query.Where(i => i.CategoryName == selectedCategory);
+        }
+        return query;
+    }
+
+    private void OnSearchTextChanged(string text)
+    {
+        searchTerm = text;
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            catalogView = "Items";
+            selectedCategory = "نتائج البحث";
+        }
+        else
+        {
+            catalogView = "Categories";
+            selectedCategory = "الكل";
+        }
+    }
+
+    private void SelectCategoryAndShowItems(string category)
+    {
+        selectedCategory = category;
+        catalogView = "Items";
+    }
+
+    private void BackToCategories()
+    {
+        catalogView = "Categories";
+        selectedCategory = "الكل";
+        searchTerm = "";
+    }
+
+    private async Task OnBarcodeKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await HandleBarcodeEnter();
+        }
+    }
+
+    private async Task HandleBarcodeEnter()
+    {
+        if (string.IsNullOrWhiteSpace(barcodeInput)) return;
+        
+        var matchedItem = itemsList.FirstOrDefault(i => i.ItemCode.Equals(barcodeInput.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (matchedItem != null)
+        {
+            AddItemToCart(matchedItem);
+            Snackbar.Add($"تم إضافة: {matchedItem.NameAr}", Severity.Success);
+        }
+        else
+        {
+            Snackbar.Add($"الصنف ذو الرمز {barcodeInput} غير موجود.", Severity.Warning);
+        }
+        barcodeInput = "";
+    }
+
+    private void AddItemToCart(ItemDto item)
+    {
+        var existing = command.Lines.FirstOrDefault(l => l.ItemId == item.Id);
+        if (existing != null)
+        {
+            if (itemSerialTracking[item.Id])
+            {
+                Snackbar.Add("تم إضافة هذا الصنف مسبقاً. يرجى مسح الأرقام التسلسلية لإضافة المزيد.", Severity.Warning);
+            }
+            else
+            {
+                existing.Quantity += 1;
+                CalculateTotals();
+            }
+            return;
+        }
+
+        var line = new QuickPurchaseLineInput
+        {
+            ItemId = item.Id,
+            Quantity = 1,
+            UnitPrice = item.CurrentCost,
+            TaxPercentage = 15
+        };
+        command.Lines.Add(line);
+
+        CalculateTotals();
+    }
+
+    private Dictionary<int, string> tempSerials = new();
+    
+    private string GetTempSerial(int itemId) => tempSerials.GetValueOrDefault(itemId, "");
+    private void SetTempSerial(int itemId, string val) => tempSerials[itemId] = val;
+
+    private void OnSerialInputKeyDown(KeyboardEventArgs e, QuickPurchaseLineInput line)
+    {
+        if (e.Key == "Enter")
+        {
+            var val = GetTempSerial(line.ItemId);
+            if (!string.IsNullOrWhiteSpace(val))
+            {
+                AddSerial(line, val);
+                SetTempSerial(line.ItemId, "");
+            }
+        }
+    }
+
+    private void AddSerial(QuickPurchaseLineInput line, string serial)
+    {
+        if (!string.IsNullOrWhiteSpace(serial))
+        {
+            var clean = serial.Trim();
+            if (line.SerialNumbers.Contains(clean))
+            {
+                Snackbar.Add("هذا الرقم التسلسلي مضاف بالفعل لهذه السلعة.", Severity.Warning);
+                return;
+            }
+            line.SerialNumbers.Add(clean);
+            line.Quantity = line.SerialNumbers.Count;
+            CalculateTotals();
+        }
+    }
+
+    private void RemoveSerial(QuickPurchaseLineInput line, string serial)
+    {
+        line.SerialNumbers.Remove(serial);
+        line.Quantity = Math.Max(1, line.SerialNumbers.Count); // default quantity is at least 1, or serial numbers count
+        CalculateTotals();
+    }
+
+    private void OnPaymentMethodChanged(string method)
+    {
+        command.PaymentMethod = method;
+        CalculateTotals();
+    }
+
+    private void CalculateTotals()
+    {
+        if (command.PaymentMethod != "Credit")
+        {
+            command.PaidAmount = TotalAmount;
+        }
+        else
+        {
+            command.PaidAmount = 0m;
+        }
+    }
+
+    private async Task SavePurchase()
+    {
+        if (command.VendorId <= 0)
+        {
+            Snackbar.Add("يرجى اختيار المورد.", Severity.Warning);
+            return;
+        }
+        if (!command.Lines.Any())
+        {
+            Snackbar.Add("السلة فارغة، يرجى إضافة أصناف من الكتالوج أولاً.", Severity.Warning);
+            return;
+        }
+
+        // Validate serials and batches
+        foreach (var l in command.Lines)
+        {
+            if (itemSerialTracking.GetValueOrDefault(l.ItemId, false))
+            {
+                if (l.SerialNumbers.Count == 0)
+                {
+                    Snackbar.Add($"يجب إدخال رقم تسلسلي واحد على الأقل للصنف المتتبع بالسيريال: {getItemName(l.ItemId)}.", Severity.Warning);
+                    return;
+                }
+                if (l.SerialNumbers.Count != (int)l.Quantity)
+                {
+                    Snackbar.Add($"يجب إدخال الأرقام التسلسلية بمقدار الكمية المحددة للصنف {getItemName(l.ItemId)}.", Severity.Warning);
+                    return;
+                }
+            }
+            if (itemBatchTracking.GetValueOrDefault(l.ItemId, false))
+            {
+                if (string.IsNullOrWhiteSpace(l.BatchNumber))
+                {
+                    Snackbar.Add($"يجب إدخال رقم الدفعة للصنف {getItemName(l.ItemId)}.", Severity.Warning);
+                    return;
+                }
+                if (!l.ExpiryDate.HasValue)
+                {
+                    Snackbar.Add($"يجب إدخال تاريخ انتهاء الصلاحية للصنف {getItemName(l.ItemId)}.", Severity.Warning);
+                    return;
+                }
+            }
+        }
+
+        saving = true;
+        command.PurchaseDate = purchaseDate ?? DateTime.Today;
+        CalculateTotals();
+
+        try
+        {
+            var response = await Http.PostAsJsonAsync("api/procurement/quick-purchases", command);
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم تسجيل واعتماد المشتريات السريعة بنجاح وتأثير المخزون والحسابات.", Severity.Success);
+                Navigation.NavigateTo("/pos");
+            }
+            else
+            {
+                var errContent = await response.Content.ReadAsStringAsync();
+                Snackbar.Add($"فشل الاعتماد: {errContent}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
+        saving = false;
+    }
+
+    private void BackToDashboard()
+    {
+        Navigation.NavigateTo("/pos");
+    }
+}

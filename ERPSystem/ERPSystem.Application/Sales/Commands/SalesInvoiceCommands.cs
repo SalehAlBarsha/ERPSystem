@@ -43,6 +43,7 @@ public class CreateSalesInvoiceCommand : IRequest<int>
     public int? SourceQuoteId { get; set; }
     public string? Notes { get; set; }
     public List<SalesInvoiceLineInput> Lines { get; set; } = new();
+    public int? ModifiedFromInvoiceId { get; set; }
     
     // Installments Settings if type is Installment
     public int InstallmentMonths { get; set; } = 12;
@@ -86,6 +87,7 @@ public class CreateSalesInvoiceCommandHandler : IRequestHandler<CreateSalesInvoi
             GuarantorPinSignature = request.GuarantorPinSignature,
             CustomerSignature = request.CustomerSignature,
             SourceQuoteId = request.SourceQuoteId,
+            ModifiedFromInvoiceId = request.ModifiedFromInvoiceId,
             Notes = request.Notes,
             CreatedAt = DateTime.UtcNow
         };
@@ -236,6 +238,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
         // 1. Process Inventory Issue & Serial updates
         var movementLines = new List<InventoryMovementLine>();
         int lineOrder = 1;
+        var isReturn = invoice.InvoiceType == SalesInvoiceType.Return;
 
         foreach (var line in invoice.Lines)
         {
@@ -251,25 +254,32 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                     if (balance == null)
                     {
                         var allowNegative = invSettings.GetValueOrDefault("AllowNegativeInventory") == "true";
-                        if (!allowNegative)
+                        if (!allowNegative && !isReturn)
                             throw new Exception($"رصيد الصنف {item.NameAr} غير متوفر في هذا المستودع.");
 
                         balance = new ItemWarehouseBalance
                         {
                             ItemId = line.ItemId.Value,
                             WarehouseId = invoice.WarehouseId,
-                            Quantity = -line.Quantity,
+                            Quantity = isReturn ? line.Quantity : -line.Quantity,
                             AverageCost = item.CurrentCost
                         };
                         _context.ItemWarehouseBalances.Add(balance);
                     }
                     else
                     {
-                        var allowNegative = invSettings.GetValueOrDefault("AllowNegativeInventory") == "true";
-                        if (!allowNegative && balance.Quantity < line.Quantity)
-                            throw new Exception($"رصيد الصنف {item.NameAr} غير كافٍ. المتوفر: {balance.Quantity}، المطلوب: {line.Quantity}.");
+                        if (isReturn)
+                        {
+                            balance.Quantity += line.Quantity;
+                        }
+                        else
+                        {
+                            var allowNegative = invSettings.GetValueOrDefault("AllowNegativeInventory") == "true";
+                            if (!allowNegative && balance.Quantity < line.Quantity)
+                                throw new Exception($"رصيد الصنف {item.NameAr} غير كافٍ. المتوفر: {balance.Quantity}، المطلوب: {line.Quantity}.");
 
-                        balance.Quantity -= line.Quantity;
+                            balance.Quantity -= line.Quantity;
+                        }
                     }
 
                     // Handle Serials
@@ -279,17 +289,26 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                         if (line.ItemSerialId.HasValue)
                         {
                             var serial = line.ItemSerial!;
-                            if (serial.Status != ItemSerialStatus.Available || serial.WarehouseId != invoice.WarehouseId)
-                                throw new Exception($"الرقم التسلسلي {serial.SerialNumber} غير متوفر في هذا المستودع.");
+                            if (isReturn)
+                            {
+                                serial.Status = ItemSerialStatus.Available;
+                                serial.WarehouseId = invoice.WarehouseId;
+                                serial.LastSalesInvoiceId = invoice.Id;
+                            }
+                            else
+                            {
+                                if (serial.Status != ItemSerialStatus.Available || serial.WarehouseId != invoice.WarehouseId)
+                                    throw new Exception($"الرقم التسلسلي {serial.SerialNumber} غير متوفر في هذا المستودع.");
 
-                            serial.Status = ItemSerialStatus.Issued;
-                            serial.WarehouseId = null;
-                            serial.LastSalesInvoiceId = invoice.Id;
+                                serial.Status = ItemSerialStatus.Issued;
+                                serial.WarehouseId = null;
+                                serial.LastSalesInvoiceId = invoice.Id;
+                            }
                             serialLinks.Add(new InventoryMovementLineSerial { ItemSerial = serial });
                         }
-                        else
+                        else if (!isReturn)
                         {
-                            // Fetch automatically
+                            // Fetch automatically (outgoing only)
                             int reqQty = (int)line.Quantity;
                             var serials = await _context.ItemSerials
                                 .Where(s => s.ItemId == line.ItemId.Value && s.Status == ItemSerialStatus.Available && s.WarehouseId == invoice.WarehouseId)
@@ -309,7 +328,28 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                         }
                     }
 
-                    var cost = balance.AverageCost > 0 ? balance.AverageCost : item.CurrentCost;
+                    decimal cost;
+                    if (isReturn && invoice.ModifiedFromInvoiceId.HasValue)
+                    {
+                        var originalLine = await _context.SalesInvoices
+                            .Where(i => i.Id == invoice.ModifiedFromInvoiceId.Value)
+                            .SelectMany(i => i.Lines)
+                            .FirstOrDefaultAsync(l => l.ItemId == line.ItemId.Value && l.ItemSerialId == line.ItemSerialId, cancellationToken);
+                        
+                        if (originalLine == null)
+                        {
+                            originalLine = await _context.SalesInvoices
+                                .Where(i => i.Id == invoice.ModifiedFromInvoiceId.Value)
+                                .SelectMany(i => i.Lines)
+                                .FirstOrDefaultAsync(l => l.ItemId == line.ItemId.Value, cancellationToken);
+                        }
+                        
+                        cost = originalLine?.CostPrice ?? item.CurrentCost;
+                    }
+                    else
+                    {
+                        cost = balance.AverageCost > 0 ? balance.AverageCost : item.CurrentCost;
+                    }
                     line.CostPrice = cost;
 
                     movementLines.Add(new InventoryMovementLine
@@ -329,17 +369,17 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
             }
         }
 
-        // Write Inventory Movement (GI)
+        // Write Inventory Movement (GI or SR)
         if (movementLines.Any())
         {
             var movementCount = await _context.InventoryMovements.CountAsync(cancellationToken);
             var movement = new InventoryMovement
             {
-                MovementNumber = $"SLGI-{invoice.InvoiceNumber}",
-                MovementType = MovementType.GoodsIssue,
+                MovementNumber = isReturn ? $"SLSR-{invoice.InvoiceNumber}" : $"SLGI-{invoice.InvoiceNumber}",
+                MovementType = isReturn ? MovementType.SalesReturn : MovementType.GoodsIssue,
                 Status = MovementStatus.Posted,
                 MovementDate = invoice.InvoiceDate,
-                Description = $"صرف مخزني لمبيعات تجارية - فاتورة رقم {invoice.InvoiceNumber}",
+                Description = isReturn ? $"إذن مرتجع مبيعات تجارية - فاتورة رقم {invoice.InvoiceNumber}" : $"صرف مخزني لمبيعات تجارية - فاتورة رقم {invoice.InvoiceNumber}",
                 Reference = invoice.InvoiceNumber,
                 WarehouseId = invoice.WarehouseId,
                 CreatedAt = DateTime.UtcNow,
@@ -368,7 +408,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
         {
             EntryNumber = jeNumber,
             EntryDate = invoice.InvoiceDate,
-            Description = $"قيد مبيعات الفاتورة رقم {invoice.InvoiceNumber} للعميل {invoice.Customer.NameAr}",
+            Description = isReturn ? $"قيد مرتجع مبيعات الفاتورة رقم {invoice.InvoiceNumber} للعميل {invoice.Customer.NameAr}" : $"قيد مبيعات الفاتورة رقم {invoice.InvoiceNumber} للعميل {invoice.Customer.NameAr}",
             Reference = invoice.InvoiceNumber,
             Status = JournalEntryStatus.Draft, // حفظ في حالة مسودة
             FiscalPeriodId = fiscalPeriod.Id,
@@ -379,7 +419,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
 
         int jeLineOrder = 1;
 
-        // Debit: Customer Account
+        // Debit/Credit Customer Account
         var customerAccountId = invoice.Customer.AccountId;
         if (customerAccountId == null || customerAccountId == 0)
         {
@@ -389,20 +429,20 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
             else throw new Exception("حساب ذمم العملاء الافتراضي غير محدد في النظام.");
         }
 
-        // Recognition Entry: Debit Client -> Credit Revenue & Tax
+        // Recognition Entry: Debit Client (Credit Client for return)
         journalEntry.Lines.Add(new JournalEntryLine
         {
             AccountId = (int)customerAccountId,
-            DebitAmount = invoice.TotalAmount,
-            CreditAmount = 0m,
-            BaseDebitAmount = invoice.TotalAmount,
-            BaseCreditAmount = 0m,
-            Description = $"إثبات مبيعات الفاتورة {invoice.InvoiceNumber}",
+            DebitAmount = isReturn ? 0m : invoice.TotalAmount,
+            CreditAmount = isReturn ? invoice.TotalAmount : 0m,
+            BaseDebitAmount = isReturn ? 0m : invoice.TotalAmount,
+            BaseCreditAmount = isReturn ? invoice.TotalAmount : 0m,
+            Description = isReturn ? $"إثبات مرتجع الفاتورة {invoice.InvoiceNumber}" : $"إثبات مبيعات الفاتورة {invoice.InvoiceNumber}",
             CostCenterId = costCenterId,
             LineOrder = jeLineOrder++
         });
 
-        // Credit Revenue & Tax lines (line by line routing)
+        // Credit Revenue & Tax lines (line by line routing) - reversed for Return
         decimal totalGoodsCost = 0m;
         foreach (var line in invoice.Lines)
         {
@@ -411,36 +451,36 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
 
             var lineNetPrice = (line.Quantity * line.UnitPrice) - line.DiscountAmount;
             
-            // Credit Revenue
+            // Credit Revenue (Debit for return)
             journalEntry.Lines.Add(new JournalEntryLine
             {
                 AccountId = route.RevenueAccountId,
-                DebitAmount = 0m,
-                CreditAmount = lineNetPrice,
-                BaseDebitAmount = 0m,
-                BaseCreditAmount = lineNetPrice,
-                Description = $"إيراد بيع {line.Item?.NameAr ?? line.FreeTextDescription} - فاتورة {invoice.InvoiceNumber}",
+                DebitAmount = isReturn ? lineNetPrice : 0m,
+                CreditAmount = isReturn ? 0m : lineNetPrice,
+                BaseDebitAmount = isReturn ? lineNetPrice : 0m,
+                BaseCreditAmount = isReturn ? 0m : lineNetPrice,
+                Description = isReturn ? $"مرتجع بيع {line.Item?.NameAr ?? line.FreeTextDescription} - فاتورة {invoice.InvoiceNumber}" : $"إيراد بيع {line.Item?.NameAr ?? line.FreeTextDescription} - فاتورة {invoice.InvoiceNumber}",
                 CostCenterId = costCenterId,
                 LineOrder = jeLineOrder++
             });
 
-            // Credit Tax (VAT)
+            // Credit Tax (VAT) (Debit for return)
             if (line.TaxAmount > 0)
             {
                 journalEntry.Lines.Add(new JournalEntryLine
                 {
                     AccountId = route.TaxAccountId,
-                    DebitAmount = 0m,
-                    CreditAmount = line.TaxAmount,
-                    BaseDebitAmount = 0m,
-                    BaseCreditAmount = line.TaxAmount,
-                    Description = $"ضريبة مبيعات {line.Item?.NameAr ?? line.FreeTextDescription} - فاتورة {invoice.InvoiceNumber}",
+                    DebitAmount = isReturn ? line.TaxAmount : 0m,
+                    CreditAmount = isReturn ? 0m : line.TaxAmount,
+                    BaseDebitAmount = isReturn ? line.TaxAmount : 0m,
+                    BaseCreditAmount = isReturn ? 0m : line.TaxAmount,
+                    Description = isReturn ? $"مرتجع ضريبة مبيعات {line.Item?.NameAr ?? line.FreeTextDescription} - فاتورة {invoice.InvoiceNumber}" : $"ضريبة مبيعات {line.Item?.NameAr ?? line.FreeTextDescription} - فاتورة {invoice.InvoiceNumber}",
                     CostCenterId = costCenterId,
                     LineOrder = jeLineOrder++
                 });
             }
 
-            // Goods Issue (COGS vs Inventory)
+            // Goods Issue (COGS vs Inventory) - reversed for Return
             if (line.LineType == InvoiceLineType.Item && line.Item!.TrackInventory)
             {
                 var lineCost = line.CostPrice * line.Quantity;
@@ -448,28 +488,28 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
 
                 if (lineCost > 0)
                 {
-                    // Debit COGS
+                    // Debit COGS (Credit COGS for return)
                     journalEntry.Lines.Add(new JournalEntryLine
                     {
                         AccountId = route.CostOfGoodsAccountId,
-                        DebitAmount = lineCost,
-                        CreditAmount = 0m,
-                        BaseDebitAmount = lineCost,
-                        BaseCreditAmount = 0m,
-                        Description = $"تكلفة مبيعات {line.Item.NameAr} - فاتورة {invoice.InvoiceNumber}",
+                        DebitAmount = isReturn ? 0m : lineCost,
+                        CreditAmount = isReturn ? lineCost : 0m,
+                        BaseDebitAmount = isReturn ? 0m : lineCost,
+                        BaseCreditAmount = isReturn ? lineCost : 0m,
+                        Description = isReturn ? $"عكس تكلفة مبيعات {line.Item.NameAr} - فاتورة {invoice.InvoiceNumber}" : $"تكلفة مبيعات {line.Item.NameAr} - فاتورة {invoice.InvoiceNumber}",
                         CostCenterId = costCenterId,
                         LineOrder = jeLineOrder++
                     });
 
-                    // Credit Inventory
+                    // Credit Inventory (Debit Inventory for return)
                     journalEntry.Lines.Add(new JournalEntryLine
                     {
                         AccountId = route.InventoryAccountId,
-                        DebitAmount = 0m,
-                        CreditAmount = lineCost,
-                        BaseDebitAmount = 0m,
-                        BaseCreditAmount = lineCost,
-                        Description = $"صرف مخزني مبيعات {line.Item.NameAr} - فاتورة {invoice.InvoiceNumber}",
+                        DebitAmount = isReturn ? lineCost : 0m,
+                        CreditAmount = isReturn ? 0m : lineCost,
+                        BaseDebitAmount = isReturn ? lineCost : 0m,
+                        BaseCreditAmount = isReturn ? 0m : lineCost,
+                        Description = isReturn ? $"إرجاع مخزني مبيعات {line.Item.NameAr} - فاتورة {invoice.InvoiceNumber}" : $"صرف مخزني مبيعات {line.Item.NameAr} - فاتورة {invoice.InvoiceNumber}",
                         CostCenterId = costCenterId,
                         LineOrder = jeLineOrder++
                     });
@@ -477,10 +517,10 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
             }
         }
 
-        // Payment Entry if PaidAmount > 0
+        // Payment Entry if PaidAmount > 0 (Reversed for return)
         if (invoice.PaidAmount > 0)
         {
-            // Debit Safe or Bank
+            // Safe or Bank Account
             int paymentAccountId = 0;
             var cashMethod = await _context.PaymentMethods
                 .FirstOrDefaultAsync(m => m.Type == PaymentMethodType.Cash && m.IsActive, cancellationToken);
@@ -509,28 +549,28 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                 else throw new Exception("حساب الخزينة الافتراضي غير محدد.");
             }
 
-            // Debit Cash/Safe
+            // Debit Cash/Safe (Credit for return)
             journalEntry.Lines.Add(new JournalEntryLine
             {
                 AccountId = paymentAccountId,
-                DebitAmount = invoice.PaidAmount,
-                CreditAmount = 0m,
-                BaseDebitAmount = invoice.PaidAmount,
-                BaseCreditAmount = 0m,
-                Description = $"سداد نقدي عند البيع - فاتورة {invoice.InvoiceNumber}",
+                DebitAmount = isReturn ? 0m : invoice.PaidAmount,
+                CreditAmount = isReturn ? invoice.PaidAmount : 0m,
+                BaseDebitAmount = isReturn ? 0m : invoice.PaidAmount,
+                BaseCreditAmount = isReturn ? invoice.PaidAmount : 0m,
+                Description = isReturn ? $"رد نقدية للعميل عند المرتجع - فاتورة {invoice.InvoiceNumber}" : $"سداد نقدي عند البيع - فاتورة {invoice.InvoiceNumber}",
                 CostCenterId = costCenterId,
                 LineOrder = jeLineOrder++
             });
 
-            // Credit Client
+            // Credit Client (Debit for return)
             journalEntry.Lines.Add(new JournalEntryLine
             {
                 AccountId = (int)customerAccountId,
-                DebitAmount = 0m,
-                CreditAmount = invoice.PaidAmount,
-                BaseDebitAmount = 0m,
-                BaseCreditAmount = invoice.PaidAmount,
-                Description = $"سداد نقدي عند البيع - فاتورة {invoice.InvoiceNumber}",
+                DebitAmount = isReturn ? invoice.PaidAmount : 0m,
+                CreditAmount = isReturn ? 0m : invoice.PaidAmount,
+                BaseDebitAmount = isReturn ? invoice.PaidAmount : 0m,
+                BaseCreditAmount = isReturn ? 0m : invoice.PaidAmount,
+                Description = isReturn ? $"رد نقدية للعميل عند المرتجع - فاتورة {invoice.InvoiceNumber}" : $"سداد نقدي عند البيع - فاتورة {invoice.InvoiceNumber}",
                 CostCenterId = costCenterId,
                 LineOrder = jeLineOrder++
             });
@@ -541,20 +581,27 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
         {
             CustomerId = invoice.CustomerId,
             TransactionDate = invoice.InvoiceDate,
-            TransactionType = "Invoice",
+            TransactionType = isReturn ? "Return" : "Invoice",
             ReferenceNumber = invoice.InvoiceNumber,
             ReferenceId = invoice.Id,
-            Debit = invoice.TotalAmount,
-            Credit = invoice.PaidAmount,
-            RunningBalance = invoice.Customer.Balance + invoice.RemainingAmount,
-            Notes = $"فاتورة مبيعات {invoice.InvoiceNumber}",
+            Debit = isReturn ? invoice.PaidAmount : invoice.TotalAmount,
+            Credit = isReturn ? invoice.TotalAmount : invoice.PaidAmount,
+            RunningBalance = isReturn ? invoice.Customer.Balance - invoice.RemainingAmount : invoice.Customer.Balance + invoice.RemainingAmount,
+            Notes = isReturn ? $"مرتجع مبيعات تجارية {invoice.InvoiceNumber}" : $"فاتورة مبيعات {invoice.InvoiceNumber}",
             CreatedAt = DateTime.UtcNow
         });
 
         // 3. Save draft entry & Update status
         _context.JournalEntries.Add(journalEntry);
         invoice.JournalEntry = journalEntry;
-        invoice.Customer.Balance += invoice.RemainingAmount;
+        if (isReturn)
+        {
+            invoice.Customer.Balance -= invoice.RemainingAmount;
+        }
+        else
+        {
+            invoice.Customer.Balance += invoice.RemainingAmount;
+        }
         invoice.Status = SalesInvoiceStatus.Approved;
         invoice.UpdatedAt = DateTime.UtcNow;
 
@@ -797,3 +844,87 @@ public class CancelSalesInvoiceCommandHandler : IRequestHandler<CancelSalesInvoi
         return true;
     }
 }
+
+// 4. Update Sales Invoice Command (For Draft editing)
+public class UpdateSalesInvoiceCommand : IRequest<bool>
+{
+    public int Id { get; set; }
+    public int CustomerId { get; set; }
+    public int BranchId { get; set; }
+    public int WarehouseId { get; set; }
+    public DateTime InvoiceDate { get; set; }
+    public decimal DiscountAmount { get; set; }
+    public decimal PaidAmount { get; set; }
+    public string? Notes { get; set; }
+    public List<SalesInvoiceLineInput> Lines { get; set; } = new();
+}
+
+public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoiceCommand, bool>
+{
+    private readonly IERPDbContext _context;
+    public UpdateSalesInvoiceCommandHandler(IERPDbContext context) => _context = context;
+
+    public async Task<bool> Handle(UpdateSalesInvoiceCommand request, CancellationToken cancellationToken)
+    {
+        var invoice = await _context.SalesInvoices
+            .Include(i => i.Lines)
+            .FirstOrDefaultAsync(i => i.Id == request.Id, cancellationToken)
+            ?? throw new Exception("المستند غير موجود.");
+
+        if (invoice.Status != SalesInvoiceStatus.Draft)
+            throw new Exception("لا يمكن تعديل المستند لأنه ليس في حالة مسودة.");
+
+        invoice.InvoiceDate = request.InvoiceDate;
+        invoice.CustomerId = request.CustomerId;
+        invoice.BranchId = request.BranchId;
+        invoice.WarehouseId = request.WarehouseId;
+        invoice.Notes = request.Notes;
+
+        // Clear existing lines
+        _context.SalesInvoiceLines.RemoveRange(invoice.Lines);
+        invoice.Lines.Clear();
+
+        decimal subTotal = 0;
+        int orderIndex = 1;
+        foreach (var input in request.Lines)
+        {
+            var lineTotal = input.Quantity * input.UnitPrice;
+            var lineDiscount = lineTotal * (input.DiscountPercentage / 100);
+            var finalLineTotal = lineTotal - lineDiscount;
+
+            subTotal += lineTotal;
+
+            invoice.Lines.Add(new SalesInvoiceLine
+            {
+                LineType = input.LineType,
+                ItemId = input.ItemId,
+                ItemSerialId = input.ItemSerialId,
+                FreeTextDescription = input.FreeTextDescription,
+                Quantity = input.Quantity,
+                UnitPrice = input.UnitPrice,
+                DiscountPercentage = input.DiscountPercentage,
+                DiscountAmount = lineDiscount,
+                TaxPercentage = 15,
+                TaxAmount = finalLineTotal * 0.15m,
+                LineTotal = finalLineTotal + (finalLineTotal * 0.15m),
+                LineOrder = orderIndex++
+            });
+        }
+
+        invoice.SubTotal = subTotal;
+        invoice.DiscountAmount = request.DiscountAmount;
+        invoice.DiscountPercentage = subTotal > 0 ? (request.DiscountAmount / subTotal) * 100 : 0;
+        
+        var netTotal = subTotal - request.DiscountAmount;
+        invoice.TaxAmount = netTotal * 0.15m;
+        invoice.TotalAmount = netTotal + invoice.TaxAmount;
+        invoice.PaidAmount = request.PaidAmount;
+        invoice.RemainingAmount = invoice.TotalAmount - request.PaidAmount;
+
+        invoice.UpdatedAt = DateTime.UtcNow;
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+}
+

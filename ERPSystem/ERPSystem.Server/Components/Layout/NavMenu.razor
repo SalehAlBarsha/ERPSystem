@@ -279,6 +279,12 @@ else if (CurrentModule == "sales")
             <span>شاشة البيع (POS)</span>
         </a>
     </AuthorizeView>
+    <AuthorizeView Policy="GoodsReceipts.Create">
+        <a href="/pos/quick-purchase" class="erp-nav-item @IsActive("/pos/quick-purchase")">
+            <MudIcon Icon="@Icons.Material.Filled.LocalShipping" class="nav-icon" Size="Size.Small" />
+            <span>المشتريات السريعة</span>
+        </a>
+    </AuthorizeView>
     <AuthorizeView Policy="PosSession.View">
         <a href="/pos/sessions" class="erp-nav-item @IsActive("/pos/sessions")">
             <MudIcon Icon="@Icons.Material.Filled.QueryStats" class="nav-icon" Size="Size.Small" />
@@ -310,6 +316,12 @@ else if (CurrentModule == "sales")
         <a href="/sales/invoices" class="erp-nav-item @IsActive("/sales/invoices", true)">
             <MudIcon Icon="@Icons.Material.Filled.Description" class="nav-icon" Size="Size.Small" />
             <span>فواتير المبيعات</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="SalesInvoices.View">
+        <a href="/sales/returns" class="erp-nav-item @IsActive("/sales/returns")">
+            <MudIcon Icon="@Icons.Material.Filled.AssignmentReturn" class="nav-icon" Size="Size.Small" />
+            <span>مرتجع المبيعات</span>
         </a>
     </AuthorizeView>
     <AuthorizeView Policy="SalesQuotes.Create">

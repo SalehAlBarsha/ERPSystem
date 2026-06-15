@@ -4984,6 +4984,9 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Property<int?>("CustomerReceivableAccountId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("DefaultWarehouseId")
+                        .HasColumnType("int");
+
                     b.Property<int?>("DiscountAccountId")
                         .HasColumnType("int");
 
@@ -5024,6 +5027,8 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.HasIndex("CostOfGoodsAccountId");
 
                     b.HasIndex("CustomerReceivableAccountId");
+
+                    b.HasIndex("DefaultWarehouseId");
 
                     b.HasIndex("DiscountAccountId");
 
@@ -6804,6 +6809,10 @@ namespace ERPSystem.Infrastructure.Migrations
                         .HasForeignKey("CustomerReceivableAccountId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("ERPSystem.Domain.Inventory.Entities.Warehouse", "DefaultWarehouse")
+                        .WithMany()
+                        .HasForeignKey("DefaultWarehouseId");
+
                     b.HasOne("ERPSystem.Domain.Accounting.Entities.Account", "DiscountAccount")
                         .WithMany()
                         .HasForeignKey("DiscountAccountId")
@@ -6831,6 +6840,8 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Navigation("CostOfGoodsAccount");
 
                     b.Navigation("CustomerReceivableAccount");
+
+                    b.Navigation("DefaultWarehouse");
 
                     b.Navigation("DiscountAccount");
 

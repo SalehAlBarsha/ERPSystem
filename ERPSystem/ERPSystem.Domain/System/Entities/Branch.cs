@@ -1,5 +1,6 @@
 using ERPSystem.Domain.Common;
 using ERPSystem.Domain.Accounting.Entities;
+using ERPSystem.Domain.Inventory.Entities;
 using System.Collections.Generic;
 
 namespace ERPSystem.Domain.System.Entities;
@@ -14,6 +15,10 @@ public class Branch : AuditableEntity
     // مركز التكلفة التابع للفرع
     public int? CostCenterId { get; set; }
     public CostCenter? CostCenter { get; set; }
+
+    // المستودع الافتراضي للفرع
+    public int? DefaultWarehouseId { get; set; }
+    public Warehouse? DefaultWarehouse { get; set; }
 
     // التوجيهات المحاسبية الافتراضية للفرع
     public int RevenueAccountId { get; set; }          // حساب إيرادات المبيعات

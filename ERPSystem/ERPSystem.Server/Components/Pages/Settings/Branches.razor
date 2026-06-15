@@ -36,6 +36,7 @@
                 <MudTh>اسم الفرع (عربي)</MudTh>
                 <MudTh>الاسم الإنجليزي</MudTh>
                 <MudTh>مركز التكلفة</MudTh>
+                <MudTh>المستودع الافتراضي</MudTh>
                 <MudTh>حساب الإيرادات</MudTh>
                 <MudTh>حساب التكلفة</MudTh>
                 <MudTh>حساب المخزون</MudTh>
@@ -47,6 +48,7 @@
                 <MudTd DataLabel="اسم الفرع">@context.NameAr</MudTd>
                 <MudTd DataLabel="الاسم الإنجليزي">@context.NameEn</MudTd>
                 <MudTd DataLabel="مركز التكلفة">@(context.CostCenterName ?? "غير مرتبط")</MudTd>
+                <MudTd DataLabel="المستودع الافتراضي">@(context.DefaultWarehouseName ?? "غير مرتبط")</MudTd>
                 <MudTd DataLabel="حساب الإيرادات">@context.RevenueAccountName</MudTd>
                 <MudTd DataLabel="حساب التكلفة">@context.CostOfGoodsAccountName</MudTd>
                 <MudTd DataLabel="حساب المخزون">@context.InventoryAccountName</MudTd>
@@ -110,6 +112,20 @@
                                  SearchFunc="@SearchCostCenters"
                                  ToStringFunc="@(cc => cc == null ? string.Empty : $"{cc.Code} - {cc.NameAr}")"
                                  Label="مركز التكلفة التابع للفرع"
+                                 Variant="Variant.Outlined"
+                                 ResetValueOnEmptyText="true"
+                                 CoerceText="true"
+                                 CoerceValue="true" />
+            </MudItem>
+
+            <!-- المستودع الافتراضي للفرع -->
+            <MudItem xs="12" md="6">
+                <MudAutocomplete T="WarehouseDto"
+                                 Value="@(warehouses.FirstOrDefault(w => w.Id == formModel.DefaultWarehouseId))"
+                                 ValueChanged="@(w => formModel.DefaultWarehouseId = w?.Id)"
+                                 SearchFunc="@SearchWarehouses"
+                                 ToStringFunc="@(w => w == null ? string.Empty : w.NameAr)"
+                                 Label="المستودع الافتراضي للفرع"
                                  Variant="Variant.Outlined"
                                  ResetValueOnEmptyText="true"
                                  CoerceText="true"
@@ -227,6 +243,7 @@
     private List<BranchDto> branches = new();
     private List<AccountDto> accounts = new();
     private List<CostCenterDto> costCenters = new();
+    private List<WarehouseDto> warehouses = new();
 
     private bool isDialogOpen = false;
     private bool isEditing = false;
@@ -241,6 +258,7 @@
         public string? NameEn { get; set; }
         public bool IsActive { get; set; } = true;
         public int? CostCenterId { get; set; }
+        public int? DefaultWarehouseId { get; set; }
         public int RevenueAccountId { get; set; }
         public int CostOfGoodsAccountId { get; set; }
         public int InventoryAccountId { get; set; }
@@ -266,6 +284,9 @@
 
             var ccResult = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters");
             if (ccResult != null) costCenters = ccResult;
+
+            var warehousesResult = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/warehouses");
+            if (warehousesResult != null) warehouses = warehousesResult;
         }
         catch (Exception ex)
         {
@@ -296,8 +317,25 @@
 
         return Task.FromResult(costCenters.Where(cc =>
             cc.IsActive &&
-            (cc.Code.Contains(value, StringComparison.OrdinalIgnoreCase) ||
-             cc.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase))));
+             (cc.Code.Contains(value, StringComparison.OrdinalIgnoreCase) ||
+              cc.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase))));
+    }
+
+    private Task<IEnumerable<WarehouseDto>> SearchWarehouses(string value, CancellationToken token)
+    {
+        if (string.IsNullOrEmpty(value))
+            return Task.FromResult(warehouses.Where(w => w.IsActive));
+
+        return Task.FromResult(warehouses.Where(w =>
+            w.IsActive &&
+            w.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private class WarehouseDto
+    {
+        public int Id { get; set; }
+        public string NameAr { get; set; } = string.Empty;
+        public bool IsActive { get; set; } = true;
     }
 
     private void OpenCreateDialog()
@@ -318,6 +356,7 @@
             NameEn = dto.NameEn,
             IsActive = dto.IsActive,
             CostCenterId = dto.CostCenterId,
+            DefaultWarehouseId = dto.DefaultWarehouseId,
             RevenueAccountId = dto.RevenueAccountId,
             CostOfGoodsAccountId = dto.CostOfGoodsAccountId,
             InventoryAccountId = dto.InventoryAccountId,
@@ -375,6 +414,7 @@
                     NameEn = formModel.NameEn,
                     IsActive = formModel.IsActive,
                     CostCenterId = formModel.CostCenterId,
+                    DefaultWarehouseId = formModel.DefaultWarehouseId,
                     RevenueAccountId = formModel.RevenueAccountId,
                     CostOfGoodsAccountId = formModel.CostOfGoodsAccountId,
                     InventoryAccountId = formModel.InventoryAccountId,
@@ -404,6 +444,7 @@
                     NameEn = formModel.NameEn,
                     IsActive = formModel.IsActive,
                     CostCenterId = formModel.CostCenterId,
+                    DefaultWarehouseId = formModel.DefaultWarehouseId,
                     RevenueAccountId = formModel.RevenueAccountId,
                     CostOfGoodsAccountId = formModel.CostOfGoodsAccountId,
                     InventoryAccountId = formModel.InventoryAccountId,

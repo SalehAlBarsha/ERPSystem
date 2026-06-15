@@ -45,6 +45,22 @@ public class SalesInvoicesController : ControllerBase
         }
     }
 
+    [HttpPut("{id}")]
+    [Authorize(Policy = "SalesInvoices.Create")]
+    public async Task<IActionResult> Update(int id, [FromBody] UpdateSalesInvoiceCommand command)
+    {
+        try
+        {
+            command.Id = id;
+            var success = await _mediator.Send(command);
+            return Ok(new { Success = success });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
+    }
+
     [HttpPost("{id}/post")]
     [Authorize(Policy = "SalesInvoices.Post")]
     public async Task<IActionResult> PostInvoice(int id)
