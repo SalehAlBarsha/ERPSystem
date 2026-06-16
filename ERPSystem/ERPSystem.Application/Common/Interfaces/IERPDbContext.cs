@@ -114,6 +114,7 @@ public interface IERPDbContext
     DbSet<ClearingTransaction> ClearingTransactions { get; }
     DbSet<TradeInTransaction> TradeInTransactions { get; }
     DbSet<UserBranch> UserBranches { get; }
+    DbSet<SalesInvoicePayment> SalesInvoicePayments { get; }
 
     
     // Procurement DbSets

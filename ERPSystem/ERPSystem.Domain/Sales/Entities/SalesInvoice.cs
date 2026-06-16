@@ -58,4 +58,5 @@ public class SalesInvoice : AuditableEntity
     // الربط مع الجداول التابعة
     public ICollection<SalesInvoiceLine> Lines { get; set; } = new List<SalesInvoiceLine>();
     public ICollection<InstallmentSchedule> Installments { get; set; } = new List<InstallmentSchedule>();
+    public ICollection<SalesInvoicePayment> Payments { get; set; } = new List<SalesInvoicePayment>();
 }

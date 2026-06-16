@@ -3,6 +3,7 @@
 @using ERPSystem.Application.Sales.Commands
 @using ERPSystem.Application.Sales.Queries
 @using ERPSystem.Application.Sales.DTOs
+@using ERPSystem.Application.POS.DTOs
 @using ERPSystem.Application.Common.Models
 @using ERPSystem.Domain.Sales.Enums
 @using ERPSystem.Domain.System.Entities
@@ -90,7 +91,7 @@
                                 <MudDatePicker @bind-Date="invoiceDate" Label="تاريخ الفاتورة" Variant="Variant.Outlined" Margin="Margin.Dense" Required="true" />
                             </MudItem>
                             <MudItem xs="12" sm="6">
-                                <MudSelect T="int?" @bind-Value="command.PriceListId" Label="قائمة الأسعار" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Dense="true">
+                                <MudSelect T="int?" Value="command.PriceListId" ValueChanged="OnPriceListChanged" Label="قائمة الأسعار" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Dense="true">
                                     @foreach (var p in priceLists)
                                     {
                                         <MudSelectItem T="int?" Value="@((int?)p.Id)">@p.NameAr</MudSelectItem>
@@ -107,9 +108,10 @@
                                 <HeaderContent>
                                     <MudTh Style="font-size: 0.75rem; padding: 4px 6px;">البند</MudTh>
                                     <MudTh Style="font-size: 0.75rem; padding: 4px 6px; width: 70px; min-width: 70px; max-width: 70px; text-align: right;">الكمية</MudTh>
-                                    <MudTh Style="font-size: 0.75rem; padding: 4px 6px; width: 95px; min-width: 95px; max-width: 95px; text-align: right;">السعر</MudTh>
+                                    <MudTh Style="font-size: 0.75rem; padding: 4px 6px; width: 85px; min-width: 85px; max-width: 85px; text-align: right;">التكلفة</MudTh>
+                                    <MudTh Style="font-size: 0.75rem; padding: 4px 6px; width: 85px; min-width: 85px; max-width: 85px; text-align: right;">السعر</MudTh>
                                     <MudTh Style="font-size: 0.75rem; padding: 4px 6px; width: 70px; min-width: 70px; max-width: 70px; text-align: right;">خصم%</MudTh>
-                                    <MudTh Style="font-size: 0.75rem; padding: 4px 6px; width: 95px; min-width: 95px; max-width: 95px; text-align: right;">الإجمالي</MudTh>
+                                    <MudTh Style="font-size: 0.75rem; padding: 4px 6px; width: 85px; min-width: 85px; max-width: 85px; text-align: right;">الإجمالي</MudTh>
                                     <MudTh Style="font-size: 0.75rem; padding: 4px 6px; width: 75px; min-width: 75px; max-width: 75px; text-align: center;"></MudTh>
                                 </HeaderContent>
                                 <RowTemplate Context="line">
@@ -141,7 +143,18 @@
                                     <MudTd Style="padding: 4px 6px; width: 70px; min-width: 70px; max-width: 70px;">
                                         <MudNumericField T="decimal" Value="line.Quantity" ValueChanged="@((val) => { line.Quantity = val; CalculateTotals(); })" Min="0.001m" Format="N2" Dense="true" Margin="Margin.None" Style="text-align: right; font-size: 0.8rem;" Disabled="@(line.ItemId.HasValue && IsItemSerialTracked(line.ItemId.Value))" HideSpinButtons="true" Class="compact-table-input" />
                                     </MudTd>
-                                    <MudTd Style="padding: 4px 6px; width: 95px; min-width: 95px; max-width: 95px;">
+                                    <MudTd Style="padding: 4px 6px; width: 85px; min-width: 85px; max-width: 85px; text-align: right; font-size: 0.8rem; color: #64748b;">
+                                        @if (line.LineType == InvoiceLineType.Item && line.ItemId.HasValue)
+                                        {
+                                            var item = items.FirstOrDefault(i => i.Id == line.ItemId.Value);
+                                            @((item?.CurrentCost ?? 0m).ToString("N2"))
+                                        }
+                                        else
+                                        {
+                                            <span>-</span>
+                                        }
+                                    </MudTd>
+                                    <MudTd Style="padding: 4px 6px; width: 85px; min-width: 85px; max-width: 85px;">
                                         <div class="d-flex align-center justify-end gap-1">
                                             @if (line.ItemId.HasValue && originalQuotePrices.ContainsKey(line.ItemId.Value) && line.UnitPrice != originalQuotePrices[line.ItemId.Value])
                                             {
@@ -153,7 +166,7 @@
                                     <MudTd Style="padding: 4px 6px; width: 70px; min-width: 70px; max-width: 70px;">
                                         <MudNumericField T="decimal" Value="line.DiscountPercentage" ValueChanged="@((val) => { line.DiscountPercentage = val; CalculateTotals(); })" Min="0m" Max="100m" Format="N1" Dense="true" Margin="Margin.None" Style="text-align: right; font-size: 0.8rem;" HideSpinButtons="true" Class="compact-table-input" />
                                     </MudTd>
-                                    <MudTd Style="padding: 4px 6px; width: 95px; min-width: 95px; max-width: 95px; text-align: right; font-weight: bold; font-size: 0.8rem; color: var(--mud-palette-primary);">
+                                    <MudTd Style="padding: 4px 6px; width: 85px; min-width: 85px; max-width: 85px; text-align: right; font-weight: bold; font-size: 0.8rem; color: var(--mud-palette-primary);">
                                         @(( (line.Quantity * line.UnitPrice) - ((line.Quantity * line.UnitPrice) * (line.DiscountPercentage / 100)) ).ToString("N2"))
                                     </MudTd>
                                     <MudTd Style="padding: 4px 6px; width: 75px; min-width: 75px; max-width: 75px; text-align: center;">
@@ -507,15 +520,53 @@
             else if (selectedPaymentMode == "Multi")
             {
                 <div class="d-flex flex-column gap-2">
-                    <MudText Typo="Typo.body2" Class="text-secondary font-weight-bold" Style="font-size: 0.75rem;">حدد تفاصيل تقسيم المبلغ المدفوع:</MudText>
-                    <div class="d-flex gap-2">
-                        <MudNumericField T="decimal" Value="multiCashAmount" ValueChanged="@((val) => { multiCashAmount = val; OnMultiAmountsChanged(); })" Label="المدفوع نقداً" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Style="text-align: right; font-size: 0.8rem;" />
-                        <MudNumericField T="decimal" Value="multiBankAmount" ValueChanged="@((val) => { multiBankAmount = val; OnMultiAmountsChanged(); })" Label="المدفوع شبكة/مصرف" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Style="text-align: right; font-size: 0.8rem;" />
+                    <div class="d-flex align-center justify-between">
+                        <MudText Typo="Typo.body2" Class="text-secondary font-weight-bold" Style="font-size: 0.78rem;">توزيع دفعات السداد:</MudText>
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddSplitPaymentRow">إضافة دفعة أخرى</MudButton>
                     </div>
+
+                    <div style="max-height: 200px; overflow-y: auto; padding: 2px;">
+                        @for (int index = 0; index < splitPayments.Count; index++)
+                        {
+                            var idx = index;
+                            var payment = splitPayments[idx];
+                            <div class="d-flex gap-2 align-center mb-2 pa-2 rounded border" style="background-color: #ffffff; border: 1px solid #e2e8f0;">
+                                <div style="flex: 2;">
+                                    <MudSelect T="int" Value="@payment.PaymentMethodId" ValueChanged="@((val) => { payment.PaymentMethodId = val; OnSplitPaymentsChanged(); })" Label="طريقة الدفع" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="font-size: 0.8rem;">
+                                        @foreach (var pm in filteredPaymentMethods)
+                                        {
+                                            <MudSelectItem T="int" Value="@pm.Id">@pm.NameAr</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                </div>
+                                <div style="flex: 2;">
+                                    <MudNumericField T="decimal" Value="@payment.Amount" ValueChanged="@((val) => { payment.Amount = val; OnSplitPaymentsChanged(); })" Label="المبلغ" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Style="text-align: right; font-size: 0.8rem;" />
+                                </div>
+                                <div style="flex: 3;">
+                                    <MudTextField @bind-Value="@payment.Reference" Label="الرقم المرجعي" Variant="Variant.Outlined" Margin="Margin.Dense" Style="font-size: 0.8rem;" />
+                                </div>
+                                <div>
+                                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => RemoveSplitPaymentRow(idx))" Disabled="@(splitPayments.Count <= 1)" />
+                                </div>
+                            </div>
+                        }
+                    </div>
+
                     <div class="d-flex justify-between align-center mt-2 pa-2 rounded border" style="background-color: #faf5ff; font-size: 0.75rem; border-right: 4px solid var(--mud-palette-primary);">
                         <span>إجمالي المدفوع: <b>@command.PaidAmount.ToString("N2") @currencySymbol</b></span>
                         <span class="@(command.PaidAmount == TotalAmount ? "text-success font-weight-bold" : "text-warning font-weight-bold")">
-                            @(command.PaidAmount == TotalAmount ? "تم تغطية كامل الفاتورة" : $"المتبقي كذمم: {(TotalAmount - command.PaidAmount).ToString("N2")} {currencySymbol}")
+                            @if (command.PaidAmount == TotalAmount)
+                            {
+                                <span>تم تغطية كامل الفاتورة</span>
+                            }
+                            else if (command.PaidAmount > TotalAmount)
+                            {
+                                <span class="text-danger">تنبيه: مجموع الدفعات أكبر من قيمة الفاتورة بـ @((command.PaidAmount - TotalAmount).ToString("N2")) @currencySymbol</span>
+                            }
+                            else
+                            {
+                                <span>المتبقي كآجل: @((TotalAmount - command.PaidAmount).ToString("N2")) @currencySymbol</span>
+                            }
                         </span>
                     </div>
                 </div>
@@ -615,6 +666,14 @@
     private string selectedPaymentMode = "Cash"; // "Cash", "Bank", "Check", "Credit", "Installment", "Multi"
     private decimal multiCashAmount = 0m;
     private decimal multiBankAmount = 0m;
+    private bool showOnlyAvailableItems = false;
+    private class SplitPaymentItem
+    {
+        public int PaymentMethodId { get; set; }
+        public decimal Amount { get; set; }
+        public string? Reference { get; set; }
+    }
+    private List<SplitPaymentItem> splitPayments = new();
 
     // Quick manual search
     private MudAutocomplete<ItemDto>? _autocompleteRef;
@@ -625,14 +684,20 @@
     private string currencySymbol = "د.أ";
 
     private class CustomerDto { public int Id { get; set; } public string NameAr { get; set; } = ""; public decimal CreditLimit { get; set; } public decimal Balance { get; set; } public int? LinkedVendorId { get; set; } public string? LinkedVendorName { get; set; } public decimal LinkedVendorBalance { get; set; } }
-    private class BranchDto { public int Id { get; set; } public string NameAr { get; set; } = ""; }
+    private class BranchDto { public int Id { get; set; } public string NameAr { get; set; } = ""; public int? DefaultWarehouseId { get; set; } }
     private class WarehouseDto { public int Id { get; set; } public string NameAr { get; set; } = ""; }
     private class PriceListDto { public int Id { get; set; } public string NameAr { get; set; } = ""; }
     private class EmployeeDto { public int Id { get; set; } public string FirstNameAr { get; set; } = ""; public string LastNameAr { get; set; } = ""; }
-    private class PaymentMethodDto { public int Id { get; set; } public string NameAr { get; set; } = ""; public decimal AdjustmentRate { get; set; } }
+    private class PaymentMethodDto { public int Id { get; set; } public string NameAr { get; set; } = ""; public decimal AdjustmentRate { get; set; } public string Code { get; set; } = ""; public string TypeName { get; set; } = ""; public bool RequiresReference { get; set; } }
     private class ItemDto { public int Id { get; set; } public string ItemCode { get; set; } = ""; public string NameAr { get; set; } = ""; public decimal CurrentCost { get; set; } public bool IsSerialTracked { get; set; } public string? CategoryName { get; set; } }
     private class ItemSerialDto { public int Id { get; set; } public string SerialNumber { get; set; } = ""; }
-    private class SalesSettingsDto { public int Id { get; set; } public int? DefaultSalesBranchId { get; set; } public int? DefaultSalesWarehouseId { get; set; } }
+    private class SalesSettingsDto { public int Id { get; set; } public int? DefaultSalesBranchId { get; set; } public int? DefaultSalesWarehouseId { get; set; } public bool ShowOnlyAvailableItems { get; set; } public decimal DefaultTaxRate { get; set; } }
+
+    private List<PosConfigDto> posConfigs = new();
+    private List<PaymentMethodDto> filteredPaymentMethods = new();
+    private Dictionary<int, decimal> priceListPrices = new();
+    private decimal taxRate = 15m;
+    private SalesSettingsDto? salesSettings;
 
     protected override async Task OnInitializedAsync()
     {
@@ -647,12 +712,12 @@
             var priceListsTask = Http.GetFromJsonAsync<List<PriceListDto>>("api/pricelists");
             var employeesTask = Http.GetFromJsonAsync<List<EmployeeDto>>("api/employees");
             var paymentMethodsTask = Http.GetFromJsonAsync<List<PaymentMethodDto>>("api/PaymentMethods");
-            var itemsTask = Http.GetFromJsonAsync<PagedResult<ItemDto>>("api/inventory/items?pageSize=200");
             var salesSettingsTask = Http.GetFromJsonAsync<SalesSettingsDto>("api/sales/settings");
+            var posConfigsTask = Http.GetFromJsonAsync<List<PosConfigDto>>("api/PosConfigs?onlyActive=true");
 
             await Task.WhenAll(
                 settingsTask, customersTask, branchesTask, warehousesTask,
-                priceListsTask, employeesTask, paymentMethodsTask, itemsTask, salesSettingsTask
+                priceListsTask, employeesTask, paymentMethodsTask, salesSettingsTask, posConfigsTask
             );
 
             var settingsResult = await settingsTask;
@@ -671,23 +736,13 @@
             priceLists = await priceListsTask ?? new();
             employees = await employeesTask ?? new();
             paymentMethods = await paymentMethodsTask ?? new();
+            posConfigs = await posConfigsTask ?? new();
             
-            var itemsPaged = await itemsTask;
-            items = itemsPaged?.Items ?? new();
-
-            // Populate Category lists
-            categories = items.Select(i => i.CategoryName).Distinct().Where(c => !string.IsNullOrEmpty(c)).ToList()!;
-
-            // Register item serial tracking status in dictionary
-            foreach (var it in items)
-            {
-                itemSerialTracking[it.Id] = it.IsSerialTracked;
-            }
-
             // Load Sales Settings for default Branch & Warehouse
-            var salesSettings = await salesSettingsTask;
+            salesSettings = await salesSettingsTask;
             if (salesSettings != null)
             {
+                showOnlyAvailableItems = salesSettings.ShowOnlyAvailableItems;
                 if (salesSettings.DefaultSalesWarehouseId.HasValue)
                 {
                     command.WarehouseId = salesSettings.DefaultSalesWarehouseId.Value;
@@ -695,6 +750,25 @@
                 if (salesSettings.DefaultSalesBranchId.HasValue)
                 {
                     command.BranchId = salesSettings.DefaultSalesBranchId.Value;
+                    var branch = branches.FirstOrDefault(b => b.Id == command.BranchId);
+                    if (branch != null && branch.DefaultWarehouseId.HasValue)
+                    {
+                        command.WarehouseId = branch.DefaultWarehouseId.Value;
+                    }
+                }
+            }
+
+            // Set up branch POS config settings if a branch is selected
+            if (command.BranchId > 0)
+            {
+                var branchConfig = posConfigs.FirstOrDefault(pc => pc.BranchId == command.BranchId);
+                if (branchConfig != null)
+                {
+                    taxRate = branchConfig.TaxRate <= 1m ? branchConfig.TaxRate * 100m : branchConfig.TaxRate;
+                    if (branchConfig.DefaultPriceListId > 0)
+                    {
+                        command.PriceListId = branchConfig.DefaultPriceListId;
+                    }
                 }
             }
 
@@ -758,15 +832,57 @@
                     }
                     else // Standard
                     {
-                        if (command.PaidAmount == TotalAmount)
+                        if (dto.Payments != null && dto.Payments.Count > 1)
                         {
-                            selectedPaymentMode = "Cash";
+                            selectedPaymentMode = "Multi";
+                            splitPayments = dto.Payments.Select(p => new SplitPaymentItem
+                            {
+                                PaymentMethodId = p.PaymentMethodId,
+                                Amount = p.Amount,
+                                Reference = p.Reference
+                            }).ToList();
+                        }
+                        else if (dto.Payments != null && dto.Payments.Count == 1)
+                        {
+                            var singlePay = dto.Payments.First();
+                            var method = paymentMethods.FirstOrDefault(m => m.Id == singlePay.PaymentMethodId);
+                            if (method != null)
+                            {
+                                if (method.Code.Equals("CASH", StringComparison.OrdinalIgnoreCase))
+                                    selectedPaymentMode = "Cash";
+                                else if (method.Code.Equals("CHECK", StringComparison.OrdinalIgnoreCase) || method.TypeName.Contains("شيك"))
+                                    selectedPaymentMode = "Check";
+                                else
+                                    selectedPaymentMode = "Bank";
+                            }
+                            else
+                            {
+                                selectedPaymentMode = "Cash";
+                            }
+                            splitPayments = new List<SplitPaymentItem>
+                            {
+                                new SplitPaymentItem { PaymentMethodId = singlePay.PaymentMethodId, Amount = singlePay.Amount, Reference = singlePay.Reference }
+                            };
                         }
                         else
                         {
-                            selectedPaymentMode = "Multi";
-                            multiCashAmount = command.PaidAmount;
-                            multiBankAmount = TotalAmount - command.PaidAmount;
+                            if (command.PaidAmount == TotalAmount)
+                            {
+                                selectedPaymentMode = "Cash";
+                            }
+                            else if (command.PaidAmount > 0)
+                            {
+                                selectedPaymentMode = "Multi";
+                                var cashMethod = paymentMethods.FirstOrDefault(m => m.Code.Equals("CASH", StringComparison.OrdinalIgnoreCase) || m.TypeName.Contains("نقدي"));
+                                if (cashMethod != null)
+                                {
+                                    splitPayments.Add(new SplitPaymentItem { PaymentMethodId = cashMethod.Id, Amount = command.PaidAmount });
+                                }
+                            }
+                            else
+                            {
+                                selectedPaymentMode = "Credit";
+                            }
                         }
                     }
                 }
@@ -781,6 +897,16 @@
                 command.InvoiceType = SalesInvoiceType.Standard;
                 command.Lines = new List<SalesInvoiceLineInput>();
             }
+
+            // Load initial price list prices
+            if (command.PriceListId.HasValue)
+            {
+                await LoadPriceListPrices(command.PriceListId.Value);
+            }
+
+            UpdateFilteredPaymentMethods();
+
+            await LoadItems();
         }
         catch (Exception ex)
         {
@@ -879,7 +1005,7 @@
                 LineType = InvoiceLineType.Item,
                 ItemId = item.Id,
                 Quantity = 1,
-                UnitPrice = item.CurrentCost,
+                UnitPrice = GetItemPrice(item.Id),
                 DiscountPercentage = 0
             };
             command.Lines.Add(line);
@@ -899,7 +1025,7 @@
                     LineType = InvoiceLineType.Item,
                     ItemId = item.Id,
                     Quantity = 1,
-                    UnitPrice = item.CurrentCost,
+                    UnitPrice = GetItemPrice(item.Id),
                     DiscountPercentage = 0
                 });
             }
@@ -929,7 +1055,7 @@
         selectedManualItem = item;
         if (item != null)
         {
-            manualPrice = item.CurrentCost;
+            manualPrice = GetItemPrice(item.Id);
         }
         else
         {
@@ -1080,6 +1206,30 @@
     private async Task OnBranchSelected(int branchId)
     {
         command.BranchId = branchId;
+        var selectedBranch = branches.FirstOrDefault(b => b.Id == branchId);
+        if (selectedBranch != null && selectedBranch.DefaultWarehouseId.HasValue)
+        {
+            command.WarehouseId = selectedBranch.DefaultWarehouseId.Value;
+            await OnWarehouseChanged();
+        }
+
+        // Branch POS Terminal configuration integration
+        var branchConfig = posConfigs.FirstOrDefault(pc => pc.BranchId == branchId);
+        if (branchConfig != null)
+        {
+            taxRate = branchConfig.TaxRate <= 1m ? branchConfig.TaxRate * 100m : branchConfig.TaxRate;
+            if (branchConfig.DefaultPriceListId > 0)
+            {
+                await OnPriceListChanged(branchConfig.DefaultPriceListId);
+            }
+        }
+        else
+        {
+            taxRate = salesSettings?.DefaultTaxRate ?? 15m;
+        }
+
+        UpdateFilteredPaymentMethods();
+
         // Branch change may require reloading serials if warehouse context changes
         // Optionally reload all serials for items currently in cart
         foreach (var line in command.Lines)
@@ -1180,12 +1330,44 @@
 
     private async Task OnWarehouseChanged()
     {
+        await LoadItems();
         foreach (var line in command.Lines)
         {
             if (line.ItemId.HasValue && IsItemSerialTracked(line.ItemId.Value))
             {
                 await LoadItemSerials(line.ItemId.Value);
             }
+        }
+    }
+
+    private async Task LoadItems()
+    {
+        if (command.BranchId == 0 || command.WarehouseId == 0)
+        {
+            items = new List<ItemDto>();
+            categories = new List<string>();
+            return;
+        }
+        try
+        {
+            var url = $"api/inventory/items?pageSize=200&warehouseId={command.WarehouseId}";
+            if (showOnlyAvailableItems)
+            {
+                url += "&onlyWithBalance=true";
+            }
+            var result = await Http.GetFromJsonAsync<PagedResult<ItemDto>>(url);
+            items = result?.Items ?? new();
+            categories = items.Select(i => i.CategoryName).Distinct().Where(c => !string.IsNullOrEmpty(c)).ToList()!;
+            
+            // Register item serial tracking status in dictionary
+            foreach (var it in items)
+            {
+                itemSerialTracking[it.Id] = it.IsSerialTracked;
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في تحميل الأصناف: {ex.Message}", Severity.Error);
         }
     }
 
@@ -1288,7 +1470,7 @@
         }
 
         SubTotal = subTotal;
-        TaxAmount = (subTotal - discountAmount) * 0.15m;
+        TaxAmount = (subTotal - discountAmount) * (taxRate / 100m);
         
         var baseTotal = (subTotal - discountAmount) + TaxAmount;
 
@@ -1387,7 +1569,73 @@
             }
         }
 
+        if (selectedPaymentMode == "Multi" && command.PaidAmount > TotalAmount)
+        {
+            Snackbar.Add("مجموع مبالغ الدفعات لا يمكن أن يتجاوز إجمالي الفاتورة.", Severity.Warning);
+            return;
+        }
+
         command.InvoiceDate = invoiceDate.Value;
+
+        // Prepare payments list for the command
+        command.Payments.Clear();
+        var branchConfig = posConfigs.FirstOrDefault(pc => pc.BranchId == command.BranchId);
+        var activePaymentMethods = filteredPaymentMethods.Any() ? filteredPaymentMethods : paymentMethods;
+
+        if (selectedPaymentMode == "Cash")
+        {
+            PaymentMethodDto? method = null;
+            if (branchConfig != null && branchConfig.CashPaymentMethodId > 0)
+            {
+                method = activePaymentMethods.FirstOrDefault(m => m.Id == branchConfig.CashPaymentMethodId)
+                         ?? paymentMethods.FirstOrDefault(m => m.Id == branchConfig.CashPaymentMethodId);
+            }
+            if (method == null)
+            {
+                method = activePaymentMethods.FirstOrDefault(m => m.Code.Equals("CASH", StringComparison.OrdinalIgnoreCase) || m.TypeName.Contains("نقدي"));
+            }
+            if (method != null)
+            {
+                command.Payments.Add(new SalesInvoicePaymentInput { PaymentMethodId = method.Id, Amount = TotalAmount });
+                command.PaidAmount = TotalAmount;
+            }
+        }
+        else if (selectedPaymentMode == "Bank")
+        {
+            var method = activePaymentMethods.FirstOrDefault(m => m.Code.Equals("VISA", StringComparison.OrdinalIgnoreCase) || m.Code.Equals("MADA", StringComparison.OrdinalIgnoreCase) || m.TypeName.Contains("بطاقة"));
+            if (method == null) method = activePaymentMethods.FirstOrDefault(m => m.TypeName.Contains("حوالة") || m.TypeName.Contains("تحويل"));
+            if (method == null) method = activePaymentMethods.FirstOrDefault(m => m.Id == selectedPaymentMethodId);
+            if (method == null && paymentMethods.Any()) method = paymentMethods.FirstOrDefault(m => m.Code.Equals("VISA", StringComparison.OrdinalIgnoreCase) || m.Code.Equals("MADA", StringComparison.OrdinalIgnoreCase) || m.TypeName.Contains("بطاقة"));
+            if (method != null)
+            {
+                command.Payments.Add(new SalesInvoicePaymentInput { PaymentMethodId = method.Id, Amount = TotalAmount });
+                command.PaidAmount = TotalAmount;
+            }
+        }
+        else if (selectedPaymentMode == "Check")
+        {
+            var method = activePaymentMethods.FirstOrDefault(m => m.TypeName.Contains("شيك") || m.Code.Contains("CHECK"));
+            if (method == null) method = paymentMethods.FirstOrDefault(m => m.TypeName.Contains("شيك") || m.Code.Contains("CHECK"));
+            if (method != null)
+            {
+                command.Payments.Add(new SalesInvoicePaymentInput { PaymentMethodId = method.Id, Amount = TotalAmount });
+                command.PaidAmount = TotalAmount;
+            }
+        }
+        else if (selectedPaymentMode == "Multi")
+        {
+            command.Payments = splitPayments.Select(p => new SalesInvoicePaymentInput
+            {
+                PaymentMethodId = p.PaymentMethodId,
+                Amount = p.Amount,
+                Reference = p.Reference
+            }).ToList();
+            command.PaidAmount = splitPayments.Sum(p => p.Amount);
+        }
+        else // Credit, Installment
+        {
+            command.PaidAmount = 0m;
+        }
 
         saving = true;
         try
@@ -1395,7 +1643,20 @@
             HttpResponseMessage response;
             if (IsEdit)
             {
-                response = await Http.PostAsJsonAsync("api/sales/invoices", command);
+                var updateCommand = new UpdateSalesInvoiceCommand
+                {
+                    Id = Id,
+                    CustomerId = command.CustomerId,
+                    BranchId = command.BranchId,
+                    WarehouseId = command.WarehouseId,
+                    InvoiceDate = command.InvoiceDate,
+                    DiscountAmount = command.DiscountAmount,
+                    PaidAmount = command.PaidAmount,
+                    Notes = command.Notes,
+                    Lines = command.Lines,
+                    Payments = command.Payments
+                };
+                response = await Http.PutAsJsonAsync($"api/sales/invoices/{Id}", updateCommand);
             }
             else
             {
@@ -1409,7 +1670,7 @@
             }
             else
             {
-                var err = await response.Content.ReadFromJsonAsync<dynamic>();
+                var err = await response.Content.ReadFromJsonAsync<ErrorResponse>();
                 Snackbar.Add($"فشل الحفظ: {err?.Error}", Severity.Error);
             }
         }
@@ -1474,17 +1735,121 @@
         else if (selectedPaymentMode == "Multi")
         {
             command.InvoiceType = SalesInvoiceType.Standard;
-            multiCashAmount = TotalAmount;
-            multiBankAmount = 0m;
+            splitPayments.Clear();
+            if (paymentMethods.Any())
+            {
+                splitPayments.Add(new SplitPaymentItem
+                {
+                    PaymentMethodId = paymentMethods.First().Id,
+                    Amount = TotalAmount
+                });
+            }
             command.PaidAmount = TotalAmount;
         }
         CalculateTotals();
     }
 
-    private void OnMultiAmountsChanged()
+    private void AddSplitPaymentRow()
     {
-        command.PaidAmount = multiCashAmount + multiBankAmount;
+        if (paymentMethods.Any())
+        {
+            var remaining = Math.Max(0, TotalAmount - splitPayments.Sum(p => p.Amount));
+            splitPayments.Add(new SplitPaymentItem
+            {
+                PaymentMethodId = paymentMethods.First().Id,
+                Amount = remaining
+            });
+            OnSplitPaymentsChanged();
+        }
+    }
+
+    private void RemoveSplitPaymentRow(int index)
+    {
+        if (splitPayments.Count > 1)
+        {
+            splitPayments.RemoveAt(index);
+            OnSplitPaymentsChanged();
+        }
+    }
+
+    private void OnSplitPaymentsChanged()
+    {
+        command.PaidAmount = splitPayments.Sum(p => p.Amount);
         CalculateTotals();
+    }
+
+    private async Task LoadPriceListPrices(int? priceListId)
+    {
+        priceListPrices.Clear();
+        if (priceListId.HasValue)
+        {
+            try
+            {
+                var priceList = await Http.GetFromJsonAsync<ERPSystem.Application.Inventory.PriceLists.DTOs.PriceListDto>($"api/pricelists/{priceListId.Value}");
+                if (priceList?.Items != null)
+                {
+                    foreach (var item in priceList.Items)
+                    {
+                        priceListPrices[item.ItemId] = item.UnitPrice;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"خطأ في تحميل قائمة الأسعار: {ex.Message}", Severity.Error);
+            }
+        }
+    }
+
+    private decimal GetItemPrice(int itemId)
+    {
+        if (priceListPrices.TryGetValue(itemId, out var price))
+        {
+            return price;
+        }
+        var item = items.FirstOrDefault(i => i.Id == itemId);
+        return item?.CurrentCost ?? 0m;
+    }
+
+    private async Task OnPriceListChanged(int? priceListId)
+    {
+        command.PriceListId = priceListId;
+        await LoadPriceListPrices(priceListId);
+        // Re-calculate cart unit prices for item lines that exist in the price list
+        foreach (var line in command.Lines)
+        {
+            if (line.LineType == InvoiceLineType.Item && line.ItemId.HasValue)
+            {
+                if (priceListPrices.TryGetValue(line.ItemId.Value, out var price))
+                {
+                    line.UnitPrice = price;
+                }
+                else
+                {
+                    // Fallback to cost
+                    var it = items.FirstOrDefault(i => i.Id == line.ItemId.Value);
+                    if (it != null)
+                    {
+                        line.UnitPrice = it.CurrentCost;
+                    }
+                }
+            }
+        }
+        CalculateTotals();
+    }
+
+    private void UpdateFilteredPaymentMethods()
+    {
+        var branchConfig = posConfigs.FirstOrDefault(pc => pc.BranchId == command.BranchId);
+        if (branchConfig != null && branchConfig.PaymentMethods != null && branchConfig.PaymentMethods.Any())
+        {
+            var allowedIds = branchConfig.PaymentMethods.Select(pm => pm.PaymentMethodId).ToList();
+            filteredPaymentMethods = paymentMethods.Where(pm => allowedIds.Contains(pm.Id)).ToList();
+        }
+        else
+        {
+            filteredPaymentMethods = new List<PaymentMethodDto>(paymentMethods);
+        }
     }
 
     private async Task OpenClearingDialog()
@@ -1492,4 +1857,6 @@
         var parameters = new DialogParameters { ["CustomerId"] = command.CustomerId, ["VendorId"] = linkedVendorId };
         await DialogService.ShowAsync<ClearingDialog>("إجراء مقاصة متبادلة", parameters, dialogOptions);
     }
+
+    private class ErrorResponse { public string Error { get; set; } = ""; }
 }

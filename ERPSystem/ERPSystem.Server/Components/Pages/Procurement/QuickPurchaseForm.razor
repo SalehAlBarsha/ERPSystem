@@ -66,7 +66,7 @@
                                 </MudSelect>
                             </MudItem>
                             <MudItem xs="12" sm="6">
-                                <MudSelect T="int" @bind-Value="command.BranchId" Label="الفرع المستلم" Variant="Variant.Outlined" Margin="Margin.Dense" Required="true" Dense="true">
+                                <MudSelect T="int" Value="command.BranchId" ValueChanged="OnBranchSelected" Label="الفرع المستلم" Variant="Variant.Outlined" Margin="Margin.Dense" Required="true" Dense="true">
                                     @foreach (var b in branches)
                                     {
                                         <MudSelectItem T="int" Value="@b.Id">@b.NameAr</MudSelectItem>
@@ -194,81 +194,92 @@
             <div class="d-flex flex-column" style="width: 520px; min-width: 520px; max-width: 520px; height: 100%; overflow: hidden;">
                 <MudPaper Elevation="3" Class="pa-3 flex-grow-1 d-flex flex-column" Style="border-radius: 12px; height: 100%; overflow: hidden; background-color: #ffffff;">
                     
-                    <!-- Search Controls -->
-                    <div class="d-flex gap-2 mb-2 align-center flex-wrap">
-                        <MudTextField T="string" Value="searchTerm" ValueChanged="OnSearchTextChanged" Placeholder="ابحث بالاسم أو الرمز (متقطع باستخدام *)..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" Class="flex-grow-1" Style="background-color: #f8fafc;" />
-                        <MudTextField @bind-Value="barcodeInput" Placeholder="امسح الباركود واضغط Enter..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.QrCodeScanner" Variant="Variant.Outlined" Margin="Margin.Dense" OnKeyDown="OnBarcodeKeyDown" Class="max-width-180" Style="background-color: #f8fafc;" />
-                    </div>
+                    @if (command.BranchId == 0)
+                    {
+                        <div class="d-flex flex-column align-center justify-center pa-8 text-secondary h-100 text-center" style="margin-top: auto; margin-bottom: auto;">
+                            <MudIcon Icon="@Icons.Material.Filled.Store" Size="Size.Large" Color="Color.Success" Class="mb-3 animate-pulse" Style="font-size: 3.5rem;" />
+                            <MudText Typo="Typo.body1" Class="font-weight-bold mb-1">الرجاء اختيار الفرع أولاً</MudText>
+                            <MudText Typo="Typo.caption" Class="text-secondary">يجب اختيار الفرع لتتمكن من تصفح الكتالوج وإضافة المنتجات.</MudText>
+                        </div>
+                    }
+                    else
+                    {
+                        <!-- Search Controls -->
+                        <div class="d-flex gap-2 mb-2 align-center flex-wrap">
+                            <MudTextField T="string" Value="searchTerm" ValueChanged="OnSearchTextChanged" Placeholder="ابحث بالاسم أو الرمز (متقطع باستخدام *)..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" Class="flex-grow-1" Style="background-color: #f8fafc;" />
+                            <MudTextField @bind-Value="barcodeInput" Placeholder="امسح الباركود واضغط Enter..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.QrCodeScanner" Variant="Variant.Outlined" Margin="Margin.Dense" OnKeyDown="OnBarcodeKeyDown" Class="max-width-180" Style="background-color: #f8fafc;" />
+                        </div>
 
-                    <!-- Items & Categories Grid Container -->
-                    <div class="flex-grow-1 overflow-y-auto pa-1" style="max-height: 100%;">
-                        <MudGrid Spacing="2" Class="ma-0">
-                            @if (catalogView == "Categories")
-                            {
-                                <!-- Clickable Category Folder Cards -->
-                                <MudItem xs="6" sm="4" Class="pa-1">
-                                    <MudCard Elevation="2" Class="hover-elevate cursor-pointer h-100 d-flex flex-column justify-center align-center pa-3" Style="border-radius: 8px; border: 1px solid #e2e8f0; transition: all 0.2s; min-height: 110px; background-color: #f0fdf4;" @onclick='() => SelectCategoryAndShowItems("الكل")'>
-                                        <MudIcon Icon="@Icons.Material.Filled.Category" Color="Color.Success" Size="Size.Medium" Class="mb-1" />
-                                        <MudText Typo="Typo.body2" Class="font-weight-bold text-center">الكل</MudText>
-                                        <MudText Typo="Typo.caption" Color="Color.Secondary">@itemsList.Count صنف</MudText>
-                                    </MudCard>
-                                </MudItem>
-                                @foreach (var cat in categories)
+                        <!-- Items & Categories Grid Container -->
+                        <div class="flex-grow-1 overflow-y-auto pa-1" style="max-height: 100%;">
+                            <MudGrid Spacing="2" Class="ma-0">
+                                @if (catalogView == "Categories")
                                 {
+                                    <!-- Clickable Category Folder Cards -->
                                     <MudItem xs="6" sm="4" Class="pa-1">
-                                        <MudCard Elevation="2" Class="hover-elevate cursor-pointer h-100 d-flex flex-column justify-center align-center pa-3" Style="border-radius: 8px; border: 1px solid #e2e8f0; transition: all 0.2s; min-height: 110px; background-color: #faf5ff;" @onclick="() => SelectCategoryAndShowItems(cat)">
-                                            <MudIcon Icon="@Icons.Material.Filled.Folder" Color="Color.Primary" Size="Size.Medium" Class="mb-1" />
-                                            <MudText Typo="Typo.body2" Class="font-weight-bold text-center text-truncate" Style="max-width: 100%;">@cat</MudText>
-                                            <MudText Typo="Typo.caption" Color="Color.Secondary">@(itemsList.Count(i => i.CategoryName == cat)) صنف</MudText>
+                                        <MudCard Elevation="2" Class="hover-elevate cursor-pointer h-100 d-flex flex-column justify-center align-center pa-3" Style="border-radius: 8px; border: 1px solid #e2e8f0; transition: all 0.2s; min-height: 110px; background-color: #f0fdf4;" @onclick='() => SelectCategoryAndShowItems("الكل")'>
+                                            <MudIcon Icon="@Icons.Material.Filled.Category" Color="Color.Success" Size="Size.Medium" Class="mb-1" />
+                                            <MudText Typo="Typo.body2" Class="font-weight-bold text-center">الكل</MudText>
+                                            <MudText Typo="Typo.caption" Color="Color.Secondary">@itemsList.Count صنف</MudText>
                                         </MudCard>
                                     </MudItem>
+                                    @foreach (var cat in categories)
+                                    {
+                                        <MudItem xs="6" sm="4" Class="pa-1">
+                                            <MudCard Elevation="2" Class="hover-elevate cursor-pointer h-100 d-flex flex-column justify-center align-center pa-3" Style="border-radius: 8px; border: 1px solid #e2e8f0; transition: all 0.2s; min-height: 110px; background-color: #faf5ff;" @onclick="() => SelectCategoryAndShowItems(cat)">
+                                                <MudIcon Icon="@Icons.Material.Filled.Folder" Color="Color.Primary" Size="Size.Medium" Class="mb-1" />
+                                                <MudText Typo="Typo.body2" Class="font-weight-bold text-center text-truncate" Style="max-width: 100%;">@cat</MudText>
+                                                <MudText Typo="Typo.caption" Color="Color.Secondary">@(itemsList.Count(i => i.CategoryName == cat)) صنف</MudText>
+                                            </MudCard>
+                                        </MudItem>
+                                    }
                                 }
-                            }
-                            else
-                            {
-                                <!-- Back Button and Current Category Name Header -->
-                                <MudItem xs="12" Class="d-flex align-center justify-between mb-1 pa-1">
-                                    <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Filled.ArrowForward" OnClick="BackToCategories" Size="Size.Small">الرجوع للتصنيفات</MudButton>
-                                    <MudText Typo="Typo.subtitle2" Class="font-weight-bold text-primary">@selectedCategory</MudText>
-                                </MudItem>
-
-                                @foreach (var item in GetFilteredItems())
+                                else
                                 {
-                                    <MudItem xs="6" sm="4" Class="pa-1">
-                                        <MudCard Elevation="2" Class="hover-elevate cursor-pointer h-100 d-flex flex-column justify-between pa-2" Style="border-radius: 8px; border: 1px solid #e2e8f0; transition: all 0.2s; min-height: 130px;" @onclick="() => AddItemToCart(item)">
-                                            <div>
-                                                <div class="d-flex justify-between align-center mb-1">
-                                                    <MudText Typo="Typo.caption" Color="Color.Secondary" Style="font-size: 0.7rem; font-family: monospace;">@item.ItemCode</MudText>
-                                                    @if (item.IsSerialTracked)
-                                                    {
-                                                        <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Text" Class="ma-0 px-1 font-weight-bold" Style="font-size: 0.65rem; height: 16px;">سيريال</MudChip>
-                                                    }
-                                                    @if (item.IsBatchTracked)
-                                                    {
-                                                        <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Text" Class="ma-0 px-1 font-weight-bold" Style="font-size: 0.65rem; height: 16px;">تشغيلة</MudChip>
-                                                    }
+                                    <!-- Back Button and Current Category Name Header -->
+                                    <MudItem xs="12" Class="d-flex align-center justify-between mb-1 pa-1">
+                                        <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Filled.ArrowForward" OnClick="BackToCategories" Size="Size.Small">الرجوع للتصنيفات</MudButton>
+                                        <MudText Typo="Typo.subtitle2" Class="font-weight-bold text-primary">@selectedCategory</MudText>
+                                    </MudItem>
+
+                                    @foreach (var item in GetFilteredItems())
+                                    {
+                                        <MudItem xs="6" sm="4" Class="pa-1">
+                                            <MudCard Elevation="2" Class="hover-elevate cursor-pointer h-100 d-flex flex-column justify-between pa-2" Style="border-radius: 8px; border: 1px solid #e2e8f0; transition: all 0.2s; min-height: 130px;" @onclick="() => AddItemToCart(item)">
+                                                <div>
+                                                    <div class="d-flex justify-between align-center mb-1">
+                                                        <MudText Typo="Typo.caption" Color="Color.Secondary" Style="font-size: 0.7rem; font-family: monospace;">@item.ItemCode</MudText>
+                                                        @if (item.IsSerialTracked)
+                                                        {
+                                                            <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Text" Class="ma-0 px-1 font-weight-bold" Style="font-size: 0.65rem; height: 16px;">سيريال</MudChip>
+                                                        }
+                                                        @if (item.IsBatchTracked)
+                                                        {
+                                                            <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Text" Class="ma-0 px-1 font-weight-bold" Style="font-size: 0.65rem; height: 16px;">تشغيلة</MudChip>
+                                                        }
+                                                    </div>
+                                                    <MudText Typo="Typo.body2" Class="font-weight-bold mb-1" Style="overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.2; height: 34px;">@item.NameAr</MudText>
                                                 </div>
-                                                <MudText Typo="Typo.body2" Class="font-weight-bold mb-1" Style="overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.2; height: 34px;">@item.NameAr</MudText>
+                                                <div class="d-flex justify-between align-center mt-2 pt-1" style="border-top: 1px dashed #f1f5f9;">
+                                                    <MudText Typo="Typo.body2" Color="Color.Success" Class="font-weight-bold">@item.CurrentCost.ToString("N2") @currencySymbol</MudText>
+                                                    <MudIcon Icon="@Icons.Material.Filled.Add" Color="Color.Success" Size="Size.Small" />
+                                                </div>
+                                            </MudCard>
+                                        </MudItem>
+                                    }
+                                    @if (!GetFilteredItems().Any())
+                                    {
+                                        <MudItem xs="12">
+                                            <div class="d-flex flex-column align-center justify-center pa-8 text-secondary text-center">
+                                                <MudIcon Icon="@Icons.Material.Filled.Inventory" Size="Size.Large" Class="mb-2" />
+                                                <MudText Typo="Typo.body1">لا توجد أصناف مطابقة للبحث والتصفية.</MudText>
                                             </div>
-                                            <div class="d-flex justify-between align-center mt-2 pt-1" style="border-top: 1px dashed #f1f5f9;">
-                                                <MudText Typo="Typo.body2" Color="Color.Success" Class="font-weight-bold">@item.CurrentCost.ToString("N2") @currencySymbol</MudText>
-                                                <MudIcon Icon="@Icons.Material.Filled.Add" Color="Color.Success" Size="Size.Small" />
-                                            </div>
-                                        </MudCard>
-                                    </MudItem>
+                                        </MudItem>
+                                    }
                                 }
-                                @if (!GetFilteredItems().Any())
-                                {
-                                    <MudItem xs="12">
-                                        <div class="d-flex flex-column align-center justify-center pa-8 text-secondary text-center">
-                                            <MudIcon Icon="@Icons.Material.Filled.Inventory" Size="Size.Large" Class="mb-2" />
-                                            <MudText Typo="Typo.body1">لا توجد أصناف مطابقة للبحث والتصفية.</MudText>
-                                        </div>
-                                    </MudItem>
-                                }
-                            }
-                        </MudGrid>
-                    </div>
+                            </MudGrid>
+                        </div>
+                    }
                 </MudPaper>
             </div>
         </div>
@@ -302,7 +313,7 @@
     private decimal TotalAmount => SubTotal + TaxAmount;
 
     private class VendorDto { public int Id { get; set; } public string NameAr { get; set; } = ""; }
-    private class BranchDto { public int Id { get; set; } public string NameAr { get; set; } = ""; }
+    private class BranchDto { public int Id { get; set; } public string NameAr { get; set; } = ""; public int? DefaultWarehouseId { get; set; } }
     private class WarehouseDto { public int Id { get; set; } public string NameAr { get; set; } = ""; }
     private class ItemDto { public int Id { get; set; } public string NameAr { get; set; } = ""; public string ItemCode { get; set; } = ""; public decimal CurrentCost { get; set; } public bool IsSerialTracked { get; set; } public bool IsBatchTracked { get; set; } public string? CategoryName { get; set; } }
 
@@ -326,8 +337,23 @@
             }
 
             if (vendors.Any()) command.VendorId = vendors.First().Id;
-            if (branches.Any()) command.BranchId = branches.First().Id;
-            if (warehouses.Any()) command.WarehouseId = warehouses.First().Id;
+            if (branches.Any())
+            {
+                command.BranchId = branches.First().Id;
+                var defaultBranch = branches.FirstOrDefault(b => b.Id == command.BranchId);
+                if (defaultBranch != null && defaultBranch.DefaultWarehouseId.HasValue)
+                {
+                    command.WarehouseId = defaultBranch.DefaultWarehouseId.Value;
+                }
+                else if (warehouses.Any())
+                {
+                    command.WarehouseId = warehouses.First().Id;
+                }
+            }
+            else if (warehouses.Any())
+            {
+                command.WarehouseId = warehouses.First().Id;
+            }
             
             command.PaymentMethod = "Cash";
             CalculateTotals();
@@ -337,6 +363,16 @@
             Snackbar.Add($"خطأ في تهيئة الصفحة: {ex.Message}", Severity.Error);
         }
         loading = false;
+    }
+
+    private void OnBranchSelected(int branchId)
+    {
+        command.BranchId = branchId;
+        var selectedBranch = branches.FirstOrDefault(b => b.Id == branchId);
+        if (selectedBranch != null && selectedBranch.DefaultWarehouseId.HasValue)
+        {
+            command.WarehouseId = selectedBranch.DefaultWarehouseId.Value;
+        }
     }
 
     private string getItemName(int itemId)

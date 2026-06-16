@@ -90,6 +90,12 @@
             <span>البنوك</span>
         </a>
     </AuthorizeView>
+    <AuthorizeView Policy="Banks.View">
+        <a href="/accounting/payment-methods" class="erp-nav-item @IsActive("/accounting/payment-methods")">
+            <MudIcon Icon="@Icons.Material.Filled.Payments" class="nav-icon" Size="Size.Small" />
+            <span>طرق الدفع</span>
+        </a>
+    </AuthorizeView>
     <AuthorizeView Policy="Vendors.View">
         <a href="/accounting/vendors" class="erp-nav-item @IsActive("/accounting/vendors")">
             <MudIcon Icon="@Icons.Material.Filled.Store" class="nav-icon" Size="Size.Small" />

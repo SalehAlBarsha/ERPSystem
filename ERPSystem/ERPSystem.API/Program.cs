@@ -86,12 +86,12 @@ using (var scope = app.Services.CreateScope())
     
     try
     {
+        context.Database.Migrate();
         DbInitializer.Initialize(context);
     }
     catch (Exception ex)
     {
         Console.WriteLine($"Warning: Database initialization skipped - {ex.Message}");
-        Console.WriteLine("Please run 'dotnet ef database update' to apply pending migrations.");
     }
 }
 

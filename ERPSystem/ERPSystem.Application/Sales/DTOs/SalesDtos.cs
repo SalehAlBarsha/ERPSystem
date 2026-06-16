@@ -16,7 +16,11 @@ public class SalesSettingsDto
     public bool RequireGuarantorPin { get; set; }
     public int? DefaultSalesBranchId { get; set; }
     public int? DefaultSalesWarehouseId { get; set; }
+    public bool ShowOnlyAvailableItems { get; set; }
+    public decimal DefaultTaxRate { get; set; }
+    public bool AutoPostJournalEntries { get; set; }
 }
+
 
 public class SalesPostingRuleDto
 {
@@ -78,8 +82,11 @@ public class SalesInvoiceDto
     public int? ModifiedFromInvoiceId { get; set; }
     public string? ModifiedFromInvoiceNumber { get; set; }
     public string? Notes { get; set; }
+    public int? PaymentVoucherId { get; set; }
+    public string? PaymentVoucherNumber { get; set; }
     public List<SalesInvoiceLineDto> Lines { get; set; } = new();
     public List<InstallmentScheduleDto> Installments { get; set; } = new();
+    public List<SalesInvoicePaymentDto> Payments { get; set; } = new();
 }
 
 public class SalesInvoiceLineDto
@@ -105,6 +112,22 @@ public class SalesInvoiceLineDto
     public decimal CostPrice { get; set; }
     public decimal ProfitAmount { get; set; }
     public int LineOrder { get; set; }
+}
+
+public class SalesInvoicePaymentDto
+{
+    public int Id { get; set; }
+    public int PaymentMethodId { get; set; }
+    public string PaymentMethodName { get; set; } = string.Empty;
+    public decimal Amount { get; set; }
+    public string? Reference { get; set; }
+}
+
+public class SalesInvoicePaymentInput
+{
+    public int PaymentMethodId { get; set; }
+    public decimal Amount { get; set; }
+    public string? Reference { get; set; }
 }
 
 public class SalesQuoteDto

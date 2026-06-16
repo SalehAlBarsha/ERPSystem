@@ -30,7 +30,10 @@ public class GetSalesSettingsQueryHandler : IRequestHandler<GetSalesSettingsQuer
                 ClearingPrefix = "CLR-",
                 CorrectionMethod = Domain.Sales.Enums.InvoiceCorrectionMethod.CancelAndRecreate,
                 RequireGuarantorForInstallments = true,
-                RequireGuarantorPin = true
+                RequireGuarantorPin = true,
+                ShowOnlyAvailableItems = false,
+                DefaultTaxRate = 15m,
+                AutoPostJournalEntries = false
             };
             _context.SalesSettings.Add(settings);
             await _context.SaveChangesAsync(cancellationToken);
@@ -47,7 +50,10 @@ public class GetSalesSettingsQueryHandler : IRequestHandler<GetSalesSettingsQuer
             RequireGuarantorForInstallments = settings.RequireGuarantorForInstallments,
             RequireGuarantorPin = settings.RequireGuarantorPin,
             DefaultSalesBranchId = settings.DefaultSalesBranchId,
-            DefaultSalesWarehouseId = settings.DefaultSalesWarehouseId
+            DefaultSalesWarehouseId = settings.DefaultSalesWarehouseId,
+            ShowOnlyAvailableItems = settings.ShowOnlyAvailableItems,
+            DefaultTaxRate = settings.DefaultTaxRate,
+            AutoPostJournalEntries = settings.AutoPostJournalEntries
         };
     }
 }

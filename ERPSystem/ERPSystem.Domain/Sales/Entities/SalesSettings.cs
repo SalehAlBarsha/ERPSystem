@@ -17,4 +17,8 @@ public class SalesSettings : AuditableEntity
     
     public int? DefaultSalesBranchId { get; set; }
     public int? DefaultSalesWarehouseId { get; set; }
+    public bool ShowOnlyAvailableItems { get; set; } = false;
+    public decimal DefaultTaxRate { get; set; } = 15m;
+    public bool AutoPostJournalEntries { get; set; } = false;
 }
+

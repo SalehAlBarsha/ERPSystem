@@ -1,0 +1,148 @@
+@page "/accounting/payment-methods"
+@attribute [Authorize(Policy = "Banks.View")]
+@using ERPSystem.Application.Accounting.PaymentMethods.DTOs
+@using ERPSystem.Application.Accounting.PaymentMethods.Commands
+@using ERPSystem.Application.Accounting.PaymentMethods.Queries
+@using ERPSystem.Server.Components.Pages.Accounting.Components
+@inject HttpClient Http
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h4" Class="mb-4 font-weight-bold" Color="Color.Primary">طرق الدفع</MudText>
+
+<MudPaper Elevation="3" Class="pa-4 mb-4" Style="border-radius: 8px;">
+    <div class="d-flex align-center gap-3 flex-wrap">
+        <MudText Typo="Typo.h6">إدارة طرق الدفع والربط المحاسبي</MudText>
+        <MudSpacer />
+        <MudTextField @bind-Value="searchString" Placeholder="بحث عن طريقة دفع..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Style="max-width:300px;" Immediate="true" Clearable="true" />
+        <AuthorizeView Policy="Banks.Edit" Context="authContext">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OpenAddDialog" StartIcon="@Icons.Material.Filled.Add">
+                إضافة طريقة دفع
+            </MudButton>
+        </AuthorizeView>
+    </div>
+</MudPaper>
+
+@if (loading)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-4" />
+}
+else if (paymentMethods == null || !paymentMethods.Any())
+{
+    <MudAlert Severity="Severity.Info" Class="my-4">لم يتم تهيئة أي طرق دفع بعد.</MudAlert>
+}
+else
+{
+    <MudTable Items="@paymentMethods" Hover="true" Striped="true" Elevation="3" Filter="new Func<PaymentMethodDto, bool>(FilterFunc)" Style="border-radius: 8px;">
+        <HeaderContent>
+            <MudTh>الكود</MudTh>
+            <MudTh>الاسم (عربي)</MudTh>
+            <MudTh>النوع</MudTh>
+            <MudTh>الحساب المحاسبي المرتبط</MudTh>
+            <MudTh>البنك المرتبط</MudTh>
+            <MudTh>الخزينة المرتبطة</MudTh>
+            <MudTh>رقم مرجعي؟</MudTh>
+            <MudTh>الحالة</MudTh>
+            <MudTh Style="width:100px;">الإجراءات</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="الكود">
+                <MudChip T="string" Color="Color.Dark" Size="Size.Small" Variant="Variant.Outlined">@context.Code</MudChip>
+            </MudTd>
+            <MudTd DataLabel="الاسم (عربي)">@context.NameAr</MudTd>
+            <MudTd DataLabel="النوع">@context.TypeName</MudTd>
+            <MudTd DataLabel="الحساب المحاسبي المرتبط">
+                @if (context.AccountId.HasValue)
+                {
+                    <span style="font-weight: 500; color: var(--mud-palette-primary);">@context.AccountName</span>
+                }
+                else
+                {
+                    <span class="text-muted" style="font-size:0.85rem; font-style:italic;">غير مرتبط</span>
+                }
+            </MudTd>
+            <MudTd DataLabel="البنك المرتبط">@((string.IsNullOrEmpty(context.BankName)) ? "-" : context.BankName)</MudTd>
+            <MudTd DataLabel="الخزينة المرتبطة">@((string.IsNullOrEmpty(context.SafeName)) ? "-" : context.SafeName)</MudTd>
+            <MudTd DataLabel="رقم مرجعي؟">
+                <MudIcon Icon="@(context.RequiresReference ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.Cancel)" 
+                         Color="@(context.RequiresReference ? Color.Success : Color.Default)" Size="Size.Small" />
+            </MudTd>
+            <MudTd DataLabel="الحالة">
+                <MudChip T="string" Color="@(context.IsActive ? Color.Success : Color.Error)" Size="Size.Small">
+                    @(context.IsActive ? "نشط" : "غير نشط")
+                </MudChip>
+            </MudTd>
+            <MudTd DataLabel="الإجراءات" Style="text-align:center;">
+                <AuthorizeView Policy="Banks.Edit" Context="authContext">
+                    <MudTooltip Text="تعديل طريقة الدفع والربط">
+                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEditDialog(context))" />
+                    </MudTooltip>
+                </AuthorizeView>
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+}
+
+@code {
+    private List<PaymentMethodDto>? paymentMethods;
+    private bool loading = true;
+    private string searchString = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        loading = true;
+        try
+        {
+            paymentMethods = await Http.GetFromJsonAsync<List<PaymentMethodDto>>("api/PaymentMethods?onlyActive=false");
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في تحميل طرق الدفع: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private bool FilterFunc(PaymentMethodDto element)
+    {
+        if (string.IsNullOrWhiteSpace(searchString)) return true;
+        if (element.NameAr.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
+        if (!string.IsNullOrEmpty(element.NameEn) && element.NameEn.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
+        if (element.Code.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
+        if (element.TypeName.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
+        if (!string.IsNullOrEmpty(element.AccountName) && element.AccountName.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
+    private async Task OpenAddDialog()
+    {
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<PaymentMethodDialog>("إضافة طريقة دفع جديدة", options);
+        var result = await dialog.Result;
+
+        if (!result!.Canceled)
+        {
+            await LoadData();
+        }
+    }
+
+    private async Task OpenEditDialog(PaymentMethodDto paymentMethod)
+    {
+        var parameters = new DialogParameters { ["PaymentMethodToEdit"] = paymentMethod };
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<PaymentMethodDialog>("تعديل طريقة الدفع والربط", parameters, options);
+        var result = await dialog.Result;
+
+        if (!result!.Canceled)
+        {
+            await LoadData();
+        }
+    }
+}

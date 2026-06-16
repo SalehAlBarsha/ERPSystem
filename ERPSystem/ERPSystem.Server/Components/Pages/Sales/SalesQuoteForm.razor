@@ -727,7 +727,7 @@
             }
             else
             {
-                var err = await response.Content.ReadFromJsonAsync<dynamic>();
+                var err = await response.Content.ReadFromJsonAsync<ErrorResponse>();
                 Snackbar.Add($"فشل الحفظ: {err?.Error}", Severity.Error);
             }
         }
@@ -742,4 +742,6 @@
     {
         Navigation.NavigateTo("/sales/quotes");
     }
+
+    private class ErrorResponse { public string Error { get; set; } = ""; }
 }

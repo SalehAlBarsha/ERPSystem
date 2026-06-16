@@ -49,7 +49,8 @@ public class GetPaymentMethodsQueryHandler : IRequestHandler<GetPaymentMethodsQu
             SafeId = p.SafeId,
             SafeName = p.Safe?.NameAr,
             RequiresReference = p.RequiresReference,
-            AllowRefund = p.AllowRefund
+            AllowRefund = p.AllowRefund,
+            AdjustmentRate = p.AdjustmentRate
         }).ToList();
     }
 }
@@ -89,7 +90,8 @@ public class GetPaymentMethodByIdQueryHandler : IRequestHandler<GetPaymentMethod
             SafeId = p.SafeId,
             SafeName = p.Safe?.NameAr,
             RequiresReference = p.RequiresReference,
-            AllowRefund = p.AllowRefund
+            AllowRefund = p.AllowRefund,
+            AdjustmentRate = p.AdjustmentRate
         };
     }
 }

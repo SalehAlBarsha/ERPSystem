@@ -131,7 +131,7 @@
                                    OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{context.Item.Id}"))">
                             استعراض
                         </MudButton>
-                        @if (context.Item.Status != JournalEntryStatus.Voided && !context.Item.HasDependentTransactions)
+                        @if (context.Item.Status == JournalEntryStatus.Draft)
                         {
                             <AuthorizeView Policy="JournalEntries.Edit" Context="authContext">
                                 <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Edit"

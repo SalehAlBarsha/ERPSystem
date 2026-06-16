@@ -57,7 +57,7 @@ public class GetSalesInvoicesQueryHandler : IRequestHandler<GetSalesInvoicesQuer
             query = query.Where(i => i.InvoiceType == typeEnum);
         }
 
-        return await query
+        var list = await query
             .OrderByDescending(i => i.InvoiceDate)
             .Select(i => new SalesInvoiceDto
             {
@@ -87,6 +87,29 @@ public class GetSalesInvoicesQueryHandler : IRequestHandler<GetSalesInvoicesQuer
                 Notes = i.Notes
             })
             .ToListAsync(cancellationToken);
+
+        // Fetch matching vouchers
+        var invoiceNumbers = list.Select(i => i.InvoiceNumber).ToList();
+        var vouchers = await _context.Vouchers
+            .Where(v => v.VoucherType == ERPSystem.Domain.Accounting.Enums.VoucherType.Receipt && invoiceNumbers.Contains(v.Reference))
+            .Select(v => new { v.Id, v.VoucherNumber, v.Reference })
+            .ToListAsync(cancellationToken);
+
+        var voucherDict = vouchers
+            .Where(v => !string.IsNullOrEmpty(v.Reference))
+            .GroupBy(v => v.Reference)
+            .ToDictionary(g => g.Key, g => g.First());
+
+        foreach (var dto in list)
+        {
+            if (voucherDict.TryGetValue(dto.InvoiceNumber, out var v))
+            {
+                dto.PaymentVoucherId = v.Id;
+                dto.PaymentVoucherNumber = v.VoucherNumber;
+            }
+        }
+
+        return list;
     }
 }
 
@@ -114,11 +137,17 @@ public class GetSalesInvoiceByIdQueryHandler : IRequestHandler<GetSalesInvoiceBy
             .Include(i => i.Lines).ThenInclude(l => l.Item)
             .Include(i => i.Lines).ThenInclude(l => l.ItemSerial)
             .Include(i => i.Installments)
+            .Include(i => i.Payments).ThenInclude(p => p.PaymentMethod)
             .FirstOrDefaultAsync(i => i.Id == request.Id, cancellationToken);
 
         if (invoice == null) return null;
 
-        return new SalesInvoiceDto
+        var voucher = await _context.Vouchers
+            .Where(v => v.VoucherType == ERPSystem.Domain.Accounting.Enums.VoucherType.Receipt && v.Reference == invoice.InvoiceNumber)
+            .Select(v => new { v.Id, v.VoucherNumber })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var dto = new SalesInvoiceDto
         {
             Id = invoice.Id,
             InvoiceNumber = invoice.InvoiceNumber,
@@ -189,7 +218,23 @@ public class GetSalesInvoiceByIdQueryHandler : IRequestHandler<GetSalesInvoiceBy
                 PaidDate = ins.PaidDate,
                 PosPaymentId = ins.PosPaymentId,
                 Notes = ins.Notes
+            }).ToList(),
+            Payments = invoice.Payments.Select(p => new SalesInvoicePaymentDto
+            {
+                Id = p.Id,
+                PaymentMethodId = p.PaymentMethodId,
+                PaymentMethodName = p.PaymentMethod.NameAr,
+                Amount = p.Amount,
+                Reference = p.Reference
             }).ToList()
         };
+
+        if (voucher != null)
+        {
+            dto.PaymentVoucherId = voucher.Id;
+            dto.PaymentVoucherNumber = voucher.VoucherNumber;
+        }
+
+        return dto;
     }
 }

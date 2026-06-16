@@ -26,9 +26,18 @@ else if (!_edit)
     </div>
     @if (entry.HasDependentTransactions)
     {
-        <MudAlert Severity="Severity.Info" Variant="Variant.Filled" Class="mb-4" Icon="@Icons.Material.Filled.Link">
-            هذا القيد مرتبط بحركة أساسية: <strong>@entry.DependentTransactionDescription</strong>. (لا يمكن تعديل أو حذف القيد مباشرةً، يرجى إجراء التعديل من السند الأساسي).
-        </MudAlert>
+        @if (entry.Status == JournalEntryStatus.Draft)
+        {
+            <MudAlert Severity="Severity.Warning" Variant="Variant.Filled" Class="mb-4" Icon="@Icons.Material.Filled.Link">
+                هذا القيد مرتبط بحركة أساسية: <strong>@entry.DependentTransactionDescription</strong>. قيد مسودة، يمكنك تعديله مباشرة ولكن بحذر لتفادي عدم تطابق البيانات مع المستند الأساسي.
+            </MudAlert>
+        }
+        else
+        {
+            <MudAlert Severity="Severity.Info" Variant="Variant.Filled" Class="mb-4" Icon="@Icons.Material.Filled.Link">
+                هذا القيد مرتبط بحركة أساسية: <strong>@entry.DependentTransactionDescription</strong>. (لا يمكن تعديل أو حذف القيد مباشرةً، يرجى إجراء التعديل من السند الأساسي).
+            </MudAlert>
+        }
     }
     <MudPaper Elevation="2" Class="pa-4 mb-4">
         <MudGrid>
@@ -87,7 +96,7 @@ else if (!_edit)
             </AuthorizeView>
         }
         <MudButton Variant="Variant.Filled" Color="Color.Default" OnClick="GoToPrint">طباعة</MudButton>
-        @if (entry.Status == JournalEntryStatus.Draft && !entry.HasDependentTransactions)
+        @if (entry.Status == JournalEntryStatus.Draft)
         {
             <AuthorizeView Policy="JournalEntries.Edit" Context="authContext">
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="EnterEdit" Disabled="_busy">تعديل</MudButton>

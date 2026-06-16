@@ -119,6 +119,7 @@ public class ERPDbContext : DbContext, IERPDbContext
     public DbSet<ClearingTransaction> ClearingTransactions => Set<ClearingTransaction>();
     public DbSet<TradeInTransaction> TradeInTransactions => Set<TradeInTransaction>();
     public DbSet<UserBranch> UserBranches => Set<UserBranch>();
+    public DbSet<SalesInvoicePayment> SalesInvoicePayments => Set<SalesInvoicePayment>();
 
 
     // Procurement DbSets
@@ -263,6 +264,12 @@ public class ERPDbContext : DbContext, IERPDbContext
             entity.HasOne(e => e.SalesInvoice).WithMany(i => i.Lines).HasForeignKey(e => e.SalesInvoiceId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(e => e.Item).WithMany().HasForeignKey(e => e.ItemId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(e => e.ItemSerial).WithMany().HasForeignKey(e => e.ItemSerialId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SalesInvoicePayment>(entity =>
+        {
+            entity.HasOne(e => e.SalesInvoice).WithMany(i => i.Payments).HasForeignKey(e => e.SalesInvoiceId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.PaymentMethod).WithMany().HasForeignKey(e => e.PaymentMethodId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<SalesQuote>(entity =>

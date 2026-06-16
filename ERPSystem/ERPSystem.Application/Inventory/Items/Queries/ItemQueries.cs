@@ -206,9 +206,25 @@ public class GetItemsPagedQueryHandler : IRequestHandler<GetItemsPagedQuery, Pag
 
         var balanceLookup = balances.ToDictionary(b => b.ItemId);
 
+        // Fetch warehouse specific average cost if WarehouseId is requested
+        var warehouseBalancesMap = new Dictionary<int, decimal>();
+        if (request.WarehouseId.HasValue)
+        {
+            warehouseBalancesMap = await _context.ItemWarehouseBalances
+                .AsNoTracking()
+                .Where(b => b.WarehouseId == request.WarehouseId.Value && itemIds.Contains(b.ItemId))
+                .ToDictionaryAsync(b => b.ItemId, b => b.AverageCost, cancellationToken);
+        }
+
         var mappedItems = items.Select(i =>
         {
             balanceLookup.TryGetValue(i.Id, out var bal);
+            decimal costPrice = i.CurrentCost;
+            if (request.WarehouseId.HasValue && warehouseBalancesMap.TryGetValue(i.Id, out var whCost) && whCost > 0)
+            {
+                costPrice = whCost;
+            }
+
             return new ItemDto
             {
                 Id = i.Id,
@@ -230,7 +246,7 @@ public class GetItemsPagedQueryHandler : IRequestHandler<GetItemsPagedQuery, Pag
                 ReorderPoint = i.ReorderPoint,
                 ReorderQuantity = i.ReorderQuantity,
                 MaxStock = i.MaxStock,
-                CurrentCost = i.CurrentCost,
+                CurrentCost = costPrice,
                 LastPurchaseCost = i.LastPurchaseCost,
                 IsActive = i.IsActive,
                 TrackInventory = i.TrackInventory,

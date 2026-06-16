@@ -54,7 +54,7 @@
         <MudTh Style="text-align: right;">المدفوع</MudTh>
         <MudTh Style="text-align: right;">المتبقي</MudTh>
         <MudTh>الحالة</MudTh>
-        <MudTh Style="width: 160px; text-align: center;">الإجراءات</MudTh>
+        <MudTh Style="width: 240px; text-align: center;">الإجراءات</MudTh>
     </HeaderContent>
     <RowTemplate Context="inv">
         <MudTd>@inv.InvoiceNumber</MudTd>
@@ -77,10 +77,18 @@
             </MudChip>
         </MudTd>
         <MudTd Style="text-align: center;">
-            <MudIconButton Icon="@Icons.Material.Filled.Visibility" Size="Size.Small" Color="Color.Info" OnClick="@(() => ViewInvoice(inv.Id))" />
-            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEdit(inv.Id))" Disabled="@(inv.Status != SalesInvoiceStatus.Draft)" />
+            <MudIconButton Icon="@Icons.Material.Filled.Visibility" Size="Size.Small" Color="Color.Info" OnClick="@(() => ViewInvoice(inv.Id))" Tooltip="عرض التفاصيل" />
+            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEdit(inv.Id))" Disabled="@(inv.Status != SalesInvoiceStatus.Draft)" Tooltip="تعديل الفاتورة" />
             <MudIconButton Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" Color="Color.Success" OnClick="@(() => PostInvoice(inv))" Disabled="@(inv.Status != SalesInvoiceStatus.Draft)" Tooltip="اعتماد الفاتورة وتوليد القيود" />
             <MudIconButton Icon="@Icons.Material.Filled.Cancel" Size="Size.Small" Color="Color.Error" OnClick="@(() => CancelInvoice(inv))" Disabled="@(inv.Status != SalesInvoiceStatus.Approved)" Tooltip="إلغاء وتوليد قيود عكسية" />
+            @if (inv.JournalEntryId.HasValue)
+            {
+                <MudIconButton Icon="@Icons.Material.Filled.ReceiptLong" Size="Size.Small" Color="Color.Secondary" OnClick="@(() => PrintJournalEntry(inv.JournalEntryId.Value))" Tooltip="طباعة قيد الإثبات" />
+            }
+            @if (inv.PaymentVoucherId.HasValue)
+            {
+                <MudIconButton Icon="@Icons.Material.Filled.Payments" Size="Size.Small" Color="Color.Warning" OnClick="@(() => PrintPaymentReceipt(inv.PaymentVoucherId.Value))" Tooltip="طباعة سند السداد" />
+            }
         </MudTd>
     </RowTemplate>
     <NoRecordsContent>
@@ -186,7 +194,7 @@
                 }
                 else
                 {
-                    var err = await response.Content.ReadFromJsonAsync<dynamic>();
+                    var err = await response.Content.ReadFromJsonAsync<ErrorResponse>();
                     Snackbar.Add($"فشل الاعتماد: {err?.Error}", Severity.Error);
                 }
             }
@@ -215,7 +223,7 @@
                 }
                 else
                 {
-                    var err = await response.Content.ReadFromJsonAsync<dynamic>();
+                    var err = await response.Content.ReadFromJsonAsync<ErrorResponse>();
                     Snackbar.Add($"فشل الإلغاء: {err?.Error}", Severity.Error);
                 }
             }
@@ -259,4 +267,16 @@
         SalesInvoiceStatus.Modified => "معدلة",
         _ => "غير معروف"
     };
+
+    private void PrintJournalEntry(int jeId)
+    {
+        Navigation.NavigateTo($"/accounting/journal-entries/{jeId}/print");
+    }
+
+    private void PrintPaymentReceipt(int voucherId)
+    {
+        Navigation.NavigateTo($"/accounting/vouchers/{voucherId}/print");
+    }
+
+    private class ErrorResponse { public string Error { get; set; } = ""; }
 }

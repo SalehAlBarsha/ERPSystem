@@ -36,7 +36,10 @@ else
                 </MudSelect>
 
                 <MudSwitch @bind-Value="settings.RequireGuarantorForInstallments" Label="اشتراط وجود ضامن للمبيعات بالتقسيط" Color="Color.Primary" Class="mb-2" />
-                <MudSwitch @bind-Value="settings.RequireGuarantorPin" Label="التحقق من رمز PIN للضامن" Color="Color.Primary" Class="mb-4" />
+                <MudSwitch @bind-Value="settings.RequireGuarantorPin" Label="التحقق من رمز PIN للضامن" Color="Color.Primary" Class="mb-2" />
+                <MudSwitch @bind-Value="settings.ShowOnlyAvailableItems" Label="عرض الأصناف المتوفرة في المخزن فقط أثناء البحث" Color="Color.Primary" Class="mb-2" />
+                <MudSwitch @bind-Value="settings.AutoPostJournalEntries" Label="ترحيل القيود المحاسبية تلقائياً عند اعتماد الفاتورة" Color="Color.Primary" Class="mb-2" />
+                <MudNumericField @bind-Value="settings.DefaultTaxRate" Label="نسبة ضريبة القيمة المضافة الافتراضية (%)" Min="0m" Max="100m" Step="0.1m" Variant="Variant.Outlined" Class="mb-4" />
 
                 <MudSelect T="int?" @bind-Value="settings.DefaultSalesBranchId" Label="الفرع الافتراضي للمبيعات" Variant="Variant.Outlined" Class="mb-3" Clearable="true">
                     @foreach (var b in branches)
@@ -247,7 +250,10 @@ else
                 RequireGuarantorForInstallments = settings.RequireGuarantorForInstallments,
                 RequireGuarantorPin = settings.RequireGuarantorPin,
                 DefaultSalesBranchId = settings.DefaultSalesBranchId,
-                DefaultSalesWarehouseId = settings.DefaultSalesWarehouseId
+                DefaultSalesWarehouseId = settings.DefaultSalesWarehouseId,
+                ShowOnlyAvailableItems = settings.ShowOnlyAvailableItems,
+                DefaultTaxRate = settings.DefaultTaxRate,
+                AutoPostJournalEntries = settings.AutoPostJournalEntries
             });
 
             if (response.IsSuccessStatusCode)
@@ -256,7 +262,7 @@ else
             }
             else
             {
-                var err = await response.Content.ReadFromJsonAsync<dynamic>();
+                var err = await response.Content.ReadFromJsonAsync<ErrorResponse>();
                 Snackbar.Add($"فشل الحفظ: {err?.Error}", Severity.Error);
             }
         }
@@ -340,7 +346,7 @@ else
             }
             else
             {
-                var err = await response.Content.ReadFromJsonAsync<dynamic>();
+                var err = await response.Content.ReadFromJsonAsync<ErrorResponse>();
                 Snackbar.Add($"فشل الحفظ: {err?.Error}", Severity.Error);
             }
         }
@@ -374,4 +380,6 @@ else
             }
         }
     }
+
+    private class ErrorResponse { public string Error { get; set; } = ""; }
 }

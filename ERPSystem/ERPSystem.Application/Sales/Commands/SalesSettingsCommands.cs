@@ -21,6 +21,9 @@ public class UpdateSalesSettingsCommand : IRequest<bool>
     public bool RequireGuarantorPin { get; set; }
     public int? DefaultSalesBranchId { get; set; }
     public int? DefaultSalesWarehouseId { get; set; }
+    public bool ShowOnlyAvailableItems { get; set; }
+    public decimal DefaultTaxRate { get; set; }
+    public bool AutoPostJournalEntries { get; set; }
 }
 
 public class UpdateSalesSettingsCommandHandler : IRequestHandler<UpdateSalesSettingsCommand, bool>
@@ -46,6 +49,9 @@ public class UpdateSalesSettingsCommandHandler : IRequestHandler<UpdateSalesSett
         settings.RequireGuarantorPin = request.RequireGuarantorPin;
         settings.DefaultSalesBranchId = request.DefaultSalesBranchId;
         settings.DefaultSalesWarehouseId = request.DefaultSalesWarehouseId;
+        settings.ShowOnlyAvailableItems = request.ShowOnlyAvailableItems;
+        settings.DefaultTaxRate = request.DefaultTaxRate;
+        settings.AutoPostJournalEntries = request.AutoPostJournalEntries;
         settings.UpdatedAt = DateTime.UtcNow;
 
         await _context.SaveChangesAsync(cancellationToken);

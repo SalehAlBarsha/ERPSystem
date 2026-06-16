@@ -29,4 +29,5 @@ public class PaymentMethodDto
 
     public bool RequiresReference { get; set; }
     public bool AllowRefund { get; set; }
+    public decimal AdjustmentRate { get; set; }
 }

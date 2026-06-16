@@ -165,7 +165,7 @@
                 }
                 else
                 {
-                    var err = await response.Content.ReadFromJsonAsync<dynamic>();
+                    var err = await response.Content.ReadFromJsonAsync<ErrorResponse>();
                     Snackbar.Add($"فشل الاعتماد: {err?.Error}", Severity.Error);
                 }
             }
@@ -194,7 +194,7 @@
                 }
                 else
                 {
-                    var err = await response.Content.ReadFromJsonAsync<dynamic>();
+                    var err = await response.Content.ReadFromJsonAsync<ErrorResponse>();
                     Snackbar.Add($"فشل الإلغاء: {err?.Error}", Severity.Error);
                 }
             }
@@ -222,4 +222,6 @@
         SalesInvoiceStatus.Modified => "معدل",
         _ => "غير معروف"
     };
+
+    private class ErrorResponse { public string Error { get; set; } = ""; }
 }

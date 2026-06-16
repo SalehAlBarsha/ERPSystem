@@ -1,0 +1,174 @@
+@using ERPSystem.Application.Accounting.Accounts.DTOs
+@using ERPSystem.Application.Accounting.Banks
+@using ERPSystem.Application.Accounting.Safes
+@using ERPSystem.Application.Accounting.PaymentMethods.DTOs
+@using ERPSystem.Application.Accounting.PaymentMethods.Commands
+@using ERPSystem.Domain.Accounting.Enums
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <MudForm @ref="form" @bind-IsValid="@success">
+            <MudTextField @bind-Value="model.Code" Label="الكود الفريد (مثال: CASH, VISA, SADAD)" Required="true" Disabled="@(PaymentMethodToEdit != null)" Variant="Variant.Outlined" Class="mb-3" />
+            <MudTextField @bind-Value="model.NameAr" Label="الاسم (عربي)" Required="true" Variant="Variant.Outlined" Class="mb-3" />
+            <MudTextField @bind-Value="model.NameEn" Label="الاسم (إنجليزي - اختياري)" Variant="Variant.Outlined" Class="mb-3" />
+            
+            <MudSelect T="PaymentMethodType" @bind-Value="model.Type" Label="نوع طريقة الدفع" Variant="Variant.Outlined" Class="mb-3" Required="true" AnchorOrigin="Origin.BottomCenter">
+                <MudSelectItem T="PaymentMethodType" Value="PaymentMethodType.Cash">نقدي</MudSelectItem>
+                <MudSelectItem T="PaymentMethodType" Value="PaymentMethodType.BankCard">بطاقة مصرفية</MudSelectItem>
+                <MudSelectItem T="PaymentMethodType" Value="PaymentMethodType.BankTransfer">تحويل مصرفي</MudSelectItem>
+                <MudSelectItem T="PaymentMethodType" Value="PaymentMethodType.Credit">آجل / ذمم</MudSelectItem>
+                <MudSelectItem T="PaymentMethodType" Value="PaymentMethodType.Other">أخرى</MudSelectItem>
+            </MudSelect>
+
+            <MudAutocomplete T="AccountDto" Label="الحساب المحاسبي المباشر (دليل الحسابات)" @bind-Value="selectedAccount"
+                             SearchFunc="@SearchAccounts" ToStringFunc='@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")'
+                             Variant="Variant.Outlined" Class="mb-3" Clearable="true" HelperText="يرتبط هذا الحساب مباشرة عند استخدام طريقة الدفع" />
+
+            @if (model.Type == PaymentMethodType.BankCard || model.Type == PaymentMethodType.BankTransfer)
+            {
+                <MudSelect T="int?" @bind-Value="model.BankId" Label="البنك المرتبط (اختياري)" Variant="Variant.Outlined" Class="mb-3" Clearable="true" AnchorOrigin="Origin.BottomCenter">
+                    @foreach (var b in banks ?? new())
+                    {
+                        <MudSelectItem T="int?" Value="@((int?)b.Id)">@b.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+            }
+
+            @if (model.Type == PaymentMethodType.Cash)
+            {
+                <MudSelect T="int?" @bind-Value="model.SafeId" Label="الخزينة المرتبطة (اختياري)" Variant="Variant.Outlined" Class="mb-3" Clearable="true" AnchorOrigin="Origin.BottomCenter">
+                    @foreach (var s in safes ?? new())
+                    {
+                        <MudSelectItem T="int?" Value="@((int?)s.Id)">@s.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+            }
+
+            <div class="d-flex gap-4 mb-2 flex-wrap">
+                <MudSwitch @bind-Value="model.RequiresReference" Label="يتطلب رقم مرجع للعملية" Color="Color.Primary" />
+                <MudSwitch @bind-Value="model.AllowRefund" Label="يسمح بالترجيع" Color="Color.Primary" />
+                <MudSwitch @bind-Value="model.IsActive" Label="نشط" Color="Color.Primary" />
+            </div>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">إلغاء</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Submit" Disabled="@(!success)">حفظ</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = null!;
+    [Parameter] public PaymentMethodDto? PaymentMethodToEdit { get; set; }
+
+    private MudForm form = null!;
+    private bool success;
+    private PaymentMethodDto model = new() { IsActive = true, Type = PaymentMethodType.Cash };
+    private AccountDto? selectedAccount;
+    
+    private List<AccountDto>? accounts;
+    private List<BankDto>? banks;
+    private List<SafeDto>? safes;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            accounts = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts");
+            banks = await Http.GetFromJsonAsync<List<BankDto>>("api/Banks");
+            safes = await Http.GetFromJsonAsync<List<SafeDto>>("api/Safes");
+
+            if (PaymentMethodToEdit != null)
+            {
+                model = new PaymentMethodDto
+                {
+                    Id = PaymentMethodToEdit.Id,
+                    Code = PaymentMethodToEdit.Code,
+                    NameAr = PaymentMethodToEdit.NameAr,
+                    NameEn = PaymentMethodToEdit.NameEn,
+                    Type = PaymentMethodToEdit.Type,
+                    IsActive = PaymentMethodToEdit.IsActive,
+                    AccountId = PaymentMethodToEdit.AccountId,
+                    BankId = PaymentMethodToEdit.BankId,
+                    SafeId = PaymentMethodToEdit.SafeId,
+                    RequiresReference = PaymentMethodToEdit.RequiresReference,
+                    AllowRefund = PaymentMethodToEdit.AllowRefund
+                };
+                selectedAccount = accounts?.FirstOrDefault(a => a.Id == model.AccountId);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في تحميل بيانات التهيئة: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private Task<IEnumerable<AccountDto>> SearchAccounts(string value, CancellationToken token)
+    {
+        if (accounts == null) return Task.FromResult(Enumerable.Empty<AccountDto>());
+        var leaf = accounts.Where(a => !a.IsSummary);
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(leaf);
+        return Task.FromResult(leaf.Where(a => a.AccountCode.Contains(value, StringComparison.OrdinalIgnoreCase) || a.AccountNameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task Submit()
+    {
+        await form.ValidateAsync();
+        if (success)
+        {
+            model.AccountId = selectedAccount?.Id;
+
+            HttpResponseMessage response;
+            if (PaymentMethodToEdit == null)
+            {
+                var cmd = new CreatePaymentMethodCommand
+                {
+                    Code = model.Code,
+                    NameAr = model.NameAr,
+                    NameEn = model.NameEn,
+                    Type = model.Type,
+                    AccountId = model.AccountId,
+                    BankId = model.BankId,
+                    SafeId = model.SafeId,
+                    RequiresReference = model.RequiresReference,
+                    AllowRefund = model.AllowRefund
+                };
+                response = await Http.PostAsJsonAsync("api/PaymentMethods", cmd);
+            }
+            else
+            {
+                var cmd = new UpdatePaymentMethodCommand
+                {
+                    Id = model.Id,
+                    Code = model.Code,
+                    NameAr = model.NameAr,
+                    NameEn = model.NameEn,
+                    Type = model.Type,
+                    IsActive = model.IsActive,
+                    AccountId = model.AccountId,
+                    BankId = model.BankId,
+                    SafeId = model.SafeId,
+                    RequiresReference = model.RequiresReference,
+                    AllowRefund = model.AllowRefund
+                };
+                response = await Http.PutAsJsonAsync($"api/PaymentMethods/{model.Id}", cmd);
+            }
+
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم الحفظ بنجاح", Severity.Success);
+                MudDialog.Close(DialogResult.Ok(true));
+            }
+            else
+            {
+                var errorResult = await response.Content.ReadFromJsonAsync<Dictionary<string, object>>();
+                var errorMsg = errorResult != null && errorResult.ContainsKey("Error") ? errorResult["Error"].ToString() : "حدث خطأ أثناء حفظ طريقة الدفع";
+                Snackbar.Add(errorMsg, Severity.Error);
+            }
+        }
+    }
+}

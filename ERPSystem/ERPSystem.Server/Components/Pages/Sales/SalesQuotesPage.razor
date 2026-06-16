@@ -167,14 +167,14 @@
                 var response = await Http.PostAsync($"api/SalesQuotes/{quote.Id}/convert", null);
                 if (response.IsSuccessStatusCode)
                 {
-                    var result = await response.Content.ReadFromJsonAsync<dynamic>();
-                    int invoiceId = result?.invoiceId ?? 0;
+                    var result = await response.Content.ReadFromJsonAsync<ConvertResult>();
+                    int invoiceId = result?.InvoiceId ?? 0;
                     Snackbar.Add("تم تحويل عرض السعر إلى فاتورة مبيعات بنجاح كمسودة.", Severity.Success);
                     Navigation.NavigateTo($"/sales/invoices/edit/{invoiceId}");
                 }
                 else
                 {
-                    var err = await response.Content.ReadFromJsonAsync<dynamic>();
+                    var err = await response.Content.ReadFromJsonAsync<ErrorResponse>();
                     Snackbar.Add($"فشل التحويل: {err?.Error}", Severity.Error);
                 }
             }
@@ -218,4 +218,7 @@
         QuoteStatus.ConvertedToInvoice => "محول لفاتورة مبيعات",
         _ => "غير معروف"
     };
+
+    private class ConvertResult { public int InvoiceId { get; set; } }
+    private class ErrorResponse { public string Error { get; set; } = ""; }
 }
