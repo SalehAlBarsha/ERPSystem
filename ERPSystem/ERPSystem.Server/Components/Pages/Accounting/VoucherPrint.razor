@@ -235,6 +235,7 @@ else
 @code {
     [Parameter] public int Id { get; set; }
     private VoucherDto? voucher;
+    private string? returnUrl;
 
     protected override async Task OnInitializedAsync()
     {
@@ -243,6 +244,23 @@ else
             voucher = await Http.GetFromJsonAsync<VoucherDto>($"api/Vouchers/{Id}");
         }
         catch { }
+
+        var uri = NavigationManager.Uri;
+        var queryStart = uri.IndexOf('?');
+        if (queryStart >= 0)
+        {
+            var queryString = uri.Substring(queryStart + 1);
+            var pairs = queryString.Split('&');
+            foreach (var pair in pairs)
+            {
+                var parts = pair.Split('=');
+                if (parts.Length == 2 && parts[0] == "returnUrl")
+                {
+                    returnUrl = Uri.UnescapeDataString(parts[1]);
+                    break;
+                }
+            }
+        }
     }
 
     private async Task Print()
@@ -252,7 +270,14 @@ else
 
     private void GoBack()
     {
-        NavigationManager.NavigateTo($"/accounting/vouchers/{Id}");
+        if (!string.IsNullOrEmpty(returnUrl))
+        {
+            NavigationManager.NavigateTo(returnUrl);
+        }
+        else
+        {
+            NavigationManager.NavigateTo($"/accounting/vouchers/{Id}");
+        }
     }
 
     private string TranslatePaymentMethod(PaymentMethod method)
@@ -266,3 +291,4 @@ else
         };
     }
 }
+

@@ -35,6 +35,7 @@ public class ERPDbContext : DbContext, IERPDbContext
     public DbSet<Account> Accounts => Set<Account>();
     public DbSet<Currency> Currencies => Set<Currency>();
     public DbSet<JournalEntry> JournalEntries => Set<JournalEntry>();
+    public DbSet<AccountingSettings> AccountingSettings => Set<AccountingSettings>();
     public DbSet<JournalEntryLine> JournalEntryLines => Set<JournalEntryLine>();
     public DbSet<FiscalYear> FiscalYears => Set<FiscalYear>();
     public DbSet<FiscalPeriod> FiscalPeriods => Set<FiscalPeriod>();

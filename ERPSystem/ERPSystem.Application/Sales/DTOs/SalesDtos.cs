@@ -19,6 +19,7 @@ public class SalesSettingsDto
     public bool ShowOnlyAvailableItems { get; set; }
     public decimal DefaultTaxRate { get; set; }
     public bool AutoPostJournalEntries { get; set; }
+    public bool SplitJournalEntries { get; set; }
 }
 
 
@@ -79,6 +80,10 @@ public class SalesInvoiceDto
     public string? SourceQuoteNumber { get; set; }
     public int? JournalEntryId { get; set; }
     public string? JournalEntryNumber { get; set; }
+    public int? CostJournalEntryId { get; set; }
+    public string? CostJournalEntryNumber { get; set; }
+    public int? PaymentJournalEntryId { get; set; }
+    public string? PaymentJournalEntryNumber { get; set; }
     public int? ModifiedFromInvoiceId { get; set; }
     public string? ModifiedFromInvoiceNumber { get; set; }
     public string? Notes { get; set; }

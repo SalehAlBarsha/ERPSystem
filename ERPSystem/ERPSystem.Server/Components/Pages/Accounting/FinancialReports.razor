@@ -1,0 +1,653 @@
+@page "/accounting/reports/financials"
+@attribute [Authorize(Policy = "JournalEntries.View")]
+@using ERPSystem.Application.Accounting.Accounts.DTOs
+@using ERPSystem.Application.Accounting.FinancialReports
+@using ERPSystem.Application.Accounting.Settings.DTOs
+@using ERPSystem.Application.Accounting.Settings.Commands
+@using ERPSystem.Application.Accounting.Settings.Queries
+@using ERPSystem.Application.Accounting.CostCenters
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<MudText Typo="Typo.h4" Class="mb-4 font-weight-bold" Color="Color.Primary">التقارير المالية</MudText>
+
+<MudCard Elevation="3" Class="pa-4 mb-6">
+    <MudGrid>
+        <MudItem xs="12" md="4">
+            <MudDatePicker @bind-Date="fromDate" Label="من تاريخ" DateFormat="yyyy/MM/dd"
+                            Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudDatePicker @bind-Date="toDate" Label="إلى تاريخ" DateFormat="yyyy/MM/dd"
+                            Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudAutocomplete T="CostCenterDto" @bind-Value="selectedCostCenter"
+                              SearchFunc="SearchCostCenter"
+                              ToStringFunc='@(c => c == null ? string.Empty : $"{c.Code} - {c.NameAr}")'
+                              Label="مركز التكلفة (اختياري)" Variant="Variant.Outlined" Margin="Margin.Dense"
+                              MinCharacters="0" MaxItems="10" Clearable="true" />
+        </MudItem>
+    </MudGrid>
+</MudCard>
+
+<MudTabs Elevation="2" Rounded="true" ApplyEffectsToInnerViews="true" Color="Color.Primary" ActivePanelIndexChanged="OnTabChanged">
+    <!-- Tab 1: Trial Balance -->
+    <MudTabPanel Text="ميزان المراجعة" Icon="@Icons.Material.Filled.AccountTree">
+        <div class="d-flex align-center pa-4 gap-4">
+            <MudSelect T="int?" @bind-Value="filterLevel" Label="مستوى الحساب" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 200px;">
+                <MudSelectItem Value="@((int?)null)">كل المستويات</MudSelectItem>
+                <MudSelectItem Value="@((int?)1)">المستوى الأول</MudSelectItem>
+                <MudSelectItem Value="@((int?)2)">المستوى الثاني</MudSelectItem>
+                <MudSelectItem Value="@((int?)3)">المستوى الثالث</MudSelectItem>
+                <MudSelectItem Value="@((int?)4)">المستوى الرابع</MudSelectItem>
+            </MudSelect>
+            <MudSpacer />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="LoadTrialBalance">عرض</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Material.Filled.Download" OnClick="ExportTrialBalanceExcel" Disabled="trialBalanceResult == null">تصدير Excel</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => OpenPrintPage("tb"))" Disabled="trialBalanceResult == null">طباعة PDF</MudButton>
+        </div>
+
+        @if (loadingTb)
+        {
+            <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-4" />
+        }
+        else if (trialBalanceResult != null)
+        {
+            <div style="overflow-x: auto;">
+                <table class="tb-table">
+                    <thead>
+                        <tr>
+                            <th rowspan="2">رمز الحساب</th>
+                            <th rowspan="2">اسم الحساب</th>
+                            <th colspan="2">الرصيد الافتتاحي</th>
+                            <th colspan="2">حركة الفترة</th>
+                            <th colspan="2">الرصيد الختامي</th>
+                        </tr>
+                        <tr>
+                            <th>مدين</th>
+                            <th>دائن</th>
+                            <th>مدين</th>
+                            <th>دائن</th>
+                            <th>مدين</th>
+                            <th>دائن</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var line in GetFilteredTbLines())
+                        {
+                            <tr class="@(line.IsSummary ? "summary-row" : "leaf-row")">
+                                <td style="text-align: right; padding-right: 12px;">@line.AccountCode</td>
+                                <td style="text-align: right; padding-right: @((line.Level * 12) + "px");">
+                                    @line.AccountNameAr
+                                </td>
+                                <td class="num">@(line.OpeningDebit > 0 ? line.OpeningDebit.ToString("N2") : "-")</td>
+                                <td class="num">@(line.OpeningCredit > 0 ? line.OpeningCredit.ToString("N2") : "-")</td>
+                                <td class="num">@(line.PeriodDebit > 0 ? line.PeriodDebit.ToString("N2") : "-")</td>
+                                <td class="num">@(line.PeriodCredit > 0 ? line.PeriodCredit.ToString("N2") : "-")</td>
+                                <td class="num font-weight-bold" style="color: var(--mud-palette-success);">@(line.ClosingDebit > 0 ? line.ClosingDebit.ToString("N2") : "-")</td>
+                                <td class="num font-weight-bold" style="color: var(--mud-palette-error);">@(line.ClosingCredit > 0 ? line.ClosingCredit.ToString("N2") : "-")</td>
+                            </tr>
+                        }
+                        <tr class="total-row">
+                            <td colspan="2" style="text-align: center; font-weight: bold;">الإجمالي</td>
+                            <td class="num">@trialBalanceResult.TotalOpeningDebit.ToString("N2")</td>
+                            <td class="num">@trialBalanceResult.TotalOpeningCredit.ToString("N2")</td>
+                            <td class="num">@trialBalanceResult.TotalPeriodDebit.ToString("N2")</td>
+                            <td class="num">@trialBalanceResult.TotalPeriodCredit.ToString("N2")</td>
+                            <td class="num">@trialBalanceResult.TotalClosingDebit.ToString("N2")</td>
+                            <td class="num">@trialBalanceResult.TotalClosingCredit.ToString("N2")</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        }
+    </MudTabPanel>
+
+    <!-- Tab 2: Income Statement -->
+    <MudTabPanel Text="قائمة الدخل" Icon="@Icons.Material.Filled.Description">
+        <div class="d-flex align-center pa-4 gap-4">
+            <MudSpacer />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="LoadIncomeStatement">عرض</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Material.Filled.Download" OnClick="ExportIncomeStatementExcel" Disabled="incomeStatementResult == null">تصدير Excel</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => OpenPrintPage("is"))" Disabled="incomeStatementResult == null">طباعة PDF</MudButton>
+        </div>
+
+        @if (loadingIs)
+        {
+            <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-4" />
+        }
+        else if (incomeStatementResult != null)
+        {
+            <MudGrid Class="px-4">
+                <MudItem xs="12" md="8" Class="mx-auto">
+                    <MudPaper Class="pa-6 mb-6" Elevation="3">
+                        <MudText Typo="Typo.h5" Align="Align.Center" Class="mb-6 font-weight-bold">قائمة الدخل للفترة</MudText>
+                        
+                        @foreach (var section in incomeStatementResult.Sections)
+                        {
+                            <div class="mt-4 mb-2 pa-2" style="background-color: var(--mud-palette-background-grey); border-radius: 4px;">
+                                <MudText Typo="Typo.subtitle1" Class="font-weight-bold">@section.TitleAr</MudText>
+                            </div>
+                            
+                            @foreach (var item in section.Items)
+                            {
+                                <div class="d-flex justify-between py-2 px-4 border-bottom">
+                                    <MudText>@item.AccountCode - @item.AccountNameAr</MudText>
+                                    <MudText Class="font-weight-bold">@item.Balance.ToString("N2")</MudText>
+                                </div>
+                            }
+                            
+                            <div class="d-flex justify-between py-2 px-4 mt-2 font-weight-bold" style="border-top: 1px solid #ccc;">
+                                <MudText>إجمالي @section.TitleAr</MudText>
+                                <MudText Color="Color.Primary">@section.Total.ToString("N2")</MudText>
+                            </div>
+                        }
+
+                        <hr Class="my-4" />
+
+                        <div class="d-flex justify-between py-2 px-4 font-weight-bold">
+                            <MudText Typo="Typo.h6">مجمل الربح</MudText>
+                            <MudText Typo="Typo.h6">@incomeStatementResult.GrossProfit.ToString("N2")</MudText>
+                        </div>
+                        <div class="d-flex justify-between py-2 px-4 font-weight-bold">
+                            <MudText Typo="Typo.h6">الربح التشغيلي</MudText>
+                            <MudText Typo="Typo.h6">@incomeStatementResult.OperatingIncome.ToString("N2")</MudText>
+                        </div>
+                        
+                        <div class="d-flex justify-between pa-4 mt-4 font-weight-bold alert-success-box" 
+                             style="border-radius: 6px; background-color: @(incomeStatementResult.NetIncome >= 0 ? "#e8f5e9" : "#ffebee"); color: @(incomeStatementResult.NetIncome >= 0 ? "#2e7d32" : "#c62828");">
+                            <MudText Typo="Typo.h5">صافي الربح / (الخسارة)</MudText>
+                            <MudText Typo="Typo.h5">@incomeStatementResult.NetIncome.ToString("N2")</MudText>
+                        </div>
+                    </MudPaper>
+                </MudItem>
+            </MudGrid>
+        }
+    </MudTabPanel>
+
+    <!-- Tab 3: Revenues & Expenses -->
+    <MudTabPanel Text="الإيرادات والمصروفات" Icon="@Icons.Material.Filled.PieChart">
+        <div class="d-flex align-center pa-4 gap-4">
+            <MudSpacer />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="LoadRevenueExpense">عرض</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => OpenPrintPage("re"))" Disabled="revenueExpenseResult == null">طباعة PDF</MudButton>
+        </div>
+
+        @if (loadingRe)
+        {
+            <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-4" />
+        }
+        else if (revenueExpenseResult != null)
+        {
+            <MudGrid Class="px-4">
+                <MudItem xs="12" md="6">
+                    <MudPaper Class="pa-6 mb-6" Elevation="3">
+                        <MudText Typo="Typo.h6" Class="mb-4 font-weight-bold" Color="Color.Success">الإيرادات</MudText>
+                        <MudTable Items="revenueExpenseResult.Revenues" Dense="true" Hover="true">
+                            <HeaderContent>
+                                <MudTh>الحساب</MudTh>
+                                <MudTh Style="text-align: left;">القيمة</MudTh>
+                                <MudTh Style="text-align: left;">النسبة</MudTh>
+                            </HeaderContent>
+                            <RowTemplate>
+                                <MudTd>@context.AccountCode - @context.AccountNameAr</MudTd>
+                                <MudTd Style="text-align: left;" Class="font-weight-bold">@context.Balance.ToString("N2")</MudTd>
+                                <MudTd Style="text-align: left;"><MudChip T="string" Color="Color.Success" Size="Size.Small">@context.SharePercentage.ToString("F1")%</MudChip></MudTd>
+                            </RowTemplate>
+                        </MudTable>
+                        <div class="d-flex justify-between mt-4 pa-2 font-weight-bold" style="background: #e8f5e9;">
+                            <MudText>إجمالي الإيرادات</MudText>
+                            <MudText Color="Color.Success">@revenueExpenseResult.TotalRevenues.ToString("N2")</MudText>
+                        </div>
+                    </MudPaper>
+                </MudItem>
+
+                <MudItem xs="12" md="6">
+                    <MudPaper Class="pa-6 mb-6" Elevation="3">
+                        <MudText Typo="Typo.h6" Class="mb-4 font-weight-bold" Color="Color.Error">المصروفات</MudText>
+                        <MudTable Items="revenueExpenseResult.Expenses" Dense="true" Hover="true">
+                            <HeaderContent>
+                                <MudTh>الحساب</MudTh>
+                                <MudTh Style="text-align: left;">القيمة</MudTh>
+                                <MudTh Style="text-align: left;">النسبة</MudTh>
+                            </HeaderContent>
+                            <RowTemplate>
+                                <MudTd>@context.AccountCode - @context.AccountNameAr</MudTd>
+                                <MudTd Style="text-align: left;" Class="font-weight-bold">@context.Balance.ToString("N2")</MudTd>
+                                <MudTd Style="text-align: left;"><MudChip T="string" Color="Color.Error" Size="Size.Small">@context.SharePercentage.ToString("F1")%</MudChip></MudTd>
+                            </RowTemplate>
+                        </MudTable>
+                        <div class="d-flex justify-between mt-4 pa-2 font-weight-bold" style="background: #ffebee;">
+                            <MudText>إجمالي المصروفات</MudText>
+                            <MudText Color="Color.Error">@revenueExpenseResult.TotalExpenses.ToString("N2")</MudText>
+                        </div>
+                    </MudPaper>
+                </MudItem>
+
+                <MudItem xs="12">
+                    <MudPaper Class="pa-6 mb-6 d-flex align-center justify-between" Elevation="3"
+                              Style="@($"background: {(revenueExpenseResult.Surplus >= 0 ? "#e8f5e9" : "#ffebee")}; color: {(revenueExpenseResult.Surplus >= 0 ? "#2e7d32" : "#c62828")};")">
+                        <MudText Typo="Typo.h5" Class="font-weight-bold">الفائض / (العجز) المالي</MudText>
+                        <MudText Typo="Typo.h4" Class="font-weight-bold">@revenueExpenseResult.Surplus.ToString("N2")</MudText>
+                    </MudPaper>
+                </MudItem>
+
+                @if (revenueExpenseResult.TotalRevenues > 0 || revenueExpenseResult.TotalExpenses > 0)
+                {
+                    <MudItem xs="12" md="6" Class="mx-auto">
+                        <MudPaper Class="pa-6 d-flex flex-column align-center" Elevation="3">
+                            <MudText Typo="Typo.h6" Class="mb-4">توزيع الإيرادات والمصروفات</MudText>
+                            <MudChart T="double" ChartType="ChartType.Pie" InputData="@(new double[] { (double)revenueExpenseResult.TotalRevenues, (double)revenueExpenseResult.TotalExpenses })"
+                                      InputLabels="@(new string[] { "الإيرادات", "المصروفات" })" Width="300px" Height="300px" />
+                        </MudPaper>
+                    </MudItem>
+                }
+            </MudGrid>
+        }
+    </MudTabPanel>
+
+    <!-- Tab 4: Report Settings -->
+    <MudTabPanel Text="إعدادات التقارير" Icon="@Icons.Material.Filled.Settings">
+        @if (loadingSettings)
+        {
+            <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-4" />
+        }
+        else
+        {
+            <MudGrid Class="pa-6">
+                <!-- Income Statement Settings -->
+                <MudItem xs="12" md="6">
+                    <MudPaper Class="pa-6" Elevation="3" Style="border-top: 4px solid var(--mud-palette-primary);">
+                        <MudText Typo="Typo.h6" Class="mb-4 font-weight-bold" Color="Color.Primary">إعدادات توجيه قائمة الدخل</MudText>
+                        
+                        <div class="mb-4">
+                            <MudSelect T="int" Label="حسابات المبيعات / الإيرادات التشغيلية" MultiSelection="true"
+                                       @bind-SelectedValues="selectedIsRevenueIds" Variant="Variant.Outlined" AnchorOrigin="Origin.BottomCenter">
+                                @foreach (var acc in leafAccounts)
+                                {
+                                    <MudSelectItem T="int" Value="@acc.Id">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </div>
+
+                        <div class="mb-4">
+                            <MudSelect T="int" Label="حسابات تكلفة المبيعات (COGS)" MultiSelection="true"
+                                       @bind-SelectedValues="selectedIsCogsIds" Variant="Variant.Outlined" AnchorOrigin="Origin.BottomCenter">
+                                @foreach (var acc in leafAccounts)
+                                {
+                                    <MudSelectItem T="int" Value="@acc.Id">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </div>
+
+                        <div class="mb-4">
+                            <MudSelect T="int" Label="المصاريف الإدارية والعمومية" MultiSelection="true"
+                                       @bind-SelectedValues="selectedIsAdminIds" Variant="Variant.Outlined" AnchorOrigin="Origin.BottomCenter">
+                                @foreach (var acc in leafAccounts)
+                                {
+                                    <MudSelectItem T="int" Value="@acc.Id">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </div>
+
+                        <div class="mb-4">
+                            <MudSelect T="int" Label="المصاريف البيعية والتسويقية" MultiSelection="true"
+                                       @bind-SelectedValues="selectedIsSellingIds" Variant="Variant.Outlined" AnchorOrigin="Origin.BottomCenter">
+                                @foreach (var acc in leafAccounts)
+                                {
+                                    <MudSelectItem T="int" Value="@acc.Id">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </div>
+
+                        <div class="mb-4">
+                            <MudSelect T="int" Label="حسابات إيرادات أخرى" MultiSelection="true"
+                                       @bind-SelectedValues="selectedIsOtherRevIds" Variant="Variant.Outlined" AnchorOrigin="Origin.BottomCenter">
+                                @foreach (var acc in leafAccounts)
+                                {
+                                    <MudSelectItem T="int" Value="@acc.Id">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </div>
+
+                        <div class="mb-4">
+                            <MudSelect T="int" Label="حسابات مصاريف أخرى" MultiSelection="true"
+                                       @bind-SelectedValues="selectedIsOtherExpIds" Variant="Variant.Outlined" AnchorOrigin="Origin.BottomCenter">
+                                @foreach (var acc in leafAccounts)
+                                {
+                                    <MudSelectItem T="int" Value="@acc.Id">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </div>
+                    </MudPaper>
+                </MudItem>
+
+                <!-- Revenues & Expenses Settings -->
+                <MudItem xs="12" md="6">
+                    <MudPaper Class="pa-6" Elevation="3" Style="border-top: 4px solid var(--mud-palette-secondary);">
+                        <MudText Typo="Typo.h6" Class="mb-4 font-weight-bold" Color="Color.Secondary">إعدادات قائمة الإيرادات والمصروفات</MudText>
+                        
+                        <div class="mb-4">
+                            <MudSelect T="int" Label="حسابات الإيرادات" MultiSelection="true"
+                                       @bind-SelectedValues="selectedReRevenueIds" Variant="Variant.Outlined" AnchorOrigin="Origin.BottomCenter">
+                                @foreach (var acc in leafAccounts)
+                                {
+                                    <MudSelectItem T="int" Value="@acc.Id">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </div>
+
+                        <div class="mb-4">
+                            <MudSelect T="int" Label="حسابات المصروفات" MultiSelection="true"
+                                       @bind-SelectedValues="selectedReExpenseIds" Variant="Variant.Outlined" AnchorOrigin="Origin.BottomCenter">
+                                @foreach (var acc in leafAccounts)
+                                {
+                                    <MudSelectItem T="int" Value="@acc.Id">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </div>
+                    </MudPaper>
+                </MudItem>
+
+                <!-- Action Button -->
+                <MudItem xs="12" Class="d-flex justify-end">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveSettings">حفظ الإعدادات</MudButton>
+                </MudItem>
+            </MudGrid>
+        }
+    </MudTabPanel>
+</MudTabs>
+
+<style>
+    .tb-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 10px;
+        font-size: 13px;
+        direction: rtl;
+    }
+    .tb-table th {
+        background-color: var(--mud-palette-primary);
+        color: white;
+        border: 1px solid #ddd;
+        padding: 10px 8px;
+        text-align: center;
+        font-weight: bold;
+    }
+    .tb-table td {
+        border: 1px solid #ddd;
+        padding: 8px 12px;
+    }
+    .tb-table .num {
+        text-align: left;
+        font-family: monospace;
+        font-size: 14px;
+    }
+    .summary-row {
+        background-color: #f9f9f9;
+        font-weight: bold;
+    }
+    .leaf-row:hover {
+        background-color: #f1f5f9;
+    }
+    .total-row {
+        background-color: #eceff1;
+        font-weight: bold;
+        border-top: 2px double #37474f;
+        border-bottom: 2px double #37474f;
+    }
+    .border-bottom {
+        border-bottom: 1px solid #f1f1f1;
+    }
+</style>
+
+@code {
+    private DateTime? fromDate;
+    private DateTime? toDate;
+    private CostCenterDto? selectedCostCenter;
+
+    private bool loadingTb = false;
+    private bool loadingIs = false;
+    private bool loadingRe = false;
+    private bool loadingSettings = false;
+
+    private int? filterLevel;
+
+    // Report Results
+    private TrialBalanceResult? trialBalanceResult;
+    private IncomeStatementResult? incomeStatementResult;
+    private RevenueExpenseResult? revenueExpenseResult;
+
+    // Accounts Lists for Settings
+    private List<AccountDto> allAccounts = new();
+    private List<AccountDto> leafAccounts = new();
+
+    // Settings Selections
+    private IReadOnlyCollection<int> selectedIsRevenueIds = new List<int>();
+    private IReadOnlyCollection<int> selectedIsCogsIds = new List<int>();
+    private IReadOnlyCollection<int> selectedIsAdminIds = new List<int>();
+    private IReadOnlyCollection<int> selectedIsSellingIds = new List<int>();
+    private IReadOnlyCollection<int> selectedIsOtherRevIds = new List<int>();
+    private IReadOnlyCollection<int> selectedIsOtherExpIds = new List<int>();
+
+    private IReadOnlyCollection<int> selectedReRevenueIds = new List<int>();
+    private IReadOnlyCollection<int> selectedReExpenseIds = new List<int>();
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Set date range for the current year
+        int year = DateTime.Today.Year;
+        fromDate = new DateTime(year, 1, 1);
+        toDate = new DateTime(year, 12, 31);
+
+        await LoadAccounts();
+        await LoadTrialBalance();
+    }
+
+    private async Task OnTabChanged(int index)
+    {
+        if (index == 0) await LoadTrialBalance();
+        else if (index == 1) await LoadIncomeStatement();
+        else if (index == 2) await LoadRevenueExpense();
+        else if (index == 3) await LoadReportSettings();
+    }
+
+    private async Task LoadAccounts()
+    {
+        try
+        {
+            var list = await Http.GetFromJsonAsync<List<AccountDto>>("api/accounts");
+            if (list != null)
+            {
+                allAccounts = list;
+                leafAccounts = list.Where(a => !a.IsSummary).ToList();
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"حدث خطأ أثناء تحميل الحسابات: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task LoadTrialBalance()
+    {
+        if (!fromDate.HasValue || !toDate.HasValue) return;
+        loadingTb = true;
+        try
+        {
+            string url = $"api/financialreports/trial-balance?fromDate={fromDate.Value:yyyy-MM-dd}&toDate={toDate.Value:yyyy-MM-dd}";
+            if (selectedCostCenter != null) url += $"&costCenterId={selectedCostCenter.Id}";
+            
+            trialBalanceResult = await Http.GetFromJsonAsync<TrialBalanceResult>(url);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في جلب ميزان المراجعة: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            loadingTb = false;
+        }
+    }
+
+    private IEnumerable<TrialBalanceLine> GetFilteredTbLines()
+    {
+        if (trialBalanceResult == null) return new List<TrialBalanceLine>();
+        if (!filterLevel.HasValue) return trialBalanceResult.Lines;
+        return trialBalanceResult.Lines.Where(l => l.Level <= filterLevel.Value);
+    }
+
+    private async Task LoadIncomeStatement()
+    {
+        if (!fromDate.HasValue || !toDate.HasValue) return;
+        loadingIs = true;
+        try
+        {
+            string url = $"api/financialreports/income-statement?fromDate={fromDate.Value:yyyy-MM-dd}&toDate={toDate.Value:yyyy-MM-dd}";
+            if (selectedCostCenter != null) url += $"&costCenterId={selectedCostCenter.Id}";
+
+            incomeStatementResult = await Http.GetFromJsonAsync<IncomeStatementResult>(url);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في جلب قائمة الدخل: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            loadingIs = false;
+        }
+    }
+
+    private async Task LoadRevenueExpense()
+    {
+        if (!fromDate.HasValue || !toDate.HasValue) return;
+        loadingRe = true;
+        try
+        {
+            string url = $"api/financialreports/revenue-expense?fromDate={fromDate.Value:yyyy-MM-dd}&toDate={toDate.Value:yyyy-MM-dd}";
+            if (selectedCostCenter != null) url += $"&costCenterId={selectedCostCenter.Id}";
+
+            revenueExpenseResult = await Http.GetFromJsonAsync<RevenueExpenseResult>(url);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في جلب الإيرادات والمصروفات: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            loadingRe = false;
+        }
+    }
+
+    private async Task LoadReportSettings()
+    {
+        loadingSettings = true;
+        try
+        {
+            var s = await Http.GetFromJsonAsync<AccountingSettingsDto>("api/financialreports/settings");
+            if (s != null)
+            {
+                selectedIsRevenueIds = ParseStringIds(s.IncomeStatementRevenueAccounts);
+                selectedIsCogsIds = ParseStringIds(s.IncomeStatementCOGSAccounts);
+                selectedIsAdminIds = ParseStringIds(s.IncomeStatementAdminExpensesAccounts);
+                selectedIsSellingIds = ParseStringIds(s.IncomeStatementSellingExpensesAccounts);
+                selectedIsOtherRevIds = ParseStringIds(s.IncomeStatementOtherRevenuesAccounts);
+                selectedIsOtherExpIds = ParseStringIds(s.IncomeStatementOtherExpensesAccounts);
+                
+                selectedReRevenueIds = ParseStringIds(s.RevenueExpenseRevenueAccounts);
+                selectedReExpenseIds = ParseStringIds(s.RevenueExpenseExpenseAccounts);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في جلب الإعدادات: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            loadingSettings = false;
+        }
+    }
+
+    private List<int> ParseStringIds(string commaSeparated)
+    {
+        if (string.IsNullOrEmpty(commaSeparated)) return new();
+        return commaSeparated.Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(int.Parse)
+            .ToList();
+    }
+
+    private async Task SaveSettings()
+    {
+        try
+        {
+            var cmd = new UpdateAccountingSettingsCommand
+            {
+                IncomeStatementRevenueAccounts = string.Join(",", selectedIsRevenueIds),
+                IncomeStatementCOGSAccounts = string.Join(",", selectedIsCogsIds),
+                IncomeStatementAdminExpensesAccounts = string.Join(",", selectedIsAdminIds),
+                IncomeStatementSellingExpensesAccounts = string.Join(",", selectedIsSellingIds),
+                IncomeStatementOtherRevenuesAccounts = string.Join(",", selectedIsOtherRevIds),
+                IncomeStatementOtherExpensesAccounts = string.Join(",", selectedIsOtherExpIds),
+                RevenueExpenseRevenueAccounts = string.Join(",", selectedReRevenueIds),
+                RevenueExpenseExpenseAccounts = string.Join(",", selectedReExpenseIds)
+            };
+
+            var res = await Http.PutAsJsonAsync("api/financialreports/settings", cmd);
+            if (res.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم حفظ إعدادات التقارير بنجاح", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add("فشل حفظ الإعدادات", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ أثناء حفظ الإعدادات: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task ExportTrialBalanceExcel()
+    {
+        if (!fromDate.HasValue || !toDate.HasValue) return;
+        string url = $"api/financialreports/trial-balance/excel?fromDate={fromDate.Value:yyyy-MM-dd}&toDate={toDate.Value:yyyy-MM-dd}";
+        if (selectedCostCenter != null) url += $"&costCenterId={selectedCostCenter.Id}";
+        
+        Nav.NavigateTo(url, forceLoad: true);
+    }
+
+    private async Task ExportIncomeStatementExcel()
+    {
+        if (!fromDate.HasValue || !toDate.HasValue) return;
+        string url = $"api/financialreports/income-statement/excel?fromDate={fromDate.Value:yyyy-MM-dd}&toDate={toDate.Value:yyyy-MM-dd}";
+        if (selectedCostCenter != null) url += $"&costCenterId={selectedCostCenter.Id}";
+        
+        Nav.NavigateTo(url, forceLoad: true);
+    }
+
+    private void OpenPrintPage(string reportType)
+    {
+        if (!fromDate.HasValue || !toDate.HasValue) return;
+        string url = $"/accounting/reports/financials/print?type={reportType}&fromDate={fromDate.Value:yyyy-MM-dd}&toDate={toDate.Value:yyyy-MM-dd}";
+        if (selectedCostCenter != null) url += $"&costCenterId={selectedCostCenter.Id}";
+        
+        Nav.NavigateTo(url);
+    }
+
+    private async Task<IEnumerable<CostCenterDto>> SearchCostCenter(string value, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var list = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/costcenters", cancellationToken);
+            if (list == null) return new List<CostCenterDto>();
+            if (string.IsNullOrEmpty(value)) return list;
+            return list.Where(c => c.Code.Contains(value, StringComparison.OrdinalIgnoreCase) || 
+                                   c.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase));
+        }
+        catch { return new List<CostCenterDto>(); }
+    }
+}

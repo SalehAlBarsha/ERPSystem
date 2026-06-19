@@ -347,10 +347,17 @@
                                                 <div>
                                                     <div class="d-flex justify-between align-center mb-1">
                                                         <MudText Typo="Typo.caption" Color="Color.Secondary" Style="font-size: 0.7rem; font-family: monospace;">@item.ItemCode</MudText>
-                                                        @if (item.IsSerialTracked)
-                                                        {
-                                                            <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Text" Class="ma-0 px-1 font-weight-bold" Style="font-size: 0.65rem;">سيريال</MudChip>
-                                                        }
+                                                        <div class="d-flex gap-1 align-center">
+                                                            @if (item.TrackInventory)
+                                                            {
+                                                                var availableStock = item.WarehouseBalances?.FirstOrDefault(b => b.WarehouseId == command.WarehouseId)?.AvailableQuantity ?? 0m;
+                                                                <span style="font-size: 0.65rem; font-weight: bold; color: @(availableStock > 0 ? "green" : "red");">المتاح: @availableStock.ToString("N0")</span>
+                                                            }
+                                                            @if (item.IsSerialTracked)
+                                                            {
+                                                                <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Text" Class="ma-0 px-1 font-weight-bold" Style="font-size: 0.65rem;">سيريال</MudChip>
+                                                            }
+                                                        </div>
                                                     </div>
                                                     <MudText Typo="Typo.body2" Class="font-weight-bold mb-1" Style="overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.2; height: 34px;">@item.NameAr</MudText>
                                                 </div>
@@ -689,7 +696,8 @@
     private class PriceListDto { public int Id { get; set; } public string NameAr { get; set; } = ""; }
     private class EmployeeDto { public int Id { get; set; } public string FirstNameAr { get; set; } = ""; public string LastNameAr { get; set; } = ""; }
     private class PaymentMethodDto { public int Id { get; set; } public string NameAr { get; set; } = ""; public decimal AdjustmentRate { get; set; } public string Code { get; set; } = ""; public string TypeName { get; set; } = ""; public bool RequiresReference { get; set; } }
-    private class ItemDto { public int Id { get; set; } public string ItemCode { get; set; } = ""; public string NameAr { get; set; } = ""; public decimal CurrentCost { get; set; } public bool IsSerialTracked { get; set; } public string? CategoryName { get; set; } }
+    private class ItemBalanceDto { public int WarehouseId { get; set; } public string WarehouseName { get; set; } = ""; public decimal Quantity { get; set; } public decimal ReservedQuantity { get; set; } public decimal AvailableQuantity => Quantity - ReservedQuantity; }
+    private class ItemDto { public int Id { get; set; } public string ItemCode { get; set; } = ""; public string NameAr { get; set; } = ""; public decimal CurrentCost { get; set; } public bool IsSerialTracked { get; set; } public string? CategoryName { get; set; } public bool TrackInventory { get; set; } public List<ItemBalanceDto> WarehouseBalances { get; set; } = new(); }
     private class ItemSerialDto { public int Id { get; set; } public string SerialNumber { get; set; } = ""; }
     private class SalesSettingsDto { public int Id { get; set; } public int? DefaultSalesBranchId { get; set; } public int? DefaultSalesWarehouseId { get; set; } public bool ShowOnlyAvailableItems { get; set; } public decimal DefaultTaxRate { get; set; } }
 
@@ -800,7 +808,8 @@
                         FreeTextDescription = l.FreeTextDescription,
                         Quantity = l.Quantity,
                         UnitPrice = l.UnitPrice,
-                        DiscountPercentage = l.DiscountPercentage
+                        DiscountPercentage = l.DiscountPercentage,
+                        TaxPercentage = l.TaxPercentage
                     }).ToList();
 
                     // Preload serials for existing lines
@@ -1006,7 +1015,8 @@
                 ItemId = item.Id,
                 Quantity = 1,
                 UnitPrice = GetItemPrice(item.Id),
-                DiscountPercentage = 0
+                DiscountPercentage = 0,
+                TaxPercentage = taxRate
             };
             command.Lines.Add(line);
             await LoadItemSerials(item.Id);
@@ -1026,7 +1036,8 @@
                     ItemId = item.Id,
                     Quantity = 1,
                     UnitPrice = GetItemPrice(item.Id),
-                    DiscountPercentage = 0
+                    DiscountPercentage = 0,
+                    TaxPercentage = taxRate
                 });
             }
         }
@@ -1103,7 +1114,8 @@
                     ItemId = selectedManualItem.Id,
                     Quantity = 1,
                     UnitPrice = manualPrice,
-                    DiscountPercentage = manualDiscount
+                    DiscountPercentage = manualDiscount,
+                    TaxPercentage = taxRate
                 });
             }
             await LoadItemSerials(selectedManualItem.Id);
@@ -1125,7 +1137,8 @@
                     ItemId = selectedManualItem.Id,
                     Quantity = manualQty,
                     UnitPrice = manualPrice,
-                    DiscountPercentage = manualDiscount
+                    DiscountPercentage = manualDiscount,
+                    TaxPercentage = taxRate
                 });
             }
         }
@@ -1429,7 +1442,8 @@
             LineType = InvoiceLineType.FreeText,
             Quantity = 1,
             UnitPrice = 0,
-            DiscountPercentage = 0
+            DiscountPercentage = 0,
+            TaxPercentage = taxRate
         });
         CalculateTotals();
     }

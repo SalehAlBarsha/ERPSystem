@@ -1,4 +1,4 @@
-using ERPSystem.Application.Common.Interfaces;
+﻿using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Application.Inventory.Items.DTOs;
 using ERPSystem.Domain.Inventory.Enums;
 using MediatR;
@@ -197,23 +197,25 @@ public class GetItemsPagedQueryHandler : IRequestHandler<GetItemsPagedQuery, Pag
         var items = await itemsQuery.ToListAsync(cancellationToken);
         var itemIds = items.Select(i => i.Id).ToList();
 
-        var balances = await _context.ItemWarehouseBalances
+                var warehouseBalancesList = await _context.ItemWarehouseBalances
             .AsNoTracking()
             .Where(b => itemIds.Contains(b.ItemId))
-            .GroupBy(b => b.ItemId)
-            .Select(g => new { ItemId = g.Key, TotalQty = g.Sum(b => b.Quantity), TotalVal = g.Sum(b => b.TotalValue) })
             .ToListAsync(cancellationToken);
 
-        var balanceLookup = balances.ToDictionary(b => b.ItemId);
+        var balanceLookup = warehouseBalancesList
+            .GroupBy(b => b.ItemId)
+            .ToDictionary(
+                g => g.Key,
+                g => new { TotalQty = g.Sum(b => b.Quantity), TotalVal = g.Sum(b => b.TotalValue) }
+            );
 
         // Fetch warehouse specific average cost if WarehouseId is requested
         var warehouseBalancesMap = new Dictionary<int, decimal>();
         if (request.WarehouseId.HasValue)
         {
-            warehouseBalancesMap = await _context.ItemWarehouseBalances
-                .AsNoTracking()
-                .Where(b => b.WarehouseId == request.WarehouseId.Value && itemIds.Contains(b.ItemId))
-                .ToDictionaryAsync(b => b.ItemId, b => b.AverageCost, cancellationToken);
+            warehouseBalancesMap = warehouseBalancesList
+                .Where(b => b.WarehouseId == request.WarehouseId.Value)
+                .ToDictionary(b => b.ItemId, b => b.AverageCost);
         }
 
         var mappedItems = items.Select(i =>
@@ -260,8 +262,18 @@ public class GetItemsPagedQueryHandler : IRequestHandler<GetItemsPagedQuery, Pag
                     UnitOfMeasureName = b.UnitOfMeasure != null ? b.UnitOfMeasure.NameAr : null,
                     Description = b.Description
                 }).ToList(),
-                TotalQuantity = bal?.TotalQty ?? 0,
-                TotalValue = bal?.TotalVal ?? 0
+                                TotalQuantity = bal?.TotalQty ?? 0,
+                TotalValue = bal?.TotalVal ?? 0,
+                WarehouseBalances = warehouseBalancesList
+                    .Where(wb => wb.ItemId == i.Id)
+                    .Select(wb => new ItemBalanceDto
+                    {
+                        WarehouseId = wb.WarehouseId,
+                        Quantity = wb.Quantity,
+                        ReservedQuantity = wb.ReservedQuantity,
+                        AverageCost = wb.AverageCost,
+                        TotalValue = wb.TotalValue
+                    }).ToList()
             };
         }).ToList();
 

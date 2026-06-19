@@ -24,6 +24,7 @@ public class UpdateSalesSettingsCommand : IRequest<bool>
     public bool ShowOnlyAvailableItems { get; set; }
     public decimal DefaultTaxRate { get; set; }
     public bool AutoPostJournalEntries { get; set; }
+    public bool SplitJournalEntries { get; set; }
 }
 
 public class UpdateSalesSettingsCommandHandler : IRequestHandler<UpdateSalesSettingsCommand, bool>
@@ -52,6 +53,7 @@ public class UpdateSalesSettingsCommandHandler : IRequestHandler<UpdateSalesSett
         settings.ShowOnlyAvailableItems = request.ShowOnlyAvailableItems;
         settings.DefaultTaxRate = request.DefaultTaxRate;
         settings.AutoPostJournalEntries = request.AutoPostJournalEntries;
+        settings.SplitJournalEntries = request.SplitJournalEntries;
         settings.UpdatedAt = DateTime.UtcNow;
 
         await _context.SaveChangesAsync(cancellationToken);

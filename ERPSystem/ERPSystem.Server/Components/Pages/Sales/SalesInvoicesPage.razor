@@ -54,7 +54,7 @@
         <MudTh Style="text-align: right;">المدفوع</MudTh>
         <MudTh Style="text-align: right;">المتبقي</MudTh>
         <MudTh>الحالة</MudTh>
-        <MudTh Style="width: 240px; text-align: center;">الإجراءات</MudTh>
+        <MudTh Style="width: 320px; text-align: center;">الإجراءات</MudTh>
     </HeaderContent>
     <RowTemplate Context="inv">
         <MudTd>@inv.InvoiceNumber</MudTd>
@@ -77,18 +77,66 @@
             </MudChip>
         </MudTd>
         <MudTd Style="text-align: center;">
-            <MudIconButton Icon="@Icons.Material.Filled.Visibility" Size="Size.Small" Color="Color.Info" OnClick="@(() => ViewInvoice(inv.Id))" Tooltip="عرض التفاصيل" />
-            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEdit(inv.Id))" Disabled="@(inv.Status != SalesInvoiceStatus.Draft)" Tooltip="تعديل الفاتورة" />
-            <MudIconButton Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" Color="Color.Success" OnClick="@(() => PostInvoice(inv))" Disabled="@(inv.Status != SalesInvoiceStatus.Draft)" Tooltip="اعتماد الفاتورة وتوليد القيود" />
-            <MudIconButton Icon="@Icons.Material.Filled.Cancel" Size="Size.Small" Color="Color.Error" OnClick="@(() => CancelInvoice(inv))" Disabled="@(inv.Status != SalesInvoiceStatus.Approved)" Tooltip="إلغاء وتوليد قيود عكسية" />
-            @if (inv.JournalEntryId.HasValue)
-            {
-                <MudIconButton Icon="@Icons.Material.Filled.ReceiptLong" Size="Size.Small" Color="Color.Secondary" OnClick="@(() => PrintJournalEntry(inv.JournalEntryId.Value))" Tooltip="طباعة قيد الإثبات" />
-            }
-            @if (inv.PaymentVoucherId.HasValue)
-            {
-                <MudIconButton Icon="@Icons.Material.Filled.Payments" Size="Size.Small" Color="Color.Warning" OnClick="@(() => PrintPaymentReceipt(inv.PaymentVoucherId.Value))" Tooltip="طباعة سند السداد" />
-            }
+            <div class="d-flex align-center justify-center gap-1 flex-wrap">
+                <MudButton Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Visibility" Size="Size.Small" Color="Color.Info" OnClick="@(() => ViewInvoice(inv.Id))">عرض</MudButton>
+                
+                @if (inv.Status == SalesInvoiceStatus.Draft || (inv.Status == SalesInvoiceStatus.Approved && salesSettings.CorrectionMethod == InvoiceCorrectionMethod.ModifyDirectly))
+                {
+                    <MudButton Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEdit(inv.Id))">تعديل</MudButton>
+                }
+                
+                @if (inv.Status == SalesInvoiceStatus.Draft)
+                {
+                    <MudButton Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" Color="Color.Success" OnClick="@(() => PostInvoice(inv))">اعتماد</MudButton>
+                }
+                
+                @if (inv.Status == SalesInvoiceStatus.Approved)
+                {
+                    <MudButton Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Cancel" Size="Size.Small" Color="Color.Error" OnClick="@(() => CancelInvoice(inv))">إلغاء</MudButton>
+                }
+                
+                @if (inv.JournalEntryId.HasValue || inv.CostJournalEntryId.HasValue || inv.PaymentJournalEntryId.HasValue || inv.PaymentVoucherId.HasValue)
+                {
+                    <MudMenu Label="طباعة" Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Print" EndIcon="@Icons.Material.Filled.KeyboardArrowDown" Size="Size.Small">
+                        @if (inv.JournalEntryId.HasValue)
+                        {
+                            <MudMenuItem OnClick="@(() => PrintJournalEntry(inv.JournalEntryId.Value))">
+                                <div class="d-flex align-center gap-2">
+                                    <MudIcon Icon="@Icons.Material.Filled.ReceiptLong" Size="Size.Small" Color="Color.Secondary" />
+                                    <MudText>قيد الاستحقاق (@inv.JournalEntryNumber)</MudText>
+                                </div>
+                            </MudMenuItem>
+                        }
+                        @if (inv.CostJournalEntryId.HasValue)
+                        {
+                            <MudMenuItem OnClick="@(() => PrintJournalEntry(inv.CostJournalEntryId.Value))">
+                                <div class="d-flex align-center gap-2">
+                                    <MudIcon Icon="@Icons.Material.Filled.Inventory" Size="Size.Small" Color="Color.Info" />
+                                    <MudText>قيد التكلفة (@inv.CostJournalEntryNumber)</MudText>
+                                </div>
+                            </MudMenuItem>
+                        }
+                        @if (inv.PaymentJournalEntryId.HasValue)
+                        {
+                            <MudMenuItem OnClick="@(() => PrintJournalEntry(inv.PaymentJournalEntryId.Value))">
+                                <div class="d-flex align-center gap-2">
+                                    <MudIcon Icon="@Icons.Material.Filled.AccountBalanceWallet" Size="Size.Small" Color="Color.Success" />
+                                    <MudText>قيد السداد (@inv.PaymentJournalEntryNumber)</MudText>
+                                </div>
+                            </MudMenuItem>
+                        }
+                        @if (inv.PaymentVoucherId.HasValue)
+                        {
+                            <MudMenuItem OnClick="@(() => PrintPaymentReceipt(inv.PaymentVoucherId.Value))">
+                                <div class="d-flex align-center gap-2">
+                                    <MudIcon Icon="@Icons.Material.Filled.Payments" Size="Size.Small" Color="Color.Warning" />
+                                    <MudText>سند القبض (@inv.PaymentVoucherNumber)</MudText>
+                                </div>
+                            </MudMenuItem>
+                        }
+                    </MudMenu>
+                }
+            </div>
         </MudTd>
     </RowTemplate>
     <NoRecordsContent>
@@ -104,6 +152,7 @@
     private string? filterStatus;
     private List<SalesInvoiceDto> invoices = new();
     private List<BranchDto> branches = new();
+    private SalesSettingsDto salesSettings = new();
 
     private class BranchDto { public int Id { get; set; } public string NameAr { get; set; } = ""; }
 
@@ -112,6 +161,7 @@
         try
         {
             branches = await Http.GetFromJsonAsync<List<BranchDto>>("api/branches") ?? new();
+            salesSettings = await Http.GetFromJsonAsync<SalesSettingsDto>("api/sales/settings") ?? new();
             await LoadInvoices();
         }
         catch (Exception ex)
@@ -270,12 +320,12 @@
 
     private void PrintJournalEntry(int jeId)
     {
-        Navigation.NavigateTo($"/accounting/journal-entries/{jeId}/print");
+        Navigation.NavigateTo($"/accounting/journal-entries/{jeId}/print?returnUrl=/sales/invoices");
     }
 
     private void PrintPaymentReceipt(int voucherId)
     {
-        Navigation.NavigateTo($"/accounting/vouchers/{voucherId}/print");
+        Navigation.NavigateTo($"/accounting/vouchers/{voucherId}/print?returnUrl=/sales/invoices");
     }
 
     private class ErrorResponse { public string Error { get; set; } = ""; }

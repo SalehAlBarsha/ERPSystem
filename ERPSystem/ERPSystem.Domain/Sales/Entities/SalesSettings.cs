@@ -20,5 +20,5 @@ public class SalesSettings : AuditableEntity
     public bool ShowOnlyAvailableItems { get; set; } = false;
     public decimal DefaultTaxRate { get; set; } = 15m;
     public bool AutoPostJournalEntries { get; set; } = false;
+    public bool SplitJournalEntries { get; set; } = false;
 }
-

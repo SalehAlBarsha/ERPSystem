@@ -33,12 +33,14 @@ else
                 <MudSelect T="InvoiceCorrectionMethod" @bind-Value="settings.CorrectionMethod" Label="طريقة تصحيح الفواتير المعتمدة" Variant="Variant.Outlined" Class="mb-3">
                     <MudSelectItem T="InvoiceCorrectionMethod" Value="InvoiceCorrectionMethod.CancelAndRecreate">إلغاء كامل (Storno) وإعادة إنشاء</MudSelectItem>
                     <MudSelectItem T="InvoiceCorrectionMethod" Value="InvoiceCorrectionMethod.AdjustDifference">قيد تسوية بفارق القيم فقط</MudSelectItem>
+                    <MudSelectItem T="InvoiceCorrectionMethod" Value="InvoiceCorrectionMethod.ModifyDirectly">التعديل على القيود الحالية</MudSelectItem>
                 </MudSelect>
 
                 <MudSwitch @bind-Value="settings.RequireGuarantorForInstallments" Label="اشتراط وجود ضامن للمبيعات بالتقسيط" Color="Color.Primary" Class="mb-2" />
                 <MudSwitch @bind-Value="settings.RequireGuarantorPin" Label="التحقق من رمز PIN للضامن" Color="Color.Primary" Class="mb-2" />
                 <MudSwitch @bind-Value="settings.ShowOnlyAvailableItems" Label="عرض الأصناف المتوفرة في المخزن فقط أثناء البحث" Color="Color.Primary" Class="mb-2" />
                 <MudSwitch @bind-Value="settings.AutoPostJournalEntries" Label="ترحيل القيود المحاسبية تلقائياً عند اعتماد الفاتورة" Color="Color.Primary" Class="mb-2" />
+                <MudSwitch @bind-Value="settings.SplitJournalEntries" Label="إرسال كل قيد مفرد (استحقاق، تكلفة، سداد) بشكل منفصل" Color="Color.Primary" Class="mb-2" />
                 <MudNumericField @bind-Value="settings.DefaultTaxRate" Label="نسبة ضريبة القيمة المضافة الافتراضية (%)" Min="0m" Max="100m" Step="0.1m" Variant="Variant.Outlined" Class="mb-4" />
 
                 <MudSelect T="int?" @bind-Value="settings.DefaultSalesBranchId" Label="الفرع الافتراضي للمبيعات" Variant="Variant.Outlined" Class="mb-3" Clearable="true">
@@ -253,7 +255,8 @@ else
                 DefaultSalesWarehouseId = settings.DefaultSalesWarehouseId,
                 ShowOnlyAvailableItems = settings.ShowOnlyAvailableItems,
                 DefaultTaxRate = settings.DefaultTaxRate,
-                AutoPostJournalEntries = settings.AutoPostJournalEntries
+                AutoPostJournalEntries = settings.AutoPostJournalEntries,
+                SplitJournalEntries = settings.SplitJournalEntries
             });
 
             if (response.IsSuccessStatusCode)

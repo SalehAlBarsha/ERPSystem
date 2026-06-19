@@ -1,0 +1,389 @@
+@page "/accounting/reports/financials/print"
+@layout PrintLayout
+@using ERPSystem.Application.Accounting.Accounts.DTOs
+@using ERPSystem.Application.Accounting.FinancialReports
+@using ERPSystem.Application.Accounting.CostCenters
+@inject HttpClient Http
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+
+<style>
+    .print-page {
+        width: 210mm;
+        min-height: 297mm;
+        margin: 0 auto;
+        padding: 15mm;
+        background: #fff;
+        font-family: 'Segoe UI', Tahoma, sans-serif;
+        font-size: 13px;
+        color: #111;
+        direction: rtl;
+        box-sizing: border-box;
+    }
+
+    .print-actions {
+        max-width: 210mm;
+        margin: 0 auto 16px auto;
+        display: flex;
+        gap: 10px;
+    }
+
+    .doc-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 3px solid #333;
+        padding-bottom: 12px;
+        margin-bottom: 20px;
+    }
+
+    .doc-title h1 {
+        font-size: 24px;
+        font-weight: 800;
+        margin: 0;
+    }
+
+    .doc-title .sub {
+        font-size: 13px;
+        color: #666;
+        margin-top: 2px;
+    }
+
+    .info-tbl {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 15px;
+    }
+
+    .info-tbl td {
+        border: 1px solid #ccc;
+        padding: 6px 10px;
+        font-size: 12px;
+    }
+
+    .data-tbl {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 16px;
+    }
+
+    .data-tbl th, .data-tbl td {
+        border: 1px solid #888;
+        padding: 6px 8px;
+        font-size: 11px;
+        text-align: right;
+    }
+
+    .data-tbl th {
+        background: #f0f0f0;
+        font-weight: 700;
+    }
+
+    .data-tbl .num {
+        text-align: left;
+        font-family: Consolas, monospace;
+    }
+
+    .data-tbl .summary-row {
+        font-weight: bold;
+        background-color: #f9f9f9;
+    }
+
+    .data-tbl .total-row td {
+        font-weight: 800;
+        background: #e0e0e0;
+        border-top: 2px solid #333;
+        border-bottom: 2px double #333;
+    }
+
+    .statement-box {
+        max-width: 150mm;
+        margin: 0 auto;
+    }
+
+    .statement-section {
+        background-color: #f5f5f5;
+        font-weight: bold;
+        font-size: 13px;
+        padding: 6px 10px;
+        margin-top: 12px;
+        border-bottom: 1px solid #333;
+    }
+
+    .statement-item {
+        display: flex;
+        justify-content: space-between;
+        padding: 6px 12px;
+        border-bottom: 1px solid #eee;
+    }
+
+    .statement-total {
+        display: flex;
+        justify-content: space-between;
+        padding: 6px 12px;
+        font-weight: bold;
+        border-top: 1px solid #999;
+        margin-top: 2px;
+    }
+
+    .statement-final {
+        display: flex;
+        justify-content: space-between;
+        padding: 10px 12px;
+        font-weight: bold;
+        font-size: 16px;
+        border-top: 2px solid #333;
+        border-bottom: 2px double #333;
+        margin-top: 15px;
+    }
+
+    @@media print {
+        .print-actions { display: none !important; }
+        body { background: #fff; }
+        .print-page {
+            box-shadow: none !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            width: 100% !important;
+        }
+    }
+</style>
+
+<div class="print-actions">
+    <button class="mud-button-root mud-button mud-button-filled mud-button-filled-primary" style="background-color: #3f51b5; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer;" @@onclick="Print">طباعة</button>
+    <button class="mud-button-root mud-button mud-button-outlined" style="border: 1px solid #ccc; padding: 8px 16px; border-radius: 4px; cursor: pointer;" @@onclick="GoBack">رجوع</button>
+</div>
+
+<div class="print-page">
+    <div class="doc-header">
+        <div class="doc-title">
+            @if (type == "tb")
+            {
+                <h1>ميزان المراجعة</h1>
+            }
+            else if (type == "is")
+            {
+                <h1>قائمة الدخل</h1>
+            }
+            else if (type == "re")
+            {
+                <h1>قائمة الإيرادات والمصروفات</h1>
+            }
+            <div class="sub">من تاريخ: @fromDate &nbsp;|&nbsp; إلى تاريخ: @toDate</div>
+        </div>
+        <div>
+            <strong>نظام ERP المتكامل</strong>
+        </div>
+    </div>
+
+    <table class="info-tbl">
+        <tr>
+            <td><strong>تاريخ الطباعة:</strong> @DateTime.Now.ToString("yyyy/MM/dd HH:mm")</td>
+            <td>
+                <strong>مركز التكلفة:</strong> 
+                @(costCenter != null ? $"{costCenter.Code} - {costCenter.NameAr}" : "الكل")
+            </td>
+        </tr>
+    </table>
+
+    <!-- Render Trial Balance -->
+    @if (type == "tb" && tbData != null)
+    {
+        <table class="data-tbl">
+            <thead>
+                <tr>
+                    <th rowspan="2" style="width: 15%;">رمز الحساب</th>
+                    <th rowspan="2" style="width: 37%;">اسم الحساب</th>
+                    <th colspan="2" style="text-align: center;">الرصيد الافتتاحي</th>
+                    <th colspan="2" style="text-align: center;">حركة الفترة</th>
+                    <th colspan="2" style="text-align: center;">الرصيد الختامي</th>
+                </tr>
+                <tr>
+                    <th style="text-align: center; width: 8%;">مدين</th>
+                    <th style="text-align: center; width: 8%;">دائن</th>
+                    <th style="text-align: center; width: 8%;">مدين</th>
+                    <th style="text-align: center; width: 8%;">دائن</th>
+                    <th style="text-align: center; width: 8%;">مدين</th>
+                    <th style="text-align: center; width: 8%;">دائن</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var line in tbData.Lines)
+                {
+                    <tr class="@(line.IsSummary ? "summary-row" : "")">
+                        <td>@line.AccountCode</td>
+                        <td style="padding-right: @((line.Level * 10) + "px");">@line.AccountNameAr</td>
+                        <td class="num">@(line.OpeningDebit > 0 ? line.OpeningDebit.ToString("N2") : "-")</td>
+                        <td class="num">@(line.OpeningCredit > 0 ? line.OpeningCredit.ToString("N2") : "-")</td>
+                        <td class="num">@(line.PeriodDebit > 0 ? line.PeriodDebit.ToString("N2") : "-")</td>
+                        <td class="num">@(line.PeriodCredit > 0 ? line.PeriodCredit.ToString("N2") : "-")</td>
+                        <td class="num">@(line.ClosingDebit > 0 ? line.ClosingDebit.ToString("N2") : "-")</td>
+                        <td class="num">@(line.ClosingCredit > 0 ? line.ClosingCredit.ToString("N2") : "-")</td>
+                    </tr>
+                }
+                <tr class="total-row">
+                    <td colspan="2" style="text-align: center;">الإجمالي</td>
+                    <td class="num">@tbData.TotalOpeningDebit.ToString("N2")</td>
+                    <td class="num">@tbData.TotalOpeningCredit.ToString("N2")</td>
+                    <td class="num">@tbData.TotalPeriodDebit.ToString("N2")</td>
+                    <td class="num">@tbData.TotalPeriodCredit.ToString("N2")</td>
+                    <td class="num">@tbData.TotalClosingDebit.ToString("N2")</td>
+                    <td class="num">@tbData.TotalClosingCredit.ToString("N2")</td>
+                </tr>
+            </tbody>
+        </table>
+    }
+
+    <!-- Render Income Statement -->
+    @if (type == "is" && isData != null)
+    {
+        <div class="statement-box">
+            @foreach (var section in isData.Sections)
+            {
+                <div class="statement-section">@section.TitleAr</div>
+                @foreach (var item in section.Items)
+                {
+                    <div class="statement-item">
+                        <span>@item.AccountCode - @item.AccountNameAr</span>
+                        <span class="num">@item.Balance.ToString("N2")</span>
+                    </div>
+                }
+                <div class="statement-total">
+                    <span>إجمالي @section.TitleAr</span>
+                    <span class="num">@section.Total.ToString("N2")</span>
+                </div>
+            }
+            
+            <div class="statement-item font-weight-bold" style="border-top: 1px solid #333; margin-top: 10px;">
+                <strong>مجمل الربح</strong>
+                <strong class="num">@isData.GrossProfit.ToString("N2")</strong>
+            </div>
+            
+            <div class="statement-item font-weight-bold">
+                <strong>الربح التشغيلي</strong>
+                <strong class="num">@isData.OperatingIncome.ToString("N2")</strong>
+            </div>
+
+            <div class="statement-final" style="background-color: #f9f9f9;">
+                <span>صافي الربح / (الخسارة)</span>
+                <span class="num">@isData.NetIncome.ToString("N2")</span>
+            </div>
+        </div>
+    }
+
+    <!-- Render Revenues & Expenses -->
+    @if (type == "re" && reData != null)
+    {
+        <div class="statement-box">
+            <div class="statement-section" style="background: #e8f5e9; color: #2e7d32;">الباب الأول: الإيرادات</div>
+            @foreach (var item in reData.Revenues)
+            {
+                <div class="statement-item">
+                    <span>@item.AccountCode - @item.AccountNameAr (@item.SharePercentage.ToString("F1")%)</span>
+                    <span class="num">@item.Balance.ToString("N2")</span>
+                </div>
+            }
+            <div class="statement-total" style="background: #f1f8e9;">
+                <span>إجمالي الإيرادات</span>
+                <span class="num">@reData.TotalRevenues.ToString("N2")</span>
+            </div>
+
+            <div class="statement-section" style="background: #ffebee; color: #c62828;">الباب الثاني: المصروفات</div>
+            @foreach (var item in reData.Expenses)
+            {
+                <div class="statement-item">
+                    <span>@item.AccountCode - @item.AccountNameAr (@item.SharePercentage.ToString("F1")%)</span>
+                    <span class="num">@item.Balance.ToString("N2")</span>
+                </div>
+            }
+            <div class="statement-total" style="background: #fbe9e7;">
+                <span>إجمالي المصروفات</span>
+                <span class="num">@reData.TotalExpenses.ToString("N2")</span>
+            </div>
+
+            <div class="statement-final" style="background-color: @(reData.Surplus >= 0 ? "#e8f5e9" : "#ffebee"); color: @(reData.Surplus >= 0 ? "#2e7d32" : "#c62828");">
+                <span>الفائض / (العجز) المالي</span>
+                <span class="num">@reData.Surplus.ToString("N2")</span>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery]
+    private string type { get; set; } = "tb";
+
+    [SupplyParameterFromQuery]
+    private string fromDate { get; set; } = string.Empty;
+
+    [SupplyParameterFromQuery]
+    private string toDate { get; set; } = string.Empty;
+
+    [SupplyParameterFromQuery]
+    private int? costCenterId { get; set; }
+
+    private TrialBalanceResult? tbData;
+    private IncomeStatementResult? isData;
+    private RevenueExpenseResult? reData;
+    private CostCenterDto? costCenter;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (costCenterId.HasValue)
+        {
+            try
+            {
+                var list = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/costcenters");
+                costCenter = list?.FirstOrDefault(c => c.Id == costCenterId.Value);
+            }
+            catch {}
+        }
+
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        try
+        {
+            if (type == "tb")
+            {
+                string url = $"api/financialreports/trial-balance?fromDate={fromDate}&toDate={toDate}";
+                if (costCenterId.HasValue) url += $"&costCenterId={costCenterId}";
+                tbData = await Http.GetFromJsonAsync<TrialBalanceResult>(url);
+            }
+            else if (type == "is")
+            {
+                string url = $"api/financialreports/income-statement?fromDate={fromDate}&toDate={toDate}";
+                if (costCenterId.HasValue) url += $"&costCenterId={costCenterId}";
+                isData = await Http.GetFromJsonAsync<IncomeStatementResult>(url);
+            }
+            else if (type == "re")
+            {
+                string url = $"api/financialreports/revenue-expense?fromDate={fromDate}&toDate={toDate}";
+                if (costCenterId.HasValue) url += $"&costCenterId={costCenterId}";
+                reData = await Http.GetFromJsonAsync<RevenueExpenseResult>(url);
+            }
+
+            StateHasChanged();
+            
+            // Trigger browser print dialog after content loads
+            await Task.Delay(500);
+            await Print();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading print data: {ex.Message}");
+        }
+    }
+
+    private async Task Print()
+    {
+        await JS.InvokeVoidAsync("erpPrint.printPage");
+    }
+
+    private void GoBack()
+    {
+        Nav.NavigateTo("/accounting/reports/financials");
+    }
+}

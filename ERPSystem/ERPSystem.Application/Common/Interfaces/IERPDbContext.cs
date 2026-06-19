@@ -19,6 +19,7 @@ public interface IERPDbContext
     DbSet<Account> Accounts { get; }
     DbSet<Currency> Currencies { get; }
     DbSet<JournalEntry> JournalEntries { get; }
+    DbSet<AccountingSettings> AccountingSettings { get; }
     DbSet<JournalEntryLine> JournalEntryLines { get; }
     DbSet<FiscalYear> FiscalYears { get; }
     DbSet<FiscalPeriod> FiscalPeriods { get; }

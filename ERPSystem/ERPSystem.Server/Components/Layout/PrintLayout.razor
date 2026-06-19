@@ -19,6 +19,13 @@
         direction: rtl;
     }
 
+    /* Allow scrolling on screen preview */
+    html, body, #app {
+        overflow: auto !important;
+        height: auto !important;
+        min-height: 100vh;
+    }
+
     @@media print {
         html, body, #app {
             margin: 0 !important;

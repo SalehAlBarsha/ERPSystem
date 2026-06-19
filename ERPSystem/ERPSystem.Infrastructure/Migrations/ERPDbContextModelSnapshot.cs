@@ -4845,6 +4845,69 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.ToTable("SalesQuoteLines");
                 });
 
+            modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.AccountingSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("CreatedByIp")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("IncomeStatementAdminExpensesAccounts")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("IncomeStatementCOGSAccounts")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("IncomeStatementOtherExpensesAccounts")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("IncomeStatementOtherRevenuesAccounts")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("IncomeStatementRevenueAccounts")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("IncomeStatementSellingExpensesAccounts")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("RevenueExpenseExpenseAccounts")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("RevenueExpenseRevenueAccounts")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("UpdatedByIp")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("AccountingSettings");
+                });
+
             modelBuilder.Entity("ERPSystem.Domain.Sales.Entities.SalesSettings", b =>
                 {
                     b.Property<int>("Id")
@@ -4853,12 +4916,12 @@ namespace ERPSystem.Infrastructure.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<bool>("AutoPostJournalEntries")
+                        .HasColumnType("bit");
+
                     b.Property<string>("ClearingPrefix")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
-
-                    b.Property<bool>("AutoPostJournalEntries")
-                        .HasColumnType("bit");
 
                     b.Property<int>("CorrectionMethod")
                         .HasColumnType("int");
@@ -4893,6 +4956,9 @@ namespace ERPSystem.Infrastructure.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<bool>("ShowOnlyAvailableItems")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("SplitJournalEntries")
                         .HasColumnType("bit");
 
                     b.Property<string>("TradeInPrefix")

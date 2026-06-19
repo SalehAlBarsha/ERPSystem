@@ -83,21 +83,34 @@ public class GetSalesInvoicesQueryHandler : IRequestHandler<GetSalesInvoicesQuer
                 GuarantorEmployeeId = i.GuarantorEmployeeId,
                 SourceQuoteId = i.SourceQuoteId,
                 JournalEntryId = i.JournalEntryId,
+                JournalEntryNumber = i.JournalEntry != null ? i.JournalEntry.EntryNumber : null,
                 ModifiedFromInvoiceId = i.ModifiedFromInvoiceId,
                 Notes = i.Notes
             })
             .ToListAsync(cancellationToken);
 
-        // Fetch matching vouchers
+        // Fetch matching vouchers and movements
         var invoiceNumbers = list.Select(i => i.InvoiceNumber).ToList();
         var vouchers = await _context.Vouchers
+            .Include(v => v.JournalEntry)
             .Where(v => v.VoucherType == ERPSystem.Domain.Accounting.Enums.VoucherType.Receipt && invoiceNumbers.Contains(v.Reference))
-            .Select(v => new { v.Id, v.VoucherNumber, v.Reference })
+            .Select(v => new { v.Id, v.VoucherNumber, v.Reference, v.JournalEntryId, JournalEntryNumber = v.JournalEntry != null ? v.JournalEntry.EntryNumber : null })
+            .ToListAsync(cancellationToken);
+
+        var movements = await _context.InventoryMovements
+            .Include(m => m.JournalEntry)
+            .Where(m => invoiceNumbers.Contains(m.Reference))
+            .Select(m => new { m.Id, m.Reference, m.JournalEntryId, JournalEntryNumber = m.JournalEntry != null ? m.JournalEntry.EntryNumber : null })
             .ToListAsync(cancellationToken);
 
         var voucherDict = vouchers
             .Where(v => !string.IsNullOrEmpty(v.Reference))
             .GroupBy(v => v.Reference)
+            .ToDictionary(g => g.Key, g => g.First());
+
+        var movementDict = movements
+            .Where(m => !string.IsNullOrEmpty(m.Reference))
+            .GroupBy(m => m.Reference)
             .ToDictionary(g => g.Key, g => g.First());
 
         foreach (var dto in list)
@@ -106,6 +119,13 @@ public class GetSalesInvoicesQueryHandler : IRequestHandler<GetSalesInvoicesQuer
             {
                 dto.PaymentVoucherId = v.Id;
                 dto.PaymentVoucherNumber = v.VoucherNumber;
+                dto.PaymentJournalEntryId = v.JournalEntryId;
+                dto.PaymentJournalEntryNumber = v.JournalEntryNumber;
+            }
+            if (movementDict.TryGetValue(dto.InvoiceNumber, out var m))
+            {
+                dto.CostJournalEntryId = m.JournalEntryId;
+                dto.CostJournalEntryNumber = m.JournalEntryNumber;
             }
         }
 
@@ -143,8 +163,15 @@ public class GetSalesInvoiceByIdQueryHandler : IRequestHandler<GetSalesInvoiceBy
         if (invoice == null) return null;
 
         var voucher = await _context.Vouchers
+            .Include(v => v.JournalEntry)
             .Where(v => v.VoucherType == ERPSystem.Domain.Accounting.Enums.VoucherType.Receipt && v.Reference == invoice.InvoiceNumber)
-            .Select(v => new { v.Id, v.VoucherNumber })
+            .Select(v => new { v.Id, v.VoucherNumber, v.JournalEntryId, JournalEntryNumber = v.JournalEntry != null ? v.JournalEntry.EntryNumber : null })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var movement = await _context.InventoryMovements
+            .Include(m => m.JournalEntry)
+            .Where(m => m.Reference == invoice.InvoiceNumber)
+            .Select(m => new { m.JournalEntryId, JournalEntryNumber = m.JournalEntry != null ? m.JournalEntry.EntryNumber : null })
             .FirstOrDefaultAsync(cancellationToken);
 
         var dto = new SalesInvoiceDto
@@ -177,6 +204,10 @@ public class GetSalesInvoiceByIdQueryHandler : IRequestHandler<GetSalesInvoiceBy
             SourceQuoteNumber = invoice.SourceQuote != null ? invoice.SourceQuote.QuoteNumber : null,
             JournalEntryId = invoice.JournalEntryId,
             JournalEntryNumber = invoice.JournalEntry != null ? invoice.JournalEntry.EntryNumber : null,
+            CostJournalEntryId = movement?.JournalEntryId,
+            CostJournalEntryNumber = movement?.JournalEntryNumber,
+            PaymentJournalEntryId = voucher?.JournalEntryId,
+            PaymentJournalEntryNumber = voucher?.JournalEntryNumber,
             ModifiedFromInvoiceId = invoice.ModifiedFromInvoiceId,
             ModifiedFromInvoiceNumber = invoice.ModifiedFromInvoice != null ? invoice.ModifiedFromInvoice.InvoiceNumber : null,
             Notes = invoice.Notes,

@@ -33,7 +33,8 @@ public class GetSalesSettingsQueryHandler : IRequestHandler<GetSalesSettingsQuer
                 RequireGuarantorPin = true,
                 ShowOnlyAvailableItems = false,
                 DefaultTaxRate = 15m,
-                AutoPostJournalEntries = false
+                AutoPostJournalEntries = false,
+                SplitJournalEntries = false
             };
             _context.SalesSettings.Add(settings);
             await _context.SaveChangesAsync(cancellationToken);
@@ -53,7 +54,8 @@ public class GetSalesSettingsQueryHandler : IRequestHandler<GetSalesSettingsQuer
             DefaultSalesWarehouseId = settings.DefaultSalesWarehouseId,
             ShowOnlyAvailableItems = settings.ShowOnlyAvailableItems,
             DefaultTaxRate = settings.DefaultTaxRate,
-            AutoPostJournalEntries = settings.AutoPostJournalEntries
+            AutoPostJournalEntries = settings.AutoPostJournalEntries,
+            SplitJournalEntries = settings.SplitJournalEntries
         };
     }
 }

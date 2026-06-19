@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -27,6 +27,7 @@ public class SalesInvoiceLineInput
     public decimal Quantity { get; set; }
     public decimal UnitPrice { get; set; }
     public decimal DiscountPercentage { get; set; }
+    public decimal TaxPercentage { get; set; } = 15m;
 }
 
 public class CreateSalesInvoiceCommand : IRequest<int>
@@ -457,20 +458,23 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
             .Select(e => e.EntryNumber.Replace("JE-", ""))
             .ToListAsync(cancellationToken);
         int maxNum = maxNumQuery.Select(s => int.TryParse(s, out var n) ? n : 0).Max();
-        var jeNumber = $"JE-{(maxNum + 1):D6}";
 
         var fiscalPeriod = await _context.FiscalPeriods
             .FirstOrDefaultAsync(p => p.StartDate <= invoice.InvoiceDate && p.EndDate >= invoice.InvoiceDate && !p.IsClosed, cancellationToken)
-            ?? throw new Exception("الفترة المالية المقابلة لتاريخ الفاتورة مغلقة أو غير معرفة.");
+            ?? throw new Exception("ط§ظ„ظپطھط±ط© ط§ظ„ظ…ط§ظ„ظٹط© ط§ظ„ظ…ظ‚ط§ط¨ظ„ط© ظ„طھط§ط±ظٹط® ط§ظ„ظپط§طھظˆط±ط© ظ…ط؛ظ„ظ‚ط© ط£ظˆ ط؛ظٹط± ظ…ط¹ط±ظپط©.");
 
         var baseCurrency = await _context.Currencies.FirstOrDefaultAsync(c => c.IsBaseCurrency, cancellationToken)
-            ?? throw new Exception("العملة الأساسية للنظام غير محددة.");
+            ?? throw new Exception("ط§ظ„ط¹ظ…ظ„ط© ط§ظ„ط£ط³ط§ط³ظٹط© ظ„ظ„ظ†ط¸ط§ظ… ط؛ظٹط± ظ…ط­ط¯ط¯ط©.");
 
-        var journalEntry = new JournalEntry
+        var split = settings?.SplitJournalEntries == true;
+
+        var recogJE = new JournalEntry
         {
-            EntryNumber = jeNumber,
+            EntryNumber = $"JE-{(++maxNum):D6}",
             EntryDate = invoice.InvoiceDate,
-            Description = isReturn ? $"قيد مرتجع مبيعات الفاتورة رقم {invoice.InvoiceNumber} للعميل {invoice.Customer.NameAr}" : $"قيد مبيعات الفاتورة رقم {invoice.InvoiceNumber} للعميل {invoice.Customer.NameAr}",
+            Description = isReturn 
+                ? $"ظ‚ظٹط¯ ط§ط³طھط­ظ‚ط§ظ‚ ظ…ط±طھط¬ط¹ ظ…ط¨ظٹط¹ط§طھ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber} ظ„ظ„ط¹ظ…ظٹظ„ {invoice.Customer.NameAr}" 
+                : $"ظ‚ظٹط¯ ط§ط³طھط­ظ‚ط§ظ‚ ظ…ط¨ظٹط¹ط§طھ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber} ظ„ظ„ط¹ظ…ظٹظ„ {invoice.Customer.NameAr}",
             Reference = invoice.InvoiceNumber,
             Status = settings?.AutoPostJournalEntries == true ? JournalEntryStatus.Posted : JournalEntryStatus.Draft,
             PostedAt = settings?.AutoPostJournalEntries == true ? DateTime.UtcNow : null,
@@ -481,7 +485,68 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
             CreatedAt = DateTime.UtcNow
         };
 
-        int jeLineOrder = 1;
+        JournalEntry? costJE = null;
+        if (split)
+        {
+            var hasTrackedInventory = invoice.Lines.Any(line => line.LineType == InvoiceLineType.Item && line.Item!.TrackInventory);
+            if (hasTrackedInventory)
+            {
+                costJE = new JournalEntry
+                {
+                    EntryNumber = $"JE-{(++maxNum):D6}",
+                    EntryDate = invoice.InvoiceDate,
+                    Description = isReturn 
+                        ? $"ظ‚ظٹط¯ طھظƒظ„ظپط© ظ…ط±طھط¬ط¹ ظ…ط¨ظٹط¹ط§طھ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber}" 
+                        : $"ظ‚ظٹط¯ طھظƒظ„ظپط© ظ…ط¨ظٹط¹ط§طھ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber}",
+                    Reference = invoice.InvoiceNumber,
+                    Status = settings?.AutoPostJournalEntries == true ? JournalEntryStatus.Posted : JournalEntryStatus.Draft,
+                    PostedAt = settings?.AutoPostJournalEntries == true ? DateTime.UtcNow : null,
+                    PostedBy = settings?.AutoPostJournalEntries == true ? "Auto-Post (Sales)" : null,
+                    FiscalPeriodId = fiscalPeriod.Id,
+                    CurrencyId = baseCurrency.Id,
+                    ExchangeRate = 1m,
+                    CreatedAt = DateTime.UtcNow
+                };
+                _context.JournalEntries.Add(costJE);
+            }
+        }
+        else
+        {
+            costJE = recogJE;
+        }
+
+        JournalEntry? payJE = null;
+        if (split)
+        {
+            if (invoice.PaidAmount > 0)
+            {
+                payJE = new JournalEntry
+                {
+                    EntryNumber = $"JE-{(++maxNum):D6}",
+                    EntryDate = invoice.InvoiceDate,
+                    Description = isReturn 
+                        ? $"ظ‚ظٹط¯ ط³ط¯ط§ط¯ ظ…ط±طھط¬ط¹ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber} ظ„ظ„ط¹ظ…ظٹظ„ {invoice.Customer.NameAr}" 
+                        : $"ظ‚ظٹط¯ ط³ط¯ط§ط¯ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber} ظ„ظ„ط¹ظ…ظٹظ„ {invoice.Customer.NameAr}",
+                    Reference = invoice.InvoiceNumber,
+                    Status = settings?.AutoPostJournalEntries == true ? JournalEntryStatus.Posted : JournalEntryStatus.Draft,
+                    PostedAt = settings?.AutoPostJournalEntries == true ? DateTime.UtcNow : null,
+                    PostedBy = settings?.AutoPostJournalEntries == true ? "Auto-Post (Sales)" : null,
+                    FiscalPeriodId = fiscalPeriod.Id,
+                    CurrencyId = baseCurrency.Id,
+                    ExchangeRate = 1m,
+                    CreatedAt = DateTime.UtcNow
+                };
+                _context.JournalEntries.Add(payJE);
+            }
+        }
+        else
+        {
+            payJE = recogJE;
+        }
+
+        int recogOrder = 1;
+        int costOrder = 1;
+        int payOrder = 1;
 
         // Debit/Credit Customer Account
         var customerAccountId = invoice.Customer.AccountId;
@@ -502,23 +567,23 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                 }
                 else
                 {
-                    throw new Exception("حساب ذمم العملاء الافتراضي غير محدد للزبون أو الفرع.");
+                    throw new Exception("ط­ط³ط§ط¨ ط°ظ…ظ… ط§ظ„ط¹ظ…ظ„ط§ط، ط§ظ„ط§ظپطھط±ط§ط¶ظٹ ط؛ظٹط± ظ…ط­ط¯ط¯ ظ„ظ„ط²ط¨ظˆظ† ط£ظˆ ط§ظ„ظپط±ط¹.");
                 }
             }
         }
 
         // Recognition Entry: Debit Client (Credit Client for return)
-        journalEntry.Lines.Add(new JournalEntryLine
+        recogJE.Lines.Add(new JournalEntryLine
         {
             AccountId = (int)customerAccountId,
             DebitAmount = isReturn ? 0m : invoice.TotalAmount,
             CreditAmount = isReturn ? invoice.TotalAmount : 0m,
             BaseDebitAmount = isReturn ? 0m : invoice.TotalAmount,
             BaseCreditAmount = isReturn ? invoice.TotalAmount : 0m,
-            Description = isReturn ? $"إثبات مرتجع الفاتورة {invoice.InvoiceNumber} للعميل {invoice.Customer.NameAr}" : $"إثبات مبيعات الفاتورة {invoice.InvoiceNumber} للعميل {invoice.Customer.NameAr}",
+            Description = isReturn ? $"ط¥ط«ط¨ط§طھ ظ…ط±طھط¬ط¹ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber} ظ„ظ„ط¹ظ…ظٹظ„ {invoice.Customer.NameAr}" : $"ط¥ط«ط¨ط§طھ ظ…ط¨ظٹط¹ط§طھ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber} ظ„ظ„ط¹ظ…ظٹظ„ {invoice.Customer.NameAr}",
             CostCenterId = costCenterId,
             CustomerId = invoice.CustomerId,
-            LineOrder = jeLineOrder++
+            LineOrder = recogOrder++
         });
 
         // Credit Revenue & Tax lines (line by line routing) - reversed for Return
@@ -529,22 +594,22 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
             var route = await GetAccountsRouteAsync(invoice.Branch, line.ItemId, categoryId, invSettings, cancellationToken);
             if (route.RevenueAccountId <= 0)
             {
-                throw new Exception($"حساب إيرادات المبيعات غير محدد للصنف {line.Item?.NameAr ?? line.FreeTextDescription} أو الفرع {invoice.Branch?.NameAr}.");
+                throw new Exception($"ط­ط³ط§ط¨ ط¥ظٹط±ط§ط¯ط§طھ ط§ظ„ظ…ط¨ظٹط¹ط§طھ ط؛ظٹط± ظ…ط­ط¯ط¯ ظ„ظ„طµظ†ظپ {line.Item?.NameAr ?? line.FreeTextDescription} ط£ظˆ ط§ظ„ظپط±ط¹ {invoice.Branch?.NameAr}.");
             }
 
             var lineNetPrice = (line.Quantity * line.UnitPrice) - line.DiscountAmount;
             
             // Credit Revenue (Debit for return)
-            journalEntry.Lines.Add(new JournalEntryLine
+            recogJE.Lines.Add(new JournalEntryLine
             {
                 AccountId = route.RevenueAccountId,
                 DebitAmount = isReturn ? lineNetPrice : 0m,
                 CreditAmount = isReturn ? 0m : lineNetPrice,
                 BaseDebitAmount = isReturn ? lineNetPrice : 0m,
                 BaseCreditAmount = isReturn ? 0m : lineNetPrice,
-                Description = isReturn ? $"مرتجع بيع {line.Item?.NameAr ?? line.FreeTextDescription} - فاتورة {invoice.InvoiceNumber}" : $"إيراد بيع {line.Item?.NameAr ?? line.FreeTextDescription} - فاتورة {invoice.InvoiceNumber}",
+                Description = isReturn ? $"ظ…ط±طھط¬ط¹ ط¨ظٹط¹ {line.Item?.NameAr ?? line.FreeTextDescription} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}" : $"ط¥ظٹط±ط§ط¯ ط¨ظٹط¹ {line.Item?.NameAr ?? line.FreeTextDescription} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}",
                 CostCenterId = costCenterId,
-                LineOrder = jeLineOrder++
+                LineOrder = recogOrder++
             });
 
             // Credit Tax (VAT) (Debit for return)
@@ -552,18 +617,18 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
             {
                 if (route.TaxAccountId <= 0)
                 {
-                    throw new Exception($"حساب ضريبة المبيعات غير محدد للفرع {invoice.Branch?.NameAr}.");
+                    throw new Exception($"ط­ط³ط§ط¨ ط¶ط±ظٹط¨ط© ط§ظ„ظ…ط¨ظٹط¹ط§طھ ط؛ظٹط± ظ…ط­ط¯ط¯ ظ„ظ„ظپط±ط¹ {invoice.Branch?.NameAr}.");
                 }
-                journalEntry.Lines.Add(new JournalEntryLine
+                recogJE.Lines.Add(new JournalEntryLine
                 {
                     AccountId = route.TaxAccountId,
                     DebitAmount = isReturn ? line.TaxAmount : 0m,
                     CreditAmount = isReturn ? 0m : line.TaxAmount,
                     BaseDebitAmount = isReturn ? line.TaxAmount : 0m,
                     BaseCreditAmount = isReturn ? 0m : line.TaxAmount,
-                    Description = isReturn ? $"مرتجع ضريبة مبيعات {line.Item?.NameAr ?? line.FreeTextDescription} - فاتورة {invoice.InvoiceNumber}" : $"ضريبة مبيعات {line.Item?.NameAr ?? line.FreeTextDescription} - فاتورة {invoice.InvoiceNumber}",
+                    Description = isReturn ? $"ظ…ط±طھط¬ط¹ ط¶ط±ظٹط¨ط© ظ…ط¨ظٹط¹ط§طھ {line.Item?.NameAr ?? line.FreeTextDescription} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}" : $"ط¶ط±ظٹط¨ط© ظ…ط¨ظٹط¹ط§طھ {line.Item?.NameAr ?? line.FreeTextDescription} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}",
                     CostCenterId = costCenterId,
-                    LineOrder = jeLineOrder++
+                    LineOrder = recogOrder++
                 });
             }
 
@@ -577,37 +642,41 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                 {
                     if (route.CostOfGoodsAccountId <= 0)
                     {
-                        throw new Exception($"حساب تكلفة البضاعة المباعة غير محدد للصنف {line.Item?.NameAr} أو الفرع {invoice.Branch?.NameAr}.");
+                        throw new Exception($"ط­ط³ط§ط¨ طھظƒظ„ظپط© ط§ظ„ط¨ط¶ط§ط¹ط© ط§ظ„ظ…ط¨ط§ط¹ط© ط؛ظٹط± ظ…ط­ط¯ط¯ ظ„ظ„طµظ†ظپ {line.Item?.NameAr} ط£ظˆ ط§ظ„ظپط±ط¹ {invoice.Branch?.NameAr}.");
                     }
                     if (route.InventoryAccountId <= 0)
                     {
-                        throw new Exception($"حساب المخزون غير محدد للصنف {line.Item?.NameAr} أو الفرع {invoice.Branch?.NameAr}.");
+                        throw new Exception($"ط­ط³ط§ط¨ ط§ظ„ظ…ط®ط²ظˆظ† ط؛ظٹط± ظ…ط­ط¯ط¯ ظ„ظ„طµظ†ظپ {line.Item?.NameAr} ط£ظˆ ط§ظ„ظپط±ط¹ {invoice.Branch?.NameAr}.");
                     }
-                    // Debit COGS (Credit COGS for return)
-                    journalEntry.Lines.Add(new JournalEntryLine
+                    
+                    if (costJE != null)
                     {
-                        AccountId = route.CostOfGoodsAccountId,
-                        DebitAmount = isReturn ? 0m : lineCost,
-                        CreditAmount = isReturn ? lineCost : 0m,
-                        BaseDebitAmount = isReturn ? 0m : lineCost,
-                        BaseCreditAmount = isReturn ? lineCost : 0m,
-                        Description = isReturn ? $"عكس تكلفة مبيعات {line.Item.NameAr} - فاتورة {invoice.InvoiceNumber}" : $"تكلفة مبيعات {line.Item.NameAr} - فاتورة {invoice.InvoiceNumber}",
-                        CostCenterId = costCenterId,
-                        LineOrder = jeLineOrder++
-                    });
+                        // Debit COGS (Credit COGS for return)
+                        costJE.Lines.Add(new JournalEntryLine
+                        {
+                            AccountId = route.CostOfGoodsAccountId,
+                            DebitAmount = isReturn ? 0m : lineCost,
+                            CreditAmount = isReturn ? lineCost : 0m,
+                            BaseDebitAmount = isReturn ? 0m : lineCost,
+                            BaseCreditAmount = isReturn ? lineCost : 0m,
+                            Description = isReturn ? $"ط¹ظƒط³ طھظƒظ„ظپط© ظ…ط¨ظٹط¹ط§طھ {line.Item.NameAr} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}" : $"طھظƒظ„ظپط© ظ…ط¨ظٹط¹ط§طھ {line.Item.NameAr} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}",
+                            CostCenterId = costCenterId,
+                            LineOrder = costOrder++
+                        });
 
-                    // Credit Inventory (Debit Inventory for return)
-                    journalEntry.Lines.Add(new JournalEntryLine
-                    {
-                        AccountId = route.InventoryAccountId,
-                        DebitAmount = isReturn ? lineCost : 0m,
-                        CreditAmount = isReturn ? 0m : lineCost,
-                        BaseDebitAmount = isReturn ? lineCost : 0m,
-                        BaseCreditAmount = isReturn ? 0m : lineCost,
-                        Description = isReturn ? $"إرجاع مخزني مبيعات {line.Item.NameAr} - فاتورة {invoice.InvoiceNumber}" : $"صرف مخزني مبيعات {line.Item.NameAr} - فاتورة {invoice.InvoiceNumber}",
-                        CostCenterId = costCenterId,
-                        LineOrder = jeLineOrder++
-                    });
+                        // Credit Inventory (Debit Inventory for return)
+                        costJE.Lines.Add(new JournalEntryLine
+                        {
+                            AccountId = route.InventoryAccountId,
+                            DebitAmount = isReturn ? lineCost : 0m,
+                            CreditAmount = isReturn ? 0m : lineCost,
+                            BaseDebitAmount = isReturn ? lineCost : 0m,
+                            BaseCreditAmount = isReturn ? 0m : lineCost,
+                            Description = isReturn ? $"ط¥ط±ط¬ط§ط¹ ظ…ط®ط²ظ†ظٹ ظ…ط¨ظٹط¹ط§طھ {line.Item.NameAr} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}" : $"طµط±ظپ ظ…ط®ط²ظ†ظٹ ظ…ط¨ظٹط¹ط§طھ {line.Item.NameAr} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}",
+                            CostCenterId = costCenterId,
+                            LineOrder = costOrder++
+                        });
+                    }
                 }
             }
         }
@@ -653,38 +722,41 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                     {
                         var generalSafe = await _context.Safes.FirstOrDefaultAsync(s => s.IsActive, cancellationToken);
                         if (generalSafe != null) paymentAccountId = generalSafe.AccountId;
-                        else throw new Exception("حساب الخزينة الافتراضي غير محدد.");
+                        else throw new Exception("ط­ط³ط§ط¨ ط§ظ„ط®ط²ظٹظ†ط© ط§ظ„ط§ظپطھط±ط§ط¶ظٹ ط؛ظٹط± ظ…ط­ط¯ط¯.");
                     }
 
-                    var methodName = method?.NameAr ?? "طريقة سداد";
-                    var referenceInfo = !string.IsNullOrEmpty(payment.Reference) ? $" - مرجع {payment.Reference}" : "";
+                    var methodName = method?.NameAr ?? "ط·ط±ظٹظ‚ط© ط³ط¯ط§ط¯";
+                    var referenceInfo = !string.IsNullOrEmpty(payment.Reference) ? $" - ظ…ط±ط¬ط¹ {payment.Reference}" : "";
 
-                    // Debit Safe/Bank (Credit for return)
-                    journalEntry.Lines.Add(new JournalEntryLine
+                    if (payJE != null)
                     {
-                        AccountId = paymentAccountId,
-                        DebitAmount = isReturn ? 0m : payment.Amount,
-                        CreditAmount = isReturn ? payment.Amount : 0m,
-                        BaseDebitAmount = isReturn ? 0m : payment.Amount,
-                        BaseCreditAmount = isReturn ? payment.Amount : 0m,
-                        Description = isReturn ? $"رد سداد ({methodName}) للعميل عند المرتجع - فاتورة {invoice.InvoiceNumber}{referenceInfo}" : $"سداد ({methodName}) عند البيع - فاتورة {invoice.InvoiceNumber}{referenceInfo}",
-                        CostCenterId = costCenterId,
-                        LineOrder = jeLineOrder++
-                    });
+                        // Debit Safe/Bank (Credit for return)
+                        payJE.Lines.Add(new JournalEntryLine
+                        {
+                            AccountId = paymentAccountId,
+                            DebitAmount = isReturn ? 0m : payment.Amount,
+                            CreditAmount = isReturn ? payment.Amount : 0m,
+                            BaseDebitAmount = isReturn ? 0m : payment.Amount,
+                            BaseCreditAmount = isReturn ? payment.Amount : 0m,
+                            Description = isReturn ? $"ط±ط¯ ط³ط¯ط§ط¯ ({methodName}) ظ„ظ„ط¹ظ…ظٹظ„ ط¹ظ†ط¯ ط§ظ„ظ…ط±طھط¬ط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}{referenceInfo}" : $"ط³ط¯ط§ط¯ ({methodName}) ط¹ظ†ط¯ ط§ظ„ط¨ظٹط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}{referenceInfo}",
+                            CostCenterId = costCenterId,
+                            LineOrder = payOrder++
+                        });
 
-                    // Credit Client (Debit for return)
-                    journalEntry.Lines.Add(new JournalEntryLine
-                    {
-                        AccountId = (int)customerAccountId,
-                        DebitAmount = isReturn ? payment.Amount : 0m,
-                        CreditAmount = isReturn ? 0m : payment.Amount,
-                        BaseDebitAmount = isReturn ? payment.Amount : 0m,
-                        BaseCreditAmount = isReturn ? 0m : payment.Amount,
-                        Description = isReturn ? $"رد سداد ({methodName}) للعميل عند المرتجع - فاتورة {invoice.InvoiceNumber}{referenceInfo}" : $"سداد ({methodName}) عند البيع - فاتورة {invoice.InvoiceNumber}{referenceInfo}",
-                        CostCenterId = costCenterId,
-                        CustomerId = invoice.CustomerId,
-                        LineOrder = jeLineOrder++
-                    });
+                        // Credit Client (Debit for return)
+                        payJE.Lines.Add(new JournalEntryLine
+                        {
+                            AccountId = (int)customerAccountId,
+                            DebitAmount = isReturn ? payment.Amount : 0m,
+                            CreditAmount = isReturn ? 0m : payment.Amount,
+                            BaseDebitAmount = isReturn ? payment.Amount : 0m,
+                            BaseCreditAmount = isReturn ? payment.Amount : 0m,
+                            Description = isReturn ? $"ط±ط¯ ط³ط¯ط§ط¯ ({methodName}) ظ„ظ„ط¹ظ…ظٹظ„ ط¹ظ†ط¯ ط§ظ„ظ…ط±طھط¬ط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}{referenceInfo}" : $"ط³ط¯ط§ط¯ ({methodName}) ط¹ظ†ط¯ ط§ظ„ط¨ظٹط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}{referenceInfo}",
+                            CostCenterId = costCenterId,
+                            CustomerId = invoice.CustomerId,
+                            LineOrder = payOrder++
+                        });
+                    }
 
                     // Create Voucher for this payment (if it's not a return)
                     if (!isReturn)
@@ -696,14 +768,14 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                             VoucherType = VoucherType.Receipt,
                             VoucherDate = invoice.InvoiceDate,
                             TotalAmount = payment.Amount,
-                            Description = $"سداد بموجب الفاتورة رقم {invoice.InvoiceNumber} - طريقة السداد: {methodName}",
+                            Description = $"ط³ط¯ط§ط¯ ط¨ظ…ظˆط¬ط¨ ط§ظ„ظپط§طھظˆط±ط© ط±ظ‚ظ… {invoice.InvoiceNumber} - ط·ط±ظٹظ‚ط© ط§ظ„ط³ط¯ط§ط¯: {methodName}",
                             Reference = invoice.InvoiceNumber,
                             PaymentMethod = method?.SafeId.HasValue == true ? PaymentMethod.Safe : PaymentMethod.Bank,
                             AccountId = paymentAccountId,
                             SafeId = method?.SafeId,
                             BankId = method?.BankId,
                             CheckNumber = payment.Reference,
-                            JournalEntry = journalEntry,
+                            JournalEntry = payJE,
                             CreatedAt = DateTime.UtcNow
                         };
                         voucher.Lines.Add(new VoucherLine
@@ -711,7 +783,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                             AccountId = (int)customerAccountId,
                             CustomerId = invoice.CustomerId,
                             Amount = payment.Amount,
-                            Description = $"سداد الفاتورة رقم {invoice.InvoiceNumber}"
+                            Description = $"ط³ط¯ط§ط¯ ط§ظ„ظپط§طھظˆط±ط© ط±ظ‚ظ… {invoice.InvoiceNumber}"
                         });
                         _context.Vouchers.Add(voucher);
                     }
@@ -745,35 +817,38 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                 {
                     var generalSafe = await _context.Safes.FirstOrDefaultAsync(s => s.IsActive, cancellationToken);
                     if (generalSafe != null) paymentAccountId = generalSafe.AccountId;
-                    else throw new Exception("حساب الخزينة الافتراضي غير محدد.");
+                    else throw new Exception("ط­ط³ط§ط¨ ط§ظ„ط®ط²ظٹظ†ط© ط§ظ„ط§ظپطھط±ط§ط¶ظٹ ط؛ظٹط± ظ…ط­ط¯ط¯.");
                 }
 
-                // Debit Cash/Safe (Credit for return)
-                journalEntry.Lines.Add(new JournalEntryLine
+                if (payJE != null)
                 {
-                    AccountId = paymentAccountId,
-                    DebitAmount = isReturn ? 0m : invoice.PaidAmount,
-                    CreditAmount = isReturn ? invoice.PaidAmount : 0m,
-                    BaseDebitAmount = isReturn ? 0m : invoice.PaidAmount,
-                    BaseCreditAmount = isReturn ? invoice.PaidAmount : 0m,
-                    Description = isReturn ? $"رد نقدية للعميل عند المرتجع - فاتورة {invoice.InvoiceNumber}" : $"سداد نقدي عند البيع - فاتورة {invoice.InvoiceNumber}",
-                    CostCenterId = costCenterId,
-                    LineOrder = jeLineOrder++
-                });
+                    // Debit Cash/Safe (Credit for return)
+                    payJE.Lines.Add(new JournalEntryLine
+                    {
+                        AccountId = paymentAccountId,
+                        DebitAmount = isReturn ? 0m : invoice.PaidAmount,
+                        CreditAmount = isReturn ? invoice.PaidAmount : 0m,
+                        BaseDebitAmount = isReturn ? 0m : invoice.PaidAmount,
+                        BaseCreditAmount = isReturn ? invoice.PaidAmount : 0m,
+                        Description = isReturn ? $"ط±ط¯ ظ†ظ‚ط¯ظٹط© ظ„ظ„ط¹ظ…ظٹظ„ ط¹ظ†ط¯ ط§ظ„ظ…ط±طھط¬ط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}" : $"ط³ط¯ط§ط¯ ظ†ظ‚ط¯ظٹ ط¹ظ†ط¯ ط§ظ„ط¨ظٹط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}",
+                        CostCenterId = costCenterId,
+                        LineOrder = payOrder++
+                    });
 
-                // Credit Client (Debit for return)
-                journalEntry.Lines.Add(new JournalEntryLine
-                {
-                    AccountId = (int)customerAccountId,
-                    DebitAmount = isReturn ? invoice.PaidAmount : 0m,
-                    CreditAmount = isReturn ? 0m : invoice.PaidAmount,
-                    BaseDebitAmount = isReturn ? invoice.PaidAmount : 0m,
-                    BaseCreditAmount = isReturn ? 0m : invoice.PaidAmount,
-                    Description = isReturn ? $"رد نقدية للعميل عند المرتجع - فاتورة {invoice.InvoiceNumber}" : $"سداد نقدي عند البيع - فاتورة {invoice.InvoiceNumber}",
-                    CostCenterId = costCenterId,
-                    CustomerId = invoice.CustomerId,
-                    LineOrder = jeLineOrder++
-                });
+                    // Credit Client (Debit for return)
+                    payJE.Lines.Add(new JournalEntryLine
+                    {
+                        AccountId = (int)customerAccountId,
+                        DebitAmount = isReturn ? invoice.PaidAmount : 0m,
+                        CreditAmount = isReturn ? 0m : invoice.PaidAmount,
+                        BaseDebitAmount = isReturn ? invoice.PaidAmount : 0m,
+                        BaseCreditAmount = isReturn ? invoice.PaidAmount : 0m,
+                        Description = isReturn ? $"ط±ط¯ ظ†ظ‚ط¯ظٹط© ظ„ظ„ط¹ظ…ظٹظ„ ط¹ظ†ط¯ ط§ظ„ظ…ط±طھط¬ط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}" : $"ط³ط¯ط§ط¯ ظ†ظ‚ط¯ظٹ ط¹ظ†ط¯ ط§ظ„ط¨ظٹط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}",
+                        CostCenterId = costCenterId,
+                        CustomerId = invoice.CustomerId,
+                        LineOrder = payOrder++
+                    });
+                }
 
                 // Create Voucher for this payment (if it's not a return)
                 if (!isReturn)
@@ -786,12 +861,12 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                         VoucherType = VoucherType.Receipt,
                         VoucherDate = invoice.InvoiceDate,
                         TotalAmount = invoice.PaidAmount,
-                        Description = $"سداد نقدي بموجب الفاتورة رقم {invoice.InvoiceNumber}",
+                        Description = $"ط³ط¯ط§ط¯ ظ†ظ‚ط¯ظٹ ط¨ظ…ظˆط¬ط¨ ط§ظ„ظپط§طھظˆط±ط© ط±ظ‚ظ… {invoice.InvoiceNumber}",
                         Reference = invoice.InvoiceNumber,
                         PaymentMethod = PaymentMethod.Safe,
                         AccountId = paymentAccountId,
                         SafeId = cashMethod?.SafeId,
-                        JournalEntry = journalEntry,
+                        JournalEntry = payJE,
                         CreatedAt = DateTime.UtcNow
                     };
                     voucher.Lines.Add(new VoucherLine
@@ -799,7 +874,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                         AccountId = (int)customerAccountId,
                         CustomerId = invoice.CustomerId,
                         Amount = invoice.PaidAmount,
-                        Description = $"سداد الفاتورة رقم {invoice.InvoiceNumber}"
+                        Description = $"ط³ط¯ط§ط¯ ط§ظ„ظپط§طھظˆط±ط© ط±ظ‚ظ… {invoice.InvoiceNumber}"
                     });
                     _context.Vouchers.Add(voucher);
                 }
@@ -817,16 +892,16 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
             Debit = isReturn ? invoice.PaidAmount : invoice.TotalAmount,
             Credit = isReturn ? invoice.TotalAmount : invoice.PaidAmount,
             RunningBalance = isReturn ? invoice.Customer.Balance - invoice.RemainingAmount : invoice.Customer.Balance + invoice.RemainingAmount,
-            Notes = isReturn ? $"مرتجع مبيعات تجارية {invoice.InvoiceNumber}" : $"فاتورة مبيعات {invoice.InvoiceNumber}",
+            Notes = isReturn ? $"ظ…ط±طھط¬ط¹ ظ…ط¨ظٹط¹ط§طھ طھط¬ط§ط±ظٹط© {invoice.InvoiceNumber}" : $"ظپط§طھظˆط±ط© ظ…ط¨ظٹط¹ط§طھ {invoice.InvoiceNumber}",
             CreatedAt = DateTime.UtcNow
         });
 
         // 3. Save draft entry & Update status
-        _context.JournalEntries.Add(journalEntry);
-        invoice.JournalEntry = journalEntry;
+        _context.JournalEntries.Add(recogJE);
+        invoice.JournalEntry = recogJE;
         if (movementObj != null)
         {
-            movementObj.JournalEntry = journalEntry;
+            movementObj.JournalEntry = costJE;
         }
         if (isReturn)
         {
@@ -837,9 +912,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
             invoice.Customer.Balance += invoice.RemainingAmount;
         }
         invoice.Status = SalesInvoiceStatus.Approved;
-        invoice.UpdatedAt = DateTime.UtcNow;
-
-        await _context.SaveChangesAsync(cancellationToken);
+        invoice.UpdatedAt = DateTime.UtcNow;await _context.SaveChangesAsync(cancellationToken);
         return true;
     }
 
@@ -1121,19 +1194,139 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
     public async Task<bool> Handle(UpdateSalesInvoiceCommand request, CancellationToken cancellationToken)
     {
         var invoice = await _context.SalesInvoices
-            .Include(i => i.Lines)
+            .Include(i => i.Customer)
+            .Include(i => i.Branch)
+            .Include(i => i.Lines).ThenInclude(l => l.Item).ThenInclude(it => it.Category)
+            .Include(i => i.Lines).ThenInclude(l => l.ItemSerial)
             .Include(i => i.Payments)
+            .Include(i => i.JournalEntry).ThenInclude(je => je.Lines)
             .FirstOrDefaultAsync(i => i.Id == request.Id, cancellationToken)
             ?? throw new Exception("المستند غير موجود.");
 
-        if (invoice.Status != SalesInvoiceStatus.Draft)
-            throw new Exception("لا يمكن تعديل المستند لأنه ليس في حالة مسودة.");
+        var settings = await _context.SalesSettings.FirstOrDefaultAsync(cancellationToken);
+        var isApproved = invoice.Status == SalesInvoiceStatus.Approved;
+
+        if (invoice.Status != SalesInvoiceStatus.Draft &&
+            !(isApproved && settings?.CorrectionMethod == InvoiceCorrectionMethod.ModifyDirectly))
+        {
+            throw new Exception("لا يمكن تعديل المستند في حالته الحالية.");
+        }
+
+        var isReturn = invoice.InvoiceType == SalesInvoiceType.Return;
+        InventoryMovement? linkedMovement = null;
+
+        if (isApproved)
+        {
+            // 1. Revert old stock changes
+            foreach (var line in invoice.Lines)
+            {
+                if (line.LineType == InvoiceLineType.Item && line.ItemId.HasValue && line.Item != null && line.Item.TrackInventory)
+                {
+                    var balance = await _context.ItemWarehouseBalances
+                        .FirstOrDefaultAsync(b => b.ItemId == line.ItemId.Value && b.WarehouseId == invoice.WarehouseId, cancellationToken);
+                    
+                    if (balance != null)
+                    {
+                        if (isReturn)
+                        {
+                            balance.Quantity -= line.Quantity;
+                        }
+                        else
+                        {
+                            balance.Quantity += line.Quantity;
+                        }
+                    }
+
+                    if (line.ItemSerialId.HasValue)
+                    {
+                        var serial = line.ItemSerial ?? await _context.ItemSerials.FindAsync(new object[] { line.ItemSerialId.Value }, cancellationToken);
+                        if (serial != null)
+                        {
+                            if (isReturn)
+                            {
+                                serial.Status = ItemSerialStatus.Issued;
+                                serial.WarehouseId = null;
+                                serial.LastSalesInvoiceId = null;
+                            }
+                            else
+                            {
+                                serial.Status = ItemSerialStatus.Available;
+                                serial.WarehouseId = invoice.WarehouseId;
+                                serial.LastSalesInvoiceId = null;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Fetch linked movement and delete its lines/serials
+            linkedMovement = await _context.InventoryMovements
+                .Include(m => m.Lines).ThenInclude(l => l.SerialLinks)
+                .FirstOrDefaultAsync(m => m.Reference == invoice.InvoiceNumber, cancellationToken);
+
+            if (linkedMovement != null)
+            {
+                var serialLinksToDelete = linkedMovement.Lines.SelectMany(l => l.SerialLinks).ToList();
+                if (serialLinksToDelete.Any())
+                {
+                    _context.InventoryMovementLineSerials.RemoveRange(serialLinksToDelete);
+                }
+                _context.InventoryMovementLines.RemoveRange(linkedMovement.Lines);
+                linkedMovement.Lines.Clear();
+            }
+
+            // 3. Clear old payment vouchers
+            var oldVouchers = await _context.Vouchers
+                .Include(v => v.Lines)
+                .Where(v => v.Reference == invoice.InvoiceNumber && v.VoucherType == VoucherType.Receipt)
+                .ToListAsync(cancellationToken);
+            
+            foreach (var v in oldVouchers)
+            {
+                _context.VoucherLines.RemoveRange(v.Lines);
+            }
+            _context.Vouchers.RemoveRange(oldVouchers);
+
+            // 4. Clear old customer ledger entries
+            var oldLedgers = await _context.CustomerLedgers
+                .Where(cl => cl.ReferenceId == invoice.Id && cl.ReferenceNumber == invoice.InvoiceNumber)
+                .ToListAsync(cancellationToken);
+            if (oldLedgers.Any())
+            {
+                _context.CustomerLedgers.RemoveRange(oldLedgers);
+            }
+
+            // 5. Revert old customer balance
+            if (isReturn)
+            {
+                invoice.Customer.Balance += invoice.RemainingAmount;
+            }
+            else
+            {
+                invoice.Customer.Balance -= invoice.RemainingAmount;
+            }
+
+            // 6. Clear old journal entry lines
+            if (invoice.JournalEntry != null)
+            {
+                _context.JournalEntryLines.RemoveRange(invoice.JournalEntry.Lines);
+                invoice.JournalEntry.Lines.Clear();
+            }
+        }
 
         invoice.InvoiceDate = request.InvoiceDate;
-        invoice.CustomerId = request.CustomerId;
         invoice.BranchId = request.BranchId;
         invoice.WarehouseId = request.WarehouseId;
         invoice.Notes = request.Notes;
+
+        Customer newCustomer = invoice.Customer;
+        if (invoice.CustomerId != request.CustomerId)
+        {
+            newCustomer = await _context.Customers.FindAsync(new object[] { request.CustomerId }, cancellationToken)
+                ?? throw new Exception("العميل الجديد غير موجود.");
+            invoice.Customer = newCustomer;
+            invoice.CustomerId = request.CustomerId;
+        }
 
         // Clear existing lines
         _context.SalesInvoiceLines.RemoveRange(invoice.Lines);
@@ -1151,6 +1344,7 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
             .ToList();
 
         var items = await _context.Items
+            .Include(i => i.Category)
             .Where(i => itemIds.Contains(i.Id))
             .ToDictionaryAsync(i => i.Id, cancellationToken);
 
@@ -1159,7 +1353,6 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
             .ToDictionaryAsync(wb => wb.ItemId, cancellationToken);
 
         // Fetch sales settings and POS config for tax rate
-        var settings = await _context.SalesSettings.FirstOrDefaultAsync(cancellationToken);
         decimal taxRate = settings?.DefaultTaxRate ?? 15m;
         var posConfig = await _context.PosConfigs
             .FirstOrDefaultAsync(pc => pc.BranchId == request.BranchId && pc.IsActive, cancellationToken);
@@ -1167,6 +1360,10 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
         {
             taxRate = posConfig.TaxRate <= 1m ? posConfig.TaxRate * 100m : posConfig.TaxRate;
         }
+
+        var invSettings = await _context.SystemSettings.ToDictionaryAsync(s => s.Key, s => s.Value, cancellationToken);
+        var movementLines = new List<InventoryMovementLine>();
+        int moveLineOrder = 1;
 
         decimal subTotal = 0;
         int orderIndex = 1;
@@ -1179,25 +1376,164 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
             subTotal += lineTotal;
 
             decimal cost = 0;
+            Item? item = null;
+            ItemWarehouseBalance? balance = null;
+
             if (input.LineType == InvoiceLineType.Item && input.ItemId.HasValue)
             {
                 var itemId = input.ItemId.Value;
-                if (warehouseBalances.TryGetValue(itemId, out var bal) && bal.AverageCost > 0)
+                items.TryGetValue(itemId, out item);
+                warehouseBalances.TryGetValue(itemId, out balance);
+            }
+
+            ItemSerial? matchedSerial = null;
+            if (isApproved && item != null)
+            {
+                if (item.TrackInventory)
                 {
-                    cost = bal.AverageCost;
+                    if (balance == null)
+                    {
+                        var allowNegative = invSettings.GetValueOrDefault("AllowNegativeInventory") == "true";
+                        if (!allowNegative && !isReturn)
+                            throw new Exception($"رصيد الصنف {item.NameAr} غير متوفر في هذا المستودع.");
+
+                        balance = new ItemWarehouseBalance
+                        {
+                            ItemId = item.Id,
+                            WarehouseId = invoice.WarehouseId,
+                            Quantity = isReturn ? input.Quantity : -input.Quantity,
+                            AverageCost = item.CurrentCost
+                        };
+                        _context.ItemWarehouseBalances.Add(balance);
+                        warehouseBalances[item.Id] = balance;
+                    }
+                    else
+                    {
+                        if (isReturn)
+                        {
+                            balance.Quantity += input.Quantity;
+                        }
+                        else
+                        {
+                            var allowNegative = invSettings.GetValueOrDefault("AllowNegativeInventory") == "true";
+                            if (!allowNegative && balance.Quantity < input.Quantity)
+                                throw new Exception($"رصيد الصنف {item.NameAr} غير كافٍ. المتوفر: {balance.Quantity}، المطلوب: {input.Quantity}.");
+
+                            balance.Quantity -= input.Quantity;
+                        }
+                    }
+
+                    // Handle Serials
+                    var serialLinks = new List<InventoryMovementLineSerial>();
+                    if (item.IsSerialTracked)
+                    {
+                        if (input.ItemSerialId.HasValue)
+                        {
+                            var serial = await _context.ItemSerials.FindAsync(new object[] { input.ItemSerialId.Value }, cancellationToken);
+                            if (serial == null)
+                                throw new Exception($"الرقم التسلسلي المحدد غير موجود.");
+
+                            if (isReturn)
+                            {
+                                serial.Status = ItemSerialStatus.Available;
+                                serial.WarehouseId = invoice.WarehouseId;
+                                serial.LastSalesInvoiceId = invoice.Id;
+                            }
+                            else
+                            {
+                                if (serial.Status != ItemSerialStatus.Available || serial.WarehouseId != invoice.WarehouseId)
+                                    throw new Exception($"الرقم التسلسلي {serial.SerialNumber} غير متوفر في هذا المستودع.");
+
+                                serial.Status = ItemSerialStatus.Issued;
+                                serial.WarehouseId = null;
+                                serial.LastSalesInvoiceId = invoice.Id;
+                            }
+                            matchedSerial = serial;
+                            serialLinks.Add(new InventoryMovementLineSerial { ItemSerial = serial });
+                        }
+                        else if (!isReturn)
+                        {
+                            int reqQty = (int)input.Quantity;
+                            var serials = await _context.ItemSerials
+                                .Where(s => s.ItemId == item.Id && s.Status == ItemSerialStatus.Available && s.WarehouseId == invoice.WarehouseId)
+                                .Take(reqQty)
+                                .ToListAsync(cancellationToken);
+
+                            if (serials.Count < reqQty)
+                                throw new Exception($"لا توجد أرقام تسلسلية كافية متوفرة للصنف {item.NameAr}. المطلوب: {reqQty}، المتوفر: {serials.Count}.");
+
+                            foreach (var s in serials)
+                            {
+                                s.Status = ItemSerialStatus.Issued;
+                                s.WarehouseId = null;
+                                s.LastSalesInvoiceId = invoice.Id;
+                                serialLinks.Add(new InventoryMovementLineSerial { ItemSerial = s });
+                            }
+                            if (serials.Any())
+                            {
+                                matchedSerial = serials.First();
+                            }
+                        }
+                    }
+
+                    if (isReturn && invoice.ModifiedFromInvoiceId.HasValue)
+                    {
+                        var originalLine = await _context.SalesInvoices
+                            .Where(i => i.Id == invoice.ModifiedFromInvoiceId.Value)
+                            .SelectMany(i => i.Lines)
+                            .FirstOrDefaultAsync(l => l.ItemId == item.Id && l.ItemSerialId == input.ItemSerialId, cancellationToken);
+                        
+                        if (originalLine == null)
+                        {
+                            originalLine = await _context.SalesInvoices
+                                .Where(i => i.Id == invoice.ModifiedFromInvoiceId.Value)
+                                .SelectMany(i => i.Lines)
+                                .FirstOrDefaultAsync(l => l.ItemId == item.Id, cancellationToken);
+                        }
+                        
+                        cost = originalLine?.CostPrice ?? item.CurrentCost;
+                    }
+                    else
+                    {
+                        cost = balance.AverageCost > 0 ? balance.AverageCost : item.CurrentCost;
+                    }
+
+                    movementLines.Add(new InventoryMovementLine
+                    {
+                        ItemId = item.Id,
+                        Quantity = input.Quantity,
+                        UnitCost = cost,
+                        TotalCost = input.Quantity * cost,
+                        LineOrder = moveLineOrder++,
+                        SerialLinks = serialLinks
+                    });
                 }
-                else if (items.TryGetValue(itemId, out var itm))
+                else
                 {
-                    cost = itm.CurrentCost;
+                    cost = item.CurrentCost;
+                }
+            }
+            else
+            {
+                if (item != null)
+                {
+                    if (balance != null && balance.AverageCost > 0)
+                    {
+                        cost = balance.AverageCost;
+                    }
+                    else
+                    {
+                        cost = item.CurrentCost;
+                    }
                 }
             }
 
             var lineTaxAmount = finalLineTotal * (taxRate / 100m);
-            invoice.Lines.Add(new SalesInvoiceLine
+            var newLine = new SalesInvoiceLine
             {
                 LineType = input.LineType,
                 ItemId = input.ItemId,
-                ItemSerialId = input.ItemSerialId,
+                ItemSerialId = matchedSerial?.Id ?? input.ItemSerialId,
                 FreeTextDescription = input.FreeTextDescription,
                 Quantity = input.Quantity,
                 UnitPrice = input.UnitPrice,
@@ -1207,8 +1543,10 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                 TaxAmount = lineTaxAmount,
                 LineTotal = finalLineTotal + lineTaxAmount,
                 CostPrice = cost,
-                LineOrder = orderIndex++
-            });
+                LineOrder = orderIndex++,
+                Item = item
+            };
+            invoice.Lines.Add(newLine);
         }
 
         invoice.SubTotal = subTotal;
@@ -1237,8 +1575,606 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
 
         invoice.UpdatedAt = DateTime.UtcNow;
 
+        if (isApproved)
+        {
+            // Update customer balance
+            if (isReturn)
+            {
+                newCustomer.Balance -= invoice.RemainingAmount;
+            }
+            else
+            {
+                newCustomer.Balance += invoice.RemainingAmount;
+            }
+
+            // Update Inventory Movement
+            if (movementLines.Any())
+            {
+                if (linkedMovement == null)
+                {
+                    linkedMovement = new InventoryMovement
+                    {
+                        MovementNumber = isReturn ? $"SLSR-{invoice.InvoiceNumber}" : $"SLGI-{invoice.InvoiceNumber}",
+                        MovementType = isReturn ? MovementType.SalesReturn : MovementType.GoodsIssue,
+                        Status = MovementStatus.Posted,
+                        MovementDate = invoice.InvoiceDate,
+                        Description = isReturn 
+                            ? $"إذن مرتجع مبيعات تجارية - فاتورة رقم {invoice.InvoiceNumber}" 
+                            : $"صرف مخزني لمبيعات تجارية - فاتورة رقم {invoice.InvoiceNumber}",
+                        Reference = invoice.InvoiceNumber,
+                        WarehouseId = invoice.WarehouseId,
+                        CreatedAt = DateTime.UtcNow,
+                        ApprovedAt = DateTime.UtcNow,
+                        ApprovedBy = "Commercial Sales",
+                        JournalEntry = invoice.JournalEntry
+                    };
+                    _context.InventoryMovements.Add(linkedMovement);
+                }
+                else
+                {
+                    linkedMovement.WarehouseId = invoice.WarehouseId;
+                    linkedMovement.MovementDate = invoice.InvoiceDate;
+                    linkedMovement.Description = isReturn 
+                        ? $"إذن مرتجع مبيعات تجارية - فاتورة رقم {invoice.InvoiceNumber}" 
+                        : $"صرف مخزني لمبيعات تجارية - فاتورة رقم {invoice.InvoiceNumber}";
+                    linkedMovement.Status = MovementStatus.Posted;
+                }
+                linkedMovement.Lines = movementLines;
+            }
+            else if (linkedMovement != null)
+            {
+                _context.InventoryMovements.Remove(linkedMovement);
+            }
+
+            // Rebuild Journal Entries (using SplitJournalEntries setting if enabled)
+            {
+                var branch = invoice.Branch;
+                if (invoice.BranchId != request.BranchId)
+                {
+                    branch = await _context.Branches.FindAsync(new object[] { request.BranchId }, cancellationToken);
+                }
+                int? costCenterId = branch?.CostCenterId;
+
+                var customerAccountId = newCustomer.AccountId;
+                if (customerAccountId == null || customerAccountId == 0)
+                {
+                    if (branch?.CustomerReceivableAccountId.HasValue == true && branch.CustomerReceivableAccountId.Value > 0)
+                    {
+                        customerAccountId = branch.CustomerReceivableAccountId.Value;
+                    }
+                    else
+                    {
+                        var defaultCustAccStr = invSettings.GetValueOrDefault("CustomerReceivableAccountId");
+                        if (int.TryParse(defaultCustAccStr, out var id) && id > 0)
+                        {
+                            customerAccountId = id;
+                        }
+                        else
+                        {
+                            throw new Exception("ط­ط³ط§ط¨ ط°ظ…ظ… ط§ظ„ط¹ظ…ظ„ط§ط، ط§ظ„ط§ظپطھط±ط§ط¶ظٹ ط؛ظٹط± ظ…ط­ط¯ط¯ ظ„ظ„ط²ط¨ظˆظ† ط£ظˆ ط§ظ„ظپط±ط¹.");
+                        }
+                    }
+                }
+
+                var fiscalPeriod = await _context.FiscalPeriods
+                    .FirstOrDefaultAsync(p => p.StartDate <= invoice.InvoiceDate && p.EndDate >= invoice.InvoiceDate && !p.IsClosed, cancellationToken)
+                    ?? throw new Exception("ط§ظ„ظپطھط±ط© ط§ظ„ظ…ط§ظ„ظٹط© ط§ظ„ظ…ظ‚ط§ط¨ظ„ط© ظ„طھط§ط±ظٹط® ط§ظ„ظپط§طھظˆط±ط© ظ…ط؛ظ„ظ‚ط© ط£ظˆ ط؛ظٹط± ظ…ط¹ط±ظپط©.");
+
+                var baseCurrency = await _context.Currencies.FirstOrDefaultAsync(c => c.IsBaseCurrency, cancellationToken)
+                    ?? throw new Exception("ط§ظ„ط¹ظ…ظ„ط© ط§ظ„ط£ط³ط§ط³ظٹط© ظ„ظ„ظ†ط¸ط§ظ… ط؛ظٹط± ظ…ط­ط¯ط¯ط©.");
+
+                var maxNumQuery = await _context.JournalEntries
+                    .Select(e => e.EntryNumber.Replace("JE-", ""))
+                    .ToListAsync(cancellationToken);
+                int maxNum = maxNumQuery.Select(s => int.TryParse(s, out var n) ? n : 0).Max();
+
+                var split = settings?.SplitJournalEntries == true;
+
+                if (invoice.JournalEntry == null)
+                {
+                    invoice.JournalEntry = new JournalEntry
+                    {
+                        EntryNumber = $"JE-{(++maxNum):D6}",
+                        EntryDate = invoice.InvoiceDate,
+                        Description = isReturn 
+                            ? $"ظ‚ظٹط¯ ط§ط³طھط­ظ‚ط§ظ‚ ظ…ط±طھط¬ط¹ ظ…ط¨ظٹط¹ط§طھ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber} ظ„ظ„ط¹ظ…ظٹظ„ {newCustomer.NameAr}" 
+                            : $"ظ‚ظٹط¯ ط§ط³طھط­ظ‚ط§ظ‚ ظ…ط¨ظٹط¹ط§طھ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber} ظ„ظ„ط¹ظ…ظٹظ„ {newCustomer.NameAr}",
+                        Reference = invoice.InvoiceNumber,
+                        Status = settings?.AutoPostJournalEntries == true ? JournalEntryStatus.Posted : JournalEntryStatus.Draft,
+                        PostedAt = settings?.AutoPostJournalEntries == true ? DateTime.UtcNow : null,
+                        PostedBy = settings?.AutoPostJournalEntries == true ? "Auto-Post (Sales)" : null,
+                        FiscalPeriodId = fiscalPeriod.Id,
+                        CurrencyId = baseCurrency.Id,
+                        ExchangeRate = 1m,
+                        CreatedAt = DateTime.UtcNow
+                    };
+                    _context.JournalEntries.Add(invoice.JournalEntry);
+                }
+                else
+                {
+                    invoice.JournalEntry.EntryDate = invoice.InvoiceDate;
+                    invoice.JournalEntry.FiscalPeriodId = fiscalPeriod.Id;
+                    invoice.JournalEntry.Description = isReturn 
+                        ? $"ظ‚ظٹط¯ ط§ط³طھط­ظ‚ط§ظ‚ ظ…ط±طھط¬ط¹ ظ…ط¨ظٹط¹ط§طھ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber} ظ„ظ„ط¹ظ…ظٹظ„ {newCustomer.NameAr}" 
+                        : $"ظ‚ظٹط¯ ط§ط³طھط­ظ‚ط§ظ‚ ظ…ط¨ظٹط¹ط§طھ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber} ظ„ظ„ط¹ظ…ظٹظ„ {newCustomer.NameAr}";
+
+                    if (settings?.AutoPostJournalEntries == true && invoice.JournalEntry.Status != JournalEntryStatus.Posted)
+                    {
+                        invoice.JournalEntry.Status = JournalEntryStatus.Posted;
+                        invoice.JournalEntry.PostedAt = DateTime.UtcNow;
+                        invoice.JournalEntry.PostedBy = "Auto-Post (Sales)";
+                    }
+                }
+
+                JournalEntry recogJE = invoice.JournalEntry;
+
+                JournalEntry? costJE = null;
+                if (split)
+                {
+                    if (movementLines.Any())
+                    {
+                        costJE = new JournalEntry
+                        {
+                            EntryNumber = $"JE-{(++maxNum):D6}",
+                            EntryDate = invoice.InvoiceDate,
+                            Description = isReturn 
+                                ? $"ظ‚ظٹط¯ طھظƒظ„ظپط© ظ…ط±طھط¬ط¹ ظ…ط¨ظٹط¹ط§طھ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber}" 
+                                : $"ظ‚ظٹط¯ طھظƒظ„ظپط© ظ…ط¨ظٹط¹ط§طھ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber}",
+                            Reference = invoice.InvoiceNumber,
+                            Status = settings?.AutoPostJournalEntries == true ? JournalEntryStatus.Posted : JournalEntryStatus.Draft,
+                            PostedAt = settings?.AutoPostJournalEntries == true ? DateTime.UtcNow : null,
+                            PostedBy = settings?.AutoPostJournalEntries == true ? "Auto-Post (Sales)" : null,
+                            FiscalPeriodId = fiscalPeriod.Id,
+                            CurrencyId = baseCurrency.Id,
+                            ExchangeRate = 1m,
+                            CreatedAt = DateTime.UtcNow
+                        };
+                        _context.JournalEntries.Add(costJE);
+                    }
+                }
+                else
+                {
+                    costJE = recogJE;
+                }
+
+                JournalEntry? payJE = null;
+                if (split)
+                {
+                    if (invoice.PaidAmount > 0)
+                    {
+                        payJE = new JournalEntry
+                        {
+                            EntryNumber = $"JE-{(++maxNum):D6}",
+                            EntryDate = invoice.InvoiceDate,
+                            Description = isReturn 
+                                ? $"ظ‚ظٹط¯ ط³ط¯ط§ط¯ ظ…ط±طھط¬ط¹ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber} ظ„ظ„ط¹ظ…ظٹظ„ {newCustomer.NameAr}" 
+                                : $"ظ‚ظٹط¯ ط³ط¯ط§ط¯ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber} ظ„ظ„ط¹ظ…ظٹظ„ {newCustomer.NameAr}",
+                            Reference = invoice.InvoiceNumber,
+                            Status = settings?.AutoPostJournalEntries == true ? JournalEntryStatus.Posted : JournalEntryStatus.Draft,
+                            PostedAt = settings?.AutoPostJournalEntries == true ? DateTime.UtcNow : null,
+                            PostedBy = settings?.AutoPostJournalEntries == true ? "Auto-Post (Sales)" : null,
+                            FiscalPeriodId = fiscalPeriod.Id,
+                            CurrencyId = baseCurrency.Id,
+                            ExchangeRate = 1m,
+                            CreatedAt = DateTime.UtcNow
+                        };
+                        _context.JournalEntries.Add(payJE);
+                    }
+                }
+                else
+                {
+                    payJE = recogJE;
+                }
+
+                int recogOrder = 1;
+                int costOrder = 1;
+                int payOrder = 1;
+
+                recogJE.Lines.Add(new JournalEntryLine
+                {
+                    AccountId = (int)customerAccountId,
+                    DebitAmount = isReturn ? 0m : invoice.TotalAmount,
+                    CreditAmount = isReturn ? invoice.TotalAmount : 0m,
+                    BaseDebitAmount = isReturn ? 0m : invoice.TotalAmount,
+                    BaseCreditAmount = isReturn ? invoice.TotalAmount : 0m,
+                    Description = isReturn 
+                        ? $"ط¥ط«ط¨ط§طھ ظ…ط±طھط¬ط¹ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber} ظ„ظ„ط¹ظ…ظٹظ„ {newCustomer.NameAr}" 
+                        : $"ط¥ط«ط¨ط§طھ ظ…ط¨ظٹط¹ط§طھ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber} ظ„ظ„ط¹ظ…ظٹظ„ {newCustomer.NameAr}",
+                    CostCenterId = costCenterId,
+                    CustomerId = invoice.CustomerId,
+                    LineOrder = recogOrder++
+                });
+
+                foreach (var line in invoice.Lines)
+                {
+                    var categoryId = line.Item?.CategoryId;
+                    var route = await GetAccountsRouteAsync(branch, line.ItemId, categoryId, invSettings, cancellationToken);
+                    if (route.RevenueAccountId <= 0)
+                    {
+                        throw new Exception($"ط­ط³ط§ط¨ ط¥ظٹط±ط§ط¯ط§طھ ط§ظ„ظ…ط¨ظٹط¹ط§طھ ط؛ظٹط± ط­ط¯ط¯ ظ„ظ„طµظ†ظپ {line.Item?.NameAr ?? line.FreeTextDescription} ط£ظˆ ط§ظ„ظپط±ط¹ {branch?.NameAr}.");
+                    }
+
+                    var lineNetPrice = (line.Quantity * line.UnitPrice) - line.DiscountAmount;
+
+                    recogJE.Lines.Add(new JournalEntryLine
+                    {
+                        AccountId = route.RevenueAccountId,
+                        DebitAmount = isReturn ? lineNetPrice : 0m,
+                        CreditAmount = isReturn ? 0m : lineNetPrice,
+                        BaseDebitAmount = isReturn ? lineNetPrice : 0m,
+                        BaseCreditAmount = isReturn ? 0m : lineNetPrice,
+                        Description = isReturn 
+                            ? $"ظ…ط±طھط¬ط¹ ط¨ظٹط¹ {line.Item?.NameAr ?? line.FreeTextDescription} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}" 
+                            : $"ط¥ظٹط±ط§ط¯ ط¨ظٹط¹ {line.Item?.NameAr ?? line.FreeTextDescription} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}",
+                        CostCenterId = costCenterId,
+                        LineOrder = recogOrder++
+                    });
+
+                    if (line.TaxAmount > 0)
+                    {
+                        if (route.TaxAccountId <= 0)
+                        {
+                            throw new Exception($"ط­ط³ط§ط¨ ط¶ط±ظٹط¨ط© ط§ظ„ظ…ط¨ظٹط¹ط§طھ ط؛ظٹط± ظ…ط­ط¯ط¯ ظ„ظ„ظپط±ط¹ {branch?.NameAr}.");
+                        }
+                        recogJE.Lines.Add(new JournalEntryLine
+                        {
+                            AccountId = route.TaxAccountId,
+                            DebitAmount = isReturn ? line.TaxAmount : 0m,
+                            CreditAmount = isReturn ? 0m : line.TaxAmount,
+                            BaseDebitAmount = isReturn ? line.TaxAmount : 0m,
+                            BaseCreditAmount = isReturn ? 0m : line.TaxAmount,
+                            Description = isReturn 
+                                ? $"ظ…ط±طھط¬ط¹ ط¶ط±ظٹط¨ط© ظ…ط¨ظٹط¹ط§طھ {line.Item?.NameAr ?? line.FreeTextDescription} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}" 
+                                : $"ط¶ط±ظٹط¨ط© ظ…ط¨ظٹط¹ط§طھ {line.Item?.NameAr ?? line.FreeTextDescription} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}",
+                            CostCenterId = costCenterId,
+                            LineOrder = recogOrder++
+                        });
+                    }
+
+                    if (line.LineType == InvoiceLineType.Item && line.Item!.TrackInventory)
+                    {
+                        var lineCost = line.CostPrice * line.Quantity;
+
+                        if (lineCost > 0 && costJE != null)
+                        {
+                            if (route.CostOfGoodsAccountId <= 0)
+                            {
+                                throw new Exception($"ط­ط³ط§ط¨ طھظƒظ„ظپط© ط§ظ„ط¨ط¶ط§ط¹ط© ط§ظ„ظ…ط¨ط§ط¹ط© ط؛ظٹط± ط­ط¯ط¯ ظ„ظ„طµظ†ظپ {line.Item?.NameAr} ط£ظˆ ط§ظ„ظپط±ط¹ {branch?.NameAr}.");
+                            }
+                            if (route.InventoryAccountId <= 0)
+                            {
+                                throw new Exception($"ط­ط³ط§ط¨ ط§ظ„ظ…ط®ط²ظˆظ† ط؛ظٹط± ط­ط¯ط¯ ظ„ظ„طµظ†ظپ {line.Item?.NameAr} ط£ظˆ ط§ظ„ظپط±ط¹ {branch?.NameAr}.");
+                            }
+
+                            costJE.Lines.Add(new JournalEntryLine
+                            {
+                                AccountId = route.CostOfGoodsAccountId,
+                                DebitAmount = isReturn ? 0m : lineCost,
+                                CreditAmount = isReturn ? lineCost : 0m,
+                                BaseDebitAmount = isReturn ? 0m : lineCost,
+                                BaseCreditAmount = isReturn ? lineCost : 0m,
+                                Description = isReturn 
+                                    ? $"ط¹ظƒط³ طھظƒظ„ظپط© ظ…ط¨ظٹط¹ط§طھ {line.Item.NameAr} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}" 
+                                    : $"طھظƒظ„ظپط© ظ…ط¨ظٹط¹ط§طھ {line.Item.NameAr} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}",
+                                CostCenterId = costCenterId,
+                                LineOrder = costOrder++
+                            });
+
+                            costJE.Lines.Add(new JournalEntryLine
+                            {
+                                AccountId = route.InventoryAccountId,
+                                DebitAmount = isReturn ? lineCost : 0m,
+                                CreditAmount = isReturn ? 0m : lineCost,
+                                BaseDebitAmount = isReturn ? lineCost : 0m,
+                                BaseCreditAmount = isReturn ? 0m : lineCost,
+                                Description = isReturn 
+                                    ? $"ط¥ط±ط¬ط§ط¹ ظ…ط®ط²ظ†ظٹ ظ…ط¨ظٹط¹ط§طھ {line.Item.NameAr} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}" 
+                                    : $"طµط±ظپ ظ…ط®ط²ظ†ظٹ ظ…ط¨ظٹط¹ط§طھ {line.Item.NameAr} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}",
+                                CostCenterId = costCenterId,
+                                LineOrder = costOrder++
+                            });
+                        }
+                    }
+                }
+
+                if (invoice.PaidAmount > 0 && payJE != null)
+                {
+                    if (invoice.Payments != null && invoice.Payments.Any())
+                    {
+                        int voucherCount = await _context.Vouchers.CountAsync(v => v.VoucherType == VoucherType.Receipt, cancellationToken);
+
+                        foreach (var payment in invoice.Payments)
+                        {
+                            var method = await _context.PaymentMethods
+                                .Include(m => m.Safe)
+                                .Include(m => m.Bank)
+                                .FirstOrDefaultAsync(m => m.Id == payment.PaymentMethodId, cancellationToken);
+
+                            int paymentAccountId = 0;
+                            if (method != null)
+                            {
+                                if (method.UseIntermediaryAccount && method.IntermediaryAccountId.HasValue)
+                                {
+                                    paymentAccountId = method.IntermediaryAccountId.Value;
+                                }
+                                else if (method.AccountId.HasValue)
+                                {
+                                    paymentAccountId = method.AccountId.Value;
+                                }
+                                else if (method.SafeId.HasValue && method.Safe != null)
+                                {
+                                    paymentAccountId = method.Safe.AccountId;
+                                }
+                                else if (method.BankId.HasValue && method.Bank != null)
+                                {
+                                    paymentAccountId = method.Bank.AccountId;
+                                }
+                            }
+
+                            if (paymentAccountId == 0)
+                            {
+                                var generalSafe = await _context.Safes.FirstOrDefaultAsync(s => s.IsActive, cancellationToken);
+                                if (generalSafe != null) paymentAccountId = generalSafe.AccountId;
+                                else throw new Exception("ط­ط³ط§ط¨ ط§ظ„ط®ط²ظٹظ†ط© ط§ظ„ط§ظپطھط±ط§ط¶ظٹ ط؛ظٹط± ظ…ط­ط¯ط¯.");
+                            }
+
+                            var methodName = method?.NameAr ?? "ط·ط±ظٹظ‚ط© ط³ط¯ط§ط¯";
+                            var referenceInfo = !string.IsNullOrEmpty(payment.Reference) ? $" - ظ…ط±ط¬ط¹ {payment.Reference}" : "";
+
+                            payJE.Lines.Add(new JournalEntryLine
+                            {
+                                AccountId = paymentAccountId,
+                                DebitAmount = isReturn ? 0m : payment.Amount,
+                                CreditAmount = isReturn ? payment.Amount : 0m,
+                                BaseDebitAmount = isReturn ? 0m : payment.Amount,
+                                BaseCreditAmount = isReturn ? payment.Amount : 0m,
+                                Description = isReturn 
+                                    ? $"ط±ط¯ ط³ط¯ط§ط¯ ({methodName}) ظ„ظ„ط¹ظ…ظٹظ„ ط¹ظ†ط¯ ط§ظ„ظ…ط±طھط¬ط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}{referenceInfo}" 
+                                    : $"ط³ط¯ط§ط¯ ({methodName}) ط¹ظ†ط¯ ط§ظ„ط¨ظٹط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}{referenceInfo}",
+                                CostCenterId = costCenterId,
+                                LineOrder = payOrder++
+                            });
+
+                            payJE.Lines.Add(new JournalEntryLine
+                            {
+                                AccountId = (int)customerAccountId,
+                                DebitAmount = isReturn ? payment.Amount : 0m,
+                                CreditAmount = isReturn ? 0m : payment.Amount,
+                                BaseDebitAmount = isReturn ? payment.Amount : 0m,
+                                BaseCreditAmount = isReturn ? 0m : payment.Amount,
+                                Description = isReturn 
+                                    ? $"ط±ط¯ ط³ط¯ط§ط¯ ({methodName}) ظ„ظ„ط¹ظ…ظٹظ„ ط¹ظ†ط¯ ط§ظ„ظ…ط±طھط¬ط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}{referenceInfo}" 
+                                    : $"ط³ط¯ط§ط¯ ({methodName}) ط¹ظ†ط¯ ط§ظ„ط¨ظٹط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}{referenceInfo}",
+                                CostCenterId = costCenterId,
+                                CustomerId = invoice.CustomerId,
+                                LineOrder = payOrder++
+                            });
+
+                            if (!isReturn)
+                            {
+                                var voucherNumber = $"RV-{DateTime.Now:yyyyMMdd}-{(++voucherCount):D4}";
+                                var voucher = new Voucher
+                                {
+                                    VoucherNumber = voucherNumber,
+                                    VoucherType = VoucherType.Receipt,
+                                    VoucherDate = invoice.InvoiceDate,
+                                    TotalAmount = payment.Amount,
+                                    Description = $"ط³ط¯ط§ط¯ ط¨ظ…ظˆط¬ط¨ ط§ظ„ظپط§طھظˆط±ط© ط±ظ‚ظ… {invoice.InvoiceNumber} - ط·ط±ظٹظ‚ط© ط§ظ„ط³ط¯ط§ط¯: {methodName}",
+                                    Reference = invoice.InvoiceNumber,
+                                    PaymentMethod = method?.SafeId.HasValue == true ? PaymentMethod.Safe : PaymentMethod.Bank,
+                                    AccountId = paymentAccountId,
+                                    SafeId = method?.SafeId,
+                                    BankId = method?.BankId,
+                                    CheckNumber = payment.Reference,
+                                    JournalEntry = payJE,
+                                    CreatedAt = DateTime.UtcNow
+                                };
+                                voucher.Lines.Add(new VoucherLine
+                                {
+                                    AccountId = (int)customerAccountId,
+                                    CustomerId = invoice.CustomerId,
+                                    Amount = payment.Amount,
+                                    Description = $"ط³ط¯ط§ط¯ ط§ظ„ظپط§طھظˆط±ط© ط±ظ‚ظ… {invoice.InvoiceNumber}"
+                                });
+                                _context.Vouchers.Add(voucher);
+                            }
+                        }
+                    }
+                    else
+                    {
+                        int paymentAccountId = 0;
+                        var cashMethod = await _context.PaymentMethods
+                            .FirstOrDefaultAsync(m => m.Type == PaymentMethodType.Cash && m.IsActive, cancellationToken);
+
+                        if (cashMethod != null)
+                        {
+                            if (cashMethod.UseIntermediaryAccount && cashMethod.IntermediaryAccountId.HasValue)
+                            {
+                                paymentAccountId = cashMethod.IntermediaryAccountId.Value;
+                            }
+                            else if (cashMethod.AccountId.HasValue)
+                            {
+                                paymentAccountId = cashMethod.AccountId.Value;
+                            }
+                            else if (cashMethod.SafeId.HasValue)
+                            {
+                                var safe = await _context.Safes.FindAsync(new object[] { cashMethod.SafeId.Value }, cancellationToken);
+                                if (safe != null) paymentAccountId = safe.AccountId;
+                            }
+                        }
+
+                        if (paymentAccountId == 0)
+                        {
+                            var generalSafe = await _context.Safes.FirstOrDefaultAsync(s => s.IsActive, cancellationToken);
+                            if (generalSafe != null) paymentAccountId = generalSafe.AccountId;
+                            else throw new Exception("ط­ط³ط§ط¨ ط§ظ„ط®ط²ظٹظ†ط© ط§ظ„ط§ظپطھط±ط§ط¶ظٹ ط؛ظٹط± ظ…ط­ط¯ط¯.");
+                        }
+
+                        payJE.Lines.Add(new JournalEntryLine
+                        {
+                            AccountId = paymentAccountId,
+                            DebitAmount = isReturn ? 0m : invoice.PaidAmount,
+                            CreditAmount = isReturn ? invoice.PaidAmount : 0m,
+                            BaseDebitAmount = isReturn ? 0m : invoice.PaidAmount,
+                            BaseCreditAmount = isReturn ? invoice.PaidAmount : 0m,
+                            Description = isReturn 
+                                ? $"ط±ط¯ ظ†ظ‚ط¯ظٹط© ظ„ظ„ط¹ظ…ظٹظ„ ط¹ظ†ط¯ ط§ظ„ظ…ط±طھط¬ط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}" 
+                                : $"ط³ط¯ط§ط¯ ظ†ظ‚ط¯ظٹ ط¹ظ†ط¯ ط§ظ„ط¨ظٹط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}",
+                            CostCenterId = costCenterId,
+                            LineOrder = payOrder++
+                        });
+
+                        payJE.Lines.Add(new JournalEntryLine
+                        {
+                            AccountId = (int)customerAccountId,
+                            DebitAmount = isReturn ? invoice.PaidAmount : 0m,
+                            CreditAmount = isReturn ? 0m : invoice.PaidAmount,
+                            BaseDebitAmount = isReturn ? invoice.PaidAmount : 0m,
+                            BaseCreditAmount = isReturn ? invoice.PaidAmount : 0m,
+                            Description = isReturn 
+                                ? $"ط±ط¯ ظ†ظ‚ط¯ظٹط© ظ„ظ„ط¹ظ…ظٹظ„ ط¹ظ†ط¯ ط§ظ„ظ…ط±طھط¬ط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}" 
+                                : $"ط³ط¯ط§ط¯ ظ†ظ‚ط¯ظٹ ط¹ظ†ط¯ ط§ظ„ط¨ظٹط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}",
+                            CostCenterId = costCenterId,
+                            CustomerId = invoice.CustomerId,
+                            LineOrder = payOrder++
+                        });
+
+                        if (!isReturn)
+                        {
+                            int voucherCount = await _context.Vouchers.CountAsync(v => v.VoucherType == VoucherType.Receipt, cancellationToken);
+                            var voucherNumber = $"RV-{DateTime.Now:yyyyMMdd}-{(voucherCount + 1):D4}";
+                            var voucher = new Voucher
+                            {
+                                VoucherNumber = voucherNumber,
+                                VoucherType = VoucherType.Receipt,
+                                VoucherDate = invoice.InvoiceDate,
+                                TotalAmount = invoice.PaidAmount,
+                                Description = $"ط³ط¯ط§ط¯ ظ†ظ‚ط¯ظٹ ط¨ظ…ظˆط¬ط¨ ط§ظ„ظپط§طھظˆط±ط© ط±ظ‚ظ… {invoice.InvoiceNumber}",
+                                Reference = invoice.InvoiceNumber,
+                                PaymentMethod = PaymentMethod.Safe,
+                                AccountId = paymentAccountId,
+                                SafeId = cashMethod?.SafeId,
+                                JournalEntry = payJE,
+                                CreatedAt = DateTime.UtcNow
+                            };
+                            voucher.Lines.Add(new VoucherLine
+                            {
+                                AccountId = (int)customerAccountId,
+                                CustomerId = invoice.CustomerId,
+                                Amount = invoice.PaidAmount,
+                                Description = $"ط³ط¯ط§ط¯ ط§ظ„ظپط§طھظˆط±ط© ط±ظ‚ظ… {invoice.InvoiceNumber}"
+                            });
+                            _context.Vouchers.Add(voucher);
+                        }
+                    }
+                }
+
+                if (linkedMovement != null)
+                {
+                    linkedMovement.JournalEntry = costJE;
+                }
+            }
+
+            // Create new Customer Ledger Entry
+            _context.CustomerLedgers.Add(new CustomerLedger
+            {
+                CustomerId = invoice.CustomerId,
+                TransactionDate = invoice.InvoiceDate,
+                TransactionType = isReturn ? "Return" : "Invoice",
+                ReferenceNumber = invoice.InvoiceNumber,
+                ReferenceId = invoice.Id,
+                Debit = isReturn ? invoice.PaidAmount : invoice.TotalAmount,
+                Credit = isReturn ? invoice.TotalAmount : invoice.PaidAmount,
+                RunningBalance = newCustomer.Balance,
+                Notes = isReturn 
+                    ? $"مرتجع مبيعات تجارية {invoice.InvoiceNumber} (تعديل مباشر)" 
+                    : $"فاتورة مبيعات {invoice.InvoiceNumber} (تعديل مباشر)",
+                CreatedAt = DateTime.UtcNow
+            });
+        }
+
         await _context.SaveChangesAsync(cancellationToken);
         return true;
     }
-}
 
+    private class AccountsRoute
+    {
+        public int RevenueAccountId { get; set; }
+        public int CostOfGoodsAccountId { get; set; }
+        public int InventoryAccountId { get; set; }
+        public int TaxAccountId { get; set; }
+    }
+
+    private async Task<AccountsRoute> GetAccountsRouteAsync(
+        Branch? branch, int? itemId, int? categoryId, 
+        Dictionary<string, string> systemSettings, CancellationToken cancellationToken)
+    {
+        var rules = await _context.SalesPostingRules.ToListAsync(cancellationToken);
+        int? branchId = branch?.Id;
+
+        // 1. Branch + Item
+        var rule = rules.FirstOrDefault(r => r.BranchId == branchId && r.ItemId == itemId && itemId.HasValue);
+        if (rule != null) return Map(rule);
+
+        // 2. Item only
+        rule = rules.FirstOrDefault(r => r.BranchId == null && r.ItemId == itemId && itemId.HasValue);
+        if (rule != null) return Map(rule);
+
+        // 3. Branch + Category
+        rule = rules.FirstOrDefault(r => r.BranchId == branchId && r.ItemCategoryId == categoryId && categoryId.HasValue);
+        if (rule != null) return Map(rule);
+
+        // 4. Category only
+        rule = rules.FirstOrDefault(r => r.BranchId == null && r.ItemCategoryId == categoryId && categoryId.HasValue);
+        if (rule != null) return Map(rule);
+
+        // 5. Branch only
+        rule = rules.FirstOrDefault(r => r.BranchId == branchId && r.ItemId == null && r.ItemCategoryId == null);
+        if (rule != null) return Map(rule);
+
+        // 6. Global default rule
+        rule = rules.FirstOrDefault(r => r.BranchId == null && r.ItemId == null && r.ItemCategoryId == null);
+        if (rule != null) return Map(rule);
+
+        // Fallbacks from Branch defaults
+        int revenueId = branch?.RevenueAccountId ?? 0;
+        int cogsId = branch?.CostOfGoodsAccountId ?? 0;
+        int invId = branch?.InventoryAccountId ?? 0;
+        int taxId = branch?.TaxAccountId ?? 0;
+
+        // Fallbacks from SystemSettings
+        if (revenueId == 0)
+            revenueId = ParseInt(systemSettings.GetValueOrDefault("POSRevenueAccountId") ?? systemSettings.GetValueOrDefault("RevenueAccountId"));
+        if (cogsId == 0)
+            cogsId = ParseInt(systemSettings.GetValueOrDefault("COGSAccountId"));
+        if (invId == 0)
+            invId = ParseInt(systemSettings.GetValueOrDefault("InventoryAccountId"));
+        if (taxId == 0)
+            taxId = ParseInt(systemSettings.GetValueOrDefault("POSTaxAccountId") ?? systemSettings.GetValueOrDefault("TaxAccountId"));
+
+        return new AccountsRoute
+        {
+            RevenueAccountId = revenueId,
+            CostOfGoodsAccountId = cogsId,
+            InventoryAccountId = invId,
+            TaxAccountId = taxId
+        };
+    }
+
+    private AccountsRoute Map(SalesPostingRule rule)
+    {
+        return new AccountsRoute
+        {
+            RevenueAccountId = rule.RevenueAccountId,
+            CostOfGoodsAccountId = rule.CostOfGoodsAccountId,
+            InventoryAccountId = rule.InventoryAccountId,
+            TaxAccountId = rule.TaxAccountId ?? rule.RevenueAccountId // fallback if tax not configured
+        };
+    }
+
+    private int ParseInt(string? value)
+    {
+        if (int.TryParse(value, out var res)) return res;
+        return 0;
+    }
+}
