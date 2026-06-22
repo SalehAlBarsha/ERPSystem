@@ -1,6 +1,7 @@
 @page "/pos/quick-purchase"
 @using ERPSystem.Application.Procurement.Commands
 @using ERPSystem.Domain.Inventory.Enums
+@using ERPSystem.Domain.System.Entities
 @using System.Net.Http.Json
 @inject HttpClient Http
 @inject ISnackbar Snackbar
@@ -161,7 +162,7 @@
                     <div class="pt-2 mt-auto border-t" style="border-top: 1px solid #e2e8f0; background-color: #ffffff;">
                         <div class="d-flex justify-between mb-1" style="font-size: 0.8rem; color: #475569;">
                             <span>المجموع المالي: @SubTotal.ToString("N2") @currencySymbol</span>
-                            <span>الضريبة (15%): @TaxAmount.ToString("N2") @currencySymbol</span>
+                            <span>الضريبة @(enableTax ? "(15%)" : "(0%)"): @TaxAmount.ToString("N2") @currencySymbol</span>
                         </div>
 
                         <div class="d-flex justify-between align-center mb-2">
@@ -289,6 +290,7 @@
 @code {
     private bool loading = true;
     private bool saving = false;
+    private bool enableTax = true;
     private string currencySymbol = "د.ل";
     private CreateQuickPurchaseCommand command = new();
     private DateTime? purchaseDate = DateTime.Today;
@@ -309,7 +311,7 @@
     private string catalogView = "Categories"; // "Categories" or "Items"
 
     private decimal SubTotal => command.Lines.Sum(l => l.Quantity * l.UnitPrice);
-    private decimal TaxAmount => SubTotal * 0.15m;
+    private decimal TaxAmount => enableTax ? SubTotal * 0.15m : 0m;
     private decimal TotalAmount => SubTotal + TaxAmount;
 
     private class VendorDto { public int Id { get; set; } public string NameAr { get; set; } = ""; }
@@ -321,10 +323,21 @@
     {
         try
         {
-            vendors = await Http.GetFromJsonAsync<List<VendorDto>>("api/accounting/vendors") ?? new();
+            vendors = await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors") ?? new();
             branches = await Http.GetFromJsonAsync<List<BranchDto>>("api/branches") ?? new();
             warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/warehouses") ?? new();
             itemsList = await Http.GetFromJsonAsync<List<ItemDto>>("api/items") ?? new();
+
+            try
+            {
+                var systemSettings = await Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings") ?? new();
+                var enableTaxSetting = systemSettings.FirstOrDefault(s => s.Key == "EnableTax")?.Value;
+                enableTax = enableTaxSetting == null || enableTaxSetting == "true";
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Failed to load tax setting: {ex.Message}");
+            }
 
             // Populate Category lists
             categories = itemsList.Select(i => i.CategoryName).Distinct().Where(c => !string.IsNullOrEmpty(c)).ToList()!;
@@ -488,7 +501,7 @@
             ItemId = item.Id,
             Quantity = 1,
             UnitPrice = item.CurrentCost,
-            TaxPercentage = 15
+            TaxPercentage = enableTax ? 15 : 0
         };
         command.Lines.Add(line);
 

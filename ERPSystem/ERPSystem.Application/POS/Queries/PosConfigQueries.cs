@@ -234,6 +234,9 @@ internal static class PosQueriesHelper
         var ccName = config.CostCenterId.HasValue ? await context.CostCenters.Where(c => c.Id == config.CostCenterId.Value).Select(c => c.NameAr).FirstOrDefaultAsync(cancellationToken) : null;
         var branchName = config.BranchId.HasValue ? await context.Branches.Where(b => b.Id == config.BranchId.Value).Select(b => b.NameAr).FirstOrDefaultAsync(cancellationToken) : null;
 
+        var enableTaxSetting = await context.SystemSettings.FirstOrDefaultAsync(s => s.Key == "EnableTax", cancellationToken);
+        var enableTax = enableTaxSetting == null || enableTaxSetting.Value == "true";
+
         var dto = new PosConfigDto
         {
             Id = config.Id,
@@ -269,8 +272,8 @@ internal static class PosQueriesHelper
             SafeName = safeName,
             CostCenterId = config.CostCenterId,
             CostCenterName = ccName,
-            TaxRate = config.TaxRate,
-            TaxInclusive = config.TaxInclusive,
+            TaxRate = enableTax ? config.TaxRate : 0m,
+            TaxInclusive = enableTax ? config.TaxInclusive : false,
             RefundDaysLimit = config.RefundDaysLimit,
             CashDropThreshold = config.CashDropThreshold,
             AllowNegativeInventory = config.AllowNegativeInventory,

@@ -30,6 +30,9 @@
                     <MudItem xs="12" md="6">
                         <MudTextField @bind-Value="settingsModel.CRNumber" Label="السجل التجاري" Variant="Variant.Outlined" />
                     </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudSwitch @bind-Value="settingsModel.EnableTax" Label="تفعيل نظام ضريبة القيمة المضافة" Color="Color.Primary" />
+                    </MudItem>
                 </MudGrid>
             </MudTabPanel>
             <MudTabPanel Text="المحاسبة" PanelClass="pa-6">
@@ -239,6 +242,7 @@
         public string CompanyNameEn { get; set; } = string.Empty;
         public string TaxNumber { get; set; } = string.Empty;
         public string CRNumber { get; set; } = string.Empty;
+        public bool EnableTax { get; set; } = true;
         public string DefaultCurrency { get; set; } = "LYD";
         public int CurrencyFractionDigits { get; set; } = 3;
         public string ReportHeader { get; set; } = string.Empty;
@@ -290,6 +294,7 @@
                 settingsModel.CompanyNameEn = dict.GetValueOrDefault("CompanyNameEn", "");
                 settingsModel.TaxNumber = dict.GetValueOrDefault("TaxNumber", "");
                 settingsModel.CRNumber = dict.GetValueOrDefault("CRNumber", "");
+                settingsModel.EnableTax = dict.GetValueOrDefault("EnableTax", "true") == "true";
                 settingsModel.DefaultCurrency = dict.GetValueOrDefault("DefaultCurrency", "LYD");
                 settingsModel.CurrencyFractionDigits = int.Parse(dict.GetValueOrDefault("CurrencyFractionDigits", "3"));
                 settingsModel.ReportHeader = dict.GetValueOrDefault("ReportHeader", "");
@@ -353,6 +358,7 @@
                 { "CompanyNameEn", settingsModel.CompanyNameEn },
                 { "TaxNumber", settingsModel.TaxNumber },
                 { "CRNumber", settingsModel.CRNumber },
+                { "EnableTax", settingsModel.EnableTax ? "true" : "false" },
                 { "DefaultCurrency", settingsModel.DefaultCurrency },
                 { "CurrencyFractionDigits", settingsModel.CurrencyFractionDigits.ToString() },
                 { "ReportHeader", settingsModel.ReportHeader },

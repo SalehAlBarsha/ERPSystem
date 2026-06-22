@@ -100,6 +100,7 @@ public static class DbInitializer
             new SystemSetting { Key = "LogoUrl", Value = "", Group = "General" },
             new SystemSetting { Key = "TaxNumber", Value = "300000000000003", Group = "General" },
             new SystemSetting { Key = "CRNumber", Value = "1010000000", Group = "General" },
+            new SystemSetting { Key = "EnableTax", Value = "true", Group = "General" },
             new SystemSetting { Key = "DefaultCurrency", Value = "LYD", Group = "Accounting" },
             new SystemSetting { Key = "EnableAuditLog", Value = "true", Group = "Security" },
             new SystemSetting { Key = "RequirePasswordComplexity", Value = "false", Group = "Security" },

@@ -342,6 +342,7 @@
     private decimal manualPrice = 0;
     private decimal manualDiscount = 0;
     private string currencySymbol = "د.أ";
+    private bool enableTax = true;
 
     private class CustomerDto { public int Id { get; set; } public string NameAr { get; set; } = ""; }
     private class BranchDto { public int Id { get; set; } public string NameAr { get; set; } = ""; }
@@ -368,6 +369,8 @@
                 {
                     currencySymbol = defaultCurrencySetting == "LYD" ? "د.ل" : (defaultCurrencySetting == "SAR" ? "ر.س." : defaultCurrencySetting);
                 }
+                var enableTaxSetting = settingsResult.FirstOrDefault(s => s.Key == "EnableTax")?.Value;
+                enableTax = enableTaxSetting == null || enableTaxSetting == "true";
             }
 
             customers = await customersTask ?? new();
@@ -676,7 +679,7 @@
 
         SubTotal = subTotal;
         DiscountAmount = discountAmount;
-        TaxAmount = (subTotal - discountAmount) * 0.15m;
+        TaxAmount = enableTax ? (subTotal - discountAmount) * 0.15m : 0m;
         TotalAmount = (subTotal - discountAmount) + TaxAmount;
     }
 

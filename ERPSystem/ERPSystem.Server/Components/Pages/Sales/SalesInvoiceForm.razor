@@ -705,6 +705,7 @@
     private List<PaymentMethodDto> filteredPaymentMethods = new();
     private Dictionary<int, decimal> priceListPrices = new();
     private decimal taxRate = 15m;
+    private bool enableTax = true;
     private SalesSettingsDto? salesSettings;
 
     protected override async Task OnInitializedAsync()
@@ -736,6 +737,8 @@
                 {
                     currencySymbol = defaultCurrencySetting == "LYD" ? "د.ل" : (defaultCurrencySetting == "SAR" ? "ر.س." : defaultCurrencySetting);
                 }
+                var enableTaxSetting = settingsResult.FirstOrDefault(s => s.Key == "EnableTax")?.Value;
+                enableTax = enableTaxSetting == null || enableTaxSetting == "true";
             }
 
             customers = await customersTask ?? new();
@@ -778,6 +781,11 @@
                         command.PriceListId = branchConfig.DefaultPriceListId;
                     }
                 }
+            }
+
+            if (!enableTax)
+            {
+                taxRate = 0m;
             }
 
             if (IsEdit)
@@ -1239,6 +1247,11 @@
         else
         {
             taxRate = salesSettings?.DefaultTaxRate ?? 15m;
+        }
+
+        if (!enableTax)
+        {
+            taxRate = 0m;
         }
 
         UpdateFilteredPaymentMethods();
