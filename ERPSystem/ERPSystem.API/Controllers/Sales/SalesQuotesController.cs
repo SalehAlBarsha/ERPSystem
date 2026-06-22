@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 namespace ERPSystem.API.Controllers.Sales;
 
 [ApiController]
-[Route("api/[controller]")]
+[Route("api/sales/quotes")]
 [Authorize]
 public class SalesQuotesController : ControllerBase
 {

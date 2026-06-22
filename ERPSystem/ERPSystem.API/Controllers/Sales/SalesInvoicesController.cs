@@ -46,7 +46,7 @@ public class SalesInvoicesController : ControllerBase
     }
 
     [HttpPut("{id}")]
-    [Authorize(Policy = "SalesInvoices.Create")]
+    [Authorize(Policy = "SalesInvoices.Edit")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateSalesInvoiceCommand command)
     {
         try

@@ -17,6 +17,8 @@ public class GetSalesInvoicesQuery : IRequest<List<SalesInvoiceDto>>
     public int? CustomerId { get; set; }
     public string? Status { get; set; }
     public string? InvoiceType { get; set; }
+    public int PageNumber { get; set; } = 1;
+    public int PageSize { get; set; } = 50;
 }
 
 public class GetSalesInvoicesQueryHandler : IRequestHandler<GetSalesInvoicesQuery, List<SalesInvoiceDto>>
@@ -27,9 +29,7 @@ public class GetSalesInvoicesQueryHandler : IRequestHandler<GetSalesInvoicesQuer
     public async Task<List<SalesInvoiceDto>> Handle(GetSalesInvoicesQuery request, CancellationToken cancellationToken)
     {
         var query = _context.SalesInvoices
-            .Include(i => i.Customer)
-            .Include(i => i.Branch)
-            .Include(i => i.Warehouse)
+            .AsNoTracking()
             .AsQueryable();
 
         if (!string.IsNullOrEmpty(request.SearchTerm))
@@ -87,6 +87,8 @@ public class GetSalesInvoicesQueryHandler : IRequestHandler<GetSalesInvoicesQuer
                 ModifiedFromInvoiceId = i.ModifiedFromInvoiceId,
                 Notes = i.Notes
             })
+            .Skip((request.PageNumber - 1) * request.PageSize)
+            .Take(request.PageSize)
             .ToListAsync(cancellationToken);
 
         // Fetch matching vouchers and movements
@@ -146,6 +148,7 @@ public class GetSalesInvoiceByIdQueryHandler : IRequestHandler<GetSalesInvoiceBy
     public async Task<SalesInvoiceDto?> Handle(GetSalesInvoiceByIdQuery request, CancellationToken cancellationToken)
     {
         var invoice = await _context.SalesInvoices
+            .AsNoTracking()
             .Include(i => i.Customer)
             .Include(i => i.Branch)
             .Include(i => i.Warehouse)

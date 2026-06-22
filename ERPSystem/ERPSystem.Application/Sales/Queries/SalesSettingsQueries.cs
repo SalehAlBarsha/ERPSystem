@@ -19,10 +19,10 @@ public class GetSalesSettingsQueryHandler : IRequestHandler<GetSalesSettingsQuer
 
     public async Task<SalesSettingsDto> Handle(GetSalesSettingsQuery request, CancellationToken cancellationToken)
     {
-        var settings = await _context.SalesSettings.FirstOrDefaultAsync(cancellationToken);
+        var settings = await _context.SalesSettings.AsNoTracking().FirstOrDefaultAsync(cancellationToken);
         if (settings == null)
         {
-            settings = new SalesSettings
+            return new SalesSettingsDto
             {
                 SalesInvoicePrefix = "SINV-",
                 SalesQuotePrefix = "SQ-",
@@ -36,8 +36,6 @@ public class GetSalesSettingsQueryHandler : IRequestHandler<GetSalesSettingsQuer
                 AutoPostJournalEntries = false,
                 SplitJournalEntries = false
             };
-            _context.SalesSettings.Add(settings);
-            await _context.SaveChangesAsync(cancellationToken);
         }
 
         return new SalesSettingsDto

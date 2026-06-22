@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -457,7 +457,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
         var maxNumQuery = await _context.JournalEntries
             .Select(e => e.EntryNumber.Replace("JE-", ""))
             .ToListAsync(cancellationToken);
-        int maxNum = maxNumQuery.Select(s => int.TryParse(s, out var n) ? n : 0).Max();
+        int maxNum = maxNumQuery.Select(s => int.TryParse(s, out var n) ? n : 0).DefaultIfEmpty(0).Max();
 
         var fiscalPeriod = await _context.FiscalPeriods
             .FirstOrDefaultAsync(p => p.StartDate <= invoice.InvoiceDate && p.EndDate >= invoice.InvoiceDate && !p.IsClosed, cancellationToken)
@@ -686,7 +686,13 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
         {
             if (invoice.Payments != null && invoice.Payments.Any())
             {
-                int voucherCount = await _context.Vouchers.CountAsync(v => v.VoucherType == VoucherType.Receipt, cancellationToken);
+                var todayVoucherStr = DateTime.Today.ToString("yyyyMMdd");
+                var voucherPrefix = $"RV-{todayVoucherStr}-";
+                var maxVoucherQuery = await _context.Vouchers
+                    .Where(v => v.VoucherNumber.StartsWith(voucherPrefix))
+                    .Select(v => v.VoucherNumber.Replace(voucherPrefix, ""))
+                    .ToListAsync(cancellationToken);
+                var nextVoucherSeq = maxVoucherQuery.Select(s => int.TryParse(s, out var n) ? n : 0).DefaultIfEmpty(0).Max();
 
                 // Multi-payment split
                 foreach (var payment in invoice.Payments)
@@ -761,7 +767,8 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                     // Create Voucher for this payment (if it's not a return)
                     if (!isReturn)
                     {
-                        var voucherNumber = $"RV-{DateTime.Now:yyyyMMdd}-{(++voucherCount):D4}";
+                        nextVoucherSeq++;
+                        var voucherNumber = $"{voucherPrefix}{nextVoucherSeq:D4}";
                         var voucher = new Voucher
                         {
                             VoucherNumber = voucherNumber,
@@ -853,8 +860,14 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                 // Create Voucher for this payment (if it's not a return)
                 if (!isReturn)
                 {
-                    int voucherCount = await _context.Vouchers.CountAsync(v => v.VoucherType == VoucherType.Receipt, cancellationToken);
-                    var voucherNumber = $"RV-{DateTime.Now:yyyyMMdd}-{(voucherCount + 1):D4}";
+                    var todayVoucherStr = DateTime.Today.ToString("yyyyMMdd");
+                    var voucherPrefix = $"RV-{todayVoucherStr}-";
+                    var maxVoucherQuery = await _context.Vouchers
+                        .Where(v => v.VoucherNumber.StartsWith(voucherPrefix))
+                        .Select(v => v.VoucherNumber.Replace(voucherPrefix, ""))
+                        .ToListAsync(cancellationToken);
+                    var nextVoucherSeq = maxVoucherQuery.Select(s => int.TryParse(s, out var n) ? n : 0).DefaultIfEmpty(0).Max() + 1;
+                    var voucherNumber = $"{voucherPrefix}{nextVoucherSeq:D4}";
                     var voucher = new Voucher
                     {
                         VoucherNumber = voucherNumber,
@@ -1362,6 +1375,7 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
         }
 
         var invSettings = await _context.SystemSettings.ToDictionaryAsync(s => s.Key, s => s.Value, cancellationToken);
+        var rules = await _context.SalesPostingRules.ToListAsync(cancellationToken);
         var movementLines = new List<InventoryMovementLine>();
         int moveLineOrder = 1;
 
@@ -1549,11 +1563,13 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
             invoice.Lines.Add(newLine);
         }
 
+        var totalLineDiscount = invoice.Lines.Sum(l => l.DiscountAmount);
+        var globalDiscount = request.DiscountAmount;
         invoice.SubTotal = subTotal;
-        invoice.DiscountAmount = request.DiscountAmount;
-        invoice.DiscountPercentage = subTotal > 0 ? (request.DiscountAmount / subTotal) * 100 : 0;
-        
-        var netTotal = subTotal - request.DiscountAmount;
+        invoice.DiscountAmount = globalDiscount;
+        invoice.DiscountPercentage = (subTotal - totalLineDiscount) > 0 ? (globalDiscount / (subTotal - totalLineDiscount)) * 100 : 0;
+
+        var netTotal = subTotal - totalLineDiscount - globalDiscount;
         invoice.TaxAmount = netTotal * (taxRate / 100m);
         invoice.TotalAmount = netTotal + invoice.TaxAmount;
         invoice.PaidAmount = request.PaidAmount;
@@ -1666,7 +1682,7 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                 var maxNumQuery = await _context.JournalEntries
                     .Select(e => e.EntryNumber.Replace("JE-", ""))
                     .ToListAsync(cancellationToken);
-                int maxNum = maxNumQuery.Select(s => int.TryParse(s, out var n) ? n : 0).Max();
+                int maxNum = maxNumQuery.Select(s => int.TryParse(s, out var n) ? n : 0).DefaultIfEmpty(0).Max();
 
                 var split = settings?.SplitJournalEntries == true;
 
@@ -1785,10 +1801,48 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                     LineOrder = recogOrder++
                 });
 
+                // Debit Global Discount (Credit for return)
+                if (invoice.DiscountAmount > 0)
+                {
+                    int globalDiscountAccountId = 0;
+                    if (invoice.Lines.Any())
+                    {
+                        var firstLine = invoice.Lines.First();
+                        var firstRoute = GetAccountsRoute(rules, branch, firstLine.ItemId, firstLine.Item?.CategoryId, invSettings);
+                        globalDiscountAccountId = firstRoute.DiscountAccountId;
+                    }
+                    if (globalDiscountAccountId <= 0)
+                    {
+                        globalDiscountAccountId = branch?.DiscountAccountId ?? 0;
+                    }
+                    if (globalDiscountAccountId <= 0)
+                    {
+                        var discountAccStr = invSettings.GetValueOrDefault("DiscountAccountId") ?? invSettings.GetValueOrDefault("POSDiscountAccountId");
+                        int.TryParse(discountAccStr, out globalDiscountAccountId);
+                    }
+
+                    if (globalDiscountAccountId <= 0)
+                    {
+                        throw new Exception("حساب خصم المبيعات غير محدد في قواعد التوجيه أو إعدادات الفرع/النظام.");
+                    }
+
+                    recogJE.Lines.Add(new JournalEntryLine
+                    {
+                        AccountId = globalDiscountAccountId,
+                        DebitAmount = isReturn ? 0m : invoice.DiscountAmount,
+                        CreditAmount = isReturn ? invoice.DiscountAmount : 0m,
+                        BaseDebitAmount = isReturn ? 0m : invoice.DiscountAmount,
+                        BaseCreditAmount = isReturn ? invoice.DiscountAmount : 0m,
+                        Description = isReturn ? $"إلغاء خصم إجمالي الفاتورة {invoice.InvoiceNumber}" : $"خصم إجمالي الفاتورة {invoice.InvoiceNumber}",
+                        CostCenterId = costCenterId,
+                        LineOrder = recogOrder++
+                    });
+                }
+
                 foreach (var line in invoice.Lines)
                 {
                     var categoryId = line.Item?.CategoryId;
-                    var route = await GetAccountsRouteAsync(branch, line.ItemId, categoryId, invSettings, cancellationToken);
+                    var route = GetAccountsRoute(rules, branch, line.ItemId, categoryId, invSettings);
                     if (route.RevenueAccountId <= 0)
                     {
                         throw new Exception($"ط­ط³ط§ط¨ ط¥ظٹط±ط§ط¯ط§طھ ط§ظ„ظ…ط¨ظٹط¹ط§طھ ط؛ظٹط± ط­ط¯ط¯ ظ„ظ„طµظ†ظپ {line.Item?.NameAr ?? line.FreeTextDescription} ط£ظˆ ط§ظ„ظپط±ط¹ {branch?.NameAr}.");
@@ -1881,7 +1935,13 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                 {
                     if (invoice.Payments != null && invoice.Payments.Any())
                     {
-                        int voucherCount = await _context.Vouchers.CountAsync(v => v.VoucherType == VoucherType.Receipt, cancellationToken);
+                        var todayVoucherStr = DateTime.Today.ToString("yyyyMMdd");
+                        var voucherPrefix = $"RV-{todayVoucherStr}-";
+                        var maxVoucherQuery = await _context.Vouchers
+                            .Where(v => v.VoucherNumber.StartsWith(voucherPrefix))
+                            .Select(v => v.VoucherNumber.Replace(voucherPrefix, ""))
+                            .ToListAsync(cancellationToken);
+                        var nextVoucherSeq = maxVoucherQuery.Select(s => int.TryParse(s, out var n) ? n : 0).DefaultIfEmpty(0).Max();
 
                         foreach (var payment in invoice.Payments)
                         {
@@ -1952,7 +2012,8 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
 
                             if (!isReturn)
                             {
-                                var voucherNumber = $"RV-{DateTime.Now:yyyyMMdd}-{(++voucherCount):D4}";
+                                nextVoucherSeq++;
+                                var voucherNumber = $"{voucherPrefix}{nextVoucherSeq:D4}";
                                 var voucher = new Voucher
                                 {
                                     VoucherNumber = voucherNumber,
@@ -2041,8 +2102,14 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
 
                         if (!isReturn)
                         {
-                            int voucherCount = await _context.Vouchers.CountAsync(v => v.VoucherType == VoucherType.Receipt, cancellationToken);
-                            var voucherNumber = $"RV-{DateTime.Now:yyyyMMdd}-{(voucherCount + 1):D4}";
+                            var todayVoucherStr = DateTime.Today.ToString("yyyyMMdd");
+                            var voucherPrefix = $"RV-{todayVoucherStr}-";
+                            var maxVoucherQuery = await _context.Vouchers
+                                .Where(v => v.VoucherNumber.StartsWith(voucherPrefix))
+                                .Select(v => v.VoucherNumber.Replace(voucherPrefix, ""))
+                                .ToListAsync(cancellationToken);
+                            var nextVoucherSeq = maxVoucherQuery.Select(s => int.TryParse(s, out var n) ? n : 0).DefaultIfEmpty(0).Max() + 1;
+                            var voucherNumber = $"{voucherPrefix}{nextVoucherSeq:D4}";
                             var voucher = new Voucher
                             {
                                 VoucherNumber = voucherNumber,
@@ -2103,13 +2170,14 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
         public int CostOfGoodsAccountId { get; set; }
         public int InventoryAccountId { get; set; }
         public int TaxAccountId { get; set; }
+        public int DiscountAccountId { get; set; }
     }
 
-    private async Task<AccountsRoute> GetAccountsRouteAsync(
+    private AccountsRoute GetAccountsRoute(
+        List<SalesPostingRule> rules,
         Branch? branch, int? itemId, int? categoryId, 
-        Dictionary<string, string> systemSettings, CancellationToken cancellationToken)
+        Dictionary<string, string> systemSettings)
     {
-        var rules = await _context.SalesPostingRules.ToListAsync(cancellationToken);
         int? branchId = branch?.Id;
 
         // 1. Branch + Item
@@ -2141,6 +2209,7 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
         int cogsId = branch?.CostOfGoodsAccountId ?? 0;
         int invId = branch?.InventoryAccountId ?? 0;
         int taxId = branch?.TaxAccountId ?? 0;
+        int discountId = branch?.DiscountAccountId ?? 0;
 
         // Fallbacks from SystemSettings
         if (revenueId == 0)
@@ -2151,13 +2220,16 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
             invId = ParseInt(systemSettings.GetValueOrDefault("InventoryAccountId"));
         if (taxId == 0)
             taxId = ParseInt(systemSettings.GetValueOrDefault("POSTaxAccountId") ?? systemSettings.GetValueOrDefault("TaxAccountId"));
+        if (discountId == 0)
+            discountId = ParseInt(systemSettings.GetValueOrDefault("DiscountAccountId") ?? systemSettings.GetValueOrDefault("POSDiscountAccountId"));
 
         return new AccountsRoute
         {
             RevenueAccountId = revenueId,
             CostOfGoodsAccountId = cogsId,
             InventoryAccountId = invId,
-            TaxAccountId = taxId
+            TaxAccountId = taxId,
+            DiscountAccountId = discountId
         };
     }
 
@@ -2168,7 +2240,8 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
             RevenueAccountId = rule.RevenueAccountId,
             CostOfGoodsAccountId = rule.CostOfGoodsAccountId,
             InventoryAccountId = rule.InventoryAccountId,
-            TaxAccountId = rule.TaxAccountId ?? rule.RevenueAccountId // fallback if tax not configured
+            TaxAccountId = rule.TaxAccountId ?? rule.RevenueAccountId, // fallback if tax not configured
+            DiscountAccountId = rule.DiscountAccountId ?? 0
         };
     }
 
