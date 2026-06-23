@@ -3,10 +3,13 @@
 @using ERPSystem.Domain.Inventory.Enums
 @using ERPSystem.Domain.System.Entities
 @using System.Net.Http.Json
+@using ERPSystem.Application.POS.DTOs
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
 @inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthStateProvider
+@inject Microsoft.AspNetCore.Authorization.IAuthorizationService AuthorizationService
 
 <style>
     .erp-main {
@@ -59,6 +62,15 @@
                         <MudText Typo="Typo.subtitle2" Class="font-weight-bold mb-1" Color="Color.Success">معلومات الشراء والفرع</MudText>
                         <MudGrid Spacing="1" Class="mb-3">
                             <MudItem xs="12" sm="6">
+                                <MudSelect T="int?" Value="selectedPosConfigId" ValueChanged="OnPosConfigSelected" Label="نقطة البيع (إلزامية)" Variant="Variant.Outlined" Margin="Margin.Dense" Required="true" Dense="true">
+                                    <MudSelectItem T="int?" Value="null">اختر نقطة البيع...</MudSelectItem>
+                                    @foreach (var config in posConfigs)
+                                    {
+                                        <MudSelectItem T="int?" Value="@config.Id">@config.NameAr</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            </MudItem>
+                            <MudItem xs="12" sm="6">
                                 <MudSelect T="int" @bind-Value="command.VendorId" Label="المورد" Variant="Variant.Outlined" Margin="Margin.Dense" Required="true" Dense="true">
                                     @foreach (var v in vendors)
                                     {
@@ -67,7 +79,7 @@
                                 </MudSelect>
                             </MudItem>
                             <MudItem xs="12" sm="6">
-                                <MudSelect T="int" Value="command.BranchId" ValueChanged="OnBranchSelected" Label="الفرع المستلم" Variant="Variant.Outlined" Margin="Margin.Dense" Required="true" Dense="true">
+                                <MudSelect T="int" Value="command.BranchId" ValueChanged="OnBranchSelected" Label="الفرع المستلم" Variant="Variant.Outlined" Margin="Margin.Dense" Required="true" Dense="true" Disabled="@(!canEditBranchAndWarehouse || selectedPosConfigId == null)">
                                     @foreach (var b in branches)
                                     {
                                         <MudSelectItem T="int" Value="@b.Id">@b.NameAr</MudSelectItem>
@@ -75,7 +87,7 @@
                                 </MudSelect>
                             </MudItem>
                             <MudItem xs="12" sm="6">
-                                <MudSelect T="int" @bind-Value="command.WarehouseId" Label="مستودع الاستلام" Variant="Variant.Outlined" Margin="Margin.Dense" Required="true" Dense="true">
+                                <MudSelect T="int" @bind-Value="command.WarehouseId" Label="مستودع الاستلام" Variant="Variant.Outlined" Margin="Margin.Dense" Required="true" Dense="true" Disabled="@(!canEditBranchAndWarehouse || selectedPosConfigId == null)">
                                     @foreach (var w in warehouses)
                                     {
                                         <MudSelectItem T="int" Value="@w.Id">@w.NameAr</MudSelectItem>
@@ -162,7 +174,7 @@
                     <div class="pt-2 mt-auto border-t" style="border-top: 1px solid #e2e8f0; background-color: #ffffff;">
                         <div class="d-flex justify-between mb-1" style="font-size: 0.8rem; color: #475569;">
                             <span>المجموع المالي: @SubTotal.ToString("N2") @currencySymbol</span>
-                            <span>الضريبة @(enableTax ? "(15%)" : "(0%)"): @TaxAmount.ToString("N2") @currencySymbol</span>
+                            <span>الضريبة @(enableTax ? $"({(taxRateFromConfig * 100):0}%)" : "(0%)"): @TaxAmount.ToString("N2") @currencySymbol</span>
                         </div>
 
                         <div class="d-flex justify-between align-center mb-2">
@@ -295,6 +307,44 @@
     private CreateQuickPurchaseCommand command = new();
     private DateTime? purchaseDate = DateTime.Today;
 
+    private List<PosConfigDto> posConfigs = new();
+    private int? selectedPosConfigId;
+    private PosConfigDto? selectedPosConfig;
+    private bool canEditBranchAndWarehouse = false;
+    private decimal taxRateFromConfig = 0.15m;
+
+    private void OnPosConfigSelected(int? posConfigId)
+    {
+        selectedPosConfigId = posConfigId;
+        command.PosConfigId = posConfigId;
+        
+        if (posConfigId.HasValue)
+        {
+            var config = posConfigs.FirstOrDefault(c => c.Id == posConfigId.Value);
+            if (config != null)
+            {
+                selectedPosConfig = config;
+                command.BranchId = config.BranchId ?? 0;
+                command.WarehouseId = config.DefaultWarehouseId;
+                taxRateFromConfig = config.TaxRate;
+
+                // Update existing lines tax percentage
+                foreach (var line in command.Lines)
+                {
+                    line.TaxPercentage = enableTax ? (taxRateFromConfig * 100) : 0;
+                }
+                CalculateTotals();
+            }
+        }
+        else
+        {
+            selectedPosConfig = null;
+            command.BranchId = 0;
+            command.WarehouseId = 0;
+            taxRateFromConfig = 0.15m;
+        }
+    }
+
     private List<VendorDto> vendors = new();
     private List<BranchDto> branches = new();
     private List<WarehouseDto> warehouses = new();
@@ -311,7 +361,7 @@
     private string catalogView = "Categories"; // "Categories" or "Items"
 
     private decimal SubTotal => command.Lines.Sum(l => l.Quantity * l.UnitPrice);
-    private decimal TaxAmount => enableTax ? SubTotal * 0.15m : 0m;
+    private decimal TaxAmount => enableTax ? SubTotal * taxRateFromConfig : 0m;
     private decimal TotalAmount => SubTotal + TaxAmount;
 
     private class VendorDto { public int Id { get; set; } public string NameAr { get; set; } = ""; }
@@ -350,22 +400,27 @@
             }
 
             if (vendors.Any()) command.VendorId = vendors.First().Id;
-            if (branches.Any())
+
+            // Load POS Configs
+            try
             {
-                command.BranchId = branches.First().Id;
-                var defaultBranch = branches.FirstOrDefault(b => b.Id == command.BranchId);
-                if (defaultBranch != null && defaultBranch.DefaultWarehouseId.HasValue)
-                {
-                    command.WarehouseId = defaultBranch.DefaultWarehouseId.Value;
-                }
-                else if (warehouses.Any())
-                {
-                    command.WarehouseId = warehouses.First().Id;
-                }
+                posConfigs = await Http.GetFromJsonAsync<List<PosConfigDto>>("api/posconfigs?onlyActive=true") ?? new();
             }
-            else if (warehouses.Any())
+            catch (Exception ex)
             {
-                command.WarehouseId = warehouses.First().Id;
+                Console.WriteLine($"Failed to load POS configs: {ex.Message}");
+            }
+
+            // Check permissions for PosConfig.Edit
+            try
+            {
+                var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+                var authResult = await AuthorizationService.AuthorizeAsync(authState.User, "PosConfig.Edit");
+                canEditBranchAndWarehouse = authResult.Succeeded;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Failed to check permissions: {ex.Message}");
             }
             
             command.PaymentMethod = "Cash";
@@ -501,7 +556,7 @@
             ItemId = item.Id,
             Quantity = 1,
             UnitPrice = item.CurrentCost,
-            TaxPercentage = enableTax ? 15 : 0
+            TaxPercentage = enableTax ? (taxRateFromConfig * 100) : 0
         };
         command.Lines.Add(line);
 
@@ -569,6 +624,11 @@
 
     private async Task SavePurchase()
     {
+        if (command.PosConfigId == null || command.PosConfigId <= 0)
+        {
+            Snackbar.Add("يرجى اختيار نقطة البيع.", Severity.Warning);
+            return;
+        }
         if (command.VendorId <= 0)
         {
             Snackbar.Add("يرجى اختيار المورد.", Severity.Warning);

@@ -1,0 +1,350 @@
+@page "/pos/orders/view/{Id:int}"
+@page "/pos/orders/view/offline/{LocalId}"
+@using ERPSystem.Application.POS.DTOs
+@using ERPSystem.Domain.POS.Enums
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+@inject IDialogService DialogService
+@inject ERPSystem.Services.PosLocalStorageService LocalStorage
+
+<div class="d-flex align-center mb-4 gap-3 flex-wrap font-cairo">
+    <MudText Typo="Typo.h4" Color="Color.Primary" Class="font-weight-bold">تفاصيل فاتورة نقاط البيع @(order?.OrderNumber)</MudText>
+    <MudSpacer />
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.ArrowBack" OnClick="GoBack">رجوع</MudButton>
+    
+    @if (order != null)
+    {
+        <MudButton Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Print" Color="Color.Secondary" OnClick="PrintInvoice">طباعة الفاتورة A4</MudButton>
+    }
+</div>
+
+@if (order == null)
+{
+    <MudPaper Class="pa-6 text-center">
+        <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+        <MudText Class="mt-3 font-cairo">جاري تحميل تفاصيل الفاتورة...</MudText>
+    </MudPaper>
+}
+else
+{
+    <MudGrid Class="font-cairo">
+        <!-- 1. General Order Details -->
+        <MudItem xs="12" md="8">
+            <MudPaper Elevation="3" Class="pa-4 mb-4" Style="border-radius: 8px; background-color: #1e293b; color: #f8fafc;">
+                <MudText Typo="Typo.h6" Class="mb-4 font-weight-bold" Color="Color.Info">البيانات العامة للفاتورة</MudText>
+                <MudGrid>
+                    <MudItem xs="6" sm="4">
+                        <MudText Typo="Typo.caption" Style="color: #94a3b8;">رقم الفاتورة</MudText>
+                        <MudText Style="font-weight: bold; font-size: 1.1rem; color: #fff;">@order.OrderNumber</MudText>
+                    </MudItem>
+                    <MudItem xs="6" sm="4">
+                        <MudText Typo="Typo.caption" Style="color: #94a3b8;">تاريخ البيع</MudText>
+                        <MudText Style="color: #fff;">@order.OrderDate.ToString("yyyy/MM/dd HH:mm")</MudText>
+                    </MudItem>
+                    <MudItem xs="6" sm="4">
+                        <MudText Typo="Typo.caption" Style="color: #94a3b8;">الحالة</MudText>
+                        <div>
+                            <MudChip T="string" Color="@GetStatusColor(order.Status)" Size="Size.Small" Variant="Variant.Text" Class="font-weight-bold">
+                                @order.StatusName
+                            </MudChip>
+                        </div>
+                    </MudItem>
+                    
+                    <MudItem xs="6" sm="4">
+                        <MudText Typo="Typo.caption" Style="color: #94a3b8;">نوع البيع</MudText>
+                        <div>
+                            <MudChip T="string" Color="@GetOrderTypeColor(order.Type)" Size="Size.Small" Class="font-weight-bold">
+                                @order.TypeName
+                            </MudChip>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6" sm="4">
+                        <MudText Typo="Typo.caption" Style="color: #94a3b8;">الكاشير (نقطة البيع)</MudText>
+                        <MudText Style="color: #fff;">@order.CashierName</MudText>
+                    </MudItem>
+                    <MudItem xs="6" sm="4">
+                        <MudText Typo="Typo.caption" Style="color: #94a3b8;">الفرع / الموقع</MudText>
+                        <MudText Style="color: #fff;">@order.BranchName</MudText>
+                    </MudItem>
+
+                    @if (!string.IsNullOrEmpty(order.SessionNumber))
+                    {
+                        <MudItem xs="6" sm="4">
+                            <MudText Typo="Typo.caption" Style="color: #94a3b8;">رقم الوردية</MudText>
+                            <MudText Style="color: #fff;">@order.SessionNumber</MudText>
+                        </MudItem>
+                    }
+                    @if (order.OriginalOrderId.HasValue)
+                    {
+                        <MudItem xs="6" sm="4">
+                            <MudText Typo="Typo.caption" Style="color: #94a3b8;">مرتبطة بالفاتورة الأصلية</MudText>
+                            <MudText>
+                                <a href="/pos/orders/view/@order.OriginalOrderId" style="text-decoration: underline; color: #60a5fa;">
+                                    @order.OriginalOrderNumber
+                                </a>
+                            </MudText>
+                        </MudItem>
+                    }
+                </MudGrid>
+            </MudPaper>
+
+            <!-- 2. Customer Information -->
+            <MudPaper Elevation="3" Class="pa-4 mb-4" Style="border-radius: 8px; background-color: #1e293b; color: #f8fafc;">
+                <MudText Typo="Typo.h6" Class="mb-4 font-weight-bold" Color="Color.Info">بيانات العميل</MudText>
+                <MudGrid>
+                    <MudItem xs="12" sm="6">
+                        <MudText Typo="Typo.caption" Style="color: #94a3b8;">اسم العميل</MudText>
+                        <MudText Style="font-weight: 600; color: #fff;">@(order.CustomerName ?? "زبون نقدي")</MudText>
+                    </MudItem>
+                    @if (!string.IsNullOrEmpty(order.CustomerPhone))
+                    {
+                        <MudItem xs="12" sm="6">
+                            <MudText Typo="Typo.caption" Style="color: #94a3b8;">رقم الهاتف</MudText>
+                            <MudText Style="color: #fff;">@order.CustomerPhone</MudText>
+                        </MudItem>
+                    }
+                </MudGrid>
+            </MudPaper>
+        </MudItem>
+
+        <!-- 3. Financial Totals -->
+        <MudItem xs="12" md="4">
+            <MudPaper Elevation="3" Class="pa-4 mb-4" Style="border-radius: 8px; background-color: #111827; color: #f8fafc; border: 1px solid #1e3a8a;">
+                <MudText Typo="Typo.h6" Class="mb-4 font-weight-bold" Color="Color.Info">الملخص المالي</MudText>
+                <div class="d-flex justify-between py-2" style="border-bottom: 1px solid #1e293b;">
+                    <MudText Style="color: #94a3b8;">المجموع قبل الضريبة والخصم:</MudText>
+                    <MudText Style="font-weight: 600;">@order.SubTotal.ToString("N2") د.ل</MudText>
+                </div>
+                <div class="d-flex justify-between py-2" style="border-bottom: 1px solid #1e293b;">
+                    <MudText Style="color: #94a3b8;">الخصم الممنوح:</MudText>
+                    <MudText Color="Color.Error" Style="font-weight: 600;">- @order.DiscountAmount.ToString("N2") د.ل (@order.DiscountPercentage.ToString("N1")%)</MudText>
+                </div>
+                <div class="d-flex justify-between py-2" style="border-bottom: 1px solid #1e293b;">
+                    <MudText Style="color: #94a3b8;">ضريبة القيمة المضافة:</MudText>
+                    <MudText Style="font-weight: 600;">@order.TaxAmount.ToString("N2") د.ل</MudText>
+                </div>
+                <div class="d-flex justify-between py-3" style="font-size: 1.2rem; font-weight: bold; color: #60a5fa; border-bottom: 1px solid #1e293b;">
+                    <MudText Typo="Typo.body1" Class="font-weight-bold">الإجمالي النهائي:</MudText>
+                    <MudText>@order.TotalAmount.ToString("N2") د.ل</MudText>
+                </div>
+                <div class="d-flex justify-between py-2" style="color: #10b981; border-bottom: 1px solid #1e293b;">
+                    <MudText>المبلغ المدفوع:</MudText>
+                    <MudText Style="font-weight: 600;">@order.PaidAmount.ToString("N2") د.ل</MudText>
+                </div>
+                @if (order.ChangeAmount > 0)
+                {
+                    <div class="d-flex justify-between py-2" style="color: #60a5fa; border-bottom: 1px solid #1e293b;">
+                        <MudText>الباقي (الفكة):</MudText>
+                        <MudText Style="font-weight: 600;">@order.ChangeAmount.ToString("N2") د.ل</MudText>
+                    </div>
+                }
+                @if (order.RemainingAmount > 0)
+                {
+                    <div class="d-flex justify-between py-2" style="color: #ef4444; font-weight: bold;">
+                        <MudText>المبلغ المتبقي (آجل):</MudText>
+                        <MudText>@order.RemainingAmount.ToString("N2") د.ل</MudText>
+                    </div>
+                }
+            </MudPaper>
+        </MudItem>
+
+        <!-- 4. Order Items Table -->
+        <MudItem xs="12">
+            <MudPaper Elevation="3" Class="pa-4 mb-4" Style="border-radius: 8px; background-color: #1e293b; color: #f8fafc;">
+                <MudText Typo="Typo.h6" Class="mb-3 font-weight-bold" Color="Color.Info">أصناف وبنود الفاتورة</MudText>
+                <MudTable Items="order.Lines" Hover="true" Dense="true" Elevation="0" Style="background-color: transparent;">
+                    <HeaderContent>
+                        <MudTh Style="width: 60px; text-align: center; color: #94a3b8;">#</MudTh>
+                        <MudTh Style="color: #94a3b8;">رمز الصنف</MudTh>
+                        <MudTh Style="color: #94a3b8;">اسم الصنف / الوصف</MudTh>
+                        <MudTh Style="color: #94a3b8;">الباركود</MudTh>
+                        <MudTh Style="text-align: center; color: #94a3b8;">الكمية</MudTh>
+                        <MudTh Style="color: #94a3b8;">وحدة القياس</MudTh>
+                        <MudTh Style="text-align: right; color: #94a3b8;">سعر الوحدة</MudTh>
+                        <MudTh Style="text-align: right; color: #94a3b8;">الخصم</MudTh>
+                        <MudTh Style="text-align: right; color: #94a3b8;">الضريبة</MudTh>
+                        <MudTh Style="text-align: right; color: #94a3b8;">الإجمالي</MudTh>
+                    </HeaderContent>
+                    <RowTemplate Context="line">
+                        <MudTd Style="text-align: center; color: #fff;">@line.LineOrder</MudTd>
+                        <MudTd Style="color: #fff;">@line.ItemCode</MudTd>
+                        <MudTd Style="color: #fff;">@line.ItemNameAr</MudTd>
+                        <MudTd Style="color: #fff;">@(line.ItemBarcode ?? "-")</MudTd>
+                        <MudTd Style="text-align: center; color: #fff; font-weight: bold;">@line.Quantity.ToString("N0")</MudTd>
+                        <MudTd Style="color: #fff;">@line.UnitOfMeasureName</MudTd>
+                        <MudTd Style="text-align: right; color: #fff;">@line.UnitPrice.ToString("N2")</MudTd>
+                        <MudTd Style="text-align: right; color: #ef4444;">@line.DiscountAmount.ToString("N2") (@line.DiscountPercentage.ToString("N1")%)</MudTd>
+                        <MudTd Style="text-align: right; color: #fff;">@line.TaxAmount.ToString("N2")</MudTd>
+                        <MudTd Style="text-align: right; font-weight: 600; color: #60a5fa;">@line.LineTotal.ToString("N2")</MudTd>
+                    </RowTemplate>
+                </MudTable>
+            </MudPaper>
+        </MudItem>
+
+        <!-- 5. Payments List -->
+        @if (order.Payments != null && order.Payments.Any())
+        {
+            <MudItem xs="12">
+                <MudPaper Elevation="3" Class="pa-4 mb-4" Style="border-radius: 8px; background-color: #1e293b; color: #f8fafc;">
+                    <MudText Typo="Typo.h6" Class="mb-3 font-weight-bold" Color="Color.Info">تفاصيل الدفعات والتسوية</MudText>
+                    <MudTable Items="order.Payments" Hover="true" Dense="true" Elevation="0" Style="background-color: transparent;">
+                        <HeaderContent>
+                            <MudTh Style="color: #94a3b8;">طريقة الدفع</MudTh>
+                            <MudTh Style="color: #94a3b8;">الكود</MudTh>
+                            <MudTh Style="text-align: right; color: #94a3b8;">المبلغ المسدد</MudTh>
+                            <MudTh Style="color: #94a3b8;">تاريخ الدفع</MudTh>
+                            <MudTh Style="color: #94a3b8;">الرقم المرجعي (Reference)</MudTh>
+                        </HeaderContent>
+                        <RowTemplate Context="pay">
+                            <MudTd Style="color: #fff;">@pay.PaymentMethodName</MudTd>
+                            <MudTd Style="color: #fff;">@pay.PaymentMethodCode</MudTd>
+                            <MudTd Style="text-align: right; font-weight: 600; color: #10b981;">@pay.Amount.ToString("N2") د.ل</MudTd>
+                            <MudTd Style="color: #fff;">@pay.PaymentDate.ToString("yyyy/MM/dd HH:mm")</MudTd>
+                            <MudTd Style="color: #fff;">@(pay.Reference ?? "-")</MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                </MudPaper>
+            </MudItem>
+        }
+
+        <!-- 6. Notes -->
+        @if (!string.IsNullOrWhiteSpace(order.Notes))
+        {
+            <MudItem xs="12">
+                <MudPaper Elevation="3" Class="pa-4" Style="border-radius: 8px; background-color: #1e293b; color: #f8fafc;">
+                    <MudText Typo="Typo.h6" Class="mb-2 font-weight-bold" Color="Color.Info">الملاحظات والبيان</MudText>
+                    <MudText Style="white-space: pre-line; color: #fff;">@order.Notes</MudText>
+                </MudPaper>
+            </MudItem>
+        }
+    </MudGrid>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    [Parameter] public string? LocalId { get; set; }
+    private PosOrderDto? order;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            if (Id > 0)
+            {
+                order = await Http.GetFromJsonAsync<PosOrderDto>($"api/posorders/{Id}");
+            }
+            else if (!string.IsNullOrEmpty(LocalId))
+            {
+                var offlineOrders = await LocalStorage.GetOfflineOrdersAsync();
+                var cmd = offlineOrders?.FirstOrDefault(o => o.LocalId == LocalId);
+                if (cmd != null)
+                {
+                    order = new PosOrderDto
+                    {
+                        Id = 0,
+                        OrderNumber = $"OFF-{cmd.OrderDate:yyyyMMddHHmm}-{cmd.LocalId?.Substring(0, 4).ToUpper()}",
+                        SessionId = cmd.SessionId,
+                        OrderDate = cmd.OrderDate,
+                        SubTotal = cmd.SubTotal,
+                        DiscountAmount = cmd.DiscountAmount,
+                        DiscountPercentage = cmd.DiscountPercentage,
+                        TaxableAmount = cmd.SubTotal - cmd.DiscountAmount,
+                        TaxAmount = cmd.TaxAmount,
+                        TotalAmount = cmd.TotalAmount,
+                        PaidAmount = cmd.PaidAmount,
+                        ChangeAmount = cmd.ChangeAmount,
+                        RemainingAmount = cmd.RemainingAmount,
+                        Status = PosOrderStatus.Completed,
+                        Type = cmd.Type,
+                        LocalId = cmd.LocalId,
+                        IsSynced = false,
+                        Notes = cmd.Notes,
+                        CustomerName = await GetCustomerNameAsync(cmd.CustomerId),
+                        Lines = cmd.Lines.Select((l, idx) => new PosOrderLineDto
+                        {
+                            Id = 0,
+                            ItemId = l.ItemId,
+                            ItemNameAr = l.ItemNameAr,
+                            Quantity = l.Quantity,
+                            UnitPrice = l.UnitPrice,
+                            UnitCost = l.UnitCost,
+                            DiscountPercentage = l.DiscountPercentage,
+                            DiscountAmount = l.DiscountAmount,
+                            TaxAmount = l.TaxAmount,
+                            LineTotal = l.LineTotal,
+                            LineOrder = idx + 1
+                        }).ToList(),
+                        Payments = cmd.Payments.Select(p => new PosPaymentDto
+                        {
+                            Id = 0,
+                            PaymentMethodId = p.PaymentMethodId,
+                            Amount = p.Amount,
+                            Type = p.Type,
+                            PaymentMethodName = "نقد/مختلط"
+                        }).ToList()
+                    };
+                }
+                else
+                {
+                    Snackbar.Add("لم يتم العثور على الفاتورة المحلية المطلوبة.", Severity.Warning);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"فشل في تحميل تفاصيل الفاتورة: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task<string> GetCustomerNameAsync(int? customerId)
+    {
+        if (!customerId.HasValue) return "زبون نقدي";
+        try
+        {
+            var customers = await LocalStorage.GetCustomersAsync();
+            var cust = customers?.FirstOrDefault(c => c.Id == customerId.Value);
+            return cust?.NameAr ?? $"عميل معلق ({customerId.Value})";
+        }
+        catch
+        {
+            return $"عميل معلق ({customerId.Value})";
+        }
+    }
+
+    private void GoBack()
+    {
+        Navigation.NavigateTo("/pos");
+    }
+
+    private void PrintInvoice()
+    {
+        if (Id > 0)
+        {
+            Navigation.NavigateTo($"/pos/orders/{Id}/print?returnUrl=/pos/orders/view/{Id}");
+        }
+        else
+        {
+            Navigation.NavigateTo($"/pos/orders/offline/{LocalId}/print?returnUrl=/pos/orders/view/offline/{LocalId}");
+        }
+    }
+
+    private Color GetOrderTypeColor(PosOrderType type) => type switch
+    {
+        PosOrderType.Sale => Color.Success,
+        PosOrderType.Refund => Color.Error,
+        PosOrderType.CreditSale => Color.Warning,
+        _ => Color.Default
+    };
+
+    private Color GetStatusColor(PosOrderStatus status) => status switch
+    {
+        PosOrderStatus.Draft => Color.Default,
+        PosOrderStatus.Completed => Color.Success,
+        PosOrderStatus.Refunded => Color.Error,
+        PosOrderStatus.PartiallyRefunded => Color.Warning,
+        PosOrderStatus.Cancelled => Color.Dark,
+        _ => Color.Default
+    };
+}

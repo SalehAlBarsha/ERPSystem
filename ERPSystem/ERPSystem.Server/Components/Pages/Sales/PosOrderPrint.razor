@@ -1,0 +1,451 @@
+@page "/pos/orders/{Id:int}/print"
+@page "/pos/orders/offline/{LocalId}/print"
+@layout PrintLayout
+@using ERPSystem.Application.POS.DTOs
+@using ERPSystem.Domain.POS.Enums
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject IJSRuntime JS
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+@inject ERPSystem.Services.PosLocalStorageService LocalStorage
+
+<style>
+    /* ===== SCREEN PREVIEW STYLES ===== */
+    .print-page {
+        width: 210mm;
+        min-height: 297mm;
+        margin: 0 auto;
+        padding: 15mm;
+        background: #fff;
+        box-shadow: 0 2px 20px rgba(0,0,0,0.15);
+        font-family: 'Segoe UI', Tahoma, sans-serif;
+        font-size: 13px;
+        color: #111;
+        direction: rtl;
+        box-sizing: border-box;
+    }
+
+    .print-actions {
+        max-width: 210mm;
+        margin: 0 auto 16px auto;
+        display: flex;
+        gap: 10px;
+    }
+
+    .doc-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 2px solid #222;
+        padding-bottom: 12px;
+        margin-bottom: 20px;
+    }
+
+    .company-logo {
+        font-size: 20px;
+        font-weight: 800;
+        color: var(--mud-palette-primary);
+    }
+
+    .doc-title {
+        text-align: center;
+        margin-bottom: 20px;
+    }
+
+    .doc-title h1 {
+        font-size: 24px;
+        font-weight: 800;
+        margin: 0;
+        color: #222;
+    }
+
+    .info-tbl {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 20px;
+    }
+
+    .info-tbl td {
+        border: 1px solid #ddd;
+        padding: 8px 12px;
+        font-size: 12px;
+        vertical-align: top;
+        width: 50%;
+    }
+
+    .info-tbl td strong {
+        color: #333;
+    }
+
+    .items-tbl {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 25px;
+    }
+
+    .items-tbl th {
+        background-color: #f5f5f5;
+        border: 1px solid #ccc;
+        padding: 8px 10px;
+        font-size: 12px;
+        font-weight: 700;
+        text-align: right;
+    }
+
+    .items-tbl td {
+        border: 1px solid #ccc;
+        padding: 8px 10px;
+        font-size: 12px;
+    }
+
+    .total-tbl {
+        width: 45%;
+        margin-right: auto;
+        border-collapse: collapse;
+        margin-bottom: 25px;
+    }
+
+    .total-tbl td {
+        border: 1px solid #ccc;
+        padding: 8px 10px;
+        font-size: 12px;
+    }
+
+    .total-tbl td.lbl {
+        font-weight: 700;
+        background-color: #f9f9f9;
+        text-align: left;
+    }
+
+    .notes-box {
+        border: 1px solid #ccc;
+        padding: 10px 15px;
+        margin-bottom: 30px;
+        background: #fafafa;
+        border-radius: 4px;
+    }
+
+    .notes-box h4 {
+        margin: 0 0 5px 0;
+        font-size: 13px;
+        font-weight: 700;
+    }
+
+    .sigs {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 20px;
+        margin-top: 40px;
+        text-align: center;
+    }
+
+    .sig-line {
+        border-top: 1px dashed #666;
+        margin-top: 50px;
+        padding-top: 8px;
+        font-weight: 600;
+    }
+
+    /* ===== PRINT OVERRIDES ===== */
+    @@media print {
+        body {
+            background: #fff !important;
+        }
+
+        .print-page {
+            box-shadow: none !important;
+            padding: 0 !important;
+            width: 100% !important;
+            min-height: auto !important;
+        }
+
+        .no-print {
+            display: none !important;
+        }
+    }
+</style>
+
+<div class="print-actions no-print font-cairo">
+    <MudButton StartIcon="@Icons.Material.Filled.ArrowBack" Variant="Variant.Outlined" OnClick="GoBack">رجوع</MudButton>
+    <MudButton StartIcon="@Icons.Material.Filled.Print" Variant="Variant.Filled" Color="Color.Primary" OnClick="Print">طباعة الفاتورة</MudButton>
+</div>
+
+@if (order == null)
+{
+    <div class="print-page text-center pa-10 font-cairo">
+        <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+        <MudText Class="mt-4">جاري تحميل مستند الفاتورة للطباعة...</MudText>
+    </div>
+}
+else
+{
+    <div class="print-page">
+        <!-- Logo and Header -->
+        <div class="doc-header">
+            <div class="company-logo">نظام إدارة الموارد المؤسسية (ERP)</div>
+            <div style="text-align: left; font-size: 11px; color: #555;">
+                <div>تاريخ الطباعة: @DateTime.Today.ToShortDateString()</div>
+                <div>وقت الطباعة: @DateTime.Now.ToString("HH:mm")</div>
+            </div>
+        </div>
+
+        <div class="doc-title">
+            <h1>@(order.Type == PosOrderType.Refund ? "فاتورة مرتجع نقاط البيع" : "فاتورة مبيعات نقاط البيع (POS)")</h1>
+            <div class="sub">رقم الفاتورة: @order.OrderNumber</div>
+        </div>
+
+        <!-- Order General Info -->
+        <table class="info-tbl">
+            <tr>
+                <td>
+                    <strong>بيانات المؤسسة (البائع):</strong><br />
+                    الشركة العامة للتجارة والخدمات<br />
+                    الفرع / الموقع: @order.BranchName<br />
+                    الكاشير: @order.CashierName
+                </td>
+                <td>
+                    <strong>بيانات العميل:</strong><br />
+                    اسم العميل: @(order.CustomerName ?? "زبون نقدي")<br />
+                    نوع الدفع: @order.TypeName<br />
+                    حالة الفاتورة: @order.StatusName
+                </td>
+            </tr>
+            <tr>
+                <td>
+                    <strong>تاريخ الفاتورة:</strong> @order.OrderDate.ToString("yyyy/MM/dd HH:mm")
+                </td>
+                <td>
+                    <strong>رقم الوردية:</strong> @order.SessionNumber
+                </td>
+            </tr>
+        </table>
+
+        <!-- Lines Grid -->
+        <table class="items-tbl">
+            <thead>
+                <tr>
+                    <th style="width: 4%; text-align: center;">#</th>
+                    <th style="width: 12%;">رمز الصنف</th>
+                    <th style="width: 38%;">اسم الصنف / الوصف</th>
+                    <th style="width: 16%;">الباركود</th>
+                    <th style="width: 6%; text-align: center;">الكمية</th>
+                    <th style="width: 8%; text-align: left;">سعر الوحدة</th>
+                    <th style="width: 6%; text-align: left;">الخصم</th>
+                    <th style="width: 10%; text-align: left;">الإجمالي</th>
+                </tr>
+            </thead>
+            <tbody>
+                @for (int i = 0; i < order.Lines.Count; i++)
+                {
+                    var line = order.Lines[i];
+                    <tr>
+                        <td style="text-align: center;">@line.LineOrder</td>
+                        <td>@line.ItemCode</td>
+                        <td>@line.ItemNameAr</td>
+                        <td>@(line.ItemBarcode ?? "-")</td>
+                        <td style="text-align: center;">@line.Quantity.ToString("N0")</td>
+                        <td style="text-align: left;">@line.UnitPrice.ToString("N2")</td>
+                        <td style="text-align: left; color: red;">@line.DiscountAmount.ToString("N2")</td>
+                        <td style="text-align: left; font-weight: bold;">@line.LineTotal.ToString("N2")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <!-- Totals -->
+        <table class="total-tbl">
+            <tr>
+                <td class="lbl">المجموع قبل الضريبة والخصم:</td>
+                <td style="text-align: left;">@order.SubTotal.ToString("N2") د.ل</td>
+            </tr>
+            <tr>
+                <td class="lbl">الخصم الممنوح:</td>
+                <td style="text-align: left; color: red;">- @order.DiscountAmount.ToString("N2") د.ل</td>
+            </tr>
+            <tr>
+                <td class="lbl">ضريبة القيمة المضافة:</td>
+                <td style="text-align: left;">@order.TaxAmount.ToString("N2") د.ل</td>
+            </tr>
+            <tr style="font-size: 13px; font-weight: bold; background-color: #eee;">
+                <td class="lbl">صافي الفاتورة الإجمالي:</td>
+                <td style="text-align: left; color: #c00;">@order.TotalAmount.ToString("N2") د.ل</td>
+            </tr>
+            <tr style="color: green;">
+                <td class="lbl">المبلغ المدفوع:</td>
+                <td style="text-align: left;">@order.PaidAmount.ToString("N2") د.ل</td>
+            </tr>
+            @if (order.ChangeAmount > 0)
+            {
+                <tr style="color: blue;">
+                    <td class="lbl">الباقي (الفكة):</td>
+                    <td style="text-align: left;">@order.ChangeAmount.ToString("N2") د.ل</td>
+                </tr>
+            }
+            @if (order.RemainingAmount > 0)
+            {
+                <tr style="color: red; font-weight: bold;">
+                    <td class="lbl">المبلغ المتبقي (آجل):</td>
+                    <td style="text-align: left;">@order.RemainingAmount.ToString("N2") د.ل</td>
+                </tr>
+            }
+        </table>
+
+        <!-- Payments list if any -->
+        @if (order.Payments != null && order.Payments.Any())
+        {
+            <div style="font-weight: bold; margin-bottom: 5px;">طرق الدفع والتسوية:</div>
+            <table class="items-tbl" style="margin-bottom: 20px; width: 60%;">
+                <thead>
+                    <tr>
+                        <th>طريقة الدفع</th>
+                        <th style="width: 120px; text-align: left;">المبلغ المسدد</th>
+                        <th>الرقم المرجعي (Reference)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in order.Payments)
+                    {
+                        <tr>
+                            <td>@p.PaymentMethodName</td>
+                            <td style="text-align: left; font-weight: 600;">@p.Amount.ToString("N2")</td>
+                            <td>@(p.Reference ?? "-")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+
+        <!-- Notes -->
+        @if (!string.IsNullOrWhiteSpace(order.Notes))
+        {
+            <div class="notes-box">
+                <h4>ملاحظات:</h4>
+                <p style="margin: 0; white-space: pre-line;">@order.Notes</p>
+            </div>
+        }
+
+        <!-- Signatures -->
+        <div class="sigs">
+            <div>
+                <div class="sig-line">أعده (الكاشير)</div>
+            </div>
+            <div>
+                <div class="sig-line">المستلم (العميل)</div>
+            </div>
+            <div>
+                <div class="sig-line">اعتمد (المسؤول)</div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    [Parameter] public string? LocalId { get; set; }
+    private PosOrderDto? order;
+    private string returnUrl = "/pos";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var uri = Navigation.ToAbsoluteUri(Navigation.Uri);
+        var queryStrings = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
+        if (queryStrings.TryGetValue("returnUrl", out var url))
+        {
+            returnUrl = url;
+        }
+
+        try
+        {
+            if (Id > 0)
+            {
+                order = await Http.GetFromJsonAsync<PosOrderDto>($"api/posorders/{Id}");
+            }
+            else if (!string.IsNullOrEmpty(LocalId))
+            {
+                var offlineOrders = await LocalStorage.GetOfflineOrdersAsync();
+                var cmd = offlineOrders?.FirstOrDefault(o => o.LocalId == LocalId);
+                if (cmd != null)
+                {
+                    order = new PosOrderDto
+                    {
+                        Id = 0,
+                        OrderNumber = $"OFF-{cmd.OrderDate:yyyyMMddHHmm}-{cmd.LocalId?.Substring(0, 4).ToUpper()}",
+                        SessionId = cmd.SessionId,
+                        OrderDate = cmd.OrderDate,
+                        SubTotal = cmd.SubTotal,
+                        DiscountAmount = cmd.DiscountAmount,
+                        DiscountPercentage = cmd.DiscountPercentage,
+                        TaxableAmount = cmd.SubTotal - cmd.DiscountAmount,
+                        TaxAmount = cmd.TaxAmount,
+                        TotalAmount = cmd.TotalAmount,
+                        PaidAmount = cmd.PaidAmount,
+                        ChangeAmount = cmd.ChangeAmount,
+                        RemainingAmount = cmd.RemainingAmount,
+                        Status = PosOrderStatus.Completed,
+                        Type = cmd.Type,
+                        LocalId = cmd.LocalId,
+                        IsSynced = false,
+                        Notes = cmd.Notes,
+                        CustomerName = await GetCustomerNameAsync(cmd.CustomerId),
+                        Lines = cmd.Lines.Select((l, idx) => new PosOrderLineDto
+                        {
+                            Id = 0,
+                            ItemId = l.ItemId,
+                            ItemNameAr = l.ItemNameAr,
+                            Quantity = l.Quantity,
+                            UnitPrice = l.UnitPrice,
+                            UnitCost = l.UnitCost,
+                            DiscountPercentage = l.DiscountPercentage,
+                            DiscountAmount = l.DiscountAmount,
+                            TaxAmount = l.TaxAmount,
+                            LineTotal = l.LineTotal,
+                            LineOrder = idx + 1
+                        }).ToList(),
+                        Payments = cmd.Payments.Select(p => new PosPaymentDto
+                        {
+                            Id = 0,
+                            PaymentMethodId = p.PaymentMethodId,
+                            Amount = p.Amount,
+                            Type = p.Type,
+                            PaymentMethodName = "نقد/مختلط"
+                        }).ToList()
+                    };
+                }
+                else
+                {
+                    Snackbar.Add("لم يتم العثور على الفاتورة المحلية المطلوبة للطباعة.", Severity.Warning);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"فشل في تحميل تفاصيل الفاتورة للطباعة: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task<string> GetCustomerNameAsync(int? customerId)
+    {
+        if (!customerId.HasValue) return "زبون نقدي";
+        try
+        {
+            var customers = await LocalStorage.GetCustomersAsync();
+            var cust = customers?.FirstOrDefault(c => c.Id == customerId.Value);
+            return cust?.NameAr ?? $"عميل معلق ({customerId.Value})";
+        }
+        catch
+        {
+            return $"عميل معلق ({customerId.Value})";
+        }
+    }
+
+    private async Task Print()
+    {
+        await JS.InvokeVoidAsync("erpPrint.printPage");
+    }
+
+    private void GoBack()
+    {
+        Navigation.NavigateTo(returnUrl);
+    }
+}

@@ -3,6 +3,7 @@
 @inject ERPSystem.Services.PosLocalStorageService LocalStorage
 @inject ERPSystem.Services.PosHardwareService HardwareService
 @inject ISnackbar Snackbar
+@inject NavigationManager Navigation
 
 <MudDialog Style="background-color: #111827; color: #f8fafc; direction: rtl; min-width: 750px; max-width: 900px;">
     <TitleContent>
@@ -113,7 +114,7 @@
                                     }
                                 </td>
                                 <td class="p-3 text-center">
-                                    <div class="d-flex justify-center gap-1">
+                                    <div class="d-flex justify-center gap-1 flex-wrap">
                                         <MudButton Size="Size.Small" 
                                                    Variant="Variant.Text" 
                                                    Color="Color.Info" 
@@ -126,11 +127,29 @@
                                         <MudButton Size="Size.Small" 
                                                    Variant="Variant.Filled" 
                                                    Color="Color.Default" 
-                                                   StartIcon="@Icons.Material.Filled.Print"
+                                                   StartIcon="@Icons.Material.Filled.ReceiptLong"
                                                    OnClick="@(() => PrintReceiptAsync(inv))" 
                                                    Class="font-cairo" 
                                                    Style="font-size: 11px; background-color: #334155; color: #f8fafc;">
-                                            طباعة
+                                            إيصال حراري
+                                        </MudButton>
+                                        <MudButton Size="Size.Small" 
+                                                   Variant="Variant.Filled" 
+                                                   Color="Color.Info" 
+                                                   StartIcon="@Icons.Material.Filled.Visibility"
+                                                   OnClick="@(() => ViewInvoice(inv))" 
+                                                   Class="font-cairo" 
+                                                   Style="font-size: 11px;">
+                                            عرض
+                                        </MudButton>
+                                        <MudButton Size="Size.Small" 
+                                                   Variant="Variant.Filled" 
+                                                   Color="Color.Secondary" 
+                                                   StartIcon="@Icons.Material.Filled.Print"
+                                                   OnClick="@(() => PrintA4(inv))" 
+                                                   Class="font-cairo" 
+                                                   Style="font-size: 11px;">
+                                            طباعة A4
                                         </MudButton>
                                     </div>
                                 </td>
@@ -445,6 +464,32 @@
         catch (Exception ex)
         {
             Snackbar.Add($"فشل طباعة الإيصال: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private void ViewInvoice(PosOrderDto inv)
+    {
+        MudDialog.Close();
+        if (inv.Id > 0)
+        {
+            Navigation.NavigateTo($"/pos/orders/view/{inv.Id}");
+        }
+        else
+        {
+            Navigation.NavigateTo($"/pos/orders/view/offline/{inv.LocalId}");
+        }
+    }
+
+    private void PrintA4(PosOrderDto inv)
+    {
+        MudDialog.Close();
+        if (inv.Id > 0)
+        {
+            Navigation.NavigateTo($"/pos/orders/{inv.Id}/print?returnUrl=/pos");
+        }
+        else
+        {
+            Navigation.NavigateTo($"/pos/orders/offline/{inv.LocalId}/print?returnUrl=/pos");
         }
     }
 

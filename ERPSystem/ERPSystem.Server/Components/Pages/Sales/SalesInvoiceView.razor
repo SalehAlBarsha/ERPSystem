@@ -1,0 +1,407 @@
+@page "/sales/invoices/view/{Id:int}"
+@using ERPSystem.Application.Sales.DTOs
+@using ERPSystem.Domain.Sales.Enums
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+@inject IDialogService DialogService
+@inject IAuthorizationService AuthorizationService
+@inject AuthenticationStateProvider AuthStateProvider
+
+<div class="d-flex align-center mb-4 gap-3 flex-wrap">
+    <MudText Typo="Typo.h4" Color="Color.Primary" Class="font-weight-bold">تفاصيل الفاتورة @(invoice?.InvoiceNumber)</MudText>
+    <MudSpacer />
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.ArrowBack" OnClick="GoBack">رجوع</MudButton>
+    
+    @if (invoice != null)
+    {
+        @if (invoice.Status == SalesInvoiceStatus.Draft || (invoice.Status == SalesInvoiceStatus.Approved && salesSettings.CorrectionMethod == InvoiceCorrectionMethod.ModifyDirectly))
+        {
+            <MudButton Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Edit" Color="Color.Primary" OnClick="OpenEdit">تعديل</MudButton>
+        }
+
+        <MudButton Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Print" Color="Color.Secondary" OnClick="PrintInvoice">طباعة الفاتورة</MudButton>
+
+        @if (invoice.JournalEntryId.HasValue || invoice.CostJournalEntryId.HasValue || invoice.PaymentJournalEntryId.HasValue || invoice.PaymentVoucherId.HasValue)
+        {
+            <MudMenu Label="طباعة المستندات المحاسبية" Variant="Variant.Filled" Color="Color.Info" StartIcon="@Icons.Material.Filled.Print" EndIcon="@Icons.Material.Filled.KeyboardArrowDown">
+                @if (invoice.JournalEntryId.HasValue)
+                {
+                    <MudMenuItem OnClick="@(() => PrintJournalEntry(invoice.JournalEntryId.Value))">
+                        <div class="d-flex align-center gap-2">
+                            <MudIcon Icon="@Icons.Material.Filled.ReceiptLong" Size="Size.Small" Color="Color.Secondary" />
+                            <MudText>قيد الاستحقاق (@invoice.JournalEntryNumber)</MudText>
+                        </div>
+                    </MudMenuItem>
+                }
+                @if (invoice.CostJournalEntryId.HasValue)
+                {
+                    <MudMenuItem OnClick="@(() => PrintJournalEntry(invoice.CostJournalEntryId.Value))">
+                        <div class="d-flex align-center gap-2">
+                            <MudIcon Icon="@Icons.Material.Filled.Inventory" Size="Size.Small" Color="Color.Info" />
+                            <MudText>قيد التكلفة (@invoice.CostJournalEntryNumber)</MudText>
+                        </div>
+                    </MudMenuItem>
+                }
+                @if (invoice.PaymentJournalEntryId.HasValue)
+                {
+                    <MudMenuItem OnClick="@(() => PrintJournalEntry(invoice.PaymentJournalEntryId.Value))">
+                        <div class="d-flex align-center gap-2">
+                            <MudIcon Icon="@Icons.Material.Filled.AccountBalanceWallet" Size="Size.Small" Color="Color.Success" />
+                            <MudText>قيد السداد (@invoice.PaymentJournalEntryNumber)</MudText>
+                        </div>
+                    </MudMenuItem>
+                }
+                @if (invoice.PaymentVoucherId.HasValue)
+                {
+                    <MudMenuItem OnClick="@(() => PrintPaymentReceipt(invoice.PaymentVoucherId.Value))">
+                        <div class="d-flex align-center gap-2">
+                            <MudIcon Icon="@Icons.Material.Filled.Payments" Size="Size.Small" Color="Color.Warning" />
+                            <MudText>سند القبض (@invoice.PaymentVoucherNumber)</MudText>
+                        </div>
+                    </MudMenuItem>
+                }
+            </MudMenu>
+        }
+    }
+</div>
+
+@if (invoice == null)
+{
+    <MudPaper Class="pa-6 text-center">
+        <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+        <MudText Class="mt-3">جاري تحميل تفاصيل الفاتورة...</MudText>
+    </MudPaper>
+}
+else
+{
+    <MudGrid>
+        <!-- 1. General Invoice Details -->
+        <MudItem xs="12" md="8">
+            <MudPaper Elevation="3" Class="pa-4 mb-4" Style="border-radius: 8px;">
+                <MudText Typo="Typo.h6" Class="mb-4 font-weight-bold" Color="Color.Primary">البيانات العامة للمستند</MudText>
+                <MudGrid>
+                    <MudItem xs="6" sm="4">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">رقم الفاتورة</MudText>
+                        <MudText Style="font-weight: bold; font-size: 1.1rem;">@invoice.InvoiceNumber</MudText>
+                    </MudItem>
+                    <MudItem xs="6" sm="4">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">تاريخ الفاتورة</MudText>
+                        <MudText>@invoice.InvoiceDate.ToString("yyyy/MM/dd")</MudText>
+                    </MudItem>
+                    <MudItem xs="6" sm="4">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">الحالة</MudText>
+                        <div>
+                            <MudChip T="string" Color="@GetStatusColor(invoice.Status)" Size="Size.Small" Variant="Variant.Text" Class="font-weight-bold">
+                                @GetStatusText(invoice.Status)
+                            </MudChip>
+                        </div>
+                    </MudItem>
+                    
+                    <MudItem xs="6" sm="4">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">نوع الفاتورة</MudText>
+                        <div>
+                            <MudChip T="string" Color="@GetInvoiceTypeColor(invoice.InvoiceType)" Size="Size.Small" Class="font-weight-bold">
+                                @GetInvoiceTypeText(invoice.InvoiceType)
+                            </MudChip>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6" sm="4">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">الفرع</MudText>
+                        <MudText>@invoice.BranchName</MudText>
+                    </MudItem>
+                    <MudItem xs="6" sm="4">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">المستودع</MudText>
+                        <MudText>@invoice.WarehouseName</MudText>
+                    </MudItem>
+
+                    @if (!string.IsNullOrEmpty(invoice.PriceListName))
+                    {
+                        <MudItem xs="6" sm="4">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">قائمة الأسعار</MudText>
+                            <MudText>@invoice.PriceListName</MudText>
+                        </MudItem>
+                    }
+                    @if (invoice.SourceQuoteId.HasValue)
+                    {
+                        <MudItem xs="6" sm="4">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">عرض السعر المصدر</MudText>
+                            <MudText>
+                                <a href="/sales/quotes/view/@invoice.SourceQuoteId" style="text-decoration: underline; color: var(--mud-palette-primary);">
+                                    @invoice.SourceQuoteNumber
+                                </a>
+                            </MudText>
+                        </MudItem>
+                    }
+                    @if (invoice.ModifiedFromInvoiceId.HasValue)
+                    {
+                        <MudItem xs="6" sm="4">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">مرتبطة بالفاتورة الملغاة</MudText>
+                            <MudText>
+                                <a href="/sales/invoices/view/@invoice.ModifiedFromInvoiceId" style="text-decoration: underline; color: var(--mud-palette-primary);">
+                                    @invoice.ModifiedFromInvoiceNumber
+                                </a>
+                            </MudText>
+                        </MudItem>
+                    }
+                </MudGrid>
+            </MudPaper>
+
+            <!-- 2. Customer Information -->
+            <MudPaper Elevation="3" Class="pa-4 mb-4" Style="border-radius: 8px;">
+                <MudText Typo="Typo.h6" Class="mb-4 font-weight-bold" Color="Color.Primary">بيانات العميل والضامن</MudText>
+                <MudGrid>
+                    <MudItem xs="12" sm="6">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">العميل</MudText>
+                        <MudText Style="font-weight: 600;">@invoice.CustomerName</MudText>
+                    </MudItem>
+                    @if (invoice.InvoiceType == SalesInvoiceType.InstallmentSale)
+                    {
+                        <MudItem xs="12" sm="6">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">الموظف الضامن</MudText>
+                            <MudText>@(invoice.GuarantorEmployeeName ?? "لا يوجد ضامن مسجل")</MudText>
+                        </MudItem>
+                    }
+                </MudGrid>
+            </MudPaper>
+        </MudItem>
+
+        <!-- 3. Financial Totals -->
+        <MudItem xs="12" md="4">
+            <MudPaper Elevation="3" Class="pa-4 mb-4" Style="border-radius: 8px; background-color: var(--mud-palette-background-grey);">
+                <MudText Typo="Typo.h6" Class="mb-4 font-weight-bold" Color="Color.Primary">الملخص المالي</MudText>
+                <div class="d-flex justify-between py-2 border-bottom">
+                    <MudText>المجموع قبل الضريبة والخصم:</MudText>
+                    <MudText Style="font-weight: 600;">@invoice.SubTotal.ToString("N2") دينار</MudText>
+                </div>
+                <div class="d-flex justify-between py-2 border-bottom">
+                    <MudText>خصم إجمالي الفاتورة:</MudText>
+                    <MudText Color="Color.Error" Style="font-weight: 600;">- @invoice.DiscountAmount.ToString("N2") دينار (@invoice.DiscountPercentage.ToString("N1")%)</MudText>
+                </div>
+                <div class="d-flex justify-between py-2 border-bottom">
+                    <MudText>قيمة ضريبة القيمة المضافة:</MudText>
+                    <MudText Style="font-weight: 600;">@invoice.TaxAmount.ToString("N2") دينار</MudText>
+                </div>
+                <div class="d-flex justify-between py-3 border-bottom" style="font-size: 1.2rem; font-weight: bold; color: var(--mud-palette-primary);">
+                    <MudText Typo="Typo.body1" Class="font-weight-bold">الإجمالي النهائي:</MudText>
+                    <MudText>@invoice.TotalAmount.ToString("N2") دينار</MudText>
+                </div>
+                <div class="d-flex justify-between py-2 border-bottom" style="color: green;">
+                    <MudText>المبلغ المدفوع:</MudText>
+                    <MudText Style="font-weight: 600;">@invoice.PaidAmount.ToString("N2") دينار</MudText>
+                </div>
+                <div class="d-flex justify-between py-2" style="color: red; font-weight: bold;">
+                    <MudText>المبلغ المتبقي (آجل):</MudText>
+                    <MudText>@invoice.RemainingAmount.ToString("N2") دينار</MudText>
+                </div>
+            </MudPaper>
+        </MudItem>
+
+        <!-- 4. Invoice Items Table -->
+        <MudItem xs="12">
+            <MudPaper Elevation="3" Class="pa-4 mb-4" Style="border-radius: 8px;">
+                <MudText Typo="Typo.h6" Class="mb-3 font-weight-bold" Color="Color.Primary">أصناف وبنود الفاتورة</MudText>
+                <MudTable Items="invoice.Lines" Hover="true" Striped="true" Dense="true" Elevation="0">
+                    <HeaderContent>
+                        <MudTh Style="width: 60px; text-align: center;">#</MudTh>
+                        <MudTh>رمز الصنف</MudTh>
+                        <MudTh>اسم الصنف / الوصف</MudTh>
+                        <MudTh>الرقم التسلسلي (Serial)</MudTh>
+                        <MudTh Style="text-align: right;">الكمية</MudTh>
+                        <MudTh Style="text-align: right;">سعر الوحدة</MudTh>
+                        <MudTh Style="text-align: right;">الخصم</MudTh>
+                        <MudTh Style="text-align: right;">الضريبة</MudTh>
+                        <MudTh Style="text-align: right;">الإجمالي</MudTh>
+                        @if (canViewCostAndProfit)
+                        {
+                            <MudTh Style="text-align: right;">التكلفة</MudTh>
+                            <MudTh Style="text-align: right;">الربح</MudTh>
+                        }
+                    </HeaderContent>
+                    <RowTemplate Context="line">
+                        <MudTd Style="text-align: center;">@line.LineOrder</MudTd>
+                        <MudTd>@line.ItemCode</MudTd>
+                        <MudTd>@(line.ItemName ?? line.FreeTextDescription)</MudTd>
+                        <MudTd>@(line.ItemSerialNumber ?? "-")</MudTd>
+                        <MudTd Style="text-align: right;">@line.Quantity.ToString("N0")</MudTd>
+                        <MudTd Style="text-align: right;">@line.UnitPrice.ToString("N2")</MudTd>
+                        <MudTd Style="text-align: right; color: red;">@line.DiscountAmount.ToString("N2") (@line.DiscountPercentage.ToString("N1")%)</MudTd>
+                        <MudTd Style="text-align: right;">@line.TaxAmount.ToString("N2") (@line.TaxPercentage.ToString("N0")%)</MudTd>
+                        <MudTd Style="text-align: right; font-weight: 600;">@line.LineTotal.ToString("N2")</MudTd>
+                        @if (canViewCostAndProfit)
+                        {
+                            <MudTd Style="text-align: right; color: gray;">@(line.CostPrice.ToString("N2"))</MudTd>
+                            <MudTd Style="@($"text-align: right; color: {(line.ProfitAmount >= 0 ? "green" : "red")};")">@(line.ProfitAmount.ToString("N2"))</MudTd>
+                        }
+                    </RowTemplate>
+                </MudTable>
+            </MudPaper>
+        </MudItem>
+
+        <!-- 5. Payments List -->
+        @if (invoice.Payments != null && invoice.Payments.Any())
+        {
+            <MudItem xs="12" md="6">
+                <MudPaper Elevation="3" Class="pa-4 mb-4" Style="border-radius: 8px;">
+                    <MudText Typo="Typo.h6" Class="mb-3 font-weight-bold" Color="Color.Primary">تفاصيل الدفعات المسددة</MudText>
+                    <MudTable Items="invoice.Payments" Hover="true" Dense="true" Elevation="0">
+                        <HeaderContent>
+                            <MudTh>طريقة الدفع</MudTh>
+                            <MudTh Style="text-align: right;">المبلغ المسدد</MudTh>
+                            <MudTh>الرقم المرجعي (Reference)</MudTh>
+                        </HeaderContent>
+                        <RowTemplate Context="pay">
+                            <MudTd>@pay.PaymentMethodName</MudTd>
+                            <MudTd Style="text-align: right; font-weight: 600; color: green;">@pay.Amount.ToString("N2") دينار</MudTd>
+                            <MudTd>@(pay.Reference ?? "-")</MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                </MudPaper>
+            </MudItem>
+        }
+
+        <!-- 6. Installments List -->
+        @if (invoice.InvoiceType == SalesInvoiceType.InstallmentSale && invoice.Installments != null && invoice.Installments.Any())
+        {
+            <MudItem xs="12" md="6">
+                <MudPaper Elevation="3" Class="pa-4 mb-4" Style="border-radius: 8px;">
+                    <MudText Typo="Typo.h6" Class="mb-3 font-weight-bold" Color="Color.Primary">جدول الأقساط الشهرية</MudText>
+                    <MudTable Items="invoice.Installments" Hover="true" Dense="true" Elevation="0">
+                        <HeaderContent>
+                            <MudTh Style="text-align: center;">رقم القسط</MudTh>
+                            <MudTh>تاريخ الاستحقاق</MudTh>
+                            <MudTh Style="text-align: right;">مبلغ القسط</MudTh>
+                            <MudTh Style="text-align: right;">المدفوع</MudTh>
+                            <MudTh Style="text-align: right;">المتبقي</MudTh>
+                            <MudTh>الحالة</MudTh>
+                        </HeaderContent>
+                        <RowTemplate Context="ins">
+                            <MudTd Style="text-align: center;">@ins.InstallmentNumber</MudTd>
+                            <MudTd>@ins.DueDate.ToString("yyyy/MM/dd")</MudTd>
+                            <MudTd Style="text-align: right; font-weight: 600;">@ins.Amount.ToString("N2")</MudTd>
+                            <MudTd Style="text-align: right; color: green;">@ins.PaidAmount.ToString("N2")</MudTd>
+                            <MudTd Style="text-align: right; color: red;">@ins.RemainingAmount.ToString("N2")</MudTd>
+                            <MudTd>
+                                <MudChip T="string" Color="@GetInstallmentStatusColor(ins.Status)" Size="Size.Small" Variant="Variant.Text" Class="font-weight-bold">
+                                    @GetInstallmentStatusText(ins.Status)
+                                </MudChip>
+                            </MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                </MudPaper>
+            </MudItem>
+        }
+
+        <!-- 7. Notes and Signatures -->
+        @if (!string.IsNullOrWhiteSpace(invoice.Notes))
+        {
+            <MudItem xs="12">
+                <MudPaper Elevation="3" Class="pa-4" Style="border-radius: 8px;">
+                    <MudText Typo="Typo.h6" Class="mb-2 font-weight-bold" Color="Color.Primary">الملاحظات والبيان</MudText>
+                    <MudText Style="white-space: pre-line;">@invoice.Notes</MudText>
+                </MudPaper>
+            </MudItem>
+        }
+    </MudGrid>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private SalesInvoiceDto? invoice;
+    private SalesSettingsDto salesSettings = new();
+    private bool canViewCostAndProfit = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            invoice = await Http.GetFromJsonAsync<SalesInvoiceDto>($"api/sales/invoices/{Id}");
+            salesSettings = await Http.GetFromJsonAsync<SalesSettingsDto>("api/sales/settings") ?? new();
+
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+            var authResult = await AuthorizationService.AuthorizeAsync(user, "Sales.ViewCostAndProfit");
+            canViewCostAndProfit = authResult.Succeeded;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"فشل في تحميل تفاصيل الفاتورة: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private void GoBack()
+    {
+        Navigation.NavigateTo("/sales/invoices");
+    }
+
+    private void OpenEdit()
+    {
+        Navigation.NavigateTo($"/sales/invoices/edit/{Id}");
+    }
+
+    private void PrintInvoice()
+    {
+        Navigation.NavigateTo($"/sales/invoices/{Id}/print?returnUrl=/sales/invoices/view/{Id}");
+    }
+
+    private void PrintJournalEntry(int jeId)
+    {
+        Navigation.NavigateTo($"/accounting/journal-entries/{jeId}/print?returnUrl=/sales/invoices/view/{Id}");
+    }
+
+    private void PrintPaymentReceipt(int voucherId)
+    {
+        Navigation.NavigateTo($"/accounting/vouchers/{voucherId}/print?returnUrl=/sales/invoices/view/{Id}");
+    }
+
+    private Color GetInvoiceTypeColor(SalesInvoiceType type) => type switch
+    {
+        SalesInvoiceType.Standard => Color.Info,
+        SalesInvoiceType.CreditSale => Color.Warning,
+        SalesInvoiceType.InstallmentSale => Color.Secondary,
+        _ => Color.Default
+    };
+
+    private string GetInvoiceTypeText(SalesInvoiceType type) => type switch
+    {
+        SalesInvoiceType.Standard => "نقدي",
+        SalesInvoiceType.CreditSale => "آجل",
+        SalesInvoiceType.InstallmentSale => "تقسيط",
+        _ => "غير معروف"
+    };
+
+    private Color GetStatusColor(SalesInvoiceStatus status) => status switch
+    {
+        SalesInvoiceStatus.Draft => Color.Default,
+        SalesInvoiceStatus.Approved => Color.Success,
+        SalesInvoiceStatus.Cancelled => Color.Error,
+        SalesInvoiceStatus.Modified => Color.Warning,
+        _ => Color.Default
+    };
+
+    private string GetStatusText(SalesInvoiceStatus status) => status switch
+    {
+        SalesInvoiceStatus.Draft => "مسودة",
+        SalesInvoiceStatus.Approved => "معتمدة",
+        SalesInvoiceStatus.Cancelled => "ملغاة",
+        SalesInvoiceStatus.Modified => "معدلة",
+        _ => "غير معروف"
+    };
+
+    private Color GetInstallmentStatusColor(InstallmentStatus status) => status switch
+    {
+        InstallmentStatus.Pending => Color.Default,
+        InstallmentStatus.Paid => Color.Success,
+        InstallmentStatus.Overdue => Color.Error,
+        _ => Color.Default
+    };
+
+    private string GetInstallmentStatusText(InstallmentStatus status) => status switch
+    {
+        InstallmentStatus.Pending => "قيد الانتظار",
+        InstallmentStatus.Paid => "تم السداد",
+        InstallmentStatus.Overdue => "متأخر",
+        _ => "غير معروف"
+    };
+}

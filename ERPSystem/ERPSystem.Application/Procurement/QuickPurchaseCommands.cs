@@ -10,6 +10,7 @@ using ERPSystem.Domain.Inventory.Entities;
 using ERPSystem.Domain.Inventory.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using ERPSystem.Domain.POS.Entities;
 
 namespace ERPSystem.Application.Procurement.Commands;
 
@@ -38,6 +39,7 @@ public class CreateQuickPurchaseCommand : IRequest<int>
     public string? Notes { get; set; }
     public string PaymentMethod { get; set; } = "Cash"; // Cash, Credit, Bank
     public decimal PaidAmount { get; set; }
+    public int? PosConfigId { get; set; }
     public List<QuickPurchaseLineInput> Lines { get; set; } = new();
 }
 
@@ -53,6 +55,14 @@ public class CreateQuickPurchaseCommandHandler : IRequestHandler<CreateQuickPurc
 
         var vendor = await _context.Vendors.FindAsync(new object[] { request.VendorId }, cancellationToken)
             ?? throw new Exception("المورد غير موجود.");
+
+        // Fetch POS Config if provided
+        PosConfig? posConfig = null;
+        if (request.PosConfigId.HasValue && request.PosConfigId.Value > 0)
+        {
+            posConfig = await _context.PosConfigs
+                .FirstOrDefaultAsync(c => c.Id == request.PosConfigId.Value, cancellationToken);
+        }
 
         // 1. Generate sequential document number for quick purchase
         var todayStr = DateTime.Today.ToString("yyyyMMdd");
@@ -226,6 +236,7 @@ public class CreateQuickPurchaseCommandHandler : IRequestHandler<CreateQuickPurc
             CreatedAt = DateTime.UtcNow,
             ApprovedAt = DateTime.UtcNow,
             ApprovedBy = "Quick Purchases",
+            CostCenterId = posConfig?.CostCenterId,
             Lines = movementLines
         };
         _context.InventoryMovements.Add(movement);
@@ -267,9 +278,16 @@ public class CreateQuickPurchaseCommandHandler : IRequestHandler<CreateQuickPurc
         int inventoryAccountId = warehouse?.InventoryAccountId ?? 0;
         if (inventoryAccountId == 0)
         {
-            var defaultInvAccStr = invSettings.GetValueOrDefault("InventoryAccountId");
-            if (int.TryParse(defaultInvAccStr, out var id)) inventoryAccountId = id;
-            else throw new Exception("حساب المخزون الافتراضي غير محدد في النظام أو المستودع.");
+            if (posConfig?.InventoryAccountId != null && posConfig.InventoryAccountId.Value > 0)
+            {
+                inventoryAccountId = posConfig.InventoryAccountId.Value;
+            }
+            else
+            {
+                var defaultInvAccStr = invSettings.GetValueOrDefault("InventoryAccountId");
+                if (int.TryParse(defaultInvAccStr, out var id)) inventoryAccountId = id;
+                else throw new Exception("حساب المخزون الافتراضي غير محدد في النظام أو المستودع.");
+            }
         }
 
         // Debit: Inventory
@@ -281,30 +299,38 @@ public class CreateQuickPurchaseCommandHandler : IRequestHandler<CreateQuickPurc
             BaseDebitAmount = totalCost,
             BaseCreditAmount = 0m,
             Description = $"إثبات مخزون المشتريات السريعة - مستند {docNumber}",
-            LineOrder = jeLineOrder++
+            LineOrder = jeLineOrder++,
+            CostCenterId = posConfig?.CostCenterId
         });
 
         // Debit: Input VAT (Tax) if tax > 0
         if (totalTax > 0)
         {
-            var taxAccountIdStr = invSettings.GetValueOrDefault("PurchaseTaxAccountId") ?? invSettings.GetValueOrDefault("TaxAccountId");
-            if (int.TryParse(taxAccountIdStr, out var taxId) && taxId > 0)
+            int taxId = 0;
+            if (posConfig?.TaxAccountId != null && posConfig.TaxAccountId.Value > 0)
             {
-                journalEntry.Lines.Add(new JournalEntryLine
-                {
-                    AccountId = taxId,
-                    DebitAmount = totalTax,
-                    CreditAmount = 0m,
-                    BaseDebitAmount = totalTax,
-                    BaseCreditAmount = 0m,
-                    Description = $"ضريبة مشتريات سريعة - مستند {docNumber}",
-                    LineOrder = jeLineOrder++
-                });
+                taxId = posConfig.TaxAccountId.Value;
             }
             else
             {
-                throw new Exception("حساب ضريبة مدخلات المشتريات غير محدد في النظام.");
+                var taxAccountIdStr = invSettings.GetValueOrDefault("PurchaseTaxAccountId") ?? invSettings.GetValueOrDefault("TaxAccountId");
+                if (!int.TryParse(taxAccountIdStr, out taxId) || taxId <= 0)
+                {
+                    throw new Exception("حساب ضريبة مدخلات المشتريات غير محدد في النظام أو نقطة البيع.");
+                }
             }
+
+            journalEntry.Lines.Add(new JournalEntryLine
+            {
+                AccountId = taxId,
+                DebitAmount = totalTax,
+                CreditAmount = 0m,
+                BaseDebitAmount = totalTax,
+                BaseCreditAmount = 0m,
+                Description = $"ضريبة مشتريات سريعة - مستند {docNumber}",
+                LineOrder = jeLineOrder++,
+                CostCenterId = posConfig?.CostCenterId
+            });
         }
 
         var totalInvoiceAmount = totalCost + totalTax;
@@ -327,7 +353,8 @@ public class CreateQuickPurchaseCommandHandler : IRequestHandler<CreateQuickPurc
             BaseDebitAmount = 0m,
             BaseCreditAmount = totalInvoiceAmount,
             Description = $"مستحقات المشتريات السريعة للمورد {vendor.NameAr} - مستند {docNumber}",
-            LineOrder = jeLineOrder++
+            LineOrder = jeLineOrder++,
+            CostCenterId = posConfig?.CostCenterId
         });
 
         // Payment Entry: If payment method is cash/bank or we paid cash
@@ -344,7 +371,8 @@ public class CreateQuickPurchaseCommandHandler : IRequestHandler<CreateQuickPurc
                 BaseDebitAmount = amtPaid,
                 BaseCreditAmount = 0m,
                 Description = $"سداد للمورد - مشتريات سريعة - مستند {docNumber}",
-                LineOrder = jeLineOrder++
+                LineOrder = jeLineOrder++,
+                CostCenterId = posConfig?.CostCenterId
             });
 
             // Credit Cash/Safe or Bank Account
@@ -370,7 +398,8 @@ public class CreateQuickPurchaseCommandHandler : IRequestHandler<CreateQuickPurc
                 BaseDebitAmount = 0m,
                 BaseCreditAmount = amtPaid,
                 Description = $"سداد للمورد من المشتريات السريعة - مستند {docNumber}",
-                LineOrder = jeLineOrder++
+                LineOrder = jeLineOrder++,
+                CostCenterId = posConfig?.CostCenterId
             });
         }
 

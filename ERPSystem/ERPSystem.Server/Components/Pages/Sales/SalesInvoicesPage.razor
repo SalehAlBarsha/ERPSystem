@@ -95,47 +95,50 @@
                     <MudButton Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Cancel" Size="Size.Small" Color="Color.Error" OnClick="@(() => CancelInvoice(inv))">إلغاء</MudButton>
                 }
                 
-                @if (inv.JournalEntryId.HasValue || inv.CostJournalEntryId.HasValue || inv.PaymentJournalEntryId.HasValue || inv.PaymentVoucherId.HasValue)
-                {
-                    <MudMenu Label="طباعة" Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Print" EndIcon="@Icons.Material.Filled.KeyboardArrowDown" Size="Size.Small">
-                        @if (inv.JournalEntryId.HasValue)
-                        {
-                            <MudMenuItem OnClick="@(() => PrintJournalEntry(inv.JournalEntryId.Value))">
-                                <div class="d-flex align-center gap-2">
-                                    <MudIcon Icon="@Icons.Material.Filled.ReceiptLong" Size="Size.Small" Color="Color.Secondary" />
-                                    <MudText>قيد الاستحقاق (@inv.JournalEntryNumber)</MudText>
-                                </div>
-                            </MudMenuItem>
-                        }
-                        @if (inv.CostJournalEntryId.HasValue)
-                        {
-                            <MudMenuItem OnClick="@(() => PrintJournalEntry(inv.CostJournalEntryId.Value))">
-                                <div class="d-flex align-center gap-2">
-                                    <MudIcon Icon="@Icons.Material.Filled.Inventory" Size="Size.Small" Color="Color.Info" />
-                                    <MudText>قيد التكلفة (@inv.CostJournalEntryNumber)</MudText>
-                                </div>
-                            </MudMenuItem>
-                        }
-                        @if (inv.PaymentJournalEntryId.HasValue)
-                        {
-                            <MudMenuItem OnClick="@(() => PrintJournalEntry(inv.PaymentJournalEntryId.Value))">
-                                <div class="d-flex align-center gap-2">
-                                    <MudIcon Icon="@Icons.Material.Filled.AccountBalanceWallet" Size="Size.Small" Color="Color.Success" />
-                                    <MudText>قيد السداد (@inv.PaymentJournalEntryNumber)</MudText>
-                                </div>
-                            </MudMenuItem>
-                        }
-                        @if (inv.PaymentVoucherId.HasValue)
-                        {
-                            <MudMenuItem OnClick="@(() => PrintPaymentReceipt(inv.PaymentVoucherId.Value))">
-                                <div class="d-flex align-center gap-2">
-                                    <MudIcon Icon="@Icons.Material.Filled.Payments" Size="Size.Small" Color="Color.Warning" />
-                                    <MudText>سند القبض (@inv.PaymentVoucherNumber)</MudText>
-                                </div>
-                            </MudMenuItem>
-                        }
-                    </MudMenu>
-                }
+                <MudMenu Label="طباعة" Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Print" EndIcon="@Icons.Material.Filled.KeyboardArrowDown" Size="Size.Small">
+                    <MudMenuItem OnClick="@(() => PrintSalesInvoice(inv.Id))">
+                        <div class="d-flex align-center gap-2">
+                            <MudIcon Icon="@Icons.Material.Filled.Description" Size="Size.Small" Color="Color.Primary" />
+                            <MudText>فاتورة المبيعات</MudText>
+                        </div>
+                    </MudMenuItem>
+                    @if (inv.JournalEntryId.HasValue)
+                    {
+                        <MudMenuItem OnClick="@(() => PrintJournalEntry(inv.JournalEntryId.Value))">
+                            <div class="d-flex align-center gap-2">
+                                <MudIcon Icon="@Icons.Material.Filled.ReceiptLong" Size="Size.Small" Color="Color.Secondary" />
+                                <MudText>قيد الاستحقاق (@inv.JournalEntryNumber)</MudText>
+                            </div>
+                        </MudMenuItem>
+                    }
+                    @if (inv.CostJournalEntryId.HasValue)
+                    {
+                        <MudMenuItem OnClick="@(() => PrintJournalEntry(inv.CostJournalEntryId.Value))">
+                            <div class="d-flex align-center gap-2">
+                                <MudIcon Icon="@Icons.Material.Filled.Inventory" Size="Size.Small" Color="Color.Info" />
+                                <MudText>قيد التكلفة (@inv.CostJournalEntryNumber)</MudText>
+                            </div>
+                        </MudMenuItem>
+                    }
+                    @if (inv.PaymentJournalEntryId.HasValue)
+                    {
+                        <MudMenuItem OnClick="@(() => PrintJournalEntry(inv.PaymentJournalEntryId.Value))">
+                            <div class="d-flex align-center gap-2">
+                                <MudIcon Icon="@Icons.Material.Filled.AccountBalanceWallet" Size="Size.Small" Color="Color.Success" />
+                                <MudText>قيد السداد (@inv.PaymentJournalEntryNumber)</MudText>
+                            </div>
+                        </MudMenuItem>
+                    }
+                    @if (inv.PaymentVoucherId.HasValue)
+                    {
+                        <MudMenuItem OnClick="@(() => PrintPaymentReceipt(inv.PaymentVoucherId.Value))">
+                            <div class="d-flex align-center gap-2">
+                                <MudIcon Icon="@Icons.Material.Filled.Payments" Size="Size.Small" Color="Color.Warning" />
+                                <MudText>سند القبض (@inv.PaymentVoucherNumber)</MudText>
+                            </div>
+                        </MudMenuItem>
+                    }
+                </MudMenu>
             </div>
         </MudTd>
     </RowTemplate>
@@ -317,6 +320,11 @@
         SalesInvoiceStatus.Modified => "معدلة",
         _ => "غير معروف"
     };
+
+    private void PrintSalesInvoice(int id)
+    {
+        Navigation.NavigateTo($"/sales/invoices/{id}/print?returnUrl=/sales/invoices");
+    }
 
     private void PrintJournalEntry(int jeId)
     {
