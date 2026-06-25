@@ -160,16 +160,23 @@
             @if (type == "tb")
             {
                 <h1>ميزان المراجعة</h1>
+                <div class="sub">من تاريخ: @fromDate &nbsp;|&nbsp; إلى تاريخ: @toDate</div>
             }
             else if (type == "is")
             {
                 <h1>قائمة الدخل</h1>
+                <div class="sub">من تاريخ: @fromDate &nbsp;|&nbsp; إلى تاريخ: @toDate</div>
             }
             else if (type == "re")
             {
                 <h1>قائمة الإيرادات والمصروفات</h1>
+                <div class="sub">من تاريخ: @fromDate &nbsp;|&nbsp; إلى تاريخ: @toDate</div>
             }
-            <div class="sub">من تاريخ: @fromDate &nbsp;|&nbsp; إلى تاريخ: @toDate</div>
+            else if (type == "bs")
+            {
+                <h1>الميزانية العمومية</h1>
+                <div class="sub">كما في تاريخ: @toDate</div>
+            }
         </div>
         <div>
             <strong>نظام ERP المتكامل</strong>
@@ -307,6 +314,76 @@
             </div>
         </div>
     }
+
+    <!-- Render Balance Sheet -->
+    @if (type == "bs" && bsData != null)
+    {
+        @if (!bsData.IsBalanced)
+        {
+            <div style="background-color: #ffebee; color: #c62828; padding: 10px; margin-bottom: 15px; border: 1px solid #c62828; font-weight: bold; border-radius: 4px;">
+                الميزانية العمومية غير متوازنة! الفارق: @bsData.Difference.ToString("N2")
+            </div>
+        }
+
+        <div class="d-flex" style="display: flex; gap: 20px; direction: rtl;">
+            <!-- Assets Column -->
+            <div style="flex: 1;">
+                <div class="statement-section" style="background-color: #3f51b5; color: white;">الأصول</div>
+                @foreach (var item in bsData.Assets)
+                {
+                    <div class="statement-item @(item.IsSummary ? "font-weight-bold" : "")" style="padding-right: @((item.Level * 10) + "px"); background-color: @(item.IsSummary ? "#f5f5f5" : "transparent");">
+                        <span>@item.AccountCode - @item.AccountNameAr</span>
+                        <span class="num">@item.Balance.ToString("N2")</span>
+                    </div>
+                }
+                <div class="statement-total" style="background-color: #e0e0e0; border-top: 2px solid #333; border-bottom: 2px double #333;">
+                    <span>إجمالي الأصول</span>
+                    <span class="num">@bsData.TotalAssets.ToString("N2")</span>
+                </div>
+            </div>
+
+            <!-- Liabilities & Equity Column -->
+            <div style="flex: 1;">
+                <!-- Liabilities -->
+                <div class="statement-section" style="background-color: #f50057; color: white;">الالتزامات (الخصوم)</div>
+                @foreach (var item in bsData.Liabilities)
+                {
+                    <div class="statement-item @(item.IsSummary ? "font-weight-bold" : "")" style="padding-right: @((item.Level * 10) + "px"); background-color: @(item.IsSummary ? "#f5f5f5" : "transparent");">
+                        <span>@item.AccountCode - @item.AccountNameAr</span>
+                        <span class="num">@item.Balance.ToString("N2")</span>
+                    </div>
+                }
+                <div class="statement-total" style="background-color: #e0e0e0; border-bottom: 1px solid #999;">
+                    <span>إجمالي الالتزامات</span>
+                    <span class="num">@bsData.TotalLiabilities.ToString("N2")</span>
+                </div>
+
+                <!-- Equity -->
+                <div class="statement-section" style="background-color: #00b0ff; color: white; margin-top: 20px;">حقوق الملكية</div>
+                @foreach (var item in bsData.Equity)
+                {
+                    <div class="statement-item @(item.IsSummary ? "font-weight-bold" : "")" style="padding-right: @((item.Level * 10) + "px"); background-color: @(item.IsSummary ? "#f5f5f5" : "transparent");">
+                        <span>@item.AccountCode - @item.AccountNameAr</span>
+                        <span class="num">@item.Balance.ToString("N2")</span>
+                    </div>
+                }
+                <div class="statement-item italic" style="padding-right: 20px;">
+                    <span>صافي ربح / (خسارة) الفترة الحالية</span>
+                    <span class="num">@bsData.CurrentPeriodNetIncome.ToString("N2")</span>
+                </div>
+                <div class="statement-total" style="background-color: #e0e0e0; border-bottom: 1px solid #999;">
+                    <span>إجمالي حقوق الملكية</span>
+                    <span class="num">@bsData.TotalEquity.ToString("N2")</span>
+                </div>
+
+                <!-- Total Liabilities & Equity -->
+                <div class="statement-total font-weight-bold" style="background-color: @(bsData.IsBalanced ? "#e8f5e9" : "#ffebee"); border-top: 2px solid #333; border-bottom: 2px double #333; margin-top: 20px; font-size: 14px;">
+                    <span>إجمالي الالتزامات وحقوق الملكية</span>
+                    <span class="num">@bsData.TotalLiabilitiesAndEquity.ToString("N2")</span>
+                </div>
+            </div>
+        </div>
+    }
 </div>
 
 @code {
@@ -324,6 +401,7 @@
 
     private TrialBalanceResult? tbData;
     private IncomeStatementResult? isData;
+    private BalanceSheetResult? bsData;
     private RevenueExpenseResult? reData;
     private CostCenterDto? costCenter;
 
@@ -363,6 +441,12 @@
                 string url = $"api/financialreports/revenue-expense?fromDate={fromDate}&toDate={toDate}";
                 if (costCenterId.HasValue) url += $"&costCenterId={costCenterId}";
                 reData = await Http.GetFromJsonAsync<RevenueExpenseResult>(url);
+            }
+            else if (type == "bs")
+            {
+                string url = $"api/financialreports/balance-sheet?toDate={toDate}";
+                if (costCenterId.HasValue) url += $"&costCenterId={costCenterId}";
+                bsData = await Http.GetFromJsonAsync<BalanceSheetResult>(url);
             }
 
             StateHasChanged();

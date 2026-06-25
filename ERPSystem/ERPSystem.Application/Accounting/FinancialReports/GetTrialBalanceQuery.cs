@@ -75,9 +75,11 @@ public class GetTrialBalanceQueryHandler : IRequestHandler<GetTrialBalanceQuery,
             .Where(l => l.JournalEntry.Status == JournalEntryStatus.Posted
                      && l.JournalEntry.EntryDate < request.FromDate);
 
+        List<int>? costCenterIds = null;
         if (request.CostCenterId.HasValue)
         {
-            prevQuery = prevQuery.Where(l => l.CostCenterId == request.CostCenterId.Value);
+            costCenterIds = await GetCostCenterAndDescendants(request.CostCenterId.Value, cancellationToken);
+            prevQuery = prevQuery.Where(l => l.CostCenterId.HasValue && costCenterIds.Contains(l.CostCenterId.Value));
         }
 
         var prevBalances = await prevQuery
@@ -99,9 +101,9 @@ public class GetTrialBalanceQueryHandler : IRequestHandler<GetTrialBalanceQuery,
                      && l.JournalEntry.EntryDate >= request.FromDate
                      && l.JournalEntry.EntryDate <= request.ToDate);
 
-        if (request.CostCenterId.HasValue)
+        if (request.CostCenterId.HasValue && costCenterIds != null)
         {
-            periodQuery = periodQuery.Where(l => l.CostCenterId == request.CostCenterId.Value);
+            periodQuery = periodQuery.Where(l => l.CostCenterId.HasValue && costCenterIds.Contains(l.CostCenterId.Value));
         }
 
         var periodBalances = await periodQuery
@@ -237,6 +239,28 @@ public class GetTrialBalanceQueryHandler : IRequestHandler<GetTrialBalanceQuery,
             TotalClosingCredit = topLevelLines.Sum(l => l.ClosingCredit)
         };
 
+        return result;
+    }
+
+    private async Task<List<int>> GetCostCenterAndDescendants(int parentId, CancellationToken cancellationToken)
+    {
+        var allCostCenters = await _context.CostCenters.AsNoTracking().ToListAsync(cancellationToken);
+        var result = new List<int> { parentId };
+        
+        void AddChildren(int pId)
+        {
+            var children = allCostCenters.Where(c => c.ParentId == pId).Select(c => c.Id).ToList();
+            foreach (var childId in children)
+            {
+                if (!result.Contains(childId))
+                {
+                    result.Add(childId);
+                    AddChildren(childId);
+                }
+            }
+        }
+        
+        AddChildren(parentId);
         return result;
     }
 }

@@ -12,4 +12,6 @@ public class AccountingSettingsDto
 
     public string RevenueExpenseRevenueAccounts { get; set; } = string.Empty;
     public string RevenueExpenseExpenseAccounts { get; set; } = string.Empty;
+
+    public bool AllowEditPostedEntries { get; set; }
 }

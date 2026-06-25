@@ -15,4 +15,7 @@ public class AccountingSettings : AuditableEntity
     // Revenues & Expenses mapping (comma-separated account codes or IDs)
     public string RevenueExpenseRevenueAccounts { get; set; } = string.Empty;
     public string RevenueExpenseExpenseAccounts { get; set; } = string.Empty;
+
+    // Audit and Control Settings
+    public bool AllowEditPostedEntries { get; set; } = false;
 }

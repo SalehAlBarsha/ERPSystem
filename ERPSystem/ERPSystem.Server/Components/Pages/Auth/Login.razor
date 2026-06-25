@@ -8,73 +8,518 @@
 @inject ISnackbar Snackbar
 @inject AuthenticationStateProvider AuthStateProvider
 
-<MudGrid Spacing="0" Style="height: 100vh; overflow: hidden; margin: 0; background-color: #f8f9fc;">
-    <MudItem xs="0" md="6" lg="7" Class="d-none d-md-flex flex-column justify-center align-center pa-8" Style="background-color: #ffffff; border-left: 1px solid #e2e8f0;">
-        <div style="width: 100px; height: 100px; background: #4361ee; color: white; border-radius: 24px; display: flex; justify-content: center; align-items: center; margin-bottom: 32px; box-shadow: 0 10px 25px rgba(67, 97, 238, 0.4);">
-            <MudText Typo="Typo.h2" Style="font-weight: 800;">E</MudText>
-        </div>
-        <MudText Typo="Typo.h3" Class="fw-bold mb-4" Style="color: #1e293b;">نظام ERP المتكامل</MudText>
-        <MudText Typo="Typo.h6" Style="color: #64748b; max-width: 450px; text-align: center; font-weight: 300; line-height: 1.8;">
-            إدارة أعمالك ومواردك بكل سهولة وأمان من خلال منصة واحدة شاملة ومترابطة.
-        </MudText>
-    </MudItem>
+<PageTitle>تسجيل الدخول | نظام ERP المتكامل</PageTitle>
 
-    <MudItem xs="12" md="6" lg="5" Class="d-flex justify-center align-center" Style="padding: 2rem;">
-        <MudPaper Elevation="0" Class="pa-8" Style="width: 100%; max-width: 450px; border-radius: 16px; background-color: transparent;">
-            <div class="d-flex flex-column align-center justify-center mb-8">
-                <MudText Typo="Typo.h4" Class="fw-bold mb-2" Style="color: #1e293b;">تسجيل الدخول</MudText>
-                <MudText Typo="Typo.body1" Style="color: #64748b;">أدخل تفاصيل حسابك للوصول إلى النظام</MudText>
+<div class="login-wrapper">
+    <!-- الخلفيات المضيئة العائمة -->
+    <div class="glow-blob blob-1"></div>
+    <div class="glow-blob blob-2"></div>
+    <div class="glow-blob blob-3"></div>
+
+    <MudGrid Spacing="0" Class="login-grid">
+        <!-- القسم الأيسر: لوحة العرض التفاعلية (للمتصفحات المتوسطة والكبيرة) -->
+        <MudItem xs="0" md="6" lg="7" Class="d-none d-md-flex flex-column justify-center align-center left-panel pa-12">
+            <div class="brand-showcase">
+                <div class="logo-box mb-6">
+                    <MudText Typo="Typo.h1" Class="logo-text">E</MudText>
+                </div>
+                <MudText Typo="Typo.h3" Class="brand-title bold font-cairo mb-3">نظام ERP المتكامل</MudText>
+                <MudText Typo="Typo.h6" Class="brand-subtitle mb-8 font-cairo">
+                    إدارة ذكية ومستقبلية لأعمالك ومواردك في منصة واحدة آمنة ومترابطة.
+                </MudText>
             </div>
 
-            <EditForm Model="@loginModel" OnValidSubmit="HandleLogin">
-                <DataAnnotationsValidator />
-                
-                <MudTextField @bind-Value="loginModel.Username" 
-                              Label="اسم المستخدم" 
-                              Variant="Variant.Outlined" 
-                              For="@(() => loginModel.Username)"
-                              Class="mb-5"
-                              Margin="Margin.Dense"
-                              Adornment="Adornment.Start" 
-                              AdornmentIcon="@Icons.Material.Outlined.Person" 
-                              Style="background-color: #ffffff;" />
-                              
-                <MudTextField @bind-Value="loginModel.Password" 
-                              Label="كلمة المرور" 
-                              InputType="InputType.Password" 
-                              Variant="Variant.Outlined" 
-                              For="@(() => loginModel.Password)"
-                              Class="mb-6"
-                              Margin="Margin.Dense"
-                              Adornment="Adornment.Start" 
-                              AdornmentIcon="@Icons.Material.Outlined.Lock" 
-                              Style="background-color: #ffffff;" />
+            <!-- بطاقات المميزات التفاعلية -->
+            <div class="feature-cards-grid">
+                <div class="feature-glass-card border-blue">
+                    <div class="feature-icon bg-blue">
+                        <MudIcon Icon="@Icons.Material.Outlined.Home" />
+                    </div>
+                    <div class="feature-info">
+                        <span class="feature-name">لوحة تحكم ذكية</span>
+                        <span class="feature-desc">إحصائيات فورية ومؤشرات أداء متقدمة.</span>
+                    </div>
+                </div>
 
-                <MudButton ButtonType="ButtonType.Submit" 
-                           Variant="Variant.Filled" 
-                           Color="Color.Primary" 
-                           Size="Size.Large" 
-                           FullWidth="true" 
-                           Disabled="@isLoading"
-                           Style="border-radius: 8px; height: 50px; font-weight: bold; font-size: 16px; box-shadow: 0 4px 12px rgba(67, 97, 238, 0.3);">
-                    @if (isLoading)
-                    {
-                        <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true"/>
-                        <MudText Class="ms-2">جاري الدخول...</MudText>
-                    }
-                    else
-                    {
-                        <MudText>تسجيل الدخول</MudText>
-                    }
-                </MudButton>
-            </EditForm>
-        </MudPaper>
-    </MudItem>
-</MudGrid>
+                <div class="feature-glass-card border-orange">
+                    <div class="feature-icon bg-orange">
+                        <MudIcon Icon="@Icons.Material.Outlined.ShoppingCart" />
+                    </div>
+                    <div class="feature-info">
+                        <span class="feature-name">نقاط البيع والمبيعات</span>
+                        <span class="feature-desc">عمليات بيع سريعة مع دعم وضع عدم الاتصال.</span>
+                    </div>
+                </div>
+
+                <div class="feature-glass-card border-purple">
+                    <div class="feature-icon bg-purple">
+                        <MudIcon Icon="@Icons.Material.Outlined.Calculate" />
+                    </div>
+                    <div class="feature-info">
+                        <span class="feature-name">المحاسبة والمالية</span>
+                        <span class="feature-desc">قيود محاسبية تلقائية وتقارير ختامية ذكية.</span>
+                    </div>
+                </div>
+
+                <div class="feature-glass-card border-green">
+                    <div class="feature-icon bg-green">
+                        <MudIcon Icon="@Icons.Material.Outlined.People" />
+                    </div>
+                    <div class="feature-info">
+                        <span class="feature-name">الموارد البشرية والرواتب</span>
+                        <span class="feature-desc">متابعة الحضور والانصراف وإصدار مسيرات الرواتب.</span>
+                    </div>
+                </div>
+            </div>
+        </MudItem>
+
+        <!-- القسم الأيمن: كرت تسجيل الدخول -->
+        <MudItem xs="12" md="6" lg="5" Class="d-flex justify-center align-center right-panel">
+            <MudPaper Elevation="0" Class="login-card pa-8 pa-sm-12">
+                <div class="d-flex flex-column align-center mb-8">
+                    <div class="logo-box-mobile d-flex d-md-none mb-4">
+                        <MudText Typo="Typo.h3" Class="logo-text">E</MudText>
+                    </div>
+                    <MudText Typo="Typo.h4" Class="bold font-cairo mb-2 card-title">تسجيل الدخول</MudText>
+                    <MudText Typo="Typo.body2" Class="font-cairo card-subtitle">أدخل تفاصيل حسابك للوصول إلى النظام</MudText>
+                </div>
+
+                <EditForm Model="@loginModel" OnValidSubmit="HandleLogin">
+                    <DataAnnotationsValidator />
+                    
+                    <div class="input-group mb-5">
+                        <MudTextField @bind-Value="loginModel.Username" 
+                                      Label="اسم المستخدم" 
+                                      Variant="Variant.Outlined" 
+                                      For="@(() => loginModel.Username)"
+                                      Margin="Margin.Dense"
+                                      Adornment="Adornment.Start" 
+                                      AdornmentIcon="@Icons.Material.Outlined.Person"
+                                      Class="login-input" />
+                    </div>
+                                  
+                    <div class="input-group mb-6">
+                        <MudTextField @bind-Value="loginModel.Password" 
+                                      Label="كلمة المرور" 
+                                      InputType="@_passwordInput" 
+                                      Variant="Variant.Outlined" 
+                                      For="@(() => loginModel.Password)"
+                                      Margin="Margin.Dense"
+                                      Adornment="Adornment.Start" 
+                                      AdornmentIcon="@Icons.Material.Outlined.Lock"
+                                      AdornmentEndIcon="@_passwordIcon"
+                                      OnAdornmentClick="TogglePasswordVisibility"
+                                      AdornmentEndAriaLabel="إظهار كلمة المرور"
+                                      Class="login-input" />
+                    </div>
+
+                    <!-- تذكرني ونسيت كلمة المرور -->
+                    <div class="d-flex align-center justify-space-between mb-8 flex-wrap gap-2">
+                        <MudCheckBox T="bool" @bind-Value="_rememberMe" Color="Color.Primary" Label="تذكرني على هذا الجهاز" Dense="true" Class="remember-me-check font-cairo" />
+                        <MudLink href="/forgot-password" Class="forgot-password-link font-cairo text-sm">نسيت كلمة المرور؟</MudLink>
+                    </div>
+
+                    <!-- زر الدخول -->
+                    <MudButton ButtonType="ButtonType.Submit" 
+                               Variant="Variant.Filled" 
+                               Color="Color.Primary" 
+                               Size="Size.Large" 
+                               FullWidth="true" 
+                               Disabled="@isLoading"
+                               Class="login-submit-btn font-cairo bold">
+                        @if (isLoading)
+                        {
+                            <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true"/>
+                            <MudText Class="ms-2">جاري الدخول...</MudText>
+                        }
+                        else
+                        {
+                            <MudText>تسجيل الدخول</MudText>
+                        }
+                    </MudButton>
+                </EditForm>
+
+                <!-- الدخول السريع كمسؤول (Demo Login) -->
+                <div class="demo-login-box mt-8 pa-4 rounded-xl d-flex flex-column align-center">
+                    <MudText Typo="Typo.caption" Class="mb-3 font-cairo" Style="color: var(--erp-text-secondary); font-weight: 600;">الدخول السريع كمسؤول للنظام (للتجربة):</MudText>
+                    <MudButton StartIcon="@Icons.Material.Outlined.VpnKey" 
+                               Variant="Variant.Outlined" 
+                               Color="Color.Primary" 
+                               OnClick="FillDemoCredentials" 
+                               Class="demo-login-btn py-2 px-5 rounded-lg bold font-cairo">
+                        تعبئة بيانات المدير (Admin) تلقائياً
+                    </MudButton>
+                </div>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+</div>
+
+<style>
+    /* ========================================
+       تنسيقات صفحة تسجيل الدخول الفاخرة
+       ======================================== */
+    .login-wrapper {
+        position: relative;
+        width: 100vw;
+        height: 100vh;
+        overflow: hidden;
+        margin: 0;
+        padding: 0;
+        background-color: var(--erp-bg);
+        display: flex;
+    }
+
+    .login-grid {
+        width: 100%;
+        height: 100%;
+        z-index: 10;
+        position: relative;
+    }
+
+    /* القسم الأيسر المتدرج */
+    .left-panel {
+        background: linear-gradient(135deg, #0b0f19 0%, #1e1b4b 50%, #030712 100%);
+        position: relative;
+        overflow: hidden;
+        border-left: 1px solid var(--erp-border);
+    }
+
+    .brand-showcase {
+        z-index: 15;
+        text-align: center;
+        max-width: 500px;
+        animation: fadeInUp 0.8s ease-out;
+    }
+
+    .logo-box {
+        width: 80px;
+        height: 80px;
+        background: linear-gradient(135deg, #4361ee, #00b0ff);
+        border-radius: 20px;
+        display: inline-flex;
+        justify-content: center;
+        align-items: center;
+        box-shadow: 0 10px 30px rgba(67, 97, 238, 0.4);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .logo-text {
+        font-weight: 800 !important;
+        color: white !important;
+        font-family: 'Inter', sans-serif !important;
+    }
+
+    .brand-title {
+        color: #ffffff;
+        font-weight: 800 !important;
+        text-shadow: 0 2px 10px rgba(0,0,0,0.3);
+    }
+
+    .brand-subtitle {
+        color: rgba(255, 255, 255, 0.6) !important;
+        font-weight: 300 !important;
+        line-height: 1.8 !important;
+    }
+
+    /* شبكة بطاقات الميزات */
+    .feature-cards-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 20px;
+        width: 100%;
+        max-width: 580px;
+        z-index: 15;
+        animation: fadeInUp 1s ease-out;
+    }
+
+    .feature-glass-card {
+        background: rgba(255, 255, 255, 0.03);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border-radius: 16px;
+        padding: 16px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        transition: all 0.3s ease;
+        border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .feature-glass-card:hover {
+        transform: translateY(-5px);
+        background: rgba(255, 255, 255, 0.07);
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+    }
+
+    .feature-icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+    }
+
+    .bg-blue { background: rgba(59, 130, 246, 0.2); color: #3b82f6; }
+    .bg-orange { background: rgba(249, 115, 22, 0.2); color: #f97316; }
+    .bg-purple { background: rgba(139, 92, 246, 0.2); color: #8b5cf6; }
+    .bg-green { background: rgba(16, 185, 129, 0.2); color: #10b981; }
+
+    .border-blue:hover { border-color: rgba(59, 130, 246, 0.4); }
+    .border-orange:hover { border-color: rgba(249, 115, 22, 0.4); }
+    .border-purple:hover { border-color: rgba(139, 92, 246, 0.4); }
+    .border-green:hover { border-color: rgba(16, 185, 129, 0.4); }
+
+    .feature-info {
+        display: flex;
+        flex-direction: column;
+        text-align: right;
+    }
+
+    .feature-name {
+        color: #ffffff;
+        font-weight: 600;
+        font-size: 13px;
+        font-family: 'Cairo', sans-serif;
+    }
+
+    .feature-desc {
+        color: rgba(255, 255, 255, 0.4);
+        font-size: 10px;
+        margin-top: 2px;
+        font-family: 'Cairo', sans-serif;
+        line-height: 1.4;
+    }
+
+    /* الجانب الأيمن للتسجيل */
+    .right-panel {
+        background-color: var(--erp-bg);
+        position: relative;
+        z-index: 12;
+    }
+
+    .login-card {
+        width: 100%;
+        max-width: 480px;
+        border-radius: 24px !important;
+        background: var(--erp-surface) !important;
+        border: 1px solid var(--erp-border) !important;
+        box-shadow: var(--erp-shadow-lg) !important;
+        animation: fadeIn 0.8s ease-out;
+    }
+
+    .card-title {
+        color: var(--erp-text);
+        font-weight: 800 !important;
+    }
+
+    .card-subtitle {
+        color: var(--erp-text-secondary);
+    }
+
+    .logo-box-mobile {
+        width: 60px;
+        height: 60px;
+        background: linear-gradient(135deg, #4361ee, #00b0ff);
+        border-radius: 16px;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        box-shadow: 0 8px 20px rgba(67, 97, 238, 0.3);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    /* حقول الإدخال المحسنة */
+    .login-input .mud-input-outlined {
+        border-radius: 12px !important;
+        transition: all 0.2s ease-in-out !important;
+        background-color: var(--erp-surface) !important;
+    }
+
+    .login-input .mud-input-outlined:focus-within {
+        box-shadow: 0 0 0 3px rgba(67, 97, 238, 0.15) !important;
+    }
+
+    .forgot-password-link {
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--erp-primary) !important;
+        text-decoration: none !important;
+        transition: opacity 0.2s;
+    }
+
+    .forgot-password-link:hover {
+        opacity: 0.8;
+    }
+
+    .remember-me-check .mud-typography {
+        font-size: 13px !important;
+        color: var(--erp-text-secondary) !important;
+    }
+
+    /* زر الدخول */
+    .login-submit-btn {
+        background: linear-gradient(90deg, #4361ee 0%, #00b0ff 100%) !important;
+        color: white !important;
+        border-radius: 12px !important;
+        height: 52px !important;
+        font-size: 16px !important;
+        font-weight: 700 !important;
+        box-shadow: 0 8px 20px rgba(67, 97, 238, 0.3) !important;
+        transition: all 0.2s ease !important;
+    }
+
+    .login-submit-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 12px 28px rgba(67, 97, 238, 0.45) !important;
+    }
+
+    .login-submit-btn:disabled {
+        background: var(--erp-border) !important;
+        color: var(--erp-text-secondary) !important;
+        box-shadow: none !important;
+    }
+
+    /* الدخول السريع التجريبي */
+    .demo-login-box {
+        background: rgba(67, 97, 238, 0.04);
+        border: 1px dashed rgba(67, 97, 238, 0.25);
+        width: 100%;
+        transition: all 0.2s ease;
+    }
+
+    [data-theme="dark"] .demo-login-box {
+        background: rgba(0, 176, 255, 0.04);
+        border-color: rgba(0, 176, 255, 0.25);
+    }
+
+    .demo-login-box:hover {
+        background: rgba(67, 97, 238, 0.07);
+        border-color: rgba(67, 97, 238, 0.4);
+    }
+
+    .demo-login-btn {
+        border-radius: 10px !important;
+        text-transform: none !important;
+        font-size: 13px !important;
+        font-weight: 600 !important;
+        border-width: 1.5px !important;
+        border-color: var(--erp-primary) !important;
+        color: var(--erp-primary) !important;
+    }
+
+    .demo-login-btn:hover {
+        background: var(--erp-primary) !important;
+        color: white !important;
+    }
+
+    /* الكرات المضيئة في الخلفية */
+    .glow-blob {
+        position: absolute;
+        border-radius: 50%;
+        filter: blur(90px);
+        -webkit-filter: blur(90px);
+        opacity: 0.12;
+        pointer-events: none;
+        z-index: 5;
+    }
+
+    .blob-1 {
+        width: 300px;
+        height: 300px;
+        background-color: #4361ee;
+        top: -50px;
+        right: -50px;
+        animation: floatBlob 12s infinite alternate;
+    }
+
+    .blob-2 {
+        width: 400px;
+        height: 400px;
+        background-color: #9333ea;
+        bottom: -100px;
+        left: -100px;
+        animation: floatBlob 15s infinite alternate-reverse;
+    }
+
+    .blob-3 {
+        width: 250px;
+        height: 250px;
+        background-color: #00b0ff;
+        top: 40%;
+        left: 30%;
+        animation: floatBlob 10s infinite alternate;
+    }
+
+    /* تأثيرات الحركة */
+    @@keyframes floatBlob {
+        0% { transform: translateY(0) scale(1); }
+        100% { transform: translateY(-40px) scale(1.15); }
+    }
+
+    @@keyframes fadeInUp {
+        from {
+            opacity: 0;
+            transform: translateY(20px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    @@keyframes fadeIn {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
+
+    /* للهواتف والشاشات الصغيرة */
+    @@media (max-width: 768px) {
+        .login-card {
+            max-width: 90%;
+            padding: 32px 24px !important;
+        }
+        .glow-blob {
+            opacity: 0.2; /* زيادة خفيفة لظهورها على الموبايل */
+        }
+    }
+</style>
 
 @code {
     private LoginCommand loginModel = new();
     private bool isLoading;
+    private bool _rememberMe = true;
+
+    // إظهار وإخفاء كلمة المرور
+    private bool _passwordVisibility;
+    private InputType _passwordInput = InputType.Password;
+    private string _passwordIcon = Icons.Material.Filled.VisibilityOff;
+
+    private void TogglePasswordVisibility()
+    {
+        if (_passwordVisibility)
+        {
+            _passwordVisibility = false;
+            _passwordIcon = Icons.Material.Filled.VisibilityOff;
+            _passwordInput = InputType.Password;
+        }
+        else
+        {
+            _passwordVisibility = true;
+            _passwordIcon = Icons.Material.Filled.Visibility;
+            _passwordInput = InputType.Text;
+        }
+    }
+
+    // تعبئة البيانات التجريبية
+    private void FillDemoCredentials()
+    {
+        loginModel.Username = "admin";
+        loginModel.Password = "Admin@123";
+        Snackbar.Add("تم تعبئة بيانات المدير التجريبي بنجاح ✅", Severity.Info);
+    }
 
     private async Task HandleLogin()
     {
@@ -85,6 +530,7 @@
             if (result != null)
             {
                 ((CustomAuthStateProvider)AuthStateProvider).NotifyUserAuthentication(result.Token);
+                Snackbar.Add("تم تسجيل الدخول بنجاح! مرحباً بك.", Severity.Success);
                 NavigationManager.NavigateTo("/");
             }
             else

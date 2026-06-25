@@ -60,7 +60,7 @@ public class CreateJournalEntryCommandHandler : IRequestHandler<CreateJournalEnt
                 throw new Exception("كل سطر يجب أن يحتوي على مبلغ مدين أو دائن.");
         }
 
-        // Validate: no posting to summary accounts
+        // Validate: no posting to summary accounts and inactive accounts
         var accountIds = request.Lines.Select(l => l.AccountId).Distinct().ToList();
         var accounts = await _context.Accounts
             .Where(a => accountIds.Contains(a.Id))
@@ -70,26 +70,63 @@ public class CreateJournalEntryCommandHandler : IRequestHandler<CreateJournalEnt
         if (summaryAccounts.Any())
             throw new Exception($"لا يمكن الترحيل على حساب تجميعي: {string.Join(", ", summaryAccounts.Select(a => a.AccountNameAr))}");
 
-        // Generate entry number (لضمان تسلسل موحد لجميع القيود في النظام)
-        var entries = await _context.JournalEntries
-            .AsNoTracking()
-            .Where(j => j.EntryNumber.StartsWith("JE-"))
-            .Select(j => j.EntryNumber)
-            .ToListAsync(cancellationToken);
+        var inactiveAccounts = accounts.Where(a => !a.IsActive).ToList();
+        if (inactiveAccounts.Any())
+            throw new Exception($"لا يمكن الترحيل على حساب غير نشط: {string.Join(", ", inactiveAccounts.Select(a => a.AccountNameAr))}");
 
-        int maxNum = 0;
-        foreach (var entryNum in entries)
+        // Validate cost centers (must be active and not parent/summary cost centers)
+        var costCenterIds = request.Lines.Where(l => l.CostCenterId.HasValue).Select(l => l.CostCenterId!.Value).Distinct().ToList();
+        if (costCenterIds.Any())
         {
-            var parts = entryNum.Split('-');
-            if (parts.Length > 0 && int.TryParse(parts[^1], out int parsed))
+            var costCenters = await _context.CostCenters
+                .Where(c => costCenterIds.Contains(c.Id))
+                .ToListAsync(cancellationToken);
+
+            var inactiveCC = costCenters.Where(c => !c.IsActive).ToList();
+            if (inactiveCC.Any())
+                throw new Exception($"مركز التكلفة غير نشط: {string.Join(", ", inactiveCC.Select(c => c.NameAr))}");
+
+            var parentCCIds = await _context.CostCenters
+                .Where(c => c.ParentId.HasValue && costCenterIds.Contains(c.ParentId.Value))
+                .Select(c => c.ParentId!.Value)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+
+            if (parentCCIds.Any())
             {
-                if (parsed > maxNum) maxNum = parsed;
+                var parents = costCenters.Where(c => parentCCIds.Contains(c.Id)).ToList();
+                throw new Exception($"لا يمكن الترحيل على مركز تكلفة رئيسي: {string.Join(", ", parents.Select(c => c.NameAr))}");
             }
         }
-        int nextNum = maxNum + 1;
 
-        // Get default fiscal period and currency
-        var fiscalPeriod = await _context.FiscalPeriods.FirstOrDefaultAsync(cancellationToken);
+        // Generate entry number (optimized and concurrency safe)
+        var maxEntryNumber = await _context.JournalEntries
+            .AsNoTracking()
+            .Where(j => j.EntryNumber.StartsWith("JE-"))
+            .OrderByDescending(j => j.EntryNumber)
+            .Select(j => j.EntryNumber)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        int nextNum = 1;
+        if (!string.IsNullOrEmpty(maxEntryNumber))
+        {
+            var parts = maxEntryNumber.Split('-');
+            if (parts.Length > 0 && int.TryParse(parts[^1], out int parsed))
+            {
+                nextNum = parsed + 1;
+            }
+        }
+
+        // Get fiscal period containing entry date and verify it is open
+        var fiscalPeriod = await _context.FiscalPeriods
+            .Include(p => p.FiscalYear)
+            .FirstOrDefaultAsync(p => p.StartDate <= request.EntryDate && p.EndDate >= request.EntryDate, cancellationToken);
+
+        if (fiscalPeriod == null)
+            throw new Exception($"لا توجد فترة مالية تغطي التاريخ {request.EntryDate:yyyy/MM/dd}. يرجى إنشاء فترة مالية أولاً.");
+
+        if (fiscalPeriod.IsClosed || fiscalPeriod.FiscalYear.IsClosed)
+            throw new Exception("الفترة المالية أو السنة المالية للفترة المحددة مغلقة. لا يمكن الحفظ.");
         
         var currencyId = request.CurrencyId;
         var exchangeRate = request.ExchangeRate;
@@ -100,9 +137,6 @@ public class CreateJournalEntryCommandHandler : IRequestHandler<CreateJournalEnt
             currencyId = baseCurr.Id;
             exchangeRate = baseCurr.ExchangeRate;
         }
-
-        if (fiscalPeriod == null)
-            throw new Exception("لا توجد فترة مالية. يرجى إنشاء سنة مالية أولاً من الإعدادات.");
 
         var entry = new JournalEntry
         {

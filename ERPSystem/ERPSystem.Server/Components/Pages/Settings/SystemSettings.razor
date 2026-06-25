@@ -210,6 +210,48 @@
                     </MudItem>
                 </MudGrid>
             </MudTabPanel>
+            <MudTabPanel Text="الشريط السفلي" PanelClass="pa-6">
+                <MudText Typo="Typo.subtitle1" Color="Color.Primary" Class="mb-3">تخصيص وترتيب أيقونات الشريط السفلي</MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary mb-6">يمكنك إعادة ترتيب التطبيقات بالضغط على الأسهم، أو حذف البرامج التي لا ترغب في ظهورها في الشريط، أو إضافة برامج أخرى من القائمة المتاحة.</MudText>
+
+                <div class="dock-order-list mb-6" style="max-width: 600px; border: 1px solid var(--mud-palette-divider); border-radius: 8px; overflow: hidden; background: var(--mud-palette-background-grey);">
+                    @if (settingsModel.DockAppsList == null || !settingsModel.DockAppsList.Any())
+                    {
+                        <div class="pa-4 text-center mud-text-secondary">لا توجد تطبيقات مضافة للشريط السفلي حالياً.</div>
+                    }
+                    else
+                    {
+                        @for (int i = 0; i < settingsModel.DockAppsList.Count; i++)
+                        {
+                            var index = i;
+                            var appKey = settingsModel.DockAppsList[i];
+                            var appName = GetAppName(appKey);
+                            <div class="d-flex align-center justify-space-between pa-3" style="border-bottom: 1px solid var(--mud-palette-divider);">
+                                <div class="d-flex align-center">
+                                    <MudChip T="string" Color="Color.Primary" Variant="Variant.Filled" Size="Size.Small" Class="me-3">@(index + 1)</MudChip>
+                                    <MudText Typo="Typo.body1" Class="fw-semibold">@appName</MudText>
+                                </div>
+                                <div class="d-flex align-center gap-1">
+                                    <MudIconButton Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Small" OnClick="() => MoveAppUp(index)" Disabled="@(index == 0)" />
+                                    <MudIconButton Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Small" OnClick="() => MoveAppDown(index)" Disabled="@(index == settingsModel.DockAppsList.Count - 1)" />
+                                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="() => RemoveAppFromDock(index)" />
+                                </div>
+                            </div>
+                        }
+                    }
+                </div>
+
+                <div class="d-flex align-center gap-3 mt-4" style="max-width: 500px;">
+                    <MudSelect T="string" Label="اختر تطبيقاً لإضافته" @bind-Value="_selectedAppToAdd" Variant="Variant.Outlined" Dense="true" AnchorOrigin="Origin.BottomCenter">
+                        <MudSelectItem Value="@("")">-- اختر تطبيقاً --</MudSelectItem>
+                        @foreach (var app in GetAvailableAppsToHub())
+                        {
+                            <MudSelectItem Value="@app.Key">@app.Value</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudButton Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Add" Color="Color.Primary" OnClick="AddAppToDock" Disabled="@string.IsNullOrEmpty(_selectedAppToAdd)">إضافة للشريط</MudButton>
+                </div>
+            </MudTabPanel>
         </MudTabs>
 
         <div class="mt-4 d-flex justify-end">
@@ -263,6 +305,9 @@
         public string PurchaseReturnAccountId { get; set; } = string.Empty;
         public string SalesReturnAccountId { get; set; } = string.Empty;
         public string OpeningBalanceEquityAccountId { get; set; } = string.Empty;
+        
+        // Dock Apps List
+        public List<string> DockAppsList { get; set; } = new();
     }
 
     protected override async Task OnInitializedAsync()
@@ -324,6 +369,10 @@
                 settingsModel.PurchaseReturnAccountId = dict.GetValueOrDefault("PurchaseReturnAccountId", "");
                 settingsModel.SalesReturnAccountId = dict.GetValueOrDefault("SalesReturnAccountId", "");
                 settingsModel.OpeningBalanceEquityAccountId = dict.GetValueOrDefault("OpeningBalanceEquityAccountId", "");
+
+                // Dock Apps List
+                var dockOrderStr = dict.GetValueOrDefault("Dock_Apps_Order", "Sales,Accounting,Finance,Inventory,Procurement,Reports,Employees,Attendance,Payroll,Settings");
+                settingsModel.DockAppsList = dockOrderStr.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList();
             }
         }
         catch (Exception)
@@ -378,7 +427,10 @@
                 { "GoodsInTransitAccountId", settingsModel.GoodsInTransitAccountId ?? string.Empty },
                 { "PurchaseReturnAccountId", settingsModel.PurchaseReturnAccountId ?? string.Empty },
                 { "SalesReturnAccountId", settingsModel.SalesReturnAccountId ?? string.Empty },
-                { "OpeningBalanceEquityAccountId", settingsModel.OpeningBalanceEquityAccountId ?? string.Empty }
+                { "OpeningBalanceEquityAccountId", settingsModel.OpeningBalanceEquityAccountId ?? string.Empty },
+                
+                // Dock Apps List
+                { "Dock_Apps_Order", string.Join(",", settingsModel.DockAppsList) }
             };
             
             var command = new UpdateSystemSettingsCommand { Settings = dict };
@@ -400,6 +452,87 @@
         finally
         {
             isSaving = false;
+        }
+    }
+
+    private string _selectedAppToAdd = "";
+
+    private string GetAppName(string key) => key switch
+    {
+        "Sales" => "المبيعات (POS)",
+        "Accounting" => "المحاسبة",
+        "Finance" => "المالية",
+        "Inventory" => "المخزون",
+        "Procurement" => "المشتريات",
+        "Reports" => "التقارير",
+        "Employees" => "الموظفين",
+        "Attendance" => "الحضور والانصراف",
+        "Payroll" => "المرتبات",
+        "Settings" => "الإعدادات",
+        _ => key
+    };
+
+    private Dictionary<string, string> GetAvailableAppsToHub()
+    {
+        var all = new Dictionary<string, string>
+        {
+            { "Sales", "المبيعات (POS)" },
+            { "Accounting", "المحاسبة" },
+            { "Finance", "المالية" },
+            { "Inventory", "المخزون" },
+            { "Procurement", "المشتريات" },
+            { "Reports", "التقارير" },
+            { "Employees", "الموظفين" },
+            { "Attendance", "الحضور والانصراف" },
+            { "Payroll", "المرتبات" },
+            { "Settings", "الإعدادات" }
+        };
+        
+        if (settingsModel.DockAppsList != null)
+        {
+            foreach (var key in settingsModel.DockAppsList)
+            {
+                all.Remove(key);
+            }
+        }
+        return all;
+    }
+
+    private void MoveAppUp(int index)
+    {
+        if (index > 0 && index < settingsModel.DockAppsList.Count)
+        {
+            var temp = settingsModel.DockAppsList[index];
+            settingsModel.DockAppsList[index] = settingsModel.DockAppsList[index - 1];
+            settingsModel.DockAppsList[index - 1] = temp;
+        }
+    }
+
+    private void MoveAppDown(int index)
+    {
+        if (index >= 0 && index < settingsModel.DockAppsList.Count - 1)
+        {
+            var temp = settingsModel.DockAppsList[index];
+            settingsModel.DockAppsList[index] = settingsModel.DockAppsList[index + 1];
+            settingsModel.DockAppsList[index + 1] = temp;
+        }
+    }
+
+    private void RemoveAppFromDock(int index)
+    {
+        if (index >= 0 && index < settingsModel.DockAppsList.Count)
+        {
+            settingsModel.DockAppsList.RemoveAt(index);
+            _selectedAppToAdd = "";
+        }
+    }
+
+    private void AddAppToDock()
+    {
+        if (!string.IsNullOrEmpty(_selectedAppToAdd) && !settingsModel.DockAppsList.Contains(_selectedAppToAdd))
+        {
+            settingsModel.DockAppsList.Add(_selectedAppToAdd);
+            _selectedAppToAdd = "";
         }
     }
 }

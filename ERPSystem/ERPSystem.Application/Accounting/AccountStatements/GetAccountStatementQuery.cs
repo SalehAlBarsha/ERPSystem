@@ -15,6 +15,7 @@ public class GetAccountStatementQuery : IRequest<AccountStatementResult>
     public int AccountId { get; set; }
     public DateTime FromDate { get; set; }
     public DateTime ToDate { get; set; }
+    public string? CurrentUserId { get; set; }
 }
 
 public class AccountStatementResult
@@ -57,6 +58,14 @@ public class GetAccountStatementQueryHandler : IRequestHandler<GetAccountStateme
         var account = await _context.Accounts.FindAsync(new object[] { request.AccountId }, cancellationToken);
         if (account == null) throw new Exception("الحساب غير موجود.");
 
+        // RLS Authorization check
+        if (!string.IsNullOrEmpty(request.CurrentUserId))
+        {
+            var hasAccess = await _context.UserAccounts.AnyAsync(ua => ua.AccountId == request.AccountId && ua.UserId == request.CurrentUserId, cancellationToken);
+            if (!hasAccess)
+                throw new Exception("غير مصرح لك بالوصول لكشف حساب هذا الحساب.");
+        }
+
         // Determine balance sign based on account nature
         // Debit nature: balance = Debit - Credit (positive = debit balance)
         // Credit nature: balance = Credit - Debit (positive = credit balance)
@@ -72,8 +81,9 @@ public class GetAccountStatementQueryHandler : IRequestHandler<GetAccountStateme
 
         var openingDebit = openingLines.Sum(l => l.DebitAmount);
         var openingCredit = openingLines.Sum(l => l.CreditAmount);
-        // Include account's OpeningBalance + movements before period
-        decimal openingBalance = account.OpeningBalance + (openingDebit - openingCredit);
+        // Include account's OpeningBalance + movements before period (accounting for account nature)
+        decimal openingBalance = (account.AccountNature == AccountNature.Debit ? account.OpeningBalance : -account.OpeningBalance) 
+                                 + (openingDebit - openingCredit);
 
         // Get period entries
         var periodLines = await _context.JournalEntryLines

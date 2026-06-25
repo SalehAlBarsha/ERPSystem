@@ -30,8 +30,24 @@ public class UpdateJournalEntryCommandHandler : IRequestHandler<UpdateJournalEnt
             .FirstOrDefaultAsync(j => j.Id == request.Id, cancellationToken);
 
         if (entry == null) throw new Exception("القيد غير موجود.");
-        if (entry.Status == JournalEntryStatus.Posted) throw new Exception("لا يمكن تعديل قيد مرحّل. يرجى استرجاعه أولاً.");
         if (entry.Status == JournalEntryStatus.Voided) throw new Exception("لا يمكن تعديل قيد ملغي.");
+
+        var settings = await _context.AccountingSettings.FirstOrDefaultAsync(cancellationToken);
+        bool allowEdit = settings?.AllowEditPostedEntries ?? false;
+
+        if (entry.Status == JournalEntryStatus.Posted && !allowEdit)
+            throw new Exception("لا يمكن تعديل قيد مرحّل. يرجى إلغاء الترحيل أولاً أو تفعيل خيار تعديل القيود المرحلة من الإعدادات.");
+
+        // Get fiscal period containing entry date and verify it is open
+        var fiscalPeriod = await _context.FiscalPeriods
+            .Include(p => p.FiscalYear)
+            .FirstOrDefaultAsync(p => p.StartDate <= request.EntryDate && p.EndDate >= request.EntryDate, cancellationToken);
+
+        if (fiscalPeriod == null)
+            throw new Exception($"لا توجد فترة مالية تغطي التاريخ {request.EntryDate:yyyy/MM/dd}. يرجى إنشاء فترة مالية أولاً.");
+
+        if (fiscalPeriod.IsClosed || fiscalPeriod.FiscalYear.IsClosed)
+            throw new Exception("الفترة المالية أو السنة المالية للفترة المحددة مغلقة. لا يمكن حفظ التعديل.");
 
         // Validate
         if (request.Lines.Count < 2) throw new Exception("القيد يجب أن يحتوي على سطرين على الأقل.");
@@ -64,6 +80,7 @@ public class UpdateJournalEntryCommandHandler : IRequestHandler<UpdateJournalEnt
         entry.Reference = request.Reference;
         entry.CurrencyId = currencyId;
         entry.ExchangeRate = exchangeRate;
+        entry.FiscalPeriodId = fiscalPeriod.Id;
         entry.UpdatedAt = DateTime.UtcNow;
 
         // Remove old lines and add new ones
@@ -116,6 +133,20 @@ public class DeleteJournalEntryCommandHandler : IRequestHandler<DeleteJournalEnt
         {
             throw new Exception("لا يمكن حذف هذا القيد لارتباطه بحركة سند (قبض/صرف). يرجى حذف السند الأساسي أولاً.");
         }
+
+        var settings = await _context.AccountingSettings.FirstOrDefaultAsync(cancellationToken);
+        bool allowEdit = settings?.AllowEditPostedEntries ?? false;
+
+        if (entry.Status == JournalEntryStatus.Posted && !allowEdit)
+            throw new Exception("لا يمكن حذف قيد مرحّل. يرجى إلغاء الترحيل أولاً أو تفعيل خيار تعديل القيود المرحلة من الإعدادات.");
+
+        // Check if period is closed
+        var fiscalPeriod = await _context.FiscalPeriods
+            .Include(p => p.FiscalYear)
+            .FirstOrDefaultAsync(p => p.Id == entry.FiscalPeriodId, cancellationToken);
+
+        if (fiscalPeriod != null && (fiscalPeriod.IsClosed || fiscalPeriod.FiscalYear.IsClosed))
+            throw new Exception("لا يمكن حذف قيد في فترة مالية أو سنة مالية مغلقة.");
 
         _context.JournalEntryLines.RemoveRange(entry.Lines);
         _context.JournalEntries.Remove(entry);

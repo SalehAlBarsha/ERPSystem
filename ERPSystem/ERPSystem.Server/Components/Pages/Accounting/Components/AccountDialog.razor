@@ -62,6 +62,7 @@
 
     [Parameter] public List<AccountDto> ExistingAccounts { get; set; } = new();
     [Parameter] public AccountDto? EditAccount { get; set; }
+    [Parameter] public int? PreselectedParentId { get; set; }
 
     private bool IsEditMode => EditAccount != null;
 
@@ -80,7 +81,7 @@
     private decimal openingBalance;
     private bool isSummary;
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         if (IsEditMode)
         {
@@ -96,6 +97,13 @@
             {
                 selectedParentAccount = ExistingAccounts.FirstOrDefault(a => a.Id == selectedParentId.Value);
             }
+        }
+        else if (PreselectedParentId.HasValue)
+        {
+            // Quick add-child: auto-select parent
+            var parent = ExistingAccounts.FirstOrDefault(a => a.Id == PreselectedParentId.Value);
+            if (parent != null)
+                await OnParentAccountChanged(parent);
         }
     }
 

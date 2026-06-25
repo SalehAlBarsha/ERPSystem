@@ -104,8 +104,18 @@
                 </MudAlert>
             }
 
+            <div class="d-flex align-center gap-4 mb-3">
+                <MudTextField @bind-Value="_searchText" Placeholder="بحث بكود التصنيف، الاسم العربي، أو الاسم الإنجليزي..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Class="flex-grow-1" Immediate="true" />
+                <MudSelect T="string" @bind-Value="_statusFilter" Label="حالة السطر" Variant="Variant.Outlined" Margin="Margin.Dense" Style="width: 180px;">
+                    <MudSelectItem Value="@("All")">الكل</MudSelectItem>
+                    <MudSelectItem Value="@("Valid")">صحيح فقط</MudSelectItem>
+                    <MudSelectItem Value="@("Invalid")">أخطاء فقط</MudSelectItem>
+                    <MudSelectItem Value="@("Update")">تحديث تصنيفات موجودة</MudSelectItem>
+                </MudSelect>
+            </div>
+
             <div style="max-height: 450px; overflow-y: auto;">
-                <MudTable Items="_parsedCategories" Hover="true" Dense="true" Bordered="true" Striped="false" Elevation="0" RowStyleFunc="GetRowStyle" RowsPerPage="100">
+                <MudTable Items="FilteredCategories" Hover="true" Dense="true" Bordered="true" Striped="false" Elevation="0" RowStyleFunc="GetRowStyle" RowsPerPage="100">
                     <HeaderContent>
                         <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">الحالة</MudTh>
                         <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">كود التصنيف</MudTh>
@@ -114,6 +124,7 @@
                         <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">كود الأب</MudTh>
                         <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">نشط؟</MudTh>
                         <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover);">تفاصيل الخطأ</MudTh>
+                        <MudTh Style="font-weight: bold; background-color: var(--mud-palette-table-hover); width: 50px;"></MudTh>
                     </HeaderContent>
                     <RowTemplate Context="cat">
                         <MudTd>
@@ -188,6 +199,9 @@
                                 <span style="color: var(--mud-palette-success);">لا يوجد أخطاء</span>
                             }
                         </MudTd>
+                        <MudTd>
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => _parsedCategories.Remove(cat))" Disabled="_isImporting" />
+                        </MudTd>
                     </RowTemplate>
                     <PagerContent>
                         <MudTablePager PageSizeOptions="new int[] { 50, 100, 200, 500 }" RowsPerPageString="عدد الصفوف:" />
@@ -218,6 +232,18 @@
     private bool _isUploading = false;
     private bool _isImporting = false;
     private List<ParsedItemCategoryDto>? _parsedCategories;
+    private string _searchText = "";
+    private string _statusFilter = "All";
+
+    private IEnumerable<ParsedItemCategoryDto> FilteredCategories => _parsedCategories?
+        .Where(c => string.IsNullOrEmpty(_searchText) || 
+                    (c.Code != null && c.Code.Contains(_searchText, StringComparison.OrdinalIgnoreCase)) ||
+                    (c.NameAr != null && c.NameAr.Contains(_searchText, StringComparison.OrdinalIgnoreCase)) ||
+                    (c.NameEn != null && c.NameEn.Contains(_searchText, StringComparison.OrdinalIgnoreCase)))
+        .Where(c => _statusFilter == "All" ||
+                    (_statusFilter == "Valid" && c.IsValid) ||
+                    (_statusFilter == "Invalid" && !c.IsValid) ||
+                    (_statusFilter == "Update" && c.IsUpdate)) ?? Array.Empty<ParsedItemCategoryDto>();
 
     private int _processedCount;
     private int _totalCount;

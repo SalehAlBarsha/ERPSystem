@@ -71,7 +71,8 @@ public class GetRevenueExpenseQueryHandler : IRequestHandler<GetRevenueExpenseQu
 
         if (request.CostCenterId.HasValue)
         {
-            entryQuery = entryQuery.Where(l => l.CostCenterId == request.CostCenterId.Value);
+            var costCenterIds = await GetCostCenterAndDescendants(request.CostCenterId.Value, cancellationToken);
+            entryQuery = entryQuery.Where(l => l.CostCenterId.HasValue && costCenterIds.Contains(l.CostCenterId.Value));
         }
 
         var periodBalances = await entryQuery
@@ -188,5 +189,27 @@ public class GetRevenueExpenseQueryHandler : IRequestHandler<GetRevenueExpenseQu
         }
 
         return resultList;
+    }
+
+    private async Task<List<int>> GetCostCenterAndDescendants(int parentId, CancellationToken cancellationToken)
+    {
+        var allCostCenters = await _context.CostCenters.AsNoTracking().ToListAsync(cancellationToken);
+        var result = new List<int> { parentId };
+        
+        void AddChildren(int pId)
+        {
+            var children = allCostCenters.Where(c => c.ParentId == pId).Select(c => c.Id).ToList();
+            foreach (var childId in children)
+            {
+                if (!result.Contains(childId))
+                {
+                    result.Add(childId);
+                    AddChildren(childId);
+                }
+            }
+        }
+        
+        AddChildren(parentId);
+        return result;
     }
 }

@@ -18,6 +18,7 @@ public class UpdateAccountingSettingsCommand : IRequest<bool>
 
     public string RevenueExpenseRevenueAccounts { get; set; } = string.Empty;
     public string RevenueExpenseExpenseAccounts { get; set; } = string.Empty;
+    public bool AllowEditPostedEntries { get; set; }
 }
 
 public class UpdateAccountingSettingsCommandHandler : IRequestHandler<UpdateAccountingSettingsCommand, bool>
@@ -46,6 +47,7 @@ public class UpdateAccountingSettingsCommandHandler : IRequestHandler<UpdateAcco
         settings.IncomeStatementOtherExpensesAccounts = request.IncomeStatementOtherExpensesAccounts;
         settings.RevenueExpenseRevenueAccounts = request.RevenueExpenseRevenueAccounts;
         settings.RevenueExpenseExpenseAccounts = request.RevenueExpenseExpenseAccounts;
+        settings.AllowEditPostedEntries = request.AllowEditPostedEntries;
         settings.UpdatedAt = DateTime.UtcNow;
 
         await _context.SaveChangesAsync(cancellationToken);

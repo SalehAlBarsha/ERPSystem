@@ -132,10 +132,20 @@ public class AccountStatementController : ControllerBase
     {
         try
         {
-            var result = await _mediator.Send(new GetAccountStatementQuery
+            var query = new GetAccountStatementQuery
             {
-                AccountId = accountId, FromDate = fromDate, ToDate = toDate
-            });
+                AccountId = accountId,
+                FromDate = fromDate,
+                ToDate = toDate
+            };
+
+            bool isAdmin = User.IsInRole("Admin") || User.IsInRole("System Admin") || User.IsInRole("مدير النظام");
+            if (!isAdmin)
+            {
+                query.CurrentUserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            }
+
+            var result = await _mediator.Send(query);
             return Ok(result);
         }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }

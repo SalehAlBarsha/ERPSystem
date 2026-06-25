@@ -9,6 +9,9 @@
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
+@inject AuthenticationStateProvider AuthStateProvider
+@inject IAuthorizationService AuthService
+@inject IJSRuntime JS
 
 <MudText Typo="Typo.h4" Class="mb-4">دليل الحسابات</MudText>
 
@@ -18,14 +21,75 @@
 }
 else
 {
+    @* ── Statistics Cards ─────────────────────────────────────── *@
+    <div class="coa-stats-row">
+        <div class="coa-stat-card" @onclick="@(() => SetTypeFilter(null))">
+            <span class="material-symbols-outlined coa-stat-icon" style="color:#1976d2">account_tree</span>
+            <div class="coa-stat-info">
+                <span class="coa-stat-value">@accounts.Count</span>
+                <span class="coa-stat-label">إجمالي الحسابات</span>
+            </div>
+        </div>
+        <div class="coa-stat-card @(_typeFilter == AccountType.Asset ? "coa-stat-active" : "")"
+             @onclick="@(() => SetTypeFilter(AccountType.Asset))">
+            <span class="material-symbols-outlined coa-stat-icon" style="color:#2e7d32">account_balance</span>
+            <div class="coa-stat-info">
+                <span class="coa-stat-value">@_typeCounts[1]</span>
+                <span class="coa-stat-label">أصول</span>
+            </div>
+        </div>
+        <div class="coa-stat-card @(_typeFilter == AccountType.Liability ? "coa-stat-active" : "")"
+             @onclick="@(() => SetTypeFilter(AccountType.Liability))">
+            <span class="material-symbols-outlined coa-stat-icon" style="color:#c62828">credit_card</span>
+            <div class="coa-stat-info">
+                <span class="coa-stat-value">@_typeCounts[2]</span>
+                <span class="coa-stat-label">خصوم</span>
+            </div>
+        </div>
+        <div class="coa-stat-card @(_typeFilter == AccountType.Equity ? "coa-stat-active" : "")"
+             @onclick="@(() => SetTypeFilter(AccountType.Equity))">
+            <span class="material-symbols-outlined coa-stat-icon" style="color:#1565c0">balance</span>
+            <div class="coa-stat-info">
+                <span class="coa-stat-value">@_typeCounts[3]</span>
+                <span class="coa-stat-label">حقوق ملكية</span>
+            </div>
+        </div>
+        <div class="coa-stat-card @(_typeFilter == AccountType.Revenue ? "coa-stat-active" : "")"
+             @onclick="@(() => SetTypeFilter(AccountType.Revenue))">
+            <span class="material-symbols-outlined coa-stat-icon" style="color:#4527a0">trending_up</span>
+            <div class="coa-stat-info">
+                <span class="coa-stat-value">@_typeCounts[4]</span>
+                <span class="coa-stat-label">إيرادات</span>
+            </div>
+        </div>
+        <div class="coa-stat-card @(_typeFilter == AccountType.Expense ? "coa-stat-active" : "")"
+             @onclick="@(() => SetTypeFilter(AccountType.Expense))">
+            <span class="material-symbols-outlined coa-stat-icon" style="color:#e65100">trending_down</span>
+            <div class="coa-stat-info">
+                <span class="coa-stat-value">@_typeCounts[5]</span>
+                <span class="coa-stat-label">مصروفات</span>
+            </div>
+        </div>
+    </div>
+
     <MudPaper Elevation="2" Class="pa-4">
         @* Toolbar *@
         <div class="d-flex align-center flex-wrap gap-3 mb-4">
-            <MudText Typo="Typo.h6">قائمة الحسابات</MudText>
+            <MudText Typo="Typo.h6">
+                قائمة الحسابات
+                @if (_typeFilter != null)
+                {
+                    <span class="coa-badge @_typeClasses[(int)_typeFilter.Value]" style="margin-right:8px; font-size:0.8rem;">
+                        @_typeLabels[(int)_typeFilter.Value]
+                        <button class="coa-filter-clear" @onclick="@(() => SetTypeFilter(null))" title="إزالة الفلتر">✕</button>
+                    </span>
+                }
+            </MudText>
             <MudSpacer />
             <MudTextField @bind-Value="searchString" Placeholder="بحث..." Adornment="Adornment.Start"
                           AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium"
-                          Class="mt-0" Style="max-width: 250px;" Immediate="true" />
+                          Class="mt-0" Style="max-width: 250px;" Immediate="true"
+                          DebounceInterval="300" OnDebounceIntervalElapsed="OnSearchChanged" />
             <MudButtonGroup Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary">
                 @for (int i = 1; i <= maxLevel; i++)
                 {
@@ -36,119 +100,393 @@ else
                 <MudButton Variant="@(displayLevel == 0 ? Variant.Filled : Variant.Outlined)"
                            OnClick="@(() => SetDisplayLevel(0))">الكل</MudButton>
             </MudButtonGroup>
-            <AuthorizeView Policy="Accounts.Create" Context="authContext">
+            @if (_canCreate)
+            {
                 <MudButton Variant="Variant.Filled" Color="Color.Info" StartIcon="@Icons.Material.Filled.FileUpload"
                            OnClick="OpenImportDialog" Class="me-2">استيراد من إكسيل</MudButton>
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
                            OnClick="OpenAddDialog">حساب جديد</MudButton>
-            </AuthorizeView>
+            }
+            <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Material.Filled.FileDownload"
+                       OnClick="ExportToExcel" Size="Size.Small">تصدير Excel</MudButton>
         </div>
 
         @* Table *@
-        <MudSimpleTable Hover="true" Striped="true" Dense="true" Style="overflow-x: auto;">
-            <thead>
-                <tr>
-                    <th style="width: 50px;"></th>
-                    <th>رمز الحساب</th>
-                    <th>اسم الحساب (عربي)</th>
-                    <th>اسم الحساب (إنجليزي)</th>
-                    <th>نوع الحساب</th>
-                    <th>طبيعة الحساب</th>
-                    <th>تجميعي؟</th>
-                    <th style="width: 120px;">إجراءات</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var account in GetVisibleAccounts())
-                {
-                    <tr style="@GetRowStyle(account)">
-                        @* Expand/Collapse *@
-                        <td>
-                            @if (account.IsSummary && HasChildren(account))
-                            {
-                                <MudIconButton Icon="@(IsExpanded(account) ? Icons.Material.Filled.ExpandMore : Icons.Material.Filled.ChevronLeft)"
-                                               Size="Size.Small" OnClick="@(() => ToggleExpand(account))" />
-                            }
-                        </td>
-                        @* Account Code *@
-                        <td>
-                            <span>
-                                @account.AccountCode
-                            </span>
-                        </td>
-                        @* Arabic Name *@
-                        <td>
-                            <span style="@GetIndentStyle(account)">
+        <div class="coa-table-wrap">
+            <table class="coa-table">
+                <thead>
+                    <tr>
+                        <th style="width:42px"></th>
+                        <th>رمز الحساب</th>
+                        <th>اسم الحساب (عربي)</th>
+                        <th>اسم الحساب (إنجليزي)</th>
+                        <th>نوع الحساب</th>
+                        <th>طبيعة الحساب</th>
+                        <th>تجميعي؟</th>
+                        <th style="width:140px">إجراءات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var account in _cachedVisibleAccounts)
+                    {
+                        <tr @key="account.Id" class="@(account.IsSummary ? "coa-summary-row" : "")"
+                            style="@(account.IsSummary ? $"--coa-bg: {0.05 + (0.03 * (3 - account.Level))}" : "")">
+                            @* Expand/Collapse *@
+                            <td>
+                                @if (account.IsSummary && _parentIds.Contains(account.Id))
+                                {
+                                    <button class="coa-btn-expand" @onclick="@(() => ToggleExpand(account))"
+                                            title="@(IsExpanded(account) ? "طي" : "توسيع")">
+                                        <span class="material-symbols-outlined">
+                                            @(IsExpanded(account) ? "expand_more" : "chevron_left")
+                                        </span>
+                                    </button>
+                                }
+                            </td>
+                            @* Account Code — clickable to copy *@
+                            <td>
+                                <button class="coa-code-btn" @onclick="@(() => CopyAccountCode(account.AccountCode))"
+                                        title="نسخ رمز الحساب">
+                                    @account.AccountCode
+                                    <span class="material-symbols-outlined coa-copy-icon">content_copy</span>
+                                </button>
+                            </td>
+                            @* Arabic Name with search highlight *@
+                            <td>
+                                <span style="@_indentCache.GetValueOrDefault(account.Level, "")">
+                                    @if (account.IsSummary)
+                                    {
+                                        <strong>@((MarkupString)HighlightSearch(account.AccountNameAr))</strong>
+                                    }
+                                    else
+                                    {
+                                        @((MarkupString)HighlightSearch(account.AccountNameAr))
+                                    }
+                                </span>
+                            </td>
+                            @* English Name *@
+                            <td>@account.AccountNameEn</td>
+                            @* Account Type *@
+                            <td>
+                                <span class="coa-badge @_typeClasses[(int)account.AccountType]">
+                                    @_typeLabels[(int)account.AccountType]
+                                </span>
+                            </td>
+                            @* Nature *@
+                            <td>@(account.AccountNature == AccountNature.Debit ? "مدين" : "دائن")</td>
+                            @* Summary *@
+                            <td>
                                 @if (account.IsSummary)
                                 {
-                                    <strong>@account.AccountNameAr</strong>
+                                    <span class="material-symbols-outlined coa-icon-check">check</span>
                                 }
-                                else
+                            </td>
+                            @* Actions *@
+                            <td class="coa-actions">
+                                @if (_canEdit)
                                 {
-                                    @account.AccountNameAr
+                                    <button class="coa-btn coa-btn-edit" title="تعديل الحساب"
+                                            @onclick="@(() => OpenEditDialog(account))">
+                                        <span class="material-symbols-outlined">edit</span>
+                                    </button>
                                 }
-                            </span>
-                        </td>
-                        @* English Name *@
-                        <td>@account.AccountNameEn</td>
-                        @* Account Type *@
-                        <td>
-                            @if (account.AccountType == AccountType.Asset) { <MudChip T="string" Size="Size.Small" Color="Color.Success">أصول</MudChip> }
-                            else if (account.AccountType == AccountType.Liability) { <MudChip T="string" Size="Size.Small" Color="Color.Error">خصوم</MudChip> }
-                            else if (account.AccountType == AccountType.Equity) { <MudChip T="string" Size="Size.Small" Color="Color.Info">حقوق ملكية</MudChip> }
-                            else if (account.AccountType == AccountType.Revenue) { <MudChip T="string" Size="Size.Small" Color="Color.Primary">إيرادات</MudChip> }
-                            else if (account.AccountType == AccountType.Expense) { <MudChip T="string" Size="Size.Small" Color="Color.Warning">مصروفات</MudChip> }
-                        </td>
-                        @* Nature *@
-                        <td>@(account.AccountNature == AccountNature.Debit ? "مدين" : "دائن")</td>
-                        @* Summary *@
-                        <td>
-                            @if (account.IsSummary)
-                            {
-                                <MudIcon Icon="@Icons.Material.Filled.Check" Color="Color.Success" Size="Size.Small" />
-                            }
-                        </td>
-                        @* Actions *@
-                        <td>
-                            <AuthorizeView Policy="Accounts.Edit" Context="authContext">
-                                <MudTooltip Text="تعديل الحساب">
-                                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary"
-                                                   OnClick="@(() => OpenEditDialog(account))" />
-                                </MudTooltip>
-                            </AuthorizeView>
-                            <AuthorizeView Policy="Settings.Users" Context="authContext">
-                                <MudTooltip Text="تحديد الموظفين المسموح لهم">
-                                    <MudIconButton Icon="@Icons.Material.Filled.Group" Size="Size.Small" Color="Color.Info"
-                                                   OnClick="@(() => OpenUsersDialog(account))" />
-                                </MudTooltip>
-                            </AuthorizeView>
-                            <AuthorizeView Policy="Accounts.Delete" Context="authContext">
-                                <MudTooltip Text="حذف الحساب">
-                                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
-                                                   OnClick="@(() => DeleteAccount(account))" />
-                                </MudTooltip>
-                            </AuthorizeView>
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </MudSimpleTable>
+                                @if (_canManageUsers)
+                                {
+                                    <button class="coa-btn coa-btn-users" title="تحديد الموظفين المسموح لهم"
+                                            @onclick="@(() => OpenUsersDialog(account))">
+                                        <span class="material-symbols-outlined">group</span>
+                                    </button>
+                                }
+                                @if (_canDelete)
+                                {
+                                    <button class="coa-btn coa-btn-delete" title="حذف الحساب"
+                                            @onclick="@(() => DeleteAccount(account))">
+                                        <span class="material-symbols-outlined">delete</span>
+                                    </button>
+                                }
+                                @if (_canCreate && account.IsSummary)
+                                {
+                                    <button class="coa-btn coa-btn-add-child" title="إضافة حساب فرعي"
+                                            @onclick="@(() => OpenAddChildDialog(account))">
+                                        <span class="material-symbols-outlined">add_circle</span>
+                                    </button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
 
         <MudText Typo="Typo.caption" Class="mt-2 mud-text-secondary">
-            إجمالي الحسابات: @accounts.Count | المعروض: @GetVisibleAccounts().Count()
+            إجمالي الحسابات: @accounts.Count | المعروض: @_cachedVisibleAccounts.Count
+            @if (_typeFilter != null)
+            {
+                <span> | الفلتر: @_typeLabels[(int)_typeFilter.Value]</span>
+            }
         </MudText>
     </MudPaper>
 }
 
+<style>
+    /* ── Statistics Cards ────────────────────────────────── */
+    .coa-stats-row {
+        display: flex;
+        gap: 12px;
+        margin-bottom: 16px;
+        flex-wrap: wrap;
+    }
+
+    .coa-stat-card {
+        flex: 1;
+        min-width: 140px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 14px 16px;
+        border-radius: 10px;
+        background: var(--mud-palette-surface);
+        border: 1px solid var(--mud-palette-table-lines);
+        cursor: pointer;
+        transition: all 0.2s ease;
+        user-select: none;
+    }
+
+    .coa-stat-card:hover {
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        transform: translateY(-1px);
+    }
+
+    .coa-stat-active {
+        border-color: var(--mud-palette-primary) !important;
+        background: rgba(25, 118, 210, 0.06) !important;
+        box-shadow: 0 0 0 1px var(--mud-palette-primary);
+    }
+
+    .coa-stat-icon {
+        font-size: 28px;
+        opacity: 0.85;
+    }
+
+    .coa-stat-info {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .coa-stat-value {
+        font-size: 1.25rem;
+        font-weight: 700;
+        line-height: 1.2;
+        color: var(--mud-palette-text-primary);
+    }
+
+    .coa-stat-label {
+        font-size: 0.78rem;
+        color: var(--mud-palette-text-secondary);
+        white-space: nowrap;
+    }
+
+    /* ── Filter clear button ─────────────────────────────── */
+    .coa-filter-clear {
+        border: none;
+        background: none;
+        cursor: pointer;
+        font-size: 0.7rem;
+        margin-right: 4px;
+        color: inherit;
+        opacity: 0.7;
+        vertical-align: middle;
+    }
+    .coa-filter-clear:hover { opacity: 1; }
+
+    /* ── Table container ─────────────────────────────────── */
+    .coa-table-wrap {
+        max-height: 68vh;
+        overflow: auto;
+        border: 1px solid var(--mud-palette-table-lines);
+        border-radius: 4px;
+    }
+
+    .coa-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.875rem;
+    }
+
+    .coa-table thead {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: var(--mud-palette-surface);
+    }
+
+    .coa-table th {
+        padding: 10px 12px;
+        text-align: right;
+        font-weight: 600;
+        border-bottom: 2px solid var(--mud-palette-table-lines);
+        white-space: nowrap;
+    }
+
+    .coa-table td {
+        padding: 6px 12px;
+        border-bottom: 1px solid var(--mud-palette-table-lines);
+        vertical-align: middle;
+    }
+
+    .coa-table tbody tr:hover {
+        background: var(--mud-palette-table-hover) !important;
+    }
+
+    .coa-summary-row {
+        background: rgba(25, 118, 210, var(--coa-bg, 0.05));
+    }
+
+    /* ── Expand button ───────────────────────────────────── */
+    .coa-btn-expand {
+        border: none;
+        background: none;
+        cursor: pointer;
+        padding: 2px;
+        border-radius: 4px;
+        color: var(--mud-palette-text-primary);
+        display: inline-flex;
+        align-items: center;
+    }
+    .coa-btn-expand:hover { background: rgba(0,0,0,0.08); }
+    .coa-btn-expand .material-symbols-outlined { font-size: 20px; }
+
+    /* ── Account code copy button ────────────────────────── */
+    .coa-code-btn {
+        border: none;
+        background: none;
+        cursor: pointer;
+        font-family: inherit;
+        font-size: inherit;
+        color: var(--mud-palette-text-primary);
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 4px;
+        border-radius: 4px;
+        transition: background 0.15s;
+    }
+    .coa-code-btn:hover {
+        background: rgba(0,0,0,0.06);
+    }
+    .coa-copy-icon {
+        font-size: 14px !important;
+        opacity: 0;
+        transition: opacity 0.15s;
+        color: var(--mud-palette-text-secondary);
+    }
+    .coa-code-btn:hover .coa-copy-icon {
+        opacity: 0.7;
+    }
+
+    /* ── Search highlight ────────────────────────────────── */
+    .coa-highlight {
+        background: rgba(255, 235, 59, 0.45);
+        border-radius: 2px;
+        padding: 0 1px;
+    }
+
+    /* ── Type badges ─────────────────────────────────────── */
+    .coa-badge {
+        display: inline-block;
+        padding: 2px 10px;
+        border-radius: 12px;
+        font-size: 0.76rem;
+        font-weight: 500;
+        line-height: 1.6;
+        white-space: nowrap;
+    }
+    .coa-badge-asset    { background: rgba(76,175,80,0.15); color: #2e7d32; }
+    .coa-badge-liability{ background: rgba(244,67,54,0.15); color: #c62828; }
+    .coa-badge-equity   { background: rgba(33,150,243,0.15); color: #1565c0; }
+    .coa-badge-revenue  { background: rgba(103,58,183,0.15); color: #4527a0; }
+    .coa-badge-expense  { background: rgba(255,152,0,0.15); color: #e65100; }
+
+    /* ── Check icon ──────────────────────────────────────── */
+    .coa-icon-check {
+        font-size: 18px;
+        color: #4caf50;
+    }
+
+    /* ── Action buttons ──────────────────────────────────── */
+    .coa-actions { white-space: nowrap; }
+
+    .coa-btn {
+        border: none;
+        background: none;
+        cursor: pointer;
+        padding: 4px;
+        border-radius: 4px;
+        display: inline-flex;
+        align-items: center;
+        transition: background 0.15s;
+    }
+    .coa-btn .material-symbols-outlined { font-size: 19px; }
+    .coa-btn:hover { background: rgba(0,0,0,0.08); }
+
+    .coa-btn-edit      .material-symbols-outlined { color: var(--mud-palette-primary); }
+    .coa-btn-users     .material-symbols-outlined { color: var(--mud-palette-info); }
+    .coa-btn-delete    .material-symbols-outlined { color: var(--mud-palette-error); }
+    .coa-btn-add-child .material-symbols-outlined { color: #4caf50; }
+</style>
+
 @code {
     private List<AccountDto>? accounts;
     private string searchString = "";
-    private int displayLevel = 0; // 0 = show all
+    private int displayLevel = 0;
     private int maxLevel = 1;
     private HashSet<int> expandedAccounts = new();
 
+    // ─── Authorization (checked ONCE) ─────────────────────────────
+    private bool _canCreate;
+    private bool _canEdit;
+    private bool _canDelete;
+    private bool _canManageUsers;
+
+    // ─── Filter ───────────────────────────────────────────────────
+    private AccountType? _typeFilter;
+
+    // ─── Performance caches ───────────────────────────────────────
+    private HashSet<int> _parentIds = new();
+    private Dictionary<int, string> _indentCache = new();
+    private List<AccountDto> _cachedVisibleAccounts = new();
+    private int[] _typeCounts = new int[6]; // index 1-5 for AccountType enum
+
+    // ─── Static lookup arrays (index = enum int value) ────────────
+    private static readonly string[] _typeClasses = new[]
+    {
+        "",                    // 0 — unused
+        "coa-badge-asset",     // AccountType.Asset     = 1
+        "coa-badge-liability", // AccountType.Liability  = 2
+        "coa-badge-equity",    // AccountType.Equity     = 3
+        "coa-badge-revenue",   // AccountType.Revenue    = 4
+        "coa-badge-expense"    // AccountType.Expense    = 5
+    };
+
+    private static readonly string[] _typeLabels = new[]
+    {
+        "",              // 0 — unused
+        "أصول",          // 1
+        "خصوم",          // 2
+        "حقوق ملكية",   // 3
+        "إيرادات",       // 4
+        "مصروفات"        // 5
+    };
+
     protected override async Task OnInitializedAsync()
     {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+        _canCreate      = (await AuthService.AuthorizeAsync(user, "Accounts.Create")).Succeeded;
+        _canEdit        = (await AuthService.AuthorizeAsync(user, "Accounts.Edit")).Succeeded;
+        _canDelete      = (await AuthService.AuthorizeAsync(user, "Accounts.Delete")).Succeeded;
+        _canManageUsers = (await AuthService.AuthorizeAsync(user, "Settings.Users")).Succeeded;
+
         await LoadAccounts();
     }
 
@@ -157,10 +495,30 @@ else
         try
         {
             accounts = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts");
-            if (accounts != null && accounts.Any())
+            if (accounts != null && accounts.Count > 0)
             {
                 maxLevel = accounts.Max(a => a.Level);
-                // Auto-expand level 1 by default
+
+                _parentIds = accounts
+                    .Where(a => a.ParentAccountId.HasValue)
+                    .Select(a => a.ParentAccountId!.Value)
+                    .ToHashSet();
+
+                _indentCache.Clear();
+                for (int lvl = 1; lvl <= maxLevel; lvl++)
+                {
+                    int indent = (lvl - 1) * 24;
+                    _indentCache[lvl] = $"padding-right: {indent}px; display: inline-block;";
+                }
+
+                // Compute type counts
+                _typeCounts = new int[6];
+                foreach (var acc in accounts)
+                {
+                    int idx = (int)acc.AccountType;
+                    if (idx >= 1 && idx <= 5) _typeCounts[idx]++;
+                }
+
                 foreach (var acc in accounts.Where(a => a.Level == 1))
                     expandedAccounts.Add(acc.Id);
             }
@@ -170,6 +528,51 @@ else
             accounts = new List<AccountDto>();
             Snackbar.Add($"لم نتمكن من جلب الحسابات. التفاصيل: {ex.Message}", Severity.Error);
         }
+
+        RebuildVisibleAccounts();
+    }
+
+    private void RebuildVisibleAccounts()
+    {
+        if (accounts == null || accounts.Count == 0)
+        {
+            _cachedVisibleAccounts = new();
+            return;
+        }
+
+        IEnumerable<AccountDto> source = accounts;
+
+        // Apply type filter
+        if (_typeFilter.HasValue)
+            source = source.Where(a => a.AccountType == _typeFilter.Value);
+
+        // Apply search
+        if (!string.IsNullOrWhiteSpace(searchString))
+        {
+            _cachedVisibleAccounts = source.Where(a =>
+                a.AccountNameAr.Contains(searchString, StringComparison.OrdinalIgnoreCase) ||
+                a.AccountCode.Contains(searchString, StringComparison.OrdinalIgnoreCase)).ToList();
+            return;
+        }
+
+        // Tree-based visibility (only when not type-filtered)
+        if (_typeFilter.HasValue)
+        {
+            _cachedVisibleAccounts = source.ToList();
+        }
+        else
+        {
+            _cachedVisibleAccounts = source.Where(a =>
+                a.ParentAccountId == null ||
+                expandedAccounts.Contains(a.ParentAccountId.Value)).ToList();
+        }
+    }
+
+    // ─── Type filter ──────────────────────────────────────────────
+    private void SetTypeFilter(AccountType? type)
+    {
+        _typeFilter = (_typeFilter == type) ? null : type; // toggle
+        RebuildVisibleAccounts();
     }
 
     private void SetDisplayLevel(int level)
@@ -181,29 +584,26 @@ else
 
         if (level == 0)
         {
-            // Show all: expand everything
             foreach (var acc in accounts.Where(a => a.IsSummary))
                 expandedAccounts.Add(acc.Id);
         }
         else
         {
-            // Expand all levels below the display level
             foreach (var acc in accounts.Where(a => a.Level < level))
                 expandedAccounts.Add(acc.Id);
         }
+
+        RebuildVisibleAccounts();
     }
 
     private void ToggleExpand(AccountDto account)
     {
         if (expandedAccounts.Contains(account.Id))
-        {
-            // Collapse: remove this and all descendants
             CollapseWithChildren(account);
-        }
         else
-        {
             expandedAccounts.Add(account.Id);
-        }
+
+        RebuildVisibleAccounts();
     }
 
     private void CollapseWithChildren(AccountDto account)
@@ -212,49 +612,95 @@ else
         if (accounts == null) return;
 
         foreach (var child in accounts.Where(a => a.ParentAccountId == account.Id))
-        {
             CollapseWithChildren(child);
-        }
     }
 
     private bool IsExpanded(AccountDto account) => expandedAccounts.Contains(account.Id);
 
-    private bool HasChildren(AccountDto account)
+    private void OnSearchChanged(string value)
     {
-        return accounts?.Any(a => a.ParentAccountId == account.Id) ?? false;
+        searchString = value;
+        RebuildVisibleAccounts();
     }
 
-    private IEnumerable<AccountDto> GetVisibleAccounts()
+    // ─── Search highlight ─────────────────────────────────────────
+    private string HighlightSearch(string text)
     {
-        if (accounts == null) return Enumerable.Empty<AccountDto>();
+        if (string.IsNullOrWhiteSpace(searchString) || string.IsNullOrEmpty(text))
+            return System.Net.WebUtility.HtmlEncode(text);
 
-        // If searching, show all matching accounts
-        if (!string.IsNullOrWhiteSpace(searchString))
+        var encoded = System.Net.WebUtility.HtmlEncode(text);
+        var encodedSearch = System.Net.WebUtility.HtmlEncode(searchString);
+
+        var idx = encoded.IndexOf(encodedSearch, StringComparison.OrdinalIgnoreCase);
+        if (idx < 0) return encoded;
+
+        var match = encoded.Substring(idx, encodedSearch.Length);
+        return encoded.Substring(0, idx)
+             + $"<span class=\"coa-highlight\">{match}</span>"
+             + encoded.Substring(idx + encodedSearch.Length);
+    }
+
+    // ─── Copy account code ────────────────────────────────────────
+    private async Task CopyAccountCode(string code)
+    {
+        try
         {
-            return accounts.Where(a =>
-                a.AccountNameAr.Contains(searchString, StringComparison.OrdinalIgnoreCase) ||
-                a.AccountCode.Contains(searchString, StringComparison.OrdinalIgnoreCase));
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", code);
+            Snackbar.Add($"تم نسخ رمز الحساب: {code}", Severity.Info, config => { config.VisibleStateDuration = 1500; });
         }
-
-        // Tree-based visibility: show if root OR parent is expanded
-        return accounts.Where(a =>
-            a.ParentAccountId == null ||
-            expandedAccounts.Contains(a.ParentAccountId.Value));
+        catch
+        {
+            Snackbar.Add("تعذّر النسخ", Severity.Warning);
+        }
     }
 
-    private string GetIndentStyle(AccountDto account)
+    // ─── Export to Excel ──────────────────────────────────────────
+    private async Task ExportToExcel()
     {
-        int indent = (account.Level - 1) * 24;
-        return $"padding-right: {indent}px; display: inline-block;";
+        try
+        {
+            var response = await Http.GetAsync("api/Accounts/download-template");
+            if (response.IsSuccessStatusCode)
+            {
+                var bytes = await response.Content.ReadAsByteArrayAsync();
+                var fileName = $"دليل_الحسابات_{DateTime.Now:yyyy-MM-dd}.xlsx";
+                await JS.InvokeVoidAsync("downloadFileFromByteArray", fileName, bytes);
+                Snackbar.Add("تم تصدير الملف بنجاح", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add("فشل تصدير الملف", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في التصدير: {ex.Message}", Severity.Error);
+        }
     }
 
-    private string GetRowStyle(AccountDto account)
+    // ─── Add child account shortcut ───────────────────────────────
+    private async Task OpenAddChildDialog(AccountDto parentAccount)
     {
-        if (account.IsSummary)
-            return $"background-color: rgba(25, 118, 210, {0.05 + (0.03 * (3 - account.Level))});";
-        return "";
+        var parameters = new DialogParameters
+        {
+            ["ExistingAccounts"] = accounts ?? new List<AccountDto>(),
+            ["PreselectedParentId"] = parentAccount.Id
+        };
+        var options = new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<AccountDialog>("إضافة حساب فرعي", parameters, options);
+        var result = await dialog.Result;
+
+        if (result is not null && !result.Canceled)
+        {
+            // Auto-expand parent so the new child is visible
+            expandedAccounts.Add(parentAccount.Id);
+            await LoadAccounts();
+            StateHasChanged();
+        }
     }
 
+    // ─── Dialogs ──────────────────────────────────────────────────
     private async Task OpenAddDialog()
     {
         var parameters = new DialogParameters

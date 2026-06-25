@@ -39,7 +39,8 @@ public class GetAccountingSettingsQueryHandler : IRequestHandler<GetAccountingSe
             IncomeStatementOtherRevenuesAccounts = settings.IncomeStatementOtherRevenuesAccounts,
             IncomeStatementOtherExpensesAccounts = settings.IncomeStatementOtherExpensesAccounts,
             RevenueExpenseRevenueAccounts = settings.RevenueExpenseRevenueAccounts,
-            RevenueExpenseExpenseAccounts = settings.RevenueExpenseExpenseAccounts
+            RevenueExpenseExpenseAccounts = settings.RevenueExpenseExpenseAccounts,
+            AllowEditPostedEntries = settings.AllowEditPostedEntries
         };
     }
 }

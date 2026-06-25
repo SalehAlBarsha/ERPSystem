@@ -94,82 +94,141 @@
             <button class="erp-dock-item @(_selectedModule == "dashboard" ? "active" : "")"
                     @onclick="@(() => NavigateTo(""))">
                 <span class="erp-dock-tooltip">لوحة التحكم</span>
-                <MudIcon Icon="@Icons.Material.Filled.GridView" />
+                <MudIcon Icon="@Icons.Material.Outlined.Home" />
             </button>
-            @if (_hasSalesPermission)
+            @foreach (var appKey in _dockAppsOrder)
             {
-                <button class="erp-dock-item @(_selectedModule == "sales" ? "active" : "")"
-                        @onclick="NavigateToSales">
-                    <span class="erp-dock-tooltip">المبيعات (POS)</span>
-                    <MudIcon Icon="@Icons.Material.Filled.ShoppingCart" />
-                </button>
+                @if (appKey == "Sales" && _hasSalesPermission)
+                {
+                    <button class="erp-dock-item @(_selectedModule == "sales" ? "active" : "")"
+                            @onclick="NavigateToSales">
+                        <span class="erp-dock-tooltip">المبيعات (POS)</span>
+                        <MudIcon Icon="@Icons.Material.Outlined.ShoppingCart" />
+                    </button>
+                }
+                else if (appKey == "Accounting" && _hasAccountingPermission)
+                {
+                    <button class="erp-dock-item @(_selectedModule == "accounting" ? "active" : "")"
+                            @onclick='@(() => NavigateTo("accounting"))'>
+                        <span class="erp-dock-tooltip">المحاسبة</span>
+                        <MudIcon Icon="@Icons.Material.Outlined.Calculate" />
+                    </button>
+                }
+                else if (appKey == "Finance" && _hasFinancePermission)
+                {
+                    <button class="erp-dock-item @(_selectedModule == "finance" ? "active" : "")"
+                            @onclick='@(() => NavigateTo("under-development?module=finance"))'>
+                        <span class="erp-dock-tooltip">المالية</span>
+                        <MudIcon Icon="@Icons.Material.Outlined.AttachMoney" />
+                    </button>
+                }
+                else if (appKey == "Inventory" && _hasInventoryPermission)
+                {
+                    <button class="erp-dock-item @(_selectedModule == "inventory" ? "active" : "")"
+                            @onclick='@(() => NavigateTo("inventory"))'>
+                        <span class="erp-dock-tooltip">المخزون</span>
+                        <MudIcon Icon="@Icons.Material.Outlined.Storefront" />
+                    </button>
+                }
+                else if (appKey == "Procurement" && _hasProcurementPermission)
+                {
+                    <button class="erp-dock-item @(_selectedModule == "procurement" ? "active" : "")"
+                            @onclick='@(() => NavigateTo("procurement/purchase-requests"))'>
+                        <span class="erp-dock-tooltip">المشتريات</span>
+                        <MudIcon Icon="@Icons.Material.Outlined.BusinessCenter" />
+                    </button>
+                }
+                else if (appKey == "Reports" && _hasReportsPermission)
+                {
+                    <button class="erp-dock-item @(_selectedModule == "reports" ? "active" : "")"
+                            @onclick="@(() => NavigateTo("reports"))">
+                        <span class="erp-dock-tooltip">التقارير</span>
+                        <MudIcon Icon="@Icons.Material.Outlined.Assessment" />
+                    </button>
+                }
+                else if (appKey == "Employees" && _hasEmployeesPermission)
+                {
+                    <button class="erp-dock-item @(_selectedModule == "employees" ? "active" : "")"
+                            @onclick="@(() => NavigateTo("hr/employees"))">
+                        <span class="erp-dock-tooltip">الموظفين</span>
+                        <MudIcon Icon="@Icons.Material.Outlined.PeopleOutline" />
+                    </button>
+                }
+                else if (appKey == "Attendance" && _hasAttendancePermission)
+                {
+                    <button class="erp-dock-item @(_selectedModule == "attendance" ? "active" : "")"
+                            @onclick="@(() => NavigateTo("hr/attendance"))">
+                        <span class="erp-dock-tooltip">الحضور والانصراف</span>
+                        <MudIcon Icon="@Icons.Material.Outlined.Fingerprint" />
+                    </button>
+                }
+                else if (appKey == "Payroll" && _hasPayrollPermission)
+                {
+                    <button class="erp-dock-item @(_selectedModule == "payroll" ? "active" : "")"
+                            @onclick="@(() => NavigateTo("hr/payroll"))">
+                        <span class="erp-dock-tooltip">المرتبات</span>
+                        <MudIcon Icon="@Icons.Material.Outlined.Payments" />
+                    </button>
+                }
+                else if (appKey == "Settings" && _hasSettingsPermission)
+                {
+                    <button class="erp-dock-item @(_selectedModule == "settings" ? "active" : "")"
+                            @onclick="@(() => NavigateTo("settings"))">
+                        <span class="erp-dock-tooltip">الإعدادات</span>
+                        <MudIcon Icon="@Icons.Material.Outlined.Settings" />
+                    </button>
+                }
             }
-            <AuthorizeView Policy="JournalEntries.View">
-                <button class="erp-dock-item @(_selectedModule == "accounting" ? "active" : "")"
-                        @onclick='@(() => NavigateTo("accounting"))'>
-                    <span class="erp-dock-tooltip">المحاسبة</span>
-                    <MudIcon Icon="@Icons.Material.Filled.AccountBalance" />
-                </button>
-            </AuthorizeView>
-            <AuthorizeView Policy="Settings.View">
-                <button class="erp-dock-item @(_selectedModule == "finance" ? "active" : "")"
-                        @onclick='@(() => NavigateTo("under-development?module=finance"))'>
-                    <span class="erp-dock-tooltip">المالية</span>
-                    <MudIcon Icon="@Icons.Material.Filled.AttachMoney" />
-                </button>
-            </AuthorizeView>
-            <AuthorizeView Policy="Items.View">
-                <button class="erp-dock-item @(_selectedModule == "inventory" ? "active" : "")"
-                        @onclick='@(() => NavigateTo("inventory"))'>
-                    <span class="erp-dock-tooltip">المخزون</span>
-                    <MudIcon Icon="@Icons.Material.Filled.Inventory2" />
-                </button>
-            </AuthorizeView>
-            <AuthorizeView Policy="PurchaseRequests.View">
-                <button class="erp-dock-item @(_selectedModule == "procurement" ? "active" : "")"
-                        @onclick='@(() => NavigateTo("procurement/purchase-requests"))'>
-                    <span class="erp-dock-tooltip">المشتريات</span>
-                    <MudIcon Icon="@Icons.Material.Filled.ShoppingBag" />
-                </button>
-            </AuthorizeView>
-            <AuthorizeView Policy="Reports.AccountStatement">
-                <button class="erp-dock-item @(_selectedModule == "reports" ? "active" : "")"
-                        @onclick="@(() => NavigateTo("reports"))">
-                    <span class="erp-dock-tooltip">التقارير</span>
-                    <MudIcon Icon="@Icons.Material.Filled.Assessment" />
-                </button>
-            </AuthorizeView>
-            <AuthorizeView Policy="Employees.View">
-                <button class="erp-dock-item @(_selectedModule == "employees" ? "active" : "")"
-                        @onclick="@(() => NavigateTo("hr/employees"))">
-                    <span class="erp-dock-tooltip">الموظفين</span>
-                    <MudIcon Icon="@Icons.Material.Filled.People" />
-                </button>
-            </AuthorizeView>
-            <AuthorizeView>
-                <button class="erp-dock-item @(_selectedModule == "attendance" ? "active" : "")"
-                        @onclick="@(() => NavigateTo("hr/attendance"))">
-                    <span class="erp-dock-tooltip">الحضور والانصراف</span>
-                    <MudIcon Icon="@Icons.Material.Filled.Fingerprint" />
-                </button>
-            </AuthorizeView>
-            <AuthorizeView Policy="Payroll.View">
-                <button class="erp-dock-item @(_selectedModule == "payroll" ? "active" : "")"
-                        @onclick="@(() => NavigateTo("hr/payroll"))">
-                    <span class="erp-dock-tooltip">المرتبات</span>
-                    <MudIcon Icon="@Icons.Material.Filled.Payments" />
-                </button>
-            </AuthorizeView>
-            <AuthorizeView Policy="Settings.View">
-                <button class="erp-dock-item @(_selectedModule == "settings" ? "active" : "")"
-                        @onclick="@(() => NavigateTo("settings"))">
-                    <span class="erp-dock-tooltip">الإعدادات</span>
-                    <MudIcon Icon="@Icons.Material.Filled.Settings" />
-                </button>
-            </AuthorizeView>
+
+            <!-- زر جميع التطبيقات (بوب اب) كأخر زر -->
+            <button class="erp-dock-item @(_appSwitcherOpen ? "active" : "")"
+                    @onclick="ToggleAppSwitcher">
+                <span class="erp-dock-tooltip">جميع التطبيقات</span>
+                <!-- Custom SVG matching Odoo's launcher style exactly -->
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" style="display: inline-block; vertical-align: middle;">
+                    <!-- Top Left Circle (Blue Active state) -->
+                    <circle cx="7" cy="7" r="4.5" stroke="#00b0ff" stroke-width="2" fill="none"/>
+                    <circle cx="7" cy="7" r="2" fill="#00b0ff"/>
+                    <!-- Top Right -->
+                    <circle cx="17" cy="7" r="4.5" stroke="currentColor" stroke-width="2" fill="none"/>
+                    <circle cx="17" cy="7" r="2" fill="currentColor"/>
+                    <!-- Bottom Left -->
+                    <circle cx="7" cy="17" r="4.5" stroke="currentColor" stroke-width="2" fill="none"/>
+                    <circle cx="7" cy="17" r="2" fill="currentColor"/>
+                    <!-- Bottom Right -->
+                    <circle cx="17" cy="17" r="4.5" stroke="currentColor" stroke-width="2" fill="none"/>
+                    <circle cx="17" cy="17" r="2" fill="currentColor"/>
+                </svg>
+            </button>
         </div>
     </div>
 </MudRTLProvider>
+
+@if (_appSwitcherOpen)
+{
+    <div class="app-switcher-overlay" @onclick="CloseAppSwitcher">
+        <div class="app-switcher-container" @onclick:stopPropagation>
+            <!-- Search bar to filter apps -->
+            <div class="app-switcher-search">
+                <MudIcon Icon="@Icons.Material.Filled.Search" Class="search-icon" />
+                <input type="text" placeholder="البحث عن تطبيق..." @oninput="OnSwitcherSearchInput" value="@_switcherSearchText" autofocus />
+            </div>
+
+            <!-- Grid of apps -->
+            <div class="app-switcher-grid">
+                @foreach (var app in GetFilteredApps())
+                {
+                    <div class="app-switcher-item" @onclick="() => NavigateFromSwitcher(app.Path)">
+                        <div class="app-icon-wrapper" style="background: @app.BgColor;">
+                            <MudIcon Icon="@app.Icon" />
+                        </div>
+                        <span class="app-name">@app.Name</span>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
 
 @code {
     bool _isDarkMode;
@@ -178,14 +237,128 @@
     private string _searchText = "";
     private bool _sidebarOpen = false;
     private bool _hasSalesPermission = false;
+    private bool _hasAccountingPermission = false;
+    private bool _hasFinancePermission = false;
+    private bool _hasInventoryPermission = false;
+    private bool _hasProcurementPermission = false;
+    private bool _hasReportsPermission = false;
+    private bool _hasEmployeesPermission = false;
+    private bool _hasAttendancePermission = false;
+    private bool _hasPayrollPermission = false;
+    private bool _hasSettingsPermission = false;
+
+    // Visibility and order variables for bottom dock configured in System Settings
+    private List<string> _dockAppsOrder = new() { "Sales", "Accounting", "Finance", "Inventory", "Procurement", "Reports", "Employees", "Attendance", "Payroll", "Settings" };
+
+    private bool _appSwitcherOpen = false;
+    private string _switcherSearchText = "";
+
+    public class AppModel
+    {
+        public string Name { get; set; } = string.Empty;
+        public string Icon { get; set; } = string.Empty;
+        public string Path { get; set; } = string.Empty;
+        public string BgColor { get; set; } = string.Empty;
+    }
+
+    private void ToggleAppSwitcher()
+    {
+        _appSwitcherOpen = !_appSwitcherOpen;
+        _switcherSearchText = "";
+    }
+
+    private void CloseAppSwitcher()
+    {
+        _appSwitcherOpen = false;
+        _switcherSearchText = "";
+    }
+
+    private void OnSwitcherSearchInput(ChangeEventArgs e)
+    {
+        _switcherSearchText = e.Value?.ToString() ?? "";
+    }
+
+    private void NavigateFromSwitcher(string path)
+    {
+        _appSwitcherOpen = false;
+        _switcherSearchText = "";
+        if (path == "pos")
+        {
+            _ = NavigateToSales();
+        }
+        else
+        {
+            NavigateTo(path);
+        }
+    }
+
+    private List<AppModel> GetAppsList()
+    {
+        var list = new List<AppModel>();
+        
+        list.Add(new AppModel { Name = "لوحة التحكم", Icon = Icons.Material.Outlined.Home, Path = "", BgColor = "linear-gradient(135deg, #3b82f6, #1d4ed8)" });
+        
+        if (_hasSalesPermission)
+            list.Add(new AppModel { Name = "المبيعات (POS)", Icon = Icons.Material.Outlined.ShoppingCart, Path = "pos", BgColor = "linear-gradient(135deg, #f97316, #ea580c)" });
+            
+        if (_hasAccountingPermission)
+            list.Add(new AppModel { Name = "المحاسبة", Icon = Icons.Material.Outlined.Calculate, Path = "accounting", BgColor = "linear-gradient(135deg, #8b5cf6, #6d28d9)" });
+            
+        if (_hasFinancePermission)
+            list.Add(new AppModel { Name = "المالية", Icon = Icons.Material.Outlined.AttachMoney, Path = "under-development?module=finance", BgColor = "linear-gradient(135deg, #10b981, #047857)" });
+            
+        if (_hasInventoryPermission)
+            list.Add(new AppModel { Name = "المخزون", Icon = Icons.Material.Outlined.Storefront, Path = "inventory", BgColor = "linear-gradient(135deg, #f59e0b, #d97706)" });
+            
+        if (_hasProcurementPermission)
+            list.Add(new AppModel { Name = "المشتريات", Icon = Icons.Material.Outlined.BusinessCenter, Path = "procurement/purchase-requests", BgColor = "linear-gradient(135deg, #06b6d4, #0891b2)" });
+            
+        if (_hasReportsPermission)
+            list.Add(new AppModel { Name = "التقارير", Icon = Icons.Material.Outlined.Assessment, Path = "reports", BgColor = "linear-gradient(135deg, #ec4899, #be185d)" });
+            
+        if (_hasEmployeesPermission)
+            list.Add(new AppModel { Name = "الموظفين", Icon = Icons.Material.Outlined.PeopleOutline, Path = "hr/employees", BgColor = "linear-gradient(135deg, #6366f1, #4f46e5)" });
+            
+        if (_hasAttendancePermission)
+            list.Add(new AppModel { Name = "الحضور والانصراف", Icon = Icons.Material.Outlined.Fingerprint, Path = "hr/attendance", BgColor = "linear-gradient(135deg, #14b8a6, #0d9488)" });
+            
+        if (_hasPayrollPermission)
+            list.Add(new AppModel { Name = "المرتبات", Icon = Icons.Material.Outlined.Payments, Path = "hr/payroll", BgColor = "linear-gradient(135deg, #84cc16, #65a30d)" });
+            
+        if (_hasSettingsPermission)
+            list.Add(new AppModel { Name = "الإعدادات", Icon = Icons.Material.Outlined.Settings, Path = "settings", BgColor = "linear-gradient(135deg, #6b7280, #4b5563)" });
+            
+        return list;
+    }
+
+    private List<AppModel> GetFilteredApps()
+    {
+        var apps = GetAppsList();
+        if (string.IsNullOrWhiteSpace(_switcherSearchText))
+            return apps;
+        return apps.Where(a => a.Name.Contains(_switcherSearchText, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
 
     protected override async Task OnParametersSetAsync()
     {
         var authState = await AuthStateProvider.GetAuthenticationStateAsync();
         var user = authState.User;
-        _hasSalesPermission = user.Identity?.IsAuthenticated == true &&
+        bool isAuthenticated = user.Identity?.IsAuthenticated == true;
+        bool isAdmin = isAuthenticated && (user.IsInRole("System Admin") || user.IsInRole("Admin") || user.IsInRole("مدير النظام"));
+        
+        _hasSalesPermission = isAuthenticated &&
                               (user.HasClaim(c => c.Type == "Permission" && (c.Value == "PosSession.View" || c.Value == "PosOrder.Create" || c.Value == "PosConfig.View"))
-                               || user.IsInRole("System Admin") || user.IsInRole("Admin") || user.IsInRole("مدير النظام"));
+                               || isAdmin);
+
+        _hasAccountingPermission = isAuthenticated && (user.HasClaim(c => c.Type == "Permission" && c.Value == "JournalEntries.View") || isAdmin);
+        _hasFinancePermission = isAuthenticated && (user.HasClaim(c => c.Type == "Permission" && c.Value == "Settings.View") || isAdmin);
+        _hasInventoryPermission = isAuthenticated && (user.HasClaim(c => c.Type == "Permission" && c.Value == "Items.View") || isAdmin);
+        _hasProcurementPermission = isAuthenticated && (user.HasClaim(c => c.Type == "Permission" && c.Value == "PurchaseRequests.View") || isAdmin);
+        _hasReportsPermission = isAuthenticated && (user.HasClaim(c => c.Type == "Permission" && c.Value == "Reports.AccountStatement") || isAdmin);
+        _hasEmployeesPermission = isAuthenticated && (user.HasClaim(c => c.Type == "Permission" && c.Value == "Employees.View") || isAdmin);
+        _hasAttendancePermission = isAuthenticated;
+        _hasPayrollPermission = isAuthenticated && (user.HasClaim(c => c.Type == "Permission" && c.Value == "Payroll.View") || isAdmin);
+        _hasSettingsPermission = isAuthenticated && (user.HasClaim(c => c.Type == "Permission" && c.Value == "Settings.View") || isAdmin);
     }
 
     private async Task NavigateToSales()
@@ -231,6 +404,12 @@
                     System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = culture;
                     System.Threading.Thread.CurrentThread.CurrentCulture = culture;
                     System.Threading.Thread.CurrentThread.CurrentUICulture = culture;
+                }
+
+                var dict = settings.ToDictionary(s => s.Key, s => s.Value);
+                if (dict.TryGetValue("Dock_Apps_Order", out var orderStr))
+                {
+                    _dockAppsOrder = orderStr.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList();
                 }
             }
         }

@@ -300,11 +300,11 @@ html, body {
     gap: 8px;
     background: var(--erp-dock-bg);
     border: 1px solid var(--erp-border);
-    border-radius: 16px;
-    padding: 8px 16px;
+    border-radius: 20px;
+    padding: 6px 16px;
     box-shadow: var(--erp-shadow-lg);
     max-width: 95vw;
-    overflow-x: auto;
+    overflow: visible; /* Prevent tooltips from being clipped vertically */
     scrollbar-width: none; /* Hide scrollbar in Firefox */
 }
 
@@ -328,15 +328,26 @@ html, body {
 }
 
 .erp-dock-item:hover {
-    background: var(--erp-hover);
-    color: var(--erp-text);
+    background: transparent;
+    color: #00aa4f;
     transform: translateY(-2px);
 }
 
 .erp-dock-item.active {
-    background: var(--erp-primary);
-    color: white;
-    box-shadow: 0 4px 12px rgba(67, 97, 238, 0.3);
+    color: #00aa4f !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+.erp-dock-item.active::after {
+    content: '';
+    position: absolute;
+    bottom: 2px;
+    left: 30%;
+    right: 30%;
+    height: 3px;
+    background-color: #00aa4f;
+    border-radius: 2px;
 }
 
 .erp-dock-item .mud-icon-root {
@@ -345,20 +356,191 @@ html, body {
 
 .erp-dock-tooltip {
     position: absolute;
-    bottom: 52px;
+    bottom: 54px;
     background: #1e293b;
     color: #ffffff;
-    padding: 4px 10px;
-    border-radius: 6px;
+    padding: 6px 12px;
+    border-radius: 8px;
     font-size: 11px;
+    font-family: 'Cairo', sans-serif !important;
+    font-weight: 600;
     white-space: nowrap;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.2s;
+    transition: opacity 0.2s, transform 0.2s;
+    transform: translateX(-50%) translateY(5px);
+    left: 50%;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    z-index: 1200;
+}
+
+.erp-dock-tooltip::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    border-width: 5px;
+    border-style: solid;
+    border-color: #1e293b transparent transparent transparent;
 }
 
 .erp-dock-item:hover .erp-dock-tooltip {
     opacity: 1;
+    transform: translateX(-50%) translateY(0);
+}
+
+/* ==================
+   APP SWITCHER OVERLAY (Odoo Style)
+   ================== */
+.app-switcher-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background: rgba(15, 23, 42, 0.85); /* Semi-transparent dark slate */
+    backdrop-filter: blur(16px); /* Premium blur effect */
+    -webkit-backdrop-filter: blur(16px);
+    z-index: 2000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: fadeInSwitcher 0.25s ease-out;
+}
+
+@keyframes fadeInSwitcher {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+.app-switcher-container {
+    width: 100%;
+    max-width: 900px;
+    padding: 32px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 40px;
+    animation: scaleUpSwitcher 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes scaleUpSwitcher {
+    from { transform: scale(0.9); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+}
+
+/* Search bar styling */
+.app-switcher-search {
+    position: relative;
+    width: 100%;
+    max-width: 480px;
+    display: flex;
+    align-items: center;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 28px;
+    padding: 6px 18px;
+    transition: all 0.2s ease;
+}
+
+.app-switcher-search:focus-within {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: #00b0ff;
+    box-shadow: 0 0 0 4px rgba(0, 176, 255, 0.2);
+}
+
+.app-switcher-search .search-icon {
+    color: rgba(255, 255, 255, 0.6) !important;
+    margin-left: 10px;
+}
+
+.app-switcher-search input {
+    width: 100%;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: #ffffff;
+    font-size: 16px;
+    font-family: 'Cairo', sans-serif !important;
+    padding: 6px 0;
+    text-align: right; /* RTL align */
+}
+
+.app-switcher-search input::placeholder {
+    color: rgba(255, 255, 255, 0.4);
+}
+
+/* Grid of items */
+.app-switcher-grid {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 32px;
+    justify-content: center;
+    max-height: 60vh;
+    overflow-y: auto;
+    padding: 10px;
+}
+
+/* Hide scrollbar in grid */
+.app-switcher-grid::-webkit-scrollbar {
+    width: 6px;
+}
+.app-switcher-grid::-webkit-scrollbar-track {
+    background: transparent;
+}
+.app-switcher-grid::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 3px;
+}
+
+.app-switcher-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    cursor: pointer;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    text-align: center;
+}
+
+.app-switcher-item:hover {
+    transform: translateY(-8px);
+}
+
+.app-icon-wrapper {
+    width: 72px;
+    height: 72px;
+    border-radius: 20px; /* Squircle style */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 10px 20px rgba(0, 0, 0, 0.3);
+    transition: all 0.2s ease;
+}
+
+.app-switcher-item:hover .app-icon-wrapper {
+    box-shadow: 0 15px 30px rgba(0, 176, 255, 0.4);
+    transform: scale(1.05);
+}
+
+.app-icon-wrapper .mud-icon-root {
+    color: #ffffff !important;
+    font-size: 32px !important;
+}
+
+.app-name {
+    color: #f1f5f9;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: 'Cairo', sans-serif !important;
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+    transition: color 0.2s ease;
+}
+
+.app-switcher-item:hover .app-name {
+    color: #00b0ff;
 }
 
 /* ==================
@@ -486,6 +668,7 @@ html, body {
         padding: 6px 12px;
         border-radius: 12px;
         gap: 6px;
+        overflow-x: auto; /* Allow scrolling if items overflow on mobile */
     }
     .erp-dock-item {
         width: 36px;

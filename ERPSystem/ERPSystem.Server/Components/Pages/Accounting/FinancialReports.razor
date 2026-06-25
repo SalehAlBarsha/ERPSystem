@@ -249,7 +249,127 @@
         }
     </MudTabPanel>
 
-    <!-- Tab 4: Report Settings -->
+    <!-- Tab 4: Balance Sheet -->
+    <MudTabPanel Text="الميزانية العمومية" Icon="@Icons.Material.Filled.AccountBalance">
+        <div class="d-flex align-center pa-4 gap-4">
+            <MudSelect T="int?" @bind-Value="balanceSheetFilterLevel" Label="مستوى الحساب" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 200px;">
+                <MudSelectItem Value="@((int?)null)">كل المستويات</MudSelectItem>
+                <MudSelectItem Value="@((int?)1)">المستوى الأول</MudSelectItem>
+                <MudSelectItem Value="@((int?)2)">المستوى الثاني</MudSelectItem>
+                <MudSelectItem Value="@((int?)3)">المستوى الثالث</MudSelectItem>
+                <MudSelectItem Value="@((int?)4)">المستوى الرابع</MudSelectItem>
+            </MudSelect>
+            <MudSpacer />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="LoadBalanceSheet">عرض</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Material.Filled.Download" OnClick="ExportBalanceSheetExcel" Disabled="balanceSheetResult == null">تصدير Excel</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => OpenPrintPage("bs"))" Disabled="balanceSheetResult == null">طباعة PDF</MudButton>
+        </div>
+
+        @if (loadingBs)
+        {
+            <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-4" />
+        }
+        else if (balanceSheetResult != null)
+        {
+            <MudGrid Class="px-4">
+                <MudItem xs="12" md="10" Class="mx-auto">
+                    <MudPaper Class="pa-6 mb-6" Elevation="3">
+                        <MudText Typo="Typo.h5" Align="Align.Center" Class="mb-6 font-weight-bold">الميزانية العمومية</MudText>
+                        <MudText Typo="Typo.subtitle1" Align="Align.Center" Class="mb-6 italic">كما هي في تاريخ @toDate?.ToString("yyyy/MM/dd")</MudText>
+
+                        @if (!balanceSheetResult.IsBalanced)
+                        {
+                            <MudAlert Severity="Severity.Warning" Class="mb-4" Variant="Variant.Filled">
+                                الميزانية العمومية غير متوازنة! الفارق: @balanceSheetResult.Difference.ToString("N2")
+                            </MudAlert>
+                        }
+
+                        <MudGrid>
+                            <!-- Assets Column -->
+                            <MudItem xs="12" md="6">
+                                <div class="mt-4 mb-2 pa-2" style="background-color: var(--mud-palette-primary); color: white; border-radius: 4px;">
+                                    <MudText Typo="Typo.subtitle1" Class="font-weight-bold">الأصول</MudText>
+                                </div>
+                                
+                                <div class="bs-lines-container">
+                                    @foreach (var item in GetFilteredBsAssets())
+                                    {
+                                        <div class="d-flex justify-between py-2 px-4 border-bottom @(item.IsSummary ? "font-weight-bold grey-bg" : "")" style="padding-right: @((item.Level * 12) + "px") !important;">
+                                            <MudText>@item.AccountCode - @item.AccountNameAr</MudText>
+                                            <MudText>@item.Balance.ToString("N2")</MudText>
+                                        </div>
+                                    }
+                                </div>
+
+                                <div class="d-flex justify-between py-3 px-4 mt-4 font-weight-bold" style="background-color: var(--mud-palette-background-grey); border-top: 2px solid var(--mud-palette-primary);">
+                                    <MudText>إجمالي الأصول</MudText>
+                                    <MudText Color="Color.Primary">@balanceSheetResult.TotalAssets.ToString("N2")</MudText>
+                                </div>
+                            </MudItem>
+
+                            <!-- Liabilities & Equity Column -->
+                            <MudItem xs="12" md="6">
+                                <!-- Liabilities -->
+                                <div class="mt-4 mb-2 pa-2" style="background-color: var(--mud-palette-secondary); color: white; border-radius: 4px;">
+                                    <MudText Typo="Typo.subtitle1" Class="font-weight-bold">الالتزامات (الخصوم)</MudText>
+                                </div>
+                                
+                                <div class="bs-lines-container">
+                                    @foreach (var item in GetFilteredBsLiabilities())
+                                    {
+                                        <div class="d-flex justify-between py-2 px-4 border-bottom @(item.IsSummary ? "font-weight-bold grey-bg" : "")" style="padding-right: @((item.Level * 12) + "px") !important;">
+                                            <MudText>@item.AccountCode - @item.AccountNameAr</MudText>
+                                            <MudText>@item.Balance.ToString("N2")</MudText>
+                                        </div>
+                                    }
+                                </div>
+
+                                <div class="d-flex justify-between py-3 px-4 mt-2 font-weight-bold" style="background-color: var(--mud-palette-background-grey); border-top: 1px solid #ccc;">
+                                    <MudText>إجمالي الالتزامات</MudText>
+                                    <MudText Color="Color.Secondary">@balanceSheetResult.TotalLiabilities.ToString("N2")</MudText>
+                                </div>
+
+                                <!-- Equity -->
+                                <div class="mt-6 mb-2 pa-2" style="background-color: var(--mud-palette-info); color: white; border-radius: 4px;">
+                                    <MudText Typo="Typo.subtitle1" Class="font-weight-bold">حقوق الملكية</MudText>
+                                </div>
+                                
+                                <div class="bs-lines-container">
+                                    @foreach (var item in GetFilteredBsEquity())
+                                    {
+                                        <div class="d-flex justify-between py-2 px-4 border-bottom @(item.IsSummary ? "font-weight-bold grey-bg" : "")" style="padding-right: @((item.Level * 12) + "px") !important;">
+                                            <MudText>@item.AccountCode - @item.AccountNameAr</MudText>
+                                            <MudText>@item.Balance.ToString("N2")</MudText>
+                                        </div>
+                                    }
+                                    
+                                    <!-- Current Period Net Income -->
+                                    <div class="d-flex justify-between py-2 px-4 border-bottom italic" style="padding-right: 24px !important;">
+                                        <MudText>صافي ربح / (خسارة) الفترة الحالية</MudText>
+                                        <MudText Class="font-weight-bold">@balanceSheetResult.CurrentPeriodNetIncome.ToString("N2")</MudText>
+                                    </div>
+                                </div>
+
+                                <div class="d-flex justify-between py-3 px-4 mt-2 font-weight-bold" style="background-color: var(--mud-palette-background-grey); border-top: 1px solid #ccc;">
+                                    <MudText>إجمالي حقوق الملكية</MudText>
+                                    <MudText Color="Color.Info">@balanceSheetResult.TotalEquity.ToString("N2")</MudText>
+                                </div>
+
+                                <!-- Total Liabilities & Equity -->
+                                <div class="d-flex justify-between py-3 px-4 mt-4 font-weight-bold" 
+                                     style="border-top: 2px solid var(--mud-palette-success); background-color: @(balanceSheetResult.IsBalanced ? "#e8f5e9" : "#ffebee"); color: @(balanceSheetResult.IsBalanced ? "#2e7d32" : "#c62828");">
+                                    <MudText Typo="Typo.subtitle1">إجمالي الالتزامات وحقوق الملكية</MudText>
+                                    <MudText Typo="Typo.subtitle1">@balanceSheetResult.TotalLiabilitiesAndEquity.ToString("N2")</MudText>
+                                </div>
+                            </MudItem>
+                        </MudGrid>
+                    </MudPaper>
+                </MudItem>
+            </MudGrid>
+        }
+    </MudTabPanel>
+
+    <!-- Tab 5: Report Settings -->
     <MudTabPanel Text="إعدادات التقارير" Icon="@Icons.Material.Filled.Settings">
         @if (loadingSettings)
         {
@@ -352,6 +472,17 @@
                     </MudPaper>
                 </MudItem>
 
+                <!-- General Accounting Settings -->
+                <MudItem xs="12">
+                    <MudPaper Class="pa-6" Elevation="3" Style="border-top: 4px solid var(--mud-palette-warning);">
+                        <MudText Typo="Typo.h6" Class="mb-4 font-weight-bold" Color="Color.Warning">إعدادات الرقابة والمطابقة المحاسبية</MudText>
+                        <MudSwitch T="bool" @bind-Value="allowEditPostedEntries" Color="Color.Primary" Label="السماح بتعديل وحذف القيود والسندات بعد ترحيلها مباشرة (تفعيل المرونة المحاسبية)" />
+                        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-2">
+                            * افتراضياً، يمنع النظام تعديل أو حذف القيود والسندات بعد ترحيلها بشكل نهائي توافقاً مع معايير التدقيق والرقابة المحاسبية (Audit Trail). عند تفعيل هذا الخيار، سيتمكن المستخدمون من تعديل القيود دون الحاجة لإلغاء الترحيل أولاً.
+                        </MudText>
+                    </MudPaper>
+                </MudItem>
+
                 <!-- Action Button -->
                 <MudItem xs="12" Class="d-flex justify-end">
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveSettings">حفظ الإعدادات</MudButton>
@@ -402,6 +533,13 @@
     .border-bottom {
         border-bottom: 1px solid #f1f1f1;
     }
+    .bs-lines-container {
+        max-height: 500px;
+        overflow-y: auto;
+    }
+    .grey-bg {
+        background-color: #f5f5f5;
+    }
 </style>
 
 @code {
@@ -411,14 +549,17 @@
 
     private bool loadingTb = false;
     private bool loadingIs = false;
+    private bool loadingBs = false;
     private bool loadingRe = false;
     private bool loadingSettings = false;
 
     private int? filterLevel;
+    private int? balanceSheetFilterLevel;
 
     // Report Results
     private TrialBalanceResult? trialBalanceResult;
     private IncomeStatementResult? incomeStatementResult;
+    private BalanceSheetResult? balanceSheetResult;
     private RevenueExpenseResult? revenueExpenseResult;
 
     // Accounts Lists for Settings
@@ -435,6 +576,7 @@
 
     private IReadOnlyCollection<int> selectedReRevenueIds = new List<int>();
     private IReadOnlyCollection<int> selectedReExpenseIds = new List<int>();
+    private bool allowEditPostedEntries = false;
 
     protected override async Task OnInitializedAsync()
     {
@@ -451,8 +593,9 @@
     {
         if (index == 0) await LoadTrialBalance();
         else if (index == 1) await LoadIncomeStatement();
-        else if (index == 2) await LoadRevenueExpense();
-        else if (index == 3) await LoadReportSettings();
+        else if (index == 2) await LoadBalanceSheet();
+        else if (index == 3) await LoadRevenueExpense();
+        else if (index == 4) await LoadReportSettings();
     }
 
     private async Task LoadAccounts()
@@ -498,6 +641,57 @@
         if (trialBalanceResult == null) return new List<TrialBalanceLine>();
         if (!filterLevel.HasValue) return trialBalanceResult.Lines;
         return trialBalanceResult.Lines.Where(l => l.Level <= filterLevel.Value);
+    }
+
+    private async Task LoadBalanceSheet()
+    {
+        if (!toDate.HasValue) return;
+        loadingBs = true;
+        try
+        {
+            string url = $"api/financialreports/balance-sheet?toDate={toDate.Value:yyyy-MM-dd}";
+            if (selectedCostCenter != null) url += $"&costCenterId={selectedCostCenter.Id}";
+            
+            balanceSheetResult = await Http.GetFromJsonAsync<BalanceSheetResult>(url);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في جلب الميزانية العمومية: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            loadingBs = false;
+        }
+    }
+
+    private IEnumerable<BalanceSheetLine> GetFilteredBsAssets()
+    {
+        if (balanceSheetResult == null) return new List<BalanceSheetLine>();
+        if (!balanceSheetFilterLevel.HasValue) return balanceSheetResult.Assets;
+        return balanceSheetResult.Assets.Where(l => l.Level <= balanceSheetFilterLevel.Value);
+    }
+
+    private IEnumerable<BalanceSheetLine> GetFilteredBsLiabilities()
+    {
+        if (balanceSheetResult == null) return new List<BalanceSheetLine>();
+        if (!balanceSheetFilterLevel.HasValue) return balanceSheetResult.Liabilities;
+        return balanceSheetResult.Liabilities.Where(l => l.Level <= balanceSheetFilterLevel.Value);
+    }
+
+    private IEnumerable<BalanceSheetLine> GetFilteredBsEquity()
+    {
+        if (balanceSheetResult == null) return new List<BalanceSheetLine>();
+        if (!balanceSheetFilterLevel.HasValue) return balanceSheetResult.Equity;
+        return balanceSheetResult.Equity.Where(l => l.Level <= balanceSheetFilterLevel.Value);
+    }
+
+    private void ExportBalanceSheetExcel()
+    {
+        if (!toDate.HasValue) return;
+        string url = $"api/financialreports/balance-sheet/excel?toDate={toDate.Value:yyyy-MM-dd}";
+        if (selectedCostCenter != null) url += $"&costCenterId={selectedCostCenter.Id}";
+        
+        Nav.NavigateTo(url, forceLoad: true);
     }
 
     private async Task LoadIncomeStatement()
@@ -559,6 +753,7 @@
                 
                 selectedReRevenueIds = ParseStringIds(s.RevenueExpenseRevenueAccounts);
                 selectedReExpenseIds = ParseStringIds(s.RevenueExpenseExpenseAccounts);
+                allowEditPostedEntries = s.AllowEditPostedEntries;
             }
         }
         catch (Exception ex)
@@ -592,7 +787,8 @@
                 IncomeStatementOtherRevenuesAccounts = string.Join(",", selectedIsOtherRevIds),
                 IncomeStatementOtherExpensesAccounts = string.Join(",", selectedIsOtherExpIds),
                 RevenueExpenseRevenueAccounts = string.Join(",", selectedReRevenueIds),
-                RevenueExpenseExpenseAccounts = string.Join(",", selectedReExpenseIds)
+                RevenueExpenseExpenseAccounts = string.Join(",", selectedReExpenseIds),
+                AllowEditPostedEntries = allowEditPostedEntries
             };
 
             var res = await Http.PutAsJsonAsync("api/financialreports/settings", cmd);
