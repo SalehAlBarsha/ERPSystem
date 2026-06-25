@@ -69,13 +69,25 @@
         </a>
     </AuthorizeView>
     <AuthorizeView Policy="Customers.View">
-        <a href="/accounting/customers" class="erp-nav-item @IsActive("/accounting/customers")">
+        <a href="/accounting/customers" class="erp-nav-item @IsActive("/accounting/customers", true)">
             <MudIcon Icon="@Icons.Material.Filled.People" class="nav-icon" Size="Size.Small" />
             <span>العملاء</span>
         </a>
         <a href="/accounting/customercategories" class="erp-nav-item @IsActive("/accounting/customercategories")">
             <MudIcon Icon="@Icons.Material.Filled.Category" class="nav-icon" Size="Size.Small" />
             <span>تصنيفات العملاء</span>
+        </a>
+        <a href="/accounting/customers/balances" class="erp-nav-item @IsActive("/accounting/customers/balances")">
+            <MudIcon Icon="@Icons.Material.Filled.AccountBalance" class="nav-icon" Size="Size.Small" />
+            <span>أرصدة العملاء</span>
+        </a>
+        <a href="/accounting/customers/trial-balance" class="erp-nav-item @IsActive("/accounting/customers/trial-balance")">
+            <MudIcon Icon="@Icons.Material.Filled.Assignment" class="nav-icon" Size="Size.Small" />
+            <span>ميزان العملاء</span>
+        </a>
+        <a href="/accounting/customers/aging" class="erp-nav-item @IsActive("/accounting/customers/aging")">
+            <MudIcon Icon="@Icons.Material.Filled.HourglassEmpty" class="nav-icon" Size="Size.Small" />
+            <span>أعمار ديون العملاء</span>
         </a>
     </AuthorizeView>
     <AuthorizeView Policy="Safes.View">
@@ -97,13 +109,25 @@
         </a>
     </AuthorizeView>
     <AuthorizeView Policy="Vendors.View">
-        <a href="/accounting/vendors" class="erp-nav-item @IsActive("/accounting/vendors")">
+        <a href="/accounting/vendors" class="erp-nav-item @IsActive("/accounting/vendors", true)">
             <MudIcon Icon="@Icons.Material.Filled.Store" class="nav-icon" Size="Size.Small" />
             <span>الموردين</span>
         </a>
         <a href="/accounting/vendorcategories" class="erp-nav-item @IsActive("/accounting/vendorcategories")">
             <MudIcon Icon="@Icons.Material.Filled.Category" class="nav-icon" Size="Size.Small" />
             <span>تصنيفات الموردين</span>
+        </a>
+        <a href="/accounting/vendors/balances" class="erp-nav-item @IsActive("/accounting/vendors/balances")">
+            <MudIcon Icon="@Icons.Material.Filled.AccountBalance" class="nav-icon" Size="Size.Small" />
+            <span>أرصدة الموردين</span>
+        </a>
+        <a href="/accounting/vendors/trial-balance" class="erp-nav-item @IsActive("/accounting/vendors/trial-balance")">
+            <MudIcon Icon="@Icons.Material.Filled.Assignment" class="nav-icon" Size="Size.Small" />
+            <span>ميزان الموردين</span>
+        </a>
+        <a href="/accounting/vendors/aging" class="erp-nav-item @IsActive("/accounting/vendors/aging")">
+            <MudIcon Icon="@Icons.Material.Filled.HourglassEmpty" class="nav-icon" Size="Size.Small" />
+            <span>أعمار ديون الموردين</span>
         </a>
     </AuthorizeView>
 }

@@ -1,4 +1,5 @@
 @using ERPSystem.Application.Accounting.Vendors
+@using ERPSystem.Application.Accounting.Customers
 @using ERPSystem.Application.Accounting.Accounts.DTOs
 @using ERPSystem.Application.Accounting.VendorCategories.DTOs
 @inject HttpClient Http
@@ -100,6 +101,16 @@
                                      MaxItems="20" />
                 </MudItem>
 
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="int?" @bind-Value="Vendor.LinkedCustomerId" Label="العميل المرتبط للمقاصة" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        <MudSelectItem T="int?" Value="null">بدون عميل مرتبط</MudSelectItem>
+                        @foreach(var customer in customers)
+                        {
+                            <MudSelectItem T="int?" Value="@customer.Id">@($"{customer.Code} - {customer.NameAr}")</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+
                 @if (Vendor.Id > 0)
                 {
                     <MudItem xs="12">
@@ -131,12 +142,22 @@
     private bool _isValid;
     private bool _submitting;
     private AccountDto? selectedAccount;
+    private List<CustomerDto> customers = new();
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         if (Vendor.AccountId.HasValue)
         {
             selectedAccount = Accounts.FirstOrDefault(a => a.Id == Vendor.AccountId.Value);
+        }
+
+        try
+        {
+            customers = await Http.GetFromJsonAsync<List<CustomerDto>>("api/Customers") ?? new();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في جلب العملاء: {ex.Message}", Severity.Warning);
         }
     }
 
@@ -181,7 +202,8 @@
                     Address = Vendor.Address,
                     TaxNumber = Vendor.TaxNumber,
                     AccountId = Vendor.AccountId,
-                    CategoryId = Vendor.CategoryId
+                    CategoryId = Vendor.CategoryId,
+                    LinkedCustomerId = Vendor.LinkedCustomerId
                 };
                 
                 var res = await Http.PostAsJsonAsync("api/Vendors", cmd);
@@ -210,7 +232,8 @@
                     TaxNumber = Vendor.TaxNumber,
                     AccountId = Vendor.AccountId,
                     CategoryId = Vendor.CategoryId,
-                    IsActive = Vendor.IsActive
+                    IsActive = Vendor.IsActive,
+                    LinkedCustomerId = Vendor.LinkedCustomerId
                 };
                 
                 var res = await Http.PutAsJsonAsync($"api/Vendors/{Vendor.Id}", cmd);

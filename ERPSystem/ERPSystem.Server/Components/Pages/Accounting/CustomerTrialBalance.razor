@@ -1,0 +1,167 @@
+@page "/accounting/customers/trial-balance"
+@attribute [Authorize(Policy = "Customers.View")]
+@using ERPSystem.Application.Accounting.Customers
+@using ERPSystem.Application.Accounting.CustomerCategories.DTOs
+@using ERPSystem.Application.Accounting.CostCenters
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+<MudText Typo="Typo.h5" Class="mb-4">ميزان مراجعة العملاء</MudText>
+
+<MudCard Elevation="3" Class="pa-4 mb-6">
+    <MudGrid>
+        <MudItem xs="12" md="2">
+            <MudDatePicker @bind-Date="fromDate" Label="من تاريخ" DateFormat="yyyy/MM/dd" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="12" md="2">
+            <MudDatePicker @bind-Date="toDate" Label="إلى تاريخ" DateFormat="yyyy/MM/dd" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="12" md="3">
+            <MudSelect T="int?" @bind-Value="categoryId" Label="تصنيف العملاء" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                <MudSelectItem T="int?" Value="null">الكل</MudSelectItem>
+                @foreach (var cat in categories)
+                {
+                    <MudSelectItem T="int?" Value="@cat.Id">@cat.NameAr</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="3">
+            <MudSelect T="int?" @bind-Value="costCenterId" Label="مركز التكلفة" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                <MudSelectItem T="int?" Value="null">الكل</MudSelectItem>
+                @foreach (var cc in costCenters)
+                {
+                    <MudSelectItem T="int?" Value="@cc.Id">@($"{cc.Code} - {cc.NameAr}")</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="2" Class="d-flex align-end">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadTrialBalance" StartIcon="@Icons.Material.Filled.Search" FullWidth="true">عرض</MudButton>
+        </MudItem>
+    </MudGrid>
+</MudCard>
+
+@if (_loading)
+{
+    <MudProgressCircular Color="Color.Primary" Indeterminate="true" Class="mx-auto my-4 d-block" />
+}
+else
+{
+    <MudTable Items="@rows" Hover="true" Striped="true" Elevation="2">
+        <HeaderContent>
+            <MudTh Rowspan="2">كود العميل</MudTh>
+            <MudTh Rowspan="2">الاسم</MudTh>
+            <MudTh Rowspan="2">التصنيف</MudTh>
+            <MudTh Colspan="2" Style="text-align: center; border-bottom: 1px solid var(--mud-palette-divider);">رصيد افتتاحى</MudTh>
+            <MudTh Colspan="2" Style="text-align: center; border-bottom: 1px solid var(--mud-palette-divider);">حركة الفترة</MudTh>
+            <MudTh Colspan="2" Style="text-align: center; border-bottom: 1px solid var(--mud-palette-divider);">رصيد ختامي</MudTh>
+        </HeaderContent>
+        <ColGroup>
+            <col />
+            <col />
+            <col />
+            <col style="width: 110px;" />
+            <col style="width: 110px;" />
+            <col style="width: 110px;" />
+            <col style="width: 110px;" />
+            <col style="width: 110px;" />
+            <col style="width: 110px;" />
+        </ColGroup>
+        <HeaderContent>
+            <MudTh Style="text-align: right; font-size: 0.8rem;">مدين</MudTh>
+            <MudTh Style="text-align: right; font-size: 0.8rem;">دائن</MudTh>
+            <MudTh Style="text-align: right; font-size: 0.8rem;">مدين</MudTh>
+            <MudTh Style="text-align: right; font-size: 0.8rem;">دائن</MudTh>
+            <MudTh Style="text-align: right; font-size: 0.8rem;">مدين</MudTh>
+            <MudTh Style="text-align: right; font-size: 0.8rem;">دائن</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="كود العميل">@context.Code</MudTd>
+            <MudTd DataLabel="الاسم">@context.NameAr</MudTd>
+            <MudTd DataLabel="التصنيف">@(context.CategoryName ?? "—")</MudTd>
+            <MudTd DataLabel="افتتاحى مدين" Style="text-align: right; color: var(--mud-palette-error);">
+                @(context.OpeningDebit > 0 ? context.OpeningDebit.ToString("N2") : "—")
+            </MudTd>
+            <MudTd DataLabel="افتتاحى دائن" Style="text-align: right; color: var(--mud-palette-success);">
+                @(context.OpeningCredit > 0 ? context.OpeningCredit.ToString("N2") : "—")
+            </MudTd>
+            <MudTd DataLabel="حركة مدين" Style="text-align: right; color: var(--mud-palette-error);">
+                @(context.PeriodDebit > 0 ? context.PeriodDebit.ToString("N2") : "—")
+            </MudTd>
+            <MudTd DataLabel="حركة دائن" Style="text-align: right; color: var(--mud-palette-success);">
+                @(context.PeriodCredit > 0 ? context.PeriodCredit.ToString("N2") : "—")
+            </MudTd>
+            <MudTd DataLabel="ختامي مدين" Style="text-align: right; color: var(--mud-palette-error); font-weight: bold;">
+                @(context.ClosingDebit > 0 ? context.ClosingDebit.ToString("N2") : "—")
+            </MudTd>
+            <MudTd DataLabel="ختامي دائن" Style="text-align: right; color: var(--mud-palette-success); font-weight: bold;">
+                @(context.ClosingCredit > 0 ? context.ClosingCredit.ToString("N2") : "—")
+            </MudTd>
+        </RowTemplate>
+        <FooterContent>
+            <MudTFootRow Style="font-weight: bold; background-color: var(--mud-palette-background-grey);">
+                <MudTd colspan="3">الإجمالي</MudTd>
+                <MudTd style="text-align: right; color: var(--mud-palette-error);">@rows.Sum(r => r.OpeningDebit).ToString("N2")</MudTd>
+                <MudTd style="text-align: right; color: var(--mud-palette-success);">@rows.Sum(r => r.OpeningCredit).ToString("N2")</MudTd>
+                <MudTd style="text-align: right; color: var(--mud-palette-error);">@rows.Sum(r => r.PeriodDebit).ToString("N2")</MudTd>
+                <MudTd style="text-align: right; color: var(--mud-palette-success);">@rows.Sum(r => r.PeriodCredit).ToString("N2")</MudTd>
+                <MudTd style="text-align: right; color: var(--mud-palette-error);">@rows.Sum(r => r.ClosingDebit).ToString("N2")</MudTd>
+                <MudTd style="text-align: right; color: var(--mud-palette-success);">@rows.Sum(r => r.ClosingCredit).ToString("N2")</MudTd>
+            </MudTFootRow>
+        </FooterContent>
+    </MudTable>
+}
+
+@code {
+    private List<CustomerTrialBalanceRow> rows = new();
+    private List<CustomerCategoryDto> categories = new();
+    private List<CostCenterDto> costCenters = new();
+    private DateTime? fromDate = DateTime.Today.AddMonths(-1);
+    private DateTime? toDate = DateTime.Today;
+    private int? categoryId;
+    private int? costCenterId;
+    private bool _loading = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _loading = true;
+        try
+        {
+            categories = await Http.GetFromJsonAsync<List<CustomerCategoryDto>>("api/CustomerCategories") ?? new();
+            costCenters = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters") ?? new();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في تحميل الفلاتر: {ex.Message}", Severity.Warning);
+        }
+
+        await LoadTrialBalance();
+    }
+
+    private async Task LoadTrialBalance()
+    {
+        if (!fromDate.HasValue || !toDate.HasValue)
+        {
+            Snackbar.Add("يرجى تحديد الفترتين الزمنيتين", Severity.Warning);
+            return;
+        }
+
+        _loading = true;
+        try
+        {
+            string url = $"api/Customers/trial-balance?fromDate={fromDate.Value:yyyy-MM-dd}&toDate={toDate.Value:yyyy-MM-dd}";
+            if (categoryId.HasValue) url += $"&categoryId={categoryId.Value}";
+            if (costCenterId.HasValue) url += $"&costCenterId={costCenterId.Value}";
+
+            rows = await Http.GetFromJsonAsync<List<CustomerTrialBalanceRow>>(url) ?? new();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في تحميل ميزان المراجعة: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

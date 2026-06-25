@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -461,10 +461,10 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
 
         var fiscalPeriod = await _context.FiscalPeriods
             .FirstOrDefaultAsync(p => p.StartDate <= invoice.InvoiceDate && p.EndDate >= invoice.InvoiceDate && !p.IsClosed, cancellationToken)
-            ?? throw new Exception("ط§ظ„ظپطھط±ط© ط§ظ„ظ…ط§ظ„ظٹط© ط§ظ„ظ…ظ‚ط§ط¨ظ„ط© ظ„طھط§ط±ظٹط® ط§ظ„ظپط§طھظˆط±ط© ظ…ط؛ظ„ظ‚ط© ط£ظˆ ط؛ظٹط± ظ…ط¹ط±ظپط©.");
+            ?? throw new Exception("الفترة المالية المقابلة لتاريخ الفاتورة مغلقة أو غير معرفة.");
 
         var baseCurrency = await _context.Currencies.FirstOrDefaultAsync(c => c.IsBaseCurrency, cancellationToken)
-            ?? throw new Exception("ط§ظ„ط¹ظ…ظ„ط© ط§ظ„ط£ط³ط§ط³ظٹط© ظ„ظ„ظ†ط¸ط§ظ… ط؛ظٹط± ظ…ط­ط¯ط¯ط©.");
+            ?? throw new Exception("العملة الأساسية للنظام غير محددة.");
 
         var split = settings?.SplitJournalEntries == true;
 
@@ -473,8 +473,8 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
             EntryNumber = $"JE-{(++maxNum):D6}",
             EntryDate = invoice.InvoiceDate,
             Description = isReturn 
-                ? $"ظ‚ظٹط¯ ط§ط³طھط­ظ‚ط§ظ‚ ظ…ط±طھط¬ط¹ ظ…ط¨ظٹط¹ط§طھ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber} ظ„ظ„ط¹ظ…ظٹظ„ {invoice.Customer.NameAr}" 
-                : $"ظ‚ظٹط¯ ط§ط³طھط­ظ‚ط§ظ‚ ظ…ط¨ظٹط¹ط§طھ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber} ظ„ظ„ط¹ظ…ظٹظ„ {invoice.Customer.NameAr}",
+                ? $"قيد استحقاق مرتجع مبيعات الفاتورة {invoice.InvoiceNumber} للعميل {invoice.Customer.NameAr}" 
+                : $"قيد استحقاق مبيعات الفاتورة {invoice.InvoiceNumber} للعميل {invoice.Customer.NameAr}",
             Reference = invoice.InvoiceNumber,
             Status = settings?.AutoPostJournalEntries == true ? JournalEntryStatus.Posted : JournalEntryStatus.Draft,
             PostedAt = settings?.AutoPostJournalEntries == true ? DateTime.UtcNow : null,
@@ -496,8 +496,8 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                     EntryNumber = $"JE-{(++maxNum):D6}",
                     EntryDate = invoice.InvoiceDate,
                     Description = isReturn 
-                        ? $"ظ‚ظٹط¯ طھظƒظ„ظپط© ظ…ط±طھط¬ط¹ ظ…ط¨ظٹط¹ط§طھ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber}" 
-                        : $"ظ‚ظٹط¯ طھظƒظ„ظپط© ظ…ط¨ظٹط¹ط§طھ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber}",
+                        ? $"قيد تكلفة مرتجع مبيعات الفاتورة {invoice.InvoiceNumber}" 
+                        : $"قيد تكلفة مبيعات الفاتورة {invoice.InvoiceNumber}",
                     Reference = invoice.InvoiceNumber,
                     Status = settings?.AutoPostJournalEntries == true ? JournalEntryStatus.Posted : JournalEntryStatus.Draft,
                     PostedAt = settings?.AutoPostJournalEntries == true ? DateTime.UtcNow : null,
@@ -525,8 +525,8 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                     EntryNumber = $"JE-{(++maxNum):D6}",
                     EntryDate = invoice.InvoiceDate,
                     Description = isReturn 
-                        ? $"ظ‚ظٹط¯ ط³ط¯ط§ط¯ ظ…ط±طھط¬ط¹ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber} ظ„ظ„ط¹ظ…ظٹظ„ {invoice.Customer.NameAr}" 
-                        : $"ظ‚ظٹط¯ ط³ط¯ط§ط¯ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber} ظ„ظ„ط¹ظ…ظٹظ„ {invoice.Customer.NameAr}",
+                        ? $"قيد سداد مرتجع الفاتورة {invoice.InvoiceNumber} للعميل {invoice.Customer.NameAr}" 
+                        : $"قيد سداد الفاتورة {invoice.InvoiceNumber} للعميل {invoice.Customer.NameAr}",
                     Reference = invoice.InvoiceNumber,
                     Status = settings?.AutoPostJournalEntries == true ? JournalEntryStatus.Posted : JournalEntryStatus.Draft,
                     PostedAt = settings?.AutoPostJournalEntries == true ? DateTime.UtcNow : null,
@@ -567,7 +567,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                 }
                 else
                 {
-                    throw new Exception("ط­ط³ط§ط¨ ط°ظ…ظ… ط§ظ„ط¹ظ…ظ„ط§ط، ط§ظ„ط§ظپطھط±ط§ط¶ظٹ ط؛ظٹط± ظ…ط­ط¯ط¯ ظ„ظ„ط²ط¨ظˆظ† ط£ظˆ ط§ظ„ظپط±ط¹.");
+                    throw new Exception("حساب ذمم العملاء الافتراضي غير محدد للزبون أو الفرع.");
                 }
             }
         }
@@ -580,7 +580,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
             CreditAmount = isReturn ? invoice.TotalAmount : 0m,
             BaseDebitAmount = isReturn ? 0m : invoice.TotalAmount,
             BaseCreditAmount = isReturn ? invoice.TotalAmount : 0m,
-            Description = isReturn ? $"ط¥ط«ط¨ط§طھ ظ…ط±طھط¬ط¹ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber} ظ„ظ„ط¹ظ…ظٹظ„ {invoice.Customer.NameAr}" : $"ط¥ط«ط¨ط§طھ ظ…ط¨ظٹط¹ط§طھ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber} ظ„ظ„ط¹ظ…ظٹظ„ {invoice.Customer.NameAr}",
+            Description = isReturn ? $"إثبات مرتجع الفاتورة {invoice.InvoiceNumber} للعميل {invoice.Customer.NameAr}" : $"إثبات مبيعات الفاتورة {invoice.InvoiceNumber} للعميل {invoice.Customer.NameAr}",
             CostCenterId = costCenterId,
             CustomerId = invoice.CustomerId,
             LineOrder = recogOrder++
@@ -594,7 +594,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
             var route = await GetAccountsRouteAsync(invoice.Branch, line.ItemId, categoryId, invSettings, cancellationToken);
             if (route.RevenueAccountId <= 0)
             {
-                throw new Exception($"ط­ط³ط§ط¨ ط¥ظٹط±ط§ط¯ط§طھ ط§ظ„ظ…ط¨ظٹط¹ط§طھ ط؛ظٹط± ظ…ط­ط¯ط¯ ظ„ظ„طµظ†ظپ {line.Item?.NameAr ?? line.FreeTextDescription} ط£ظˆ ط§ظ„ظپط±ط¹ {invoice.Branch?.NameAr}.");
+                throw new Exception($"حساب إيرادات المبيعات غير محدد للصنف {line.Item?.NameAr ?? line.FreeTextDescription} أو الفرع {invoice.Branch?.NameAr}.");
             }
 
             var lineNetPrice = (line.Quantity * line.UnitPrice) - line.DiscountAmount;
@@ -607,7 +607,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                 CreditAmount = isReturn ? 0m : lineNetPrice,
                 BaseDebitAmount = isReturn ? lineNetPrice : 0m,
                 BaseCreditAmount = isReturn ? 0m : lineNetPrice,
-                Description = isReturn ? $"ظ…ط±طھط¬ط¹ ط¨ظٹط¹ {line.Item?.NameAr ?? line.FreeTextDescription} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}" : $"ط¥ظٹط±ط§ط¯ ط¨ظٹط¹ {line.Item?.NameAr ?? line.FreeTextDescription} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}",
+                Description = isReturn ? $"مرتجع بيع {line.Item?.NameAr ?? line.FreeTextDescription} - فاتورة {invoice.InvoiceNumber}" : $"إيراد بيع {line.Item?.NameAr ?? line.FreeTextDescription} - فاتورة {invoice.InvoiceNumber}",
                 CostCenterId = costCenterId,
                 LineOrder = recogOrder++
             });
@@ -617,7 +617,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
             {
                 if (route.TaxAccountId <= 0)
                 {
-                    throw new Exception($"ط­ط³ط§ط¨ ط¶ط±ظٹط¨ط© ط§ظ„ظ…ط¨ظٹط¹ط§طھ ط؛ظٹط± ظ…ط­ط¯ط¯ ظ„ظ„ظپط±ط¹ {invoice.Branch?.NameAr}.");
+                    throw new Exception($"حساب ضريبة المبيعات غير محدد للفرع {invoice.Branch?.NameAr}.");
                 }
                 recogJE.Lines.Add(new JournalEntryLine
                 {
@@ -626,7 +626,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                     CreditAmount = isReturn ? 0m : line.TaxAmount,
                     BaseDebitAmount = isReturn ? line.TaxAmount : 0m,
                     BaseCreditAmount = isReturn ? 0m : line.TaxAmount,
-                    Description = isReturn ? $"ظ…ط±طھط¬ط¹ ط¶ط±ظٹط¨ط© ظ…ط¨ظٹط¹ط§طھ {line.Item?.NameAr ?? line.FreeTextDescription} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}" : $"ط¶ط±ظٹط¨ط© ظ…ط¨ظٹط¹ط§طھ {line.Item?.NameAr ?? line.FreeTextDescription} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}",
+                    Description = isReturn ? $"مرتجع ضريبة مبيعات {line.Item?.NameAr ?? line.FreeTextDescription} - فاتورة {invoice.InvoiceNumber}" : $"ضريبة مبيعات {line.Item?.NameAr ?? line.FreeTextDescription} - فاتورة {invoice.InvoiceNumber}",
                     CostCenterId = costCenterId,
                     LineOrder = recogOrder++
                 });
@@ -642,11 +642,11 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                 {
                     if (route.CostOfGoodsAccountId <= 0)
                     {
-                        throw new Exception($"ط­ط³ط§ط¨ طھظƒظ„ظپط© ط§ظ„ط¨ط¶ط§ط¹ط© ط§ظ„ظ…ط¨ط§ط¹ط© ط؛ظٹط± ظ…ط­ط¯ط¯ ظ„ظ„طµظ†ظپ {line.Item?.NameAr} ط£ظˆ ط§ظ„ظپط±ط¹ {invoice.Branch?.NameAr}.");
+                        throw new Exception($"حساب تكلفة البضاعة المباعة غير محدد للصنف {line.Item?.NameAr} أو الفرع {invoice.Branch?.NameAr}.");
                     }
                     if (route.InventoryAccountId <= 0)
                     {
-                        throw new Exception($"ط­ط³ط§ط¨ ط§ظ„ظ…ط®ط²ظˆظ† ط؛ظٹط± ظ…ط­ط¯ط¯ ظ„ظ„طµظ†ظپ {line.Item?.NameAr} ط£ظˆ ط§ظ„ظپط±ط¹ {invoice.Branch?.NameAr}.");
+                        throw new Exception($"حساب المخزون غير محدد للصنف {line.Item?.NameAr} أو الفرع {invoice.Branch?.NameAr}.");
                     }
                     
                     if (costJE != null)
@@ -659,7 +659,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                             CreditAmount = isReturn ? lineCost : 0m,
                             BaseDebitAmount = isReturn ? 0m : lineCost,
                             BaseCreditAmount = isReturn ? lineCost : 0m,
-                            Description = isReturn ? $"ط¹ظƒط³ طھظƒظ„ظپط© ظ…ط¨ظٹط¹ط§طھ {line.Item.NameAr} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}" : $"طھظƒظ„ظپط© ظ…ط¨ظٹط¹ط§طھ {line.Item.NameAr} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}",
+                            Description = isReturn ? $"عكس تكلفة مبيعات {line.Item.NameAr} - فاتورة {invoice.InvoiceNumber}" : $"تكلفة مبيعات {line.Item.NameAr} - فاتورة {invoice.InvoiceNumber}",
                             CostCenterId = costCenterId,
                             LineOrder = costOrder++
                         });
@@ -672,7 +672,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                             CreditAmount = isReturn ? 0m : lineCost,
                             BaseDebitAmount = isReturn ? lineCost : 0m,
                             BaseCreditAmount = isReturn ? 0m : lineCost,
-                            Description = isReturn ? $"ط¥ط±ط¬ط§ط¹ ظ…ط®ط²ظ†ظٹ ظ…ط¨ظٹط¹ط§طھ {line.Item.NameAr} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}" : $"طµط±ظپ ظ…ط®ط²ظ†ظٹ ظ…ط¨ظٹط¹ط§طھ {line.Item.NameAr} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}",
+                            Description = isReturn ? $"إرجاع مخزني مبيعات {line.Item.NameAr} - فاتورة {invoice.InvoiceNumber}" : $"صرف مخزني مبيعات {line.Item.NameAr} - فاتورة {invoice.InvoiceNumber}",
                             CostCenterId = costCenterId,
                             LineOrder = costOrder++
                         });
@@ -728,11 +728,11 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                     {
                         var generalSafe = await _context.Safes.FirstOrDefaultAsync(s => s.IsActive, cancellationToken);
                         if (generalSafe != null) paymentAccountId = generalSafe.AccountId;
-                        else throw new Exception("ط­ط³ط§ط¨ ط§ظ„ط®ط²ظٹظ†ط© ط§ظ„ط§ظپطھط±ط§ط¶ظٹ ط؛ظٹط± ظ…ط­ط¯ط¯.");
+                        else throw new Exception("حساب الخزينة الافتراضي غير محدد.");
                     }
 
-                    var methodName = method?.NameAr ?? "ط·ط±ظٹظ‚ط© ط³ط¯ط§ط¯";
-                    var referenceInfo = !string.IsNullOrEmpty(payment.Reference) ? $" - ظ…ط±ط¬ط¹ {payment.Reference}" : "";
+                    var methodName = method?.NameAr ?? "طريقة سداد";
+                    var referenceInfo = !string.IsNullOrEmpty(payment.Reference) ? $" - مرجع {payment.Reference}" : "";
 
                     if (payJE != null)
                     {
@@ -744,7 +744,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                             CreditAmount = isReturn ? payment.Amount : 0m,
                             BaseDebitAmount = isReturn ? 0m : payment.Amount,
                             BaseCreditAmount = isReturn ? payment.Amount : 0m,
-                            Description = isReturn ? $"ط±ط¯ ط³ط¯ط§ط¯ ({methodName}) ظ„ظ„ط¹ظ…ظٹظ„ ط¹ظ†ط¯ ط§ظ„ظ…ط±طھط¬ط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}{referenceInfo}" : $"ط³ط¯ط§ط¯ ({methodName}) ط¹ظ†ط¯ ط§ظ„ط¨ظٹط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}{referenceInfo}",
+                            Description = isReturn ? $"رد سداد ({methodName}) للعميل عند المرتجع - فاتورة {invoice.InvoiceNumber}{referenceInfo}" : $"سداد ({methodName}) عند البيع - فاتورة {invoice.InvoiceNumber}{referenceInfo}",
                             CostCenterId = costCenterId,
                             LineOrder = payOrder++
                         });
@@ -757,7 +757,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                             CreditAmount = isReturn ? 0m : payment.Amount,
                             BaseDebitAmount = isReturn ? payment.Amount : 0m,
                             BaseCreditAmount = isReturn ? payment.Amount : 0m,
-                            Description = isReturn ? $"ط±ط¯ ط³ط¯ط§ط¯ ({methodName}) ظ„ظ„ط¹ظ…ظٹظ„ ط¹ظ†ط¯ ط§ظ„ظ…ط±طھط¬ط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}{referenceInfo}" : $"ط³ط¯ط§ط¯ ({methodName}) ط¹ظ†ط¯ ط§ظ„ط¨ظٹط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}{referenceInfo}",
+                            Description = isReturn ? $"رد سداد ({methodName}) للعميل عند المرتجع - فاتورة {invoice.InvoiceNumber}{referenceInfo}" : $"سداد ({methodName}) عند البيع - فاتورة {invoice.InvoiceNumber}{referenceInfo}",
                             CostCenterId = costCenterId,
                             CustomerId = invoice.CustomerId,
                             LineOrder = payOrder++
@@ -775,7 +775,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                             VoucherType = VoucherType.Receipt,
                             VoucherDate = invoice.InvoiceDate,
                             TotalAmount = payment.Amount,
-                            Description = $"ط³ط¯ط§ط¯ ط¨ظ…ظˆط¬ط¨ ط§ظ„ظپط§طھظˆط±ط© ط±ظ‚ظ… {invoice.InvoiceNumber} - ط·ط±ظٹظ‚ط© ط§ظ„ط³ط¯ط§ط¯: {methodName}",
+                            Description = $"سداد بموجب الفاتورة رقم {invoice.InvoiceNumber} - طريقة السداد: {methodName}",
                             Reference = invoice.InvoiceNumber,
                             PaymentMethod = method?.SafeId.HasValue == true ? PaymentMethod.Safe : PaymentMethod.Bank,
                             AccountId = paymentAccountId,
@@ -790,7 +790,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                             AccountId = (int)customerAccountId,
                             CustomerId = invoice.CustomerId,
                             Amount = payment.Amount,
-                            Description = $"ط³ط¯ط§ط¯ ط§ظ„ظپط§طھظˆط±ط© ط±ظ‚ظ… {invoice.InvoiceNumber}"
+                            Description = $"سداد الفاتورة رقم {invoice.InvoiceNumber}"
                         });
                         _context.Vouchers.Add(voucher);
                     }
@@ -824,7 +824,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                 {
                     var generalSafe = await _context.Safes.FirstOrDefaultAsync(s => s.IsActive, cancellationToken);
                     if (generalSafe != null) paymentAccountId = generalSafe.AccountId;
-                    else throw new Exception("ط­ط³ط§ط¨ ط§ظ„ط®ط²ظٹظ†ط© ط§ظ„ط§ظپطھط±ط§ط¶ظٹ ط؛ظٹط± ظ…ط­ط¯ط¯.");
+                    else throw new Exception("حساب الخزينة الافتراضي غير محدد.");
                 }
 
                 if (payJE != null)
@@ -837,7 +837,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                         CreditAmount = isReturn ? invoice.PaidAmount : 0m,
                         BaseDebitAmount = isReturn ? 0m : invoice.PaidAmount,
                         BaseCreditAmount = isReturn ? invoice.PaidAmount : 0m,
-                        Description = isReturn ? $"ط±ط¯ ظ†ظ‚ط¯ظٹط© ظ„ظ„ط¹ظ…ظٹظ„ ط¹ظ†ط¯ ط§ظ„ظ…ط±طھط¬ط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}" : $"ط³ط¯ط§ط¯ ظ†ظ‚ط¯ظٹ ط¹ظ†ط¯ ط§ظ„ط¨ظٹط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}",
+                        Description = isReturn ? $"رد نقدية للعميل عند المرتجع - فاتورة {invoice.InvoiceNumber}" : $"سداد نقدي عند البيع - فاتورة {invoice.InvoiceNumber}",
                         CostCenterId = costCenterId,
                         LineOrder = payOrder++
                     });
@@ -850,7 +850,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                         CreditAmount = isReturn ? 0m : invoice.PaidAmount,
                         BaseDebitAmount = isReturn ? invoice.PaidAmount : 0m,
                         BaseCreditAmount = isReturn ? invoice.PaidAmount : 0m,
-                        Description = isReturn ? $"ط±ط¯ ظ†ظ‚ط¯ظٹط© ظ„ظ„ط¹ظ…ظٹظ„ ط¹ظ†ط¯ ط§ظ„ظ…ط±طھط¬ط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}" : $"ط³ط¯ط§ط¯ ظ†ظ‚ط¯ظٹ ط¹ظ†ط¯ ط§ظ„ط¨ظٹط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}",
+                        Description = isReturn ? $"رد نقدية للعميل عند المرتجع - فاتورة {invoice.InvoiceNumber}" : $"سداد نقدي عند البيع - فاتورة {invoice.InvoiceNumber}",
                         CostCenterId = costCenterId,
                         CustomerId = invoice.CustomerId,
                         LineOrder = payOrder++
@@ -874,7 +874,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                         VoucherType = VoucherType.Receipt,
                         VoucherDate = invoice.InvoiceDate,
                         TotalAmount = invoice.PaidAmount,
-                        Description = $"ط³ط¯ط§ط¯ ظ†ظ‚ط¯ظٹ ط¨ظ…ظˆط¬ط¨ ط§ظ„ظپط§طھظˆط±ط© ط±ظ‚ظ… {invoice.InvoiceNumber}",
+                        Description = $"سداد نقدي بموجب الفاتورة رقم {invoice.InvoiceNumber}",
                         Reference = invoice.InvoiceNumber,
                         PaymentMethod = PaymentMethod.Safe,
                         AccountId = paymentAccountId,
@@ -887,7 +887,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                         AccountId = (int)customerAccountId,
                         CustomerId = invoice.CustomerId,
                         Amount = invoice.PaidAmount,
-                        Description = $"ط³ط¯ط§ط¯ ط§ظ„ظپط§طھظˆط±ط© ط±ظ‚ظ… {invoice.InvoiceNumber}"
+                        Description = $"سداد الفاتورة رقم {invoice.InvoiceNumber}"
                     });
                     _context.Vouchers.Add(voucher);
                 }
@@ -905,7 +905,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
             Debit = isReturn ? invoice.PaidAmount : invoice.TotalAmount,
             Credit = isReturn ? invoice.TotalAmount : invoice.PaidAmount,
             RunningBalance = isReturn ? invoice.Customer.Balance - invoice.RemainingAmount : invoice.Customer.Balance + invoice.RemainingAmount,
-            Notes = isReturn ? $"ظ…ط±طھط¬ط¹ ظ…ط¨ظٹط¹ط§طھ طھط¬ط§ط±ظٹط© {invoice.InvoiceNumber}" : $"ظپط§طھظˆط±ط© ظ…ط¨ظٹط¹ط§طھ {invoice.InvoiceNumber}",
+            Notes = isReturn ? $"ظ…ط±طھط¬ط¹ مبيعات طھط¬ط§ط±ظٹط© {invoice.InvoiceNumber}" : $"فاتورة مبيعات {invoice.InvoiceNumber}",
             CreatedAt = DateTime.UtcNow
         });
 
@@ -1667,17 +1667,17 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                         }
                         else
                         {
-                            throw new Exception("ط­ط³ط§ط¨ ط°ظ…ظ… ط§ظ„ط¹ظ…ظ„ط§ط، ط§ظ„ط§ظپطھط±ط§ط¶ظٹ ط؛ظٹط± ظ…ط­ط¯ط¯ ظ„ظ„ط²ط¨ظˆظ† ط£ظˆ ط§ظ„ظپط±ط¹.");
+                            throw new Exception("حساب ذمم العملاء الافتراضي غير محدد للزبون أو الفرع.");
                         }
                     }
                 }
 
                 var fiscalPeriod = await _context.FiscalPeriods
                     .FirstOrDefaultAsync(p => p.StartDate <= invoice.InvoiceDate && p.EndDate >= invoice.InvoiceDate && !p.IsClosed, cancellationToken)
-                    ?? throw new Exception("ط§ظ„ظپطھط±ط© ط§ظ„ظ…ط§ظ„ظٹط© ط§ظ„ظ…ظ‚ط§ط¨ظ„ط© ظ„طھط§ط±ظٹط® ط§ظ„ظپط§طھظˆط±ط© ظ…ط؛ظ„ظ‚ط© ط£ظˆ ط؛ظٹط± ظ…ط¹ط±ظپط©.");
+                    ?? throw new Exception("الفترة المالية المقابلة لتاريخ الفاتورة مغلقة أو غير معرفة.");
 
                 var baseCurrency = await _context.Currencies.FirstOrDefaultAsync(c => c.IsBaseCurrency, cancellationToken)
-                    ?? throw new Exception("ط§ظ„ط¹ظ…ظ„ط© ط§ظ„ط£ط³ط§ط³ظٹط© ظ„ظ„ظ†ط¸ط§ظ… ط؛ظٹط± ظ…ط­ط¯ط¯ط©.");
+                    ?? throw new Exception("العملة الأساسية للنظام غير محددة.");
 
                 var maxNumQuery = await _context.JournalEntries
                     .Select(e => e.EntryNumber.Replace("JE-", ""))
@@ -1693,8 +1693,8 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                         EntryNumber = $"JE-{(++maxNum):D6}",
                         EntryDate = invoice.InvoiceDate,
                         Description = isReturn 
-                            ? $"ظ‚ظٹط¯ ط§ط³طھط­ظ‚ط§ظ‚ ظ…ط±طھط¬ط¹ ظ…ط¨ظٹط¹ط§طھ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber} ظ„ظ„ط¹ظ…ظٹظ„ {newCustomer.NameAr}" 
-                            : $"ظ‚ظٹط¯ ط§ط³طھط­ظ‚ط§ظ‚ ظ…ط¨ظٹط¹ط§طھ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber} ظ„ظ„ط¹ظ…ظٹظ„ {newCustomer.NameAr}",
+                            ? $"قيد استحقاق مرتجع مبيعات الفاتورة {invoice.InvoiceNumber} للعميل {newCustomer.NameAr}" 
+                            : $"قيد استحقاق مبيعات الفاتورة {invoice.InvoiceNumber} للعميل {newCustomer.NameAr}",
                         Reference = invoice.InvoiceNumber,
                         Status = settings?.AutoPostJournalEntries == true ? JournalEntryStatus.Posted : JournalEntryStatus.Draft,
                         PostedAt = settings?.AutoPostJournalEntries == true ? DateTime.UtcNow : null,
@@ -1711,8 +1711,8 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                     invoice.JournalEntry.EntryDate = invoice.InvoiceDate;
                     invoice.JournalEntry.FiscalPeriodId = fiscalPeriod.Id;
                     invoice.JournalEntry.Description = isReturn 
-                        ? $"ظ‚ظٹط¯ ط§ط³طھط­ظ‚ط§ظ‚ ظ…ط±طھط¬ط¹ ظ…ط¨ظٹط¹ط§طھ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber} ظ„ظ„ط¹ظ…ظٹظ„ {newCustomer.NameAr}" 
-                        : $"ظ‚ظٹط¯ ط§ط³طھط­ظ‚ط§ظ‚ ظ…ط¨ظٹط¹ط§طھ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber} ظ„ظ„ط¹ظ…ظٹظ„ {newCustomer.NameAr}";
+                        ? $"قيد استحقاق مرتجع مبيعات الفاتورة {invoice.InvoiceNumber} للعميل {newCustomer.NameAr}" 
+                        : $"قيد استحقاق مبيعات الفاتورة {invoice.InvoiceNumber} للعميل {newCustomer.NameAr}";
 
                     if (settings?.AutoPostJournalEntries == true && invoice.JournalEntry.Status != JournalEntryStatus.Posted)
                     {
@@ -1734,8 +1734,8 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                             EntryNumber = $"JE-{(++maxNum):D6}",
                             EntryDate = invoice.InvoiceDate,
                             Description = isReturn 
-                                ? $"ظ‚ظٹط¯ طھظƒظ„ظپط© ظ…ط±طھط¬ط¹ ظ…ط¨ظٹط¹ط§طھ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber}" 
-                                : $"ظ‚ظٹط¯ طھظƒظ„ظپط© ظ…ط¨ظٹط¹ط§طھ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber}",
+                                ? $"قيد تكلفة مرتجع مبيعات الفاتورة {invoice.InvoiceNumber}" 
+                                : $"قيد تكلفة مبيعات الفاتورة {invoice.InvoiceNumber}",
                             Reference = invoice.InvoiceNumber,
                             Status = settings?.AutoPostJournalEntries == true ? JournalEntryStatus.Posted : JournalEntryStatus.Draft,
                             PostedAt = settings?.AutoPostJournalEntries == true ? DateTime.UtcNow : null,
@@ -1763,8 +1763,8 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                             EntryNumber = $"JE-{(++maxNum):D6}",
                             EntryDate = invoice.InvoiceDate,
                             Description = isReturn 
-                                ? $"ظ‚ظٹط¯ ط³ط¯ط§ط¯ ظ…ط±طھط¬ط¹ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber} ظ„ظ„ط¹ظ…ظٹظ„ {newCustomer.NameAr}" 
-                                : $"ظ‚ظٹط¯ ط³ط¯ط§ط¯ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber} ظ„ظ„ط¹ظ…ظٹظ„ {newCustomer.NameAr}",
+                                ? $"قيد سداد مرتجع الفاتورة {invoice.InvoiceNumber} للعميل {newCustomer.NameAr}" 
+                                : $"قيد سداد الفاتورة {invoice.InvoiceNumber} للعميل {newCustomer.NameAr}",
                             Reference = invoice.InvoiceNumber,
                             Status = settings?.AutoPostJournalEntries == true ? JournalEntryStatus.Posted : JournalEntryStatus.Draft,
                             PostedAt = settings?.AutoPostJournalEntries == true ? DateTime.UtcNow : null,
@@ -1794,8 +1794,8 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                     BaseDebitAmount = isReturn ? 0m : invoice.TotalAmount,
                     BaseCreditAmount = isReturn ? invoice.TotalAmount : 0m,
                     Description = isReturn 
-                        ? $"ط¥ط«ط¨ط§طھ ظ…ط±طھط¬ط¹ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber} ظ„ظ„ط¹ظ…ظٹظ„ {newCustomer.NameAr}" 
-                        : $"ط¥ط«ط¨ط§طھ ظ…ط¨ظٹط¹ط§طھ ط§ظ„ظپط§طھظˆط±ط© {invoice.InvoiceNumber} ظ„ظ„ط¹ظ…ظٹظ„ {newCustomer.NameAr}",
+                        ? $"إثبات مرتجع الفاتورة {invoice.InvoiceNumber} للعميل {newCustomer.NameAr}" 
+                        : $"إثبات مبيعات الفاتورة {invoice.InvoiceNumber} للعميل {newCustomer.NameAr}",
                     CostCenterId = costCenterId,
                     CustomerId = invoice.CustomerId,
                     LineOrder = recogOrder++
@@ -1845,7 +1845,7 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                     var route = GetAccountsRoute(rules, branch, line.ItemId, categoryId, invSettings);
                     if (route.RevenueAccountId <= 0)
                     {
-                        throw new Exception($"ط­ط³ط§ط¨ ط¥ظٹط±ط§ط¯ط§طھ ط§ظ„ظ…ط¨ظٹط¹ط§طھ ط؛ظٹط± ط­ط¯ط¯ ظ„ظ„طµظ†ظپ {line.Item?.NameAr ?? line.FreeTextDescription} ط£ظˆ ط§ظ„ظپط±ط¹ {branch?.NameAr}.");
+                        throw new Exception($"حساب إيرادات ط§ظ„مبيعات غير محدد للصنف {line.Item?.NameAr ?? line.FreeTextDescription} أو الفرع {branch?.NameAr}.");
                     }
 
                     var lineNetPrice = (line.Quantity * line.UnitPrice) - line.DiscountAmount;
@@ -1858,8 +1858,8 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                         BaseDebitAmount = isReturn ? lineNetPrice : 0m,
                         BaseCreditAmount = isReturn ? 0m : lineNetPrice,
                         Description = isReturn 
-                            ? $"ظ…ط±طھط¬ط¹ ط¨ظٹط¹ {line.Item?.NameAr ?? line.FreeTextDescription} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}" 
-                            : $"ط¥ظٹط±ط§ط¯ ط¨ظٹط¹ {line.Item?.NameAr ?? line.FreeTextDescription} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}",
+                            ? $"مرتجع بيع {line.Item?.NameAr ?? line.FreeTextDescription} - فاتورة {invoice.InvoiceNumber}" 
+                            : $"إيراد بيع {line.Item?.NameAr ?? line.FreeTextDescription} - فاتورة {invoice.InvoiceNumber}",
                         CostCenterId = costCenterId,
                         LineOrder = recogOrder++
                     });
@@ -1868,7 +1868,7 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                     {
                         if (route.TaxAccountId <= 0)
                         {
-                            throw new Exception($"ط­ط³ط§ط¨ ط¶ط±ظٹط¨ط© ط§ظ„ظ…ط¨ظٹط¹ط§طھ ط؛ظٹط± ظ…ط­ط¯ط¯ ظ„ظ„ظپط±ط¹ {branch?.NameAr}.");
+                            throw new Exception($"حساب ضريبة المبيعات غير محدد للفرع {branch?.NameAr}.");
                         }
                         recogJE.Lines.Add(new JournalEntryLine
                         {
@@ -1878,8 +1878,8 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                             BaseDebitAmount = isReturn ? line.TaxAmount : 0m,
                             BaseCreditAmount = isReturn ? 0m : line.TaxAmount,
                             Description = isReturn 
-                                ? $"ظ…ط±طھط¬ط¹ ط¶ط±ظٹط¨ط© ظ…ط¨ظٹط¹ط§طھ {line.Item?.NameAr ?? line.FreeTextDescription} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}" 
-                                : $"ط¶ط±ظٹط¨ط© ظ…ط¨ظٹط¹ط§طھ {line.Item?.NameAr ?? line.FreeTextDescription} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}",
+                                ? $"مرتجع ضريبة مبيعات {line.Item?.NameAr ?? line.FreeTextDescription} - فاتورة {invoice.InvoiceNumber}" 
+                                : $"ضريبة مبيعات {line.Item?.NameAr ?? line.FreeTextDescription} - فاتورة {invoice.InvoiceNumber}",
                             CostCenterId = costCenterId,
                             LineOrder = recogOrder++
                         });
@@ -1893,11 +1893,11 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                         {
                             if (route.CostOfGoodsAccountId <= 0)
                             {
-                                throw new Exception($"ط­ط³ط§ط¨ طھظƒظ„ظپط© ط§ظ„ط¨ط¶ط§ط¹ط© ط§ظ„ظ…ط¨ط§ط¹ط© ط؛ظٹط± ط­ط¯ط¯ ظ„ظ„طµظ†ظپ {line.Item?.NameAr} ط£ظˆ ط§ظ„ظپط±ط¹ {branch?.NameAr}.");
+                                throw new Exception($"حساب تكلفة البضاعة المباعة غير محدد للصنف {line.Item?.NameAr} أو الفرع {branch?.NameAr}.");
                             }
                             if (route.InventoryAccountId <= 0)
                             {
-                                throw new Exception($"ط­ط³ط§ط¨ ط§ظ„ظ…ط®ط²ظˆظ† ط؛ظٹط± ط­ط¯ط¯ ظ„ظ„طµظ†ظپ {line.Item?.NameAr} ط£ظˆ ط§ظ„ظپط±ط¹ {branch?.NameAr}.");
+                                throw new Exception($"حساب المخزون غير محدد للصنف {line.Item?.NameAr} أو الفرع {branch?.NameAr}.");
                             }
 
                             costJE.Lines.Add(new JournalEntryLine
@@ -1908,8 +1908,8 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                                 BaseDebitAmount = isReturn ? 0m : lineCost,
                                 BaseCreditAmount = isReturn ? lineCost : 0m,
                                 Description = isReturn 
-                                    ? $"ط¹ظƒط³ طھظƒظ„ظپط© ظ…ط¨ظٹط¹ط§طھ {line.Item.NameAr} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}" 
-                                    : $"طھظƒظ„ظپط© ظ…ط¨ظٹط¹ط§طھ {line.Item.NameAr} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}",
+                                    ? $"عكس تكلفة مبيعات {line.Item.NameAr} - فاتورة {invoice.InvoiceNumber}" 
+                                    : $"تكلفة مبيعات {line.Item.NameAr} - فاتورة {invoice.InvoiceNumber}",
                                 CostCenterId = costCenterId,
                                 LineOrder = costOrder++
                             });
@@ -1922,8 +1922,8 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                                 BaseDebitAmount = isReturn ? lineCost : 0m,
                                 BaseCreditAmount = isReturn ? 0m : lineCost,
                                 Description = isReturn 
-                                    ? $"ط¥ط±ط¬ط§ط¹ ظ…ط®ط²ظ†ظٹ ظ…ط¨ظٹط¹ط§طھ {line.Item.NameAr} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}" 
-                                    : $"طµط±ظپ ظ…ط®ط²ظ†ظٹ ظ…ط¨ظٹط¹ط§طھ {line.Item.NameAr} - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}",
+                                    ? $"إرجاع مخزني مبيعات {line.Item.NameAr} - فاتورة {invoice.InvoiceNumber}" 
+                                    : $"صرف مخزني مبيعات {line.Item.NameAr} - فاتورة {invoice.InvoiceNumber}",
                                 CostCenterId = costCenterId,
                                 LineOrder = costOrder++
                             });
@@ -1975,11 +1975,11 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                             {
                                 var generalSafe = await _context.Safes.FirstOrDefaultAsync(s => s.IsActive, cancellationToken);
                                 if (generalSafe != null) paymentAccountId = generalSafe.AccountId;
-                                else throw new Exception("ط­ط³ط§ط¨ ط§ظ„ط®ط²ظٹظ†ط© ط§ظ„ط§ظپطھط±ط§ط¶ظٹ ط؛ظٹط± ظ…ط­ط¯ط¯.");
+                                else throw new Exception("حساب الخزينة الافتراضي غير محدد.");
                             }
 
-                            var methodName = method?.NameAr ?? "ط·ط±ظٹظ‚ط© ط³ط¯ط§ط¯";
-                            var referenceInfo = !string.IsNullOrEmpty(payment.Reference) ? $" - ظ…ط±ط¬ط¹ {payment.Reference}" : "";
+                            var methodName = method?.NameAr ?? "طريقة سداد";
+                            var referenceInfo = !string.IsNullOrEmpty(payment.Reference) ? $" - مرجع {payment.Reference}" : "";
 
                             payJE.Lines.Add(new JournalEntryLine
                             {
@@ -1989,8 +1989,8 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                                 BaseDebitAmount = isReturn ? 0m : payment.Amount,
                                 BaseCreditAmount = isReturn ? payment.Amount : 0m,
                                 Description = isReturn 
-                                    ? $"ط±ط¯ ط³ط¯ط§ط¯ ({methodName}) ظ„ظ„ط¹ظ…ظٹظ„ ط¹ظ†ط¯ ط§ظ„ظ…ط±طھط¬ط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}{referenceInfo}" 
-                                    : $"ط³ط¯ط§ط¯ ({methodName}) ط¹ظ†ط¯ ط§ظ„ط¨ظٹط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}{referenceInfo}",
+                                    ? $"رد سداد ({methodName}) للعميل عند المرتجع - فاتورة {invoice.InvoiceNumber}{referenceInfo}" 
+                                    : $"سداد ({methodName}) عند البيع - فاتورة {invoice.InvoiceNumber}{referenceInfo}",
                                 CostCenterId = costCenterId,
                                 LineOrder = payOrder++
                             });
@@ -2003,8 +2003,8 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                                 BaseDebitAmount = isReturn ? payment.Amount : 0m,
                                 BaseCreditAmount = isReturn ? 0m : payment.Amount,
                                 Description = isReturn 
-                                    ? $"ط±ط¯ ط³ط¯ط§ط¯ ({methodName}) ظ„ظ„ط¹ظ…ظٹظ„ ط¹ظ†ط¯ ط§ظ„ظ…ط±طھط¬ط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}{referenceInfo}" 
-                                    : $"ط³ط¯ط§ط¯ ({methodName}) ط¹ظ†ط¯ ط§ظ„ط¨ظٹط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}{referenceInfo}",
+                                    ? $"رد سداد ({methodName}) للعميل عند المرتجع - فاتورة {invoice.InvoiceNumber}{referenceInfo}" 
+                                    : $"سداد ({methodName}) عند البيع - فاتورة {invoice.InvoiceNumber}{referenceInfo}",
                                 CostCenterId = costCenterId,
                                 CustomerId = invoice.CustomerId,
                                 LineOrder = payOrder++
@@ -2020,7 +2020,7 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                                     VoucherType = VoucherType.Receipt,
                                     VoucherDate = invoice.InvoiceDate,
                                     TotalAmount = payment.Amount,
-                                    Description = $"ط³ط¯ط§ط¯ ط¨ظ…ظˆط¬ط¨ ط§ظ„ظپط§طھظˆط±ط© ط±ظ‚ظ… {invoice.InvoiceNumber} - ط·ط±ظٹظ‚ط© ط§ظ„ط³ط¯ط§ط¯: {methodName}",
+                                    Description = $"سداد بموجب الفاتورة رقم {invoice.InvoiceNumber} - طريقة السداد: {methodName}",
                                     Reference = invoice.InvoiceNumber,
                                     PaymentMethod = method?.SafeId.HasValue == true ? PaymentMethod.Safe : PaymentMethod.Bank,
                                     AccountId = paymentAccountId,
@@ -2035,7 +2035,7 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                                     AccountId = (int)customerAccountId,
                                     CustomerId = invoice.CustomerId,
                                     Amount = payment.Amount,
-                                    Description = $"ط³ط¯ط§ط¯ ط§ظ„ظپط§طھظˆط±ط© ط±ظ‚ظ… {invoice.InvoiceNumber}"
+                                    Description = $"سداد الفاتورة رقم {invoice.InvoiceNumber}"
                                 });
                                 _context.Vouchers.Add(voucher);
                             }
@@ -2068,7 +2068,7 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                         {
                             var generalSafe = await _context.Safes.FirstOrDefaultAsync(s => s.IsActive, cancellationToken);
                             if (generalSafe != null) paymentAccountId = generalSafe.AccountId;
-                            else throw new Exception("ط­ط³ط§ط¨ ط§ظ„ط®ط²ظٹظ†ط© ط§ظ„ط§ظپطھط±ط§ط¶ظٹ ط؛ظٹط± ظ…ط­ط¯ط¯.");
+                            else throw new Exception("حساب الخزينة الافتراضي غير محدد.");
                         }
 
                         payJE.Lines.Add(new JournalEntryLine
@@ -2079,8 +2079,8 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                             BaseDebitAmount = isReturn ? 0m : invoice.PaidAmount,
                             BaseCreditAmount = isReturn ? invoice.PaidAmount : 0m,
                             Description = isReturn 
-                                ? $"ط±ط¯ ظ†ظ‚ط¯ظٹط© ظ„ظ„ط¹ظ…ظٹظ„ ط¹ظ†ط¯ ط§ظ„ظ…ط±طھط¬ط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}" 
-                                : $"ط³ط¯ط§ط¯ ظ†ظ‚ط¯ظٹ ط¹ظ†ط¯ ط§ظ„ط¨ظٹط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}",
+                                ? $"رد نقدية للعميل عند المرتجع - فاتورة {invoice.InvoiceNumber}" 
+                                : $"سداد نقدي عند البيع - فاتورة {invoice.InvoiceNumber}",
                             CostCenterId = costCenterId,
                             LineOrder = payOrder++
                         });
@@ -2093,8 +2093,8 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                             BaseDebitAmount = isReturn ? invoice.PaidAmount : 0m,
                             BaseCreditAmount = isReturn ? invoice.PaidAmount : 0m,
                             Description = isReturn 
-                                ? $"ط±ط¯ ظ†ظ‚ط¯ظٹط© ظ„ظ„ط¹ظ…ظٹظ„ ط¹ظ†ط¯ ط§ظ„ظ…ط±طھط¬ط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}" 
-                                : $"ط³ط¯ط§ط¯ ظ†ظ‚ط¯ظٹ ط¹ظ†ط¯ ط§ظ„ط¨ظٹط¹ - ظپط§طھظˆط±ط© {invoice.InvoiceNumber}",
+                                ? $"رد نقدية للعميل عند المرتجع - فاتورة {invoice.InvoiceNumber}" 
+                                : $"سداد نقدي عند البيع - فاتورة {invoice.InvoiceNumber}",
                             CostCenterId = costCenterId,
                             CustomerId = invoice.CustomerId,
                             LineOrder = payOrder++
@@ -2116,7 +2116,7 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                                 VoucherType = VoucherType.Receipt,
                                 VoucherDate = invoice.InvoiceDate,
                                 TotalAmount = invoice.PaidAmount,
-                                Description = $"ط³ط¯ط§ط¯ ظ†ظ‚ط¯ظٹ ط¨ظ…ظˆط¬ط¨ ط§ظ„ظپط§طھظˆط±ط© ط±ظ‚ظ… {invoice.InvoiceNumber}",
+                                Description = $"سداد نقدي بموجب الفاتورة رقم {invoice.InvoiceNumber}",
                                 Reference = invoice.InvoiceNumber,
                                 PaymentMethod = PaymentMethod.Safe,
                                 AccountId = paymentAccountId,
@@ -2129,7 +2129,7 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                                 AccountId = (int)customerAccountId,
                                 CustomerId = invoice.CustomerId,
                                 Amount = invoice.PaidAmount,
-                                Description = $"ط³ط¯ط§ط¯ ط§ظ„ظپط§طھظˆط±ط© ط±ظ‚ظ… {invoice.InvoiceNumber}"
+                                Description = $"سداد الفاتورة رقم {invoice.InvoiceNumber}"
                             });
                             _context.Vouchers.Add(voucher);
                         }

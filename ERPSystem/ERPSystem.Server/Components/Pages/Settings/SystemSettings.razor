@@ -47,6 +47,30 @@
                     <MudItem xs="12" md="6">
                         <MudNumericField @bind-Value="settingsModel.CurrencyFractionDigits" Label="عدد الخانات العشرية للعملة" Variant="Variant.Outlined" Min="0" Max="4" HelperText="مثال: 3 للدينار الليبي (1,000.000)" />
                     </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudAutocomplete T="AccountDto"
+                                         Value="@(accounts.FirstOrDefault(a => a.Id.ToString() == settingsModel.DefaultCustomerAccountId))"
+                                         ValueChanged="@(a => settingsModel.DefaultCustomerAccountId = a?.Id.ToString() ?? string.Empty)"
+                                         SearchFunc="@SearchAccounts"
+                                         ToStringFunc="@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                         Label="حساب العملاء الافتراضي"
+                                         Variant="Variant.Outlined"
+                                         ResetValueOnEmptyText="true"
+                                         CoerceText="true"
+                                         CoerceValue="true" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudAutocomplete T="AccountDto"
+                                         Value="@(accounts.FirstOrDefault(a => a.Id.ToString() == settingsModel.DefaultVendorAccountId))"
+                                         ValueChanged="@(a => settingsModel.DefaultVendorAccountId = a?.Id.ToString() ?? string.Empty)"
+                                         SearchFunc="@SearchAccounts"
+                                         ToStringFunc="@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                         Label="حساب الموردين الافتراضي"
+                                         Variant="Variant.Outlined"
+                                         ResetValueOnEmptyText="true"
+                                         CoerceText="true"
+                                         CoerceValue="true" />
+                    </MudItem>
                 </MudGrid>
             </MudTabPanel>
             <MudTabPanel Text="الطباعة" PanelClass="pa-6">
@@ -305,6 +329,8 @@
         public string PurchaseReturnAccountId { get; set; } = string.Empty;
         public string SalesReturnAccountId { get; set; } = string.Empty;
         public string OpeningBalanceEquityAccountId { get; set; } = string.Empty;
+        public string DefaultCustomerAccountId { get; set; } = string.Empty;
+        public string DefaultVendorAccountId { get; set; } = string.Empty;
         
         // Dock Apps List
         public List<string> DockAppsList { get; set; } = new();
@@ -322,7 +348,7 @@
         {
             try
             {
-                var accountsResult = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts");
+                var accountsResult = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts?ignoreRls=true");
                 if (accountsResult != null) accounts = accountsResult;
             }
             catch (Exception ex)
@@ -347,6 +373,8 @@
                 settingsModel.EnableAuditLog = dict.GetValueOrDefault("EnableAuditLog", "false") == "true";
                 settingsModel.PayrollExpenseAccountId = dict.GetValueOrDefault("PayrollExpenseAccountId", "");
                 settingsModel.PayrollPayableAccountId = dict.GetValueOrDefault("PayrollPayableAccountId", "");
+                settingsModel.DefaultCustomerAccountId = dict.GetValueOrDefault("DefaultCustomerAccountId", "");
+                settingsModel.DefaultVendorAccountId = dict.GetValueOrDefault("DefaultVendorAccountId", "");
                 
                 if (decimal.TryParse(dict.GetValueOrDefault("HRAbsenceDeductionRate", "1.00"), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var deductionRate))
                     settingsModel.HRAbsenceDeductionRate = deductionRate;
@@ -415,6 +443,8 @@
                 { "EnableAuditLog", settingsModel.EnableAuditLog ? "true" : "false" },
                 { "PayrollExpenseAccountId", settingsModel.PayrollExpenseAccountId ?? string.Empty },
                 { "PayrollPayableAccountId", settingsModel.PayrollPayableAccountId ?? string.Empty },
+                { "DefaultCustomerAccountId", settingsModel.DefaultCustomerAccountId ?? string.Empty },
+                { "DefaultVendorAccountId", settingsModel.DefaultVendorAccountId ?? string.Empty },
                 { "HRAbsenceDeductionRate", settingsModel.HRAbsenceDeductionRate.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) },
                 { "HRGracePeriodMinutes", settingsModel.HRGracePeriodMinutes.ToString() },
                 // Inventory Settings

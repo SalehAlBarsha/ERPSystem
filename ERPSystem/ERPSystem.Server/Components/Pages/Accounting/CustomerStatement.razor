@@ -1,0 +1,225 @@
+@page "/accounting/customers/{Id:int}/statement"
+@attribute [Authorize(Policy = "Customers.View")]
+@using ERPSystem.Application.Accounting.Customers
+@using ERPSystem.Application.Accounting.CostCenters
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+<div class="d-flex align-center mb-4 gap-3">
+    <MudButton Variant="Variant.Outlined" Color="Color.Default" StartIcon="@Icons.Material.Filled.ArrowBack" OnClick="Back">رجوع</MudButton>
+    <MudText Typo="Typo.h5">كشف حساب العميل</MudText>
+</div>
+
+<MudCard Elevation="3" Class="pa-4 mb-6">
+    <MudGrid>
+        <MudItem xs="12" md="3">
+            <MudDatePicker @bind-Date="fromDate" Label="من تاريخ" DateFormat="yyyy/MM/dd" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="12" md="3">
+            <MudDatePicker @bind-Date="toDate" Label="إلى تاريخ" DateFormat="yyyy/MM/dd" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudSelect T="int?" @bind-Value="costCenterId" Label="مركز التكلفة" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                <MudSelectItem T="int?" Value="null">الكل</MudSelectItem>
+                @foreach (var cc in costCenters)
+                {
+                    <MudSelectItem T="int?" Value="@cc.Id">@($"{cc.Code} - {cc.NameAr}")</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="2" Class="d-flex align-end">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadStatement" StartIcon="@Icons.Material.Filled.Search" FullWidth="true">عرض</MudButton>
+        </MudItem>
+    </MudGrid>
+</MudCard>
+
+@if (_loading)
+{
+    <MudProgressCircular Color="Color.Primary" Indeterminate="true" Class="mx-auto my-4 d-block" />
+}
+else if (statement != null)
+{
+    <MudPaper Class="pa-4 mb-6" Elevation="2">
+        <MudGrid>
+            <MudItem xs="12" sm="3">
+                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">كود العميل</MudText>
+                <MudText Typo="Typo.h6">@statement.CustomerCode</MudText>
+            </MudItem>
+            <MudItem xs="12" sm="3">
+                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">اسم العميل</MudText>
+                <MudText Typo="Typo.h6">@statement.CustomerNameAr</MudText>
+            </MudItem>
+            <MudItem xs="12" sm="3">
+                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">الجوال</MudText>
+                <MudText Typo="Typo.h6">@(statement.Phone ?? "—")</MudText>
+            </MudItem>
+            <MudItem xs="12" sm="3">
+                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">التصنيف</MudText>
+                <MudText Typo="Typo.h6">@(statement.CategoryName ?? "—")</MudText>
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+
+    <MudGrid Spacing="2" Class="mb-6">
+        <MudItem xs="12" sm="3">
+            <MudPaper Class="pa-4 text-center" Style="background-color: var(--mud-palette-background-grey);" Elevation="1">
+                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">الرصيد الافتتاحي</MudText>
+                <MudText Typo="Typo.h6" Style="@GetBalanceStyle(statement.OpeningBalance)">
+                    @statement.OpeningBalance.ToString("N2")
+                </MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="3">
+            <MudPaper Class="pa-4 text-center" Style="background-color: var(--mud-palette-background-grey);" Elevation="1">
+                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">إجمالي مدين (حركات)</MudText>
+                <MudText Typo="Typo.h6" Color="Color.Error" Style="font-weight: bold;">
+                    @statement.TotalDebit.ToString("N2")
+                </MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="3">
+            <MudPaper Class="pa-4 text-center" Style="background-color: var(--mud-palette-background-grey);" Elevation="1">
+                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">إجمالي دائن (حركات)</MudText>
+                <MudText Typo="Typo.h6" Color="Color.Success" Style="font-weight: bold;">
+                    @statement.TotalCredit.ToString("N2")
+                </MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="3">
+            <MudPaper Class="pa-4 text-center" Style="background-color: var(--mud-palette-background-grey);" Elevation="1">
+                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">الرصيد الختامي</MudText>
+                <MudText Typo="Typo.h6" Style="@GetBalanceStyle(statement.ClosingBalance)">
+                    @statement.ClosingBalance.ToString("N2")
+                </MudText>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudTable Items="@statement.Lines" Hover="true" Striped="true" Elevation="2">
+        <HeaderContent>
+            <MudTh>التاريخ</MudTh>
+            <MudTh>نوع المستند / المصدر</MudTh>
+            <MudTh>رقم المستند</MudTh>
+            <MudTh>البيان / الوصف</MudTh>
+            <MudTh>مركز التكلفة</MudTh>
+            <MudTh Style="text-align: right;">مدين</MudTh>
+            <MudTh Style="text-align: right;">دائن</MudTh>
+            <MudTh Style="text-align: right;">الرصيد التراكمي</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="التاريخ">@context.Date.ToString("yyyy/MM/dd")</MudTd>
+            <MudTd DataLabel="نوع المستند">@context.Source</MudTd>
+            <MudTd DataLabel="رقم المستند">@context.DocumentNumber</MudTd>
+            <MudTd DataLabel="البيان">@context.Description</MudTd>
+            <MudTd DataLabel="مركز التكلفة">@(context.CostCenterName ?? "—")</MudTd>
+            <MudTd DataLabel="مدين" Style="text-align: right; color: var(--mud-palette-error); font-weight: bold;">
+                @(context.Debit > 0 ? context.Debit.ToString("N2") : "0.00")
+            </MudTd>
+            <MudTd DataLabel="دائن" Style="text-align: right; color: var(--mud-palette-success); font-weight: bold;">
+                @(context.Credit > 0 ? context.Credit.ToString("N2") : "0.00")
+            </MudTd>
+            <MudTd DataLabel="الرصيد التراكمي" Style="@GetBalanceStyle(context.RunningBalance)">
+                @context.RunningBalance.ToString("N2")
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private DateTime? fromDate = DateTime.Today.AddMonths(-1);
+    private DateTime? toDate = DateTime.Today;
+    private int? costCenterId;
+    private List<CostCenterDto> costCenters = new();
+    private CustomerStatementResult? statement;
+    private bool _loading = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            costCenters = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters") ?? new();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في جلب مراكز التكلفة: {ex.Message}", Severity.Warning);
+        }
+
+        await LoadStatement();
+    }
+
+    private async Task LoadStatement()
+    {
+        if (!fromDate.HasValue || !toDate.HasValue)
+        {
+            Snackbar.Add("يرجى تحديد الفترتين الزمنيتين", Severity.Warning);
+            return;
+        }
+
+        _loading = true;
+        try
+        {
+            string url = $"api/Customers/{Id}/statement?fromDate={fromDate.Value:yyyy-MM-dd}&toDate={toDate.Value:yyyy-MM-dd}";
+            if (costCenterId.HasValue)
+            {
+                url += $"&costCenterId={costCenterId.Value}";
+            }
+
+            var response = await Http.GetAsync(url);
+            if (response.IsSuccessStatusCode)
+            {
+                statement = await response.Content.ReadFromJsonAsync<CustomerStatementResult>();
+            }
+            else
+            {
+                string errorMsg = response.ReasonPhrase ?? "Unknown error";
+                try
+                {
+                    var errorObj = await response.Content.ReadFromJsonAsync<Dictionary<string, string>>();
+                    if (errorObj != null)
+                    {
+                        var key = errorObj.Keys.FirstOrDefault(k => k.Equals("error", StringComparison.OrdinalIgnoreCase));
+                        if (key != null)
+                        {
+                            errorMsg = errorObj[key];
+                        }
+                    }
+                }
+                catch
+                {
+                    try
+                    {
+                        var plainText = await response.Content.ReadAsStringAsync();
+                        if (!string.IsNullOrWhiteSpace(plainText))
+                        {
+                            errorMsg = plainText;
+                        }
+                    }
+                    catch { }
+                }
+                Snackbar.Add($"خطأ في تحميل كشف الحساب: {errorMsg}", Severity.Error);
+                statement = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في تحميل كشف الحساب: {ex.Message}", Severity.Error);
+            statement = null;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private string GetBalanceStyle(decimal val)
+    {
+        if (val > 0) return "color: var(--mud-palette-error); font-weight: bold; text-align: right;";
+        if (val < 0) return "color: var(--mud-palette-success); font-weight: bold; text-align: right;";
+        return "color: var(--mud-palette-text-disabled); text-align: right;";
+    }
+
+    private void Back() => Navigation.NavigateTo("/accounting/customers");
+}

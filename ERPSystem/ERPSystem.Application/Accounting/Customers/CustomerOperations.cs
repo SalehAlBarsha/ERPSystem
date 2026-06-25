@@ -20,6 +20,15 @@ public class CustomerDto
     public int? AccountId { get; set; }
     public int? CategoryId { get; set; }
     public bool IsActive { get; set; }
+    public decimal Balance { get; set; }
+    public decimal CreditLimit { get; set; }
+    public int Points { get; set; }
+    public string? SecondaryPhone { get; set; }
+    public string? IdNumber { get; set; }
+    public int? LinkedVendorId { get; set; }
+    public string? CategoryName { get; set; }
+    public string? AccountCode { get; set; }
+    public string? AccountName { get; set; }
 }
 
 public class GetCustomersQuery : IRequest<List<CustomerDto>> 
@@ -34,7 +43,10 @@ public class GetCustomersQueryHandler : IRequestHandler<GetCustomersQuery, List<
 
     public async Task<List<CustomerDto>> Handle(GetCustomersQuery request, CancellationToken cancellationToken)
     {
-        var query = _context.Customers.AsQueryable();
+        var query = _context.Customers
+            .Include(c => c.Category)
+            .Include(c => c.Account)
+            .AsQueryable();
 
         if (!string.IsNullOrEmpty(request.UserId))
         {
@@ -47,7 +59,12 @@ public class GetCustomersQueryHandler : IRequestHandler<GetCustomersQuery, List<
             {
                 Id = c.Id, Code = c.Code, NameAr = c.NameAr, NameEn = c.NameEn,
                 Phone = c.Phone, Email = c.Email, Address = c.Address, TaxNumber = c.TaxNumber,
-                AccountId = c.AccountId, CategoryId = c.CategoryId, IsActive = c.IsActive
+                AccountId = c.AccountId, CategoryId = c.CategoryId, IsActive = c.IsActive,
+                Balance = c.Balance, CreditLimit = c.CreditLimit, Points = c.Points,
+                SecondaryPhone = c.SecondaryPhone, IdNumber = c.IdNumber, LinkedVendorId = c.LinkedVendorId,
+                CategoryName = c.Category != null ? c.Category.NameAr : null,
+                AccountCode = c.Account != null ? c.Account.AccountCode : null,
+                AccountName = c.Account != null ? c.Account.AccountNameAr : null
             })
             .ToListAsync(cancellationToken);
     }
@@ -65,6 +82,11 @@ public class CreateCustomerCommand : IRequest<int>
     public string? TaxNumber { get; set; }
     public int? AccountId { get; set; }
     public int? CategoryId { get; set; }
+    public decimal CreditLimit { get; set; }
+    public int Points { get; set; }
+    public string? SecondaryPhone { get; set; }
+    public string? IdNumber { get; set; }
+    public int? LinkedVendorId { get; set; }
 }
 
 public class CreateCustomerCommandHandler : IRequestHandler<CreateCustomerCommand, int>
@@ -96,6 +118,11 @@ public class CreateCustomerCommandHandler : IRequestHandler<CreateCustomerComman
             TaxNumber = request.TaxNumber,
             AccountId = request.AccountId,
             CategoryId = request.CategoryId,
+            CreditLimit = request.CreditLimit,
+            Points = request.Points,
+            SecondaryPhone = request.SecondaryPhone,
+            IdNumber = request.IdNumber,
+            LinkedVendorId = request.LinkedVendorId,
             IsActive = true,
             CreatedAt = DateTime.UtcNow
         };
@@ -117,6 +144,11 @@ public class UpdateCustomerCommand : IRequest<bool>
     public int? AccountId { get; set; }
     public int? CategoryId { get; set; }
     public bool IsActive { get; set; }
+    public decimal CreditLimit { get; set; }
+    public int Points { get; set; }
+    public string? SecondaryPhone { get; set; }
+    public string? IdNumber { get; set; }
+    public int? LinkedVendorId { get; set; }
 }
 
 public class UpdateCustomerCommandHandler : IRequestHandler<UpdateCustomerCommand, bool>
@@ -138,6 +170,11 @@ public class UpdateCustomerCommandHandler : IRequestHandler<UpdateCustomerComman
         customer.AccountId = request.AccountId;
         customer.CategoryId = request.CategoryId;
         customer.IsActive = request.IsActive;
+        customer.CreditLimit = request.CreditLimit;
+        customer.Points = request.Points;
+        customer.SecondaryPhone = request.SecondaryPhone;
+        customer.IdNumber = request.IdNumber;
+        customer.LinkedVendorId = request.LinkedVendorId;
         customer.UpdatedAt = DateTime.UtcNow;
 
         await _context.SaveChangesAsync(cancellationToken);

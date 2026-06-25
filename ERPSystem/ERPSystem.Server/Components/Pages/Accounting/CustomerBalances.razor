@@ -1,0 +1,143 @@
+@page "/accounting/customers/balances"
+@attribute [Authorize(Policy = "Customers.View")]
+@using ERPSystem.Application.Accounting.Customers
+@using ERPSystem.Application.Accounting.CustomerCategories.DTOs
+@using ERPSystem.Application.Accounting.CostCenters
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+<MudText Typo="Typo.h5" Class="mb-4">تقرير أرصدة العملاء الإجمالية</MudText>
+
+<MudCard Elevation="3" Class="pa-4 mb-6">
+    <MudGrid>
+        <MudItem xs="12" md="3">
+            <MudSelect T="int?" @bind-Value="categoryId" Label="تصنيف العملاء" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                <MudSelectItem T="int?" Value="null">الكل</MudSelectItem>
+                @foreach (var cat in categories)
+                {
+                    <MudSelectItem T="int?" Value="@cat.Id">@cat.NameAr</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudSelect T="int?" @bind-Value="costCenterId" Label="مركز التكلفة" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                <MudSelectItem T="int?" Value="null">الكل</MudSelectItem>
+                @foreach (var cc in costCenters)
+                {
+                    <MudSelectItem T="int?" Value="@cc.Id">@($"{cc.Code} - {cc.NameAr}")</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="3" Class="d-flex align-center">
+            <MudCheckBox T="bool" @bind-Value="onlyWithBalance" Label="عرض العملاء ذوي الأرصدة فقط" Color="Color.Primary" />
+        </MudItem>
+        <MudItem xs="12" md="2" Class="d-flex align-end">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadBalances" StartIcon="@Icons.Material.Filled.Search" FullWidth="true">عرض</MudButton>
+        </MudItem>
+    </MudGrid>
+</MudCard>
+
+@if (_loading)
+{
+    <MudProgressCircular Color="Color.Primary" Indeterminate="true" Class="mx-auto my-4 d-block" />
+}
+else
+{
+    <MudTable Items="@balances" Hover="true" Striped="true" Elevation="2">
+        <HeaderContent>
+            <MudTh>رمز العميل</MudTh>
+            <MudTh>اسم العميل</MudTh>
+            <MudTh>التصنيف</MudTh>
+            <MudTh Style="text-align: right;">إجمالي مدين</MudTh>
+            <MudTh Style="text-align: right;">إجمالي دائن</MudTh>
+            <MudTh Style="text-align: right;">الرصيد</MudTh>
+            <MudTh Style="text-align: center; width: 120px;">خيارات</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="رمز العميل">@context.Code</MudTd>
+            <MudTd DataLabel="اسم العميل">@context.NameAr</MudTd>
+            <MudTd DataLabel="التصنيف">@(context.CategoryName ?? "—")</MudTd>
+            <MudTd DataLabel="إجمالي مدين" Style="text-align: right; color: var(--mud-palette-error);">
+                @context.TotalDebit.ToString("N2")
+            </MudTd>
+            <MudTd DataLabel="إجمالي دائن" Style="text-align: right; color: var(--mud-palette-success);">
+                @context.TotalCredit.ToString("N2")
+            </MudTd>
+            <MudTd DataLabel="الرصيد" Style="@GetBalanceStyle(context.Balance)">
+                @context.Balance.ToString("N2")
+            </MudTd>
+            <MudTd DataLabel="خيارات" Style="text-align: center;">
+                <MudIconButton Icon="@Icons.Material.Filled.Assignment" Color="Color.Info" Size="Size.Small" OnClick="() => ViewStatement(context.CustomerId)" Title="كشف الحساب" />
+            </MudTd>
+        </RowTemplate>
+        <FooterContent>
+            <MudTFootRow Style="font-weight: bold; background-color: var(--mud-palette-background-grey);">
+                <MudTd colspan="3">الإجمالي</MudTd>
+                <MudTd Style="text-align: right; color: var(--mud-palette-error);">@balances.Sum(b => b.TotalDebit).ToString("N2")</MudTd>
+                <MudTd Style="text-align: right; color: var(--mud-palette-success);">@balances.Sum(b => b.TotalCredit).ToString("N2")</MudTd>
+                <MudTd Style="@GetBalanceStyle(balances.Sum(b => b.Balance))">@balances.Sum(b => b.Balance).ToString("N2")</MudTd>
+                <MudTd></MudTd>
+            </MudTFootRow>
+        </FooterContent>
+    </MudTable>
+}
+
+@code {
+    private List<CustomerBalanceDto> balances = new();
+    private List<CustomerCategoryDto> categories = new();
+    private List<CostCenterDto> costCenters = new();
+    private int? categoryId;
+    private int? costCenterId;
+    private bool onlyWithBalance = false;
+    private bool _loading = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _loading = true;
+        try
+        {
+            categories = await Http.GetFromJsonAsync<List<CustomerCategoryDto>>("api/CustomerCategories") ?? new();
+            costCenters = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters") ?? new();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في تحميل الفلاتر: {ex.Message}", Severity.Warning);
+        }
+
+        await LoadBalances();
+    }
+
+    private async Task LoadBalances()
+    {
+        _loading = true;
+        try
+        {
+            string url = $"api/Customers/balances?onlyWithBalance={onlyWithBalance}";
+            if (categoryId.HasValue) url += $"&categoryId={categoryId.Value}";
+            if (costCenterId.HasValue) url += $"&costCenterId={costCenterId.Value}";
+
+            balances = await Http.GetFromJsonAsync<List<CustomerBalanceDto>>(url) ?? new();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في تحميل الأرصدة: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private string GetBalanceStyle(decimal val)
+    {
+        if (val > 0) return "color: var(--mud-palette-error); font-weight: bold; text-align: right;";
+        if (val < 0) return "color: var(--mud-palette-success); font-weight: bold; text-align: right;";
+        return "color: var(--mud-palette-text-disabled); text-align: right;";
+    }
+
+    private void ViewStatement(int customerId)
+    {
+        Navigation.NavigateTo($"/accounting/customers/{customerId}/statement");
+    }
+}

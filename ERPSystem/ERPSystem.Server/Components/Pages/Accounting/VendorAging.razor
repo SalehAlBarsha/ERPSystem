@@ -1,0 +1,155 @@
+@page "/accounting/vendors/aging"
+@attribute [Authorize(Policy = "Vendors.View")]
+@using ERPSystem.Application.Accounting.Vendors
+@using ERPSystem.Application.Accounting.VendorCategories.DTOs
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+<MudText Typo="Typo.h5" Class="mb-4">تقرير أعمار ديون الموردين</MudText>
+
+<MudCard Elevation="3" Class="pa-4 mb-6">
+    <MudGrid>
+        <MudItem xs="12" md="3">
+            <MudDatePicker @bind-Date="asOfDate" Label="حتى تاريخ" DateFormat="yyyy/MM/dd" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="12" md="3">
+            <MudSelect T="VendorAgingMode" @bind-Value="mode" Label="طريقة الاحتساب" Variant="Variant.Outlined" Margin="Margin.Dense">
+                <MudSelectItem Value="@VendorAgingMode.Order">بأوامر الشراء المفتوحة (Order-Based)</MudSelectItem>
+                <MudSelectItem Value="@VendorAgingMode.Balance">بالرصيد الإجمالي (Balance-Based)</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudSelect T="int?" @bind-Value="categoryId" Label="تصنيف الموردين" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                <MudSelectItem T="int?" Value="null">الكل</MudSelectItem>
+                @foreach (var cat in categories)
+                {
+                    <MudSelectItem T="int?" Value="@cat.Id">@cat.NameAr</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="2" Class="d-flex align-end">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadAging" StartIcon="@Icons.Material.Filled.Search" FullWidth="true">عرض</MudButton>
+        </MudItem>
+    </MudGrid>
+</MudCard>
+
+<MudAlert Severity="Severity.Info" Class="mb-6">
+    <b>طرق الاحتساب:</b><br />
+    • <b>بأوامر الشراء المفتوحة:</b> يوزع رصيد المورد على أوامر الشراء غير المستلمة/المسددة بالكامل تنازلياً حسب تاريخ الأمر.<br />
+    • <b>بالرصيد الإجمالي:</b> يوزع الرصيد الكلي الحالي للمورد كشريحة واحدة بناءً على تاريخ آخر حركة/توريد في كشف الحساب.
+</MudAlert>
+
+@if (_loading)
+{
+    <MudProgressCircular Color="Color.Primary" Indeterminate="true" Class="mx-auto my-4 d-block" />
+}
+else if (result != null)
+{
+    <MudTable Items="@result.Rows" Hover="true" Striped="true" Elevation="2">
+        <HeaderContent>
+            <MudTh>رمز المورد</MudTh>
+            <MudTh>اسم المورد</MudTh>
+            <MudTh>التصنيف</MudTh>
+            <MudTh Style="text-align: right;">الرصيد الكلي</MudTh>
+            <MudTh Style="text-align: right;">جارية (0-30 يوم)</MudTh>
+            <MudTh Style="text-align: right;">31 - 60 يوم</MudTh>
+            <MudTh Style="text-align: right;">61 - 90 يوم</MudTh>
+            <MudTh Style="text-align: right;">91 - 120 يوم</MudTh>
+            <MudTh Style="text-align: right;">أكثر من 120 يوم</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="رمز المورد">@context.Code</MudTd>
+            <MudTd DataLabel="اسم المورد">@context.NameAr</MudTd>
+            <MudTd DataLabel="التصنيف">@(context.CategoryName ?? "—")</MudTd>
+            <MudTd DataLabel="الرصيد الكلي" Style="text-align: right; font-weight: bold; color: var(--mud-palette-success);">
+                @context.Total.ToString("N2")
+            </MudTd>
+            <MudTd DataLabel="جارية" Style="text-align: right;">
+                @(context.Current > 0 ? context.Current.ToString("N2") : "—")
+            </MudTd>
+            <MudTd DataLabel="31-60" Style="text-align: right;">
+                @(context.Days30 > 0 ? context.Days30.ToString("N2") : "—")
+            </MudTd>
+            <MudTd DataLabel="61-90" Style="text-align: right;">
+                @(context.Days60 > 0 ? context.Days60.ToString("N2") : "—")
+            </MudTd>
+            <MudTd DataLabel="91-120" Style="text-align: right;">
+                @(context.Days90 > 0 ? context.Days90.ToString("N2") : "—")
+            </MudTd>
+            <MudTd DataLabel="أكثر من 120" Style="text-align: right; color: var(--mud-palette-error);">
+                @(context.Over120 > 0 ? context.Over120.ToString("N2") : "—")
+            </MudTd>
+        </RowTemplate>
+        <FooterContent>
+            <MudTFootRow Style="font-weight: bold; background-color: var(--mud-palette-background-grey);">
+                <MudTd colspan="3">الإجمالي</MudTd>
+                <MudTd style="text-align: right; color: var(--mud-palette-success);">@result.TotalAll.ToString("N2")</MudTd>
+                <MudTd style="text-align: right;">@result.TotalCurrent.ToString("N2")</MudTd>
+                <MudTd style="text-align: right;">@result.TotalDays30.ToString("N2")</MudTd>
+                <MudTd style="text-align: right;">@result.TotalDays60.ToString("N2")</MudTd>
+                <MudTd style="text-align: right;">@result.TotalDays90.ToString("N2")</MudTd>
+                <MudTd style="text-align: right; color: var(--mud-palette-error);">@result.TotalOver120.ToString("N2")</MudTd>
+            </MudTFootRow>
+            <MudTFootRow Style="font-weight: bold; background-color: var(--mud-palette-background-grey);">
+                <MudTd colspan="3">النسبة المئوية</MudTd>
+                <MudTd style="text-align: right;">100%</MudTd>
+                <MudTd style="text-align: right;">@(result.TotalAll > 0 ? (result.TotalCurrent / result.TotalAll * 100).ToString("F1") + "%" : "0%")</MudTd>
+                <MudTd style="text-align: right;">@(result.TotalAll > 0 ? (result.TotalDays30 / result.TotalAll * 100).ToString("F1") + "%" : "0%")</MudTd>
+                <MudTd style="text-align: right;">@(result.TotalAll > 0 ? (result.TotalDays60 / result.TotalAll * 100).ToString("F1") + "%" : "0%")</MudTd>
+                <MudTd style="text-align: right;">@(result.TotalAll > 0 ? (result.TotalDays90 / result.TotalAll * 100).ToString("F1") + "%" : "0%")</MudTd>
+                <MudTd style="text-align: right; color: var(--mud-palette-error);">@(result.TotalAll > 0 ? (result.TotalOver120 / result.TotalAll * 100).ToString("F1") + "%" : "0%")</MudTd>
+            </MudTFootRow>
+        </FooterContent>
+    </MudTable>
+}
+
+@code {
+    private VendorAgingResult? result;
+    private List<VendorCategoryDto> categories = new();
+    private DateTime? asOfDate = DateTime.Today;
+    private VendorAgingMode mode = VendorAgingMode.Order;
+    private int? categoryId;
+    private bool _loading = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _loading = true;
+        try
+        {
+            categories = await Http.GetFromJsonAsync<List<VendorCategoryDto>>("api/VendorCategories") ?? new();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في تحميل الفئات: {ex.Message}", Severity.Warning);
+        }
+
+        await LoadAging();
+    }
+
+    private async Task LoadAging()
+    {
+        if (!asOfDate.HasValue)
+        {
+            Snackbar.Add("يرجى تحديد تاريخ التقرير", Severity.Warning);
+            return;
+        }
+
+        _loading = true;
+        try
+        {
+            string url = $"api/Vendors/aging?asOfDate={asOfDate.Value:yyyy-MM-dd}&mode={mode}";
+            if (categoryId.HasValue) url += $"&categoryId={categoryId.Value}";
+
+            result = await Http.GetFromJsonAsync<VendorAgingResult>(url);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في تحميل تقرير الأعمار: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

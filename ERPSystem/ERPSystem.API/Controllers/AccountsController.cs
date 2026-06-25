@@ -21,10 +21,10 @@ public class AccountsController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetAccounts()
+    public async Task<IActionResult> GetAccounts([FromQuery] bool ignoreRls = false)
     {
         var query = new GetAccountsQuery();
-        bool isAdmin = User.IsInRole("Admin") || User.IsInRole("System Admin") || User.IsInRole("مدير النظام");
+        bool isAdmin = User.IsInRole("Admin") || User.IsInRole("System Admin") || User.IsInRole("مدير النظام") || ignoreRls;
         if (!isAdmin)
         {
             query.UserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;

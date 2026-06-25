@@ -8,6 +8,7 @@
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
+@inject NavigationManager Navigation
 
 <MudText Typo="Typo.h5" Class="mb-4">إدارة العملاء</MudText>
 
@@ -25,24 +26,25 @@
         <MudTh>الرمز</MudTh>
         <MudTh>اسم العميل</MudTh>
         <MudTh>الجوال</MudTh>
-        <MudTh>الرقم الضريبي</MudTh>
         <MudTh>التصنيف</MudTh>
         <MudTh>الحساب المربوط</MudTh>
-        <MudTh Style="text-align: center; width: 120px;">خيارات</MudTh>
+        <MudTh Style="text-align: right;">الرصيد</MudTh>
+        <MudTh Style="text-align: center; width: 180px;">خيارات</MudTh>
     </HeaderContent>
     <RowTemplate>
         <MudTd DataLabel="الرمز">@context.Code</MudTd>
         <MudTd DataLabel="الاسم">@context.NameAr</MudTd>
         <MudTd DataLabel="الجوال">@context.Phone</MudTd>
-        <MudTd DataLabel="الرقم الضريبي">@context.TaxNumber</MudTd>
-        <MudTd DataLabel="التصنيف">
-            @(context.CategoryId.HasValue ? categories.FirstOrDefault(c => c.Id == context.CategoryId)?.NameAr : "بدون")
-        </MudTd>
+        <MudTd DataLabel="التصنيف">@context.CategoryName</MudTd>
         <MudTd DataLabel="الحساب">
-            @(context.AccountId.HasValue ? accounts.FirstOrDefault(a => a.Id == context.AccountId)?.AccountNameAr : "غير مربوط")
+            @(context.AccountId.HasValue ? $"{context.AccountCode} - {context.AccountName}" : "غير مربوط")
+        </MudTd>
+        <MudTd DataLabel="الرصيد" Style="@GetBalanceStyle(context.Balance)">
+            @context.Balance.ToString("N2")
         </MudTd>
         <MudTd DataLabel="خيارات" Style="text-align: center;">
             <div class="d-flex justify-center gap-1">
+                <MudIconButton Icon="@Icons.Material.Filled.Assignment" Color="Color.Info" Size="Size.Small" OnClick="() => ViewStatement(context)" Title="كشف الحساب" />
                 <AuthorizeView Policy="Customers.Edit" Context="editContext">
                     <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="() => OpenEditDialog(context)" Title="تعديل" />
                 </AuthorizeView>
@@ -60,6 +62,18 @@
     private List<CustomerCategoryDto> categories = new();
     private bool _busy;
     private string searchString = "";
+
+    private string GetBalanceStyle(decimal balance)
+    {
+        if (balance > 0) return "color: var(--mud-palette-error); font-weight: bold; text-align: right;";
+        if (balance < 0) return "color: var(--mud-palette-success); font-weight: bold; text-align: right;";
+        return "color: var(--mud-palette-text-disabled); text-align: right;";
+    }
+
+    private void ViewStatement(CustomerDto customer)
+    {
+        Navigation.NavigateTo($"/accounting/customers/{customer.Id}/statement");
+    }
 
     private bool FilterFunc(CustomerDto element)
     {
@@ -125,7 +139,12 @@
             TaxNumber = customer.TaxNumber,
             AccountId = customer.AccountId,
             CategoryId = customer.CategoryId,
-            IsActive = customer.IsActive
+            IsActive = customer.IsActive,
+            CreditLimit = customer.CreditLimit,
+            Points = customer.Points,
+            SecondaryPhone = customer.SecondaryPhone,
+            IdNumber = customer.IdNumber,
+            LinkedVendorId = customer.LinkedVendorId
         };
 
         var parameters = new DialogParameters<CustomerDialog>
@@ -180,5 +199,3 @@
         }
     }
 }
-
-

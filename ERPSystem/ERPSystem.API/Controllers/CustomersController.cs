@@ -60,4 +60,63 @@ public class CustomersController : ControllerBase
         }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
+
+    [HttpGet("{id}/statement")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Customers.View")]
+    public async Task<IActionResult> GetStatement(int id, [FromQuery] DateTime fromDate, [FromQuery] DateTime toDate, [FromQuery] int? costCenterId)
+    {
+        var query = new GetCustomerStatementQuery
+        {
+            CustomerId = id,
+            FromDate = fromDate,
+            ToDate = toDate,
+            CostCenterId = costCenterId,
+            CurrentUserId = User.GetUserIdString()
+        };
+        try { return Ok(await _mediator.Send(query)); }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
+
+    [HttpGet("balances")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Customers.View")]
+    public async Task<IActionResult> GetBalances([FromQuery] int? categoryId, [FromQuery] int? costCenterId, [FromQuery] bool onlyWithBalance = false)
+    {
+        var query = new GetCustomerBalancesQuery
+        {
+            CategoryId = categoryId,
+            CostCenterId = costCenterId,
+            OnlyWithBalance = onlyWithBalance,
+            UserId = User.IsSystemAdmin() ? null : User.GetUserIdString()
+        };
+        return Ok(await _mediator.Send(query));
+    }
+
+    [HttpGet("trial-balance")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Customers.View")]
+    public async Task<IActionResult> GetTrialBalance([FromQuery] DateTime fromDate, [FromQuery] DateTime toDate, [FromQuery] int? costCenterId, [FromQuery] int? categoryId)
+    {
+        var query = new GetCustomerTrialBalanceQuery
+        {
+            FromDate = fromDate,
+            ToDate = toDate,
+            CostCenterId = costCenterId,
+            CategoryId = categoryId,
+            UserId = User.IsSystemAdmin() ? null : User.GetUserIdString()
+        };
+        return Ok(await _mediator.Send(query));
+    }
+
+    [HttpGet("aging")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Customers.View")]
+    public async Task<IActionResult> GetAging([FromQuery] DateTime asOfDate, [FromQuery] AgingMode mode, [FromQuery] int? categoryId)
+    {
+        var query = new GetCustomerAgingQuery
+        {
+            AsOfDate = asOfDate,
+            Mode = mode,
+            CategoryId = categoryId,
+            UserId = User.IsSystemAdmin() ? null : User.GetUserIdString()
+        };
+        return Ok(await _mediator.Send(query));
+    }
 }

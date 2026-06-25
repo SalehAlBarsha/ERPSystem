@@ -1,4 +1,5 @@
 @using ERPSystem.Application.Accounting.Customers
+@using ERPSystem.Application.Accounting.Vendors
 @using ERPSystem.Application.Accounting.Accounts.DTOs
 @using ERPSystem.Application.Accounting.CustomerCategories.DTOs
 @inject HttpClient Http
@@ -58,6 +59,27 @@
                 </MudItem>
 
                 <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Customer.SecondaryPhone" 
+                                   Label="هاتف بديل" 
+                                   Variant="Variant.Outlined" 
+                                   Margin="Margin.Dense" />
+                </MudItem>
+
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Customer.IdNumber" 
+                                   Label="رقم الهوية" 
+                                   Variant="Variant.Outlined" 
+                                   Margin="Margin.Dense" />
+                </MudItem>
+
+                <MudItem xs="12" sm="6">
+                    <MudNumericField @bind-Value="Customer.CreditLimit" 
+                                     Label="الحد الائتماني" 
+                                     Variant="Variant.Outlined" 
+                                     Margin="Margin.Dense" />
+                </MudItem>
+
+                <MudItem xs="12" sm="6">
                     <MudTextField @bind-Value="Customer.TaxNumber" 
                                    Label="الرقم الضريبي" 
                                    Variant="Variant.Outlined" 
@@ -67,13 +89,6 @@
                 <MudItem xs="12" sm="6">
                     <MudTextField @bind-Value="Customer.Email" 
                                    Label="البريد الإلكتروني" 
-                                   Variant="Variant.Outlined" 
-                                   Margin="Margin.Dense" />
-                </MudItem>
-
-                <MudItem xs="12">
-                    <MudTextField @bind-Value="Customer.Address" 
-                                   Label="العنوان" 
                                    Variant="Variant.Outlined" 
                                    Margin="Margin.Dense" />
                 </MudItem>
@@ -100,8 +115,26 @@
                                      MaxItems="20" />
                 </MudItem>
 
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="int?" @bind-Value="Customer.LinkedVendorId" Label="المورد المرتبط للمقاصة" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        <MudSelectItem T="int?" Value="null">بدون مورد مرتبط</MudSelectItem>
+                        @foreach(var vendor in vendors)
+                        {
+                            <MudSelectItem T="int?" Value="@vendor.Id">@($"{vendor.Code} - {vendor.NameAr}")</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+
                 @if (Customer.Id > 0)
                 {
+                    <MudItem xs="12" sm="6">
+                        <MudTextField Value="Customer.Points.ToString()" 
+                                       Label="نقاط الولاء" 
+                                       ReadOnly="true" 
+                                       Variant="Variant.Outlined" 
+                                       Margin="Margin.Dense" />
+                    </MudItem>
+
                     <MudItem xs="12">
                         <MudSwitch @bind-Value="Customer.IsActive" Color="Color.Primary" Label="نشط" />
                     </MudItem>
@@ -131,12 +164,22 @@
     private bool _isValid;
     private bool _submitting;
     private AccountDto? selectedAccount;
+    private List<VendorDto> vendors = new();
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         if (Customer.AccountId.HasValue)
         {
             selectedAccount = Accounts.FirstOrDefault(a => a.Id == Customer.AccountId.Value);
+        }
+
+        try
+        {
+            vendors = await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors") ?? new();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في جلب الموردين: {ex.Message}", Severity.Warning);
         }
     }
 
@@ -181,7 +224,12 @@
                     Address = Customer.Address,
                     TaxNumber = Customer.TaxNumber,
                     AccountId = Customer.AccountId,
-                    CategoryId = Customer.CategoryId
+                    CategoryId = Customer.CategoryId,
+                    CreditLimit = Customer.CreditLimit,
+                    Points = Customer.Points,
+                    SecondaryPhone = Customer.SecondaryPhone,
+                    IdNumber = Customer.IdNumber,
+                    LinkedVendorId = Customer.LinkedVendorId
                 };
                 
                 var res = await Http.PostAsJsonAsync("api/Customers", cmd);
@@ -210,7 +258,12 @@
                     TaxNumber = Customer.TaxNumber,
                     AccountId = Customer.AccountId,
                     CategoryId = Customer.CategoryId,
-                    IsActive = Customer.IsActive
+                    IsActive = Customer.IsActive,
+                    CreditLimit = Customer.CreditLimit,
+                    Points = Customer.Points,
+                    SecondaryPhone = Customer.SecondaryPhone,
+                    IdNumber = Customer.IdNumber,
+                    LinkedVendorId = Customer.LinkedVendorId
                 };
                 
                 var res = await Http.PutAsJsonAsync($"api/Customers/{Customer.Id}", cmd);

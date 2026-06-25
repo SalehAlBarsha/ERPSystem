@@ -20,6 +20,11 @@ public class VendorDto
     public int? AccountId { get; set; }
     public int? CategoryId { get; set; }
     public bool IsActive { get; set; }
+    public decimal Balance { get; set; }
+    public int? LinkedCustomerId { get; set; }
+    public string? CategoryName { get; set; }
+    public string? AccountCode { get; set; }
+    public string? AccountName { get; set; }
 }
 
 public class GetVendorsQuery : IRequest<List<VendorDto>> 
@@ -34,7 +39,11 @@ public class GetVendorsQueryHandler : IRequestHandler<GetVendorsQuery, List<Vend
 
     public async Task<List<VendorDto>> Handle(GetVendorsQuery request, CancellationToken cancellationToken)
     {
-        var query = _context.Vendors.AsQueryable();
+        var query = _context.Vendors
+            .Include(v => v.Category)
+            .Include(v => v.Account)
+            .Include(v => v.LinkedCustomer)
+            .AsQueryable();
 
         if (!string.IsNullOrEmpty(request.UserId))
         {
@@ -47,7 +56,12 @@ public class GetVendorsQueryHandler : IRequestHandler<GetVendorsQuery, List<Vend
             {
                 Id = v.Id, Code = v.Code, NameAr = v.NameAr, NameEn = v.NameEn,
                 Phone = v.Phone, Email = v.Email, Address = v.Address, TaxNumber = v.TaxNumber,
-                AccountId = v.AccountId, CategoryId = v.CategoryId, IsActive = v.IsActive
+                AccountId = v.AccountId, CategoryId = v.CategoryId, IsActive = v.IsActive,
+                Balance = v.Balance,
+                LinkedCustomerId = v.LinkedCustomer != null ? v.LinkedCustomer.Id : null,
+                CategoryName = v.Category != null ? v.Category.NameAr : null,
+                AccountCode = v.Account != null ? v.Account.AccountCode : null,
+                AccountName = v.Account != null ? v.Account.AccountNameAr : null
             })
             .ToListAsync(cancellationToken);
     }
@@ -64,6 +78,7 @@ public class CreateVendorCommand : IRequest<int>
     public string? TaxNumber { get; set; }
     public int? AccountId { get; set; }
     public int? CategoryId { get; set; }
+    public int? LinkedCustomerId { get; set; }
 }
 
 public class CreateVendorCommandHandler : IRequestHandler<CreateVendorCommand, int>
@@ -100,6 +115,17 @@ public class CreateVendorCommandHandler : IRequestHandler<CreateVendorCommand, i
         };
         _context.Vendors.Add(vendor);
         await _context.SaveChangesAsync(cancellationToken);
+
+        if (request.LinkedCustomerId.HasValue)
+        {
+            var customer = await _context.Customers.FindAsync(new object[] { request.LinkedCustomerId.Value }, cancellationToken);
+            if (customer != null)
+            {
+                customer.LinkedVendorId = vendor.Id;
+                await _context.SaveChangesAsync(cancellationToken);
+            }
+        }
+
         return vendor.Id;
     }
 }
@@ -116,6 +142,7 @@ public class UpdateVendorCommand : IRequest<bool>
     public int? AccountId { get; set; }
     public int? CategoryId { get; set; }
     public bool IsActive { get; set; }
+    public int? LinkedCustomerId { get; set; }
 }
 
 public class UpdateVendorCommandHandler : IRequestHandler<UpdateVendorCommand, bool>
@@ -138,6 +165,25 @@ public class UpdateVendorCommandHandler : IRequestHandler<UpdateVendorCommand, b
         vendor.CategoryId = request.CategoryId;
         vendor.IsActive = request.IsActive;
         vendor.UpdatedAt = DateTime.UtcNow;
+
+        // Update LinkedCustomer
+        // Clear any old customer linking to this vendor
+        var oldCustomers = await _context.Customers
+            .Where(c => c.LinkedVendorId == vendor.Id)
+            .ToListAsync(cancellationToken);
+        foreach (var oldc in oldCustomers)
+        {
+            oldc.LinkedVendorId = null;
+        }
+
+        if (request.LinkedCustomerId.HasValue)
+        {
+            var newCustomer = await _context.Customers.FindAsync(new object[] { request.LinkedCustomerId.Value }, cancellationToken);
+            if (newCustomer != null)
+            {
+                newCustomer.LinkedVendorId = vendor.Id;
+            }
+        }
 
         await _context.SaveChangesAsync(cancellationToken);
         return true;

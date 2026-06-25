@@ -46,7 +46,11 @@ public class UpdateSystemSettingsCommandHandler : IRequestHandler<UpdateSystemSe
             {
                 var val = request.Settings[key];
                 var group = "General";
-                if (key.StartsWith("Inventory") || key.EndsWith("AccountId") || key == "COGSAccountId")
+                if (key == "DefaultCustomerAccountId" || key == "DefaultVendorAccountId")
+                {
+                    group = "Accounting";
+                }
+                else if (key.StartsWith("Inventory") || key.EndsWith("AccountId") || key == "COGSAccountId")
                 {
                     group = "Inventory";
                 }
