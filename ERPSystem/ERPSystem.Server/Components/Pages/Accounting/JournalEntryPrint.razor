@@ -137,6 +137,7 @@ else
                 <td><strong>رقم القيد:</strong> @entry.EntryNumber</td>
                 <td><strong>التاريخ:</strong> @entry.EntryDate.ToString("yyyy/MM/dd")</td>
                 <td><strong>الحالة:</strong> @(entry.Status == JournalEntryStatus.Posted ? "مرحّل" : "مسودة")</td>
+                <td><strong>المصدر:</strong> @(entry.DependentTransactionDescription ?? "قيد يدوي")</td>
             </tr>
         </table>
 

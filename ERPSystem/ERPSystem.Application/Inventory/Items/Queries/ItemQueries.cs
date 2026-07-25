@@ -1,12 +1,11 @@
-﻿using ERPSystem.Application.Common.Interfaces;
+using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Application.Inventory.Items.DTOs;
 using ERPSystem.Domain.Inventory.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using ERPSystem.Application.Common.Models;
 
 namespace ERPSystem.Application.Inventory.Items.Queries;
-
-using ERPSystem.Application.Common.Models;
 
 public class GetItemsQuery : IRequest<List<ItemDto>>
 {
@@ -197,8 +196,9 @@ public class GetItemsPagedQueryHandler : IRequestHandler<GetItemsPagedQuery, Pag
         var items = await itemsQuery.ToListAsync(cancellationToken);
         var itemIds = items.Select(i => i.Id).ToList();
 
-                var warehouseBalancesList = await _context.ItemWarehouseBalances
+        var warehouseBalancesList = await _context.ItemWarehouseBalances
             .AsNoTracking()
+            .Include(b => b.Warehouse)
             .Where(b => itemIds.Contains(b.ItemId))
             .ToListAsync(cancellationToken);
 
@@ -209,7 +209,6 @@ public class GetItemsPagedQueryHandler : IRequestHandler<GetItemsPagedQuery, Pag
                 g => new { TotalQty = g.Sum(b => b.Quantity), TotalVal = g.Sum(b => b.TotalValue) }
             );
 
-        // Fetch warehouse specific average cost if WarehouseId is requested
         var warehouseBalancesMap = new Dictionary<int, decimal>();
         if (request.WarehouseId.HasValue)
         {
@@ -262,13 +261,14 @@ public class GetItemsPagedQueryHandler : IRequestHandler<GetItemsPagedQuery, Pag
                     UnitOfMeasureName = b.UnitOfMeasure != null ? b.UnitOfMeasure.NameAr : null,
                     Description = b.Description
                 }).ToList(),
-                                TotalQuantity = bal?.TotalQty ?? 0,
+                TotalQuantity = bal?.TotalQty ?? 0,
                 TotalValue = bal?.TotalVal ?? 0,
                 WarehouseBalances = warehouseBalancesList
                     .Where(wb => wb.ItemId == i.Id)
                     .Select(wb => new ItemBalanceDto
                     {
                         WarehouseId = wb.WarehouseId,
+                        WarehouseName = wb.Warehouse?.NameAr ?? string.Empty,
                         Quantity = wb.Quantity,
                         ReservedQuantity = wb.ReservedQuantity,
                         AverageCost = wb.AverageCost,
@@ -381,21 +381,6 @@ public class GetAvailableSerialsQueryHandler : IRequestHandler<GetAvailableSeria
     }
 }
 
-public class ItemBatchDetailDto
-{
-    public int Id { get; set; }
-    public string BatchNumber { get; set; } = string.Empty;
-    public int ItemId { get; set; }
-    public string ItemCode { get; set; } = string.Empty;
-    public string ItemName { get; set; } = string.Empty;
-    public string WarehouseName { get; set; } = string.Empty;
-    public decimal Quantity { get; set; }
-    public DateTime? ManufactureDate { get; set; }
-    public DateTime? ExpiryDate { get; set; }
-    public bool IsActive { get; set; }
-    public bool IsFrozen { get; set; }
-}
-
 public class GetItemBatchesQuery : IRequest<List<ItemBatchDetailDto>>
 {
     public int? WarehouseId { get; set; }
@@ -413,47 +398,33 @@ public class GetItemBatchesQueryHandler : IRequestHandler<GetItemBatchesQuery, L
             .AsNoTracking()
             .Include(b => b.ItemBatch).ThenInclude(b => b.Item)
             .Include(b => b.Warehouse)
+            .Where(b => b.Quantity > 0)
             .AsQueryable();
 
         if (request.WarehouseId.HasValue)
-            query = query.Where(b => b.WarehouseId == request.WarehouseId);
-
+            query = query.Where(b => b.WarehouseId == request.WarehouseId.Value);
         if (request.ItemId.HasValue)
-            query = query.Where(b => b.ItemBatch.ItemId == request.ItemId);
+            query = query.Where(b => b.ItemBatch.ItemId == request.ItemId.Value);
 
         return await query
             .OrderBy(b => b.ItemBatch.ExpiryDate)
             .Select(b => new ItemBatchDetailDto
             {
-                Id = b.ItemBatch.Id,
+                BatchId = b.ItemBatchId,
                 BatchNumber = b.ItemBatch.BatchNumber,
                 ItemId = b.ItemBatch.ItemId,
                 ItemCode = b.ItemBatch.Item.ItemCode,
                 ItemName = b.ItemBatch.Item.NameAr,
+                WarehouseId = b.WarehouseId,
                 WarehouseName = b.Warehouse.NameAr,
                 Quantity = b.Quantity,
+                ReservedQuantity = b.ReservedQuantity,
                 ManufactureDate = b.ItemBatch.ManufactureDate,
                 ExpiryDate = b.ItemBatch.ExpiryDate,
-                IsActive = b.ItemBatch.IsActive,
                 IsFrozen = b.ItemBatch.IsFrozen
             })
             .ToListAsync(cancellationToken);
     }
-}
-
-public class ItemSerialDetailDto
-{
-    public int Id { get; set; }
-    public string SerialNumber { get; set; } = string.Empty;
-    public int ItemId { get; set; }
-    public string ItemCode { get; set; } = string.Empty;
-    public string ItemName { get; set; } = string.Empty;
-    public int? WarehouseId { get; set; }
-    public string? WarehouseName { get; set; }
-    public string Status { get; set; } = string.Empty;
-    public decimal Cost { get; set; }
-    public string? BatchNumber { get; set; }
-    public DateTime? WarrantyExpirationDate { get; set; }
 }
 
 public class GetItemSerialsQuery : IRequest<PagedResult<ItemSerialDetailDto>>
@@ -482,55 +453,42 @@ public class GetItemSerialsQueryHandler : IRequestHandler<GetItemSerialsQuery, P
             .AsQueryable();
 
         if (request.WarehouseId.HasValue)
-            query = query.Where(s => s.WarehouseId == request.WarehouseId);
-
+            query = query.Where(s => s.WarehouseId == request.WarehouseId.Value);
         if (request.ItemId.HasValue)
-            query = query.Where(s => s.ItemId == request.ItemId);
-
+            query = query.Where(s => s.ItemId == request.ItemId.Value);
         if (!string.IsNullOrWhiteSpace(request.Search))
-            query = query.Where(s => s.SerialNumber.Contains(request.Search) || s.Item.ItemCode.Contains(request.Search) || s.Item.NameAr.Contains(request.Search));
+        {
+            var search = request.Search.Trim();
+            query = query.Where(s => s.SerialNumber.Contains(search) || s.Item.ItemCode.Contains(search) || s.Item.NameAr.Contains(search));
+        }
 
         var totalItems = await query.CountAsync(cancellationToken);
 
-        if (!string.IsNullOrWhiteSpace(request.SortLabel))
-        {
-            query = request.SortLabel switch
-            {
-                "SerialNumber" => request.SortDirection == "Descending" ? query.OrderByDescending(s => s.SerialNumber) : query.OrderBy(s => s.SerialNumber),
-                "ItemCode" => request.SortDirection == "Descending" ? query.OrderByDescending(s => s.Item.ItemCode) : query.OrderBy(s => s.Item.ItemCode),
-                "ItemName" => request.SortDirection == "Descending" ? query.OrderByDescending(s => s.Item.NameAr) : query.OrderBy(s => s.Item.NameAr),
-                "WarehouseName" => request.SortDirection == "Descending" ? query.OrderByDescending(s => s.Warehouse != null ? s.Warehouse.NameAr : "") : query.OrderBy(s => s.Warehouse != null ? s.Warehouse.NameAr : ""),
-                "Cost" => request.SortDirection == "Descending" ? query.OrderByDescending(s => s.Cost) : query.OrderBy(s => s.Cost),
-                "Status" => request.SortDirection == "Descending" ? query.OrderByDescending(s => s.Status) : query.OrderBy(s => s.Status),
-                _ => request.SortDirection == "Descending" ? query.OrderByDescending(s => s.SerialNumber) : query.OrderBy(s => s.SerialNumber)
-            };
-        }
-        else
-        {
-            query = query.OrderBy(s => s.SerialNumber);
-        }
+        query = query.OrderBy(s => s.SerialNumber);
 
-        var itemsQuery = query;
         if (request.PageSize > 0)
         {
-            itemsQuery = itemsQuery.Skip(request.PageNumber * request.PageSize).Take(request.PageSize);
+            query = query.Skip(request.PageNumber * request.PageSize).Take(request.PageSize);
         }
 
-        var mapped = await itemsQuery.Select(s => new ItemSerialDetailDto
-        {
-            Id = s.Id,
-            SerialNumber = s.SerialNumber,
-            ItemId = s.ItemId,
-            ItemCode = s.Item.ItemCode,
-            ItemName = s.Item.NameAr,
-            WarehouseId = s.WarehouseId,
-            WarehouseName = s.Warehouse != null ? s.Warehouse.NameAr : null,
-            Status = s.Status.ToString(),
-            Cost = s.Cost,
-            BatchNumber = s.ItemBatch != null ? s.ItemBatch.BatchNumber : null,
-            WarrantyExpirationDate = s.WarrantyExpirationDate
-        }).ToListAsync(cancellationToken);
+        var list = await query
+            .Select(s => new ItemSerialDetailDto
+            {
+                SerialId = s.Id,
+                SerialNumber = s.SerialNumber,
+                ItemId = s.ItemId,
+                ItemCode = s.Item.ItemCode,
+                ItemName = s.Item.NameAr,
+                WarehouseId = s.WarehouseId ?? 0,
+                WarehouseName = s.Warehouse != null ? s.Warehouse.NameAr : null,
+                Status = s.Status,
+                StatusName = s.Status.ToString(),
+                Cost = s.Cost,
+                BatchNumber = s.ItemBatch != null ? s.ItemBatch.BatchNumber : null,
+                WarrantyExpirationDate = s.WarrantyExpirationDate
+            })
+            .ToListAsync(cancellationToken);
 
-        return new PagedResult<ItemSerialDetailDto>(mapped, totalItems, request.PageNumber, request.PageSize);
+        return new PagedResult<ItemSerialDetailDto>(list, totalItems, request.PageNumber, request.PageSize);
     }
 }

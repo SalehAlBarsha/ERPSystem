@@ -88,6 +88,8 @@ public class ERPDbContext : DbContext, IERPDbContext
     public DbSet<ItemBatchBalance> ItemBatchBalances => Set<ItemBatchBalance>();
     public DbSet<ItemSerial> ItemSerials => Set<ItemSerial>();
     public DbSet<InventoryMovementLineSerial> InventoryMovementLineSerials => Set<InventoryMovementLineSerial>();
+    public DbSet<PhysicalCount> PhysicalCounts => Set<PhysicalCount>();
+    public DbSet<PhysicalCountLine> PhysicalCountLines => Set<PhysicalCountLine>();
 
     // PriceList DbSets
     public DbSet<PriceList> PriceLists => Set<PriceList>();

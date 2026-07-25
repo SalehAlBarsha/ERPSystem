@@ -2,6 +2,8 @@ using ERPSystem.Application.Accounting.JournalEntries.DTOs;
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Application.Common.Models;
 using ERPSystem.Domain.Accounting.Enums;
+using ERPSystem.Domain.Sales.Entities;
+using ERPSystem.Domain.HR.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -69,13 +71,37 @@ public class GetJournalEntriesQueryHandler : IRequestHandler<GetJournalEntriesQu
             .Where(m => m.JournalEntryId.HasValue && entryIds.Contains(m.JournalEntryId.Value))
             .ToListAsync(cancellationToken);
 
+        var linkedSalesInvoices = await _context.SalesInvoices
+            .AsNoTracking()
+            .Where(i => i.JournalEntryId.HasValue && entryIds.Contains(i.JournalEntryId.Value))
+            .ToListAsync(cancellationToken);
+
+        var linkedPayrolls = await _context.Payrolls
+            .AsNoTracking()
+            .Where(p => p.JournalEntryId.HasValue && entryIds.Contains(p.JournalEntryId.Value))
+            .ToListAsync(cancellationToken);
+
+        var linkedClearings = await _context.ClearingTransactions
+            .AsNoTracking()
+            .Where(c => c.JournalEntryId.HasValue && entryIds.Contains(c.JournalEntryId.Value))
+            .ToListAsync(cancellationToken);
+
+        var linkedTradeIns = await _context.TradeInTransactions
+            .AsNoTracking()
+            .Where(t => t.JournalEntryId.HasValue && entryIds.Contains(t.JournalEntryId.Value))
+            .ToListAsync(cancellationToken);
+
         var result = entries.Select(e =>
         {
             var voucher = linkedVouchers.FirstOrDefault(v => v.JournalEntryId == e.Id);
             var posSession = linkedPosSessions.FirstOrDefault(s => s.JournalEntryId == e.Id || s.CogsJournalEntryId == e.Id);
             var movement = linkedMovements.FirstOrDefault(m => m.JournalEntryId == e.Id);
+            var salesInvoice = linkedSalesInvoices.FirstOrDefault(i => i.JournalEntryId == e.Id);
+            var payroll = linkedPayrolls.FirstOrDefault(p => p.JournalEntryId == e.Id);
+            var clearing = linkedClearings.FirstOrDefault(c => c.JournalEntryId == e.Id);
+            var tradeIn = linkedTradeIns.FirstOrDefault(t => t.JournalEntryId == e.Id);
 
-            bool hasDependent = voucher != null || posSession != null || movement != null;
+            bool hasDependent = voucher != null || posSession != null || movement != null || salesInvoice != null || payroll != null || clearing != null || tradeIn != null;
             string? depDescription = null;
 
             if (voucher != null)
@@ -103,6 +129,22 @@ public class GetJournalEntriesQueryHandler : IRequestHandler<GetJournalEntriesQu
                     _ => "حركة مخزنية"
                 };
                 depDescription = $"{typeAr} رقم {movement.MovementNumber}";
+            }
+            else if (salesInvoice != null)
+            {
+                depDescription = $"فاتورة مبيعات رقم {salesInvoice.InvoiceNumber}";
+            }
+            else if (payroll != null)
+            {
+                depDescription = $"مسير رواتب شهر {payroll.PeriodName}";
+            }
+            else if (clearing != null)
+            {
+                depDescription = $"تسوية مقاصة رقم {clearing.ClearingNumber}";
+            }
+            else if (tradeIn != null)
+            {
+                depDescription = $"عملية مقايضة رقم {tradeIn.TransactionNumber}";
             }
 
             return new JournalEntryDto
@@ -184,7 +226,23 @@ public class GetJournalEntryByIdQueryHandler : IRequestHandler<GetJournalEntryBy
             .AsNoTracking()
             .FirstOrDefaultAsync(m => m.JournalEntryId == e.Id, cancellationToken);
 
-        bool hasDependent = voucher != null || posSession != null || movement != null;
+        var salesInvoice = await _context.SalesInvoices
+            .AsNoTracking()
+            .FirstOrDefaultAsync(i => i.JournalEntryId == e.Id, cancellationToken);
+
+        var payroll = await _context.Payrolls
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.JournalEntryId == e.Id, cancellationToken);
+
+        var clearing = await _context.ClearingTransactions
+            .AsNoTracking()
+            .FirstOrDefaultAsync(c => c.JournalEntryId == e.Id, cancellationToken);
+
+        var tradeIn = await _context.TradeInTransactions
+            .AsNoTracking()
+            .FirstOrDefaultAsync(t => t.JournalEntryId == e.Id, cancellationToken);
+
+        bool hasDependent = voucher != null || posSession != null || movement != null || salesInvoice != null || payroll != null || clearing != null || tradeIn != null;
         string? depDescription = null;
 
         if (voucher != null)
@@ -212,6 +270,22 @@ public class GetJournalEntryByIdQueryHandler : IRequestHandler<GetJournalEntryBy
                 _ => "حركة مخزنية"
             };
             depDescription = $"{typeAr} رقم {movement.MovementNumber}";
+        }
+        else if (salesInvoice != null)
+        {
+            depDescription = $"فاتورة مبيعات رقم {salesInvoice.InvoiceNumber}";
+        }
+        else if (payroll != null)
+        {
+            depDescription = $"مسير رواتب شهر {payroll.PeriodName}";
+        }
+        else if (clearing != null)
+        {
+            depDescription = $"تسوية مقاصة رقم {clearing.ClearingNumber}";
+        }
+        else if (tradeIn != null)
+        {
+            depDescription = $"عملية مقايضة رقم {tradeIn.TransactionNumber}";
         }
 
         return new JournalEntryDto
@@ -335,13 +409,37 @@ public class GetJournalEntriesPagedQueryHandler : IRequestHandler<GetJournalEntr
             .Where(m => m.JournalEntryId.HasValue && entryIds.Contains(m.JournalEntryId.Value))
             .ToListAsync(cancellationToken);
 
+        var linkedSalesInvoices = await _context.SalesInvoices
+            .AsNoTracking()
+            .Where(i => i.JournalEntryId.HasValue && entryIds.Contains(i.JournalEntryId.Value))
+            .ToListAsync(cancellationToken);
+
+        var linkedPayrolls = await _context.Payrolls
+            .AsNoTracking()
+            .Where(p => p.JournalEntryId.HasValue && entryIds.Contains(p.JournalEntryId.Value))
+            .ToListAsync(cancellationToken);
+
+        var linkedClearings = await _context.ClearingTransactions
+            .AsNoTracking()
+            .Where(c => c.JournalEntryId.HasValue && entryIds.Contains(c.JournalEntryId.Value))
+            .ToListAsync(cancellationToken);
+
+        var linkedTradeIns = await _context.TradeInTransactions
+            .AsNoTracking()
+            .Where(t => t.JournalEntryId.HasValue && entryIds.Contains(t.JournalEntryId.Value))
+            .ToListAsync(cancellationToken);
+
         var mapped = entries.Select(e =>
         {
             var voucher = linkedVouchers.FirstOrDefault(v => v.JournalEntryId == e.Id);
             var posSession = linkedPosSessions.FirstOrDefault(s => s.JournalEntryId == e.Id || s.CogsJournalEntryId == e.Id);
             var movement = linkedMovements.FirstOrDefault(m => m.JournalEntryId == e.Id);
+            var salesInvoice = linkedSalesInvoices.FirstOrDefault(i => i.JournalEntryId == e.Id);
+            var payroll = linkedPayrolls.FirstOrDefault(p => p.JournalEntryId == e.Id);
+            var clearing = linkedClearings.FirstOrDefault(c => c.JournalEntryId == e.Id);
+            var tradeIn = linkedTradeIns.FirstOrDefault(t => t.JournalEntryId == e.Id);
 
-            bool hasDependent = voucher != null || posSession != null || movement != null;
+            bool hasDependent = voucher != null || posSession != null || movement != null || salesInvoice != null || payroll != null || clearing != null || tradeIn != null;
             string? depDescription = null;
 
             if (voucher != null)
@@ -369,6 +467,22 @@ public class GetJournalEntriesPagedQueryHandler : IRequestHandler<GetJournalEntr
                     _ => "حركة مخزنية"
                 };
                 depDescription = $"{typeAr} رقم {movement.MovementNumber}";
+            }
+            else if (salesInvoice != null)
+            {
+                depDescription = $"فاتورة مبيعات رقم {salesInvoice.InvoiceNumber}";
+            }
+            else if (payroll != null)
+            {
+                depDescription = $"مسير رواتب شهر {payroll.PeriodName}";
+            }
+            else if (clearing != null)
+            {
+                depDescription = $"تسوية مقاصة رقم {clearing.ClearingNumber}";
+            }
+            else if (tradeIn != null)
+            {
+                depDescription = $"عملية مقايضة رقم {tradeIn.TransactionNumber}";
             }
 
             return new JournalEntryDto

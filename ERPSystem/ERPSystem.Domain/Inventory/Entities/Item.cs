@@ -25,11 +25,13 @@ public class Item : AuditableEntity
     public decimal ConversionFactor { get; set; } = 1; // e.g. 1 Box = 12 Pieces
 
     // Reorder Points (§14)
+    public decimal MinStock { get; set; }
     public decimal ReorderPoint { get; set; }
     public decimal ReorderQuantity { get; set; }
     public decimal MaxStock { get; set; }
 
-    // Cost (WAC)
+    // Costing
+    public CostingMethod CostingMethod { get; set; } = CostingMethod.WeightedAverage;
     public decimal CurrentCost { get; set; }
     public decimal LastPurchaseCost { get; set; }
 
@@ -40,5 +42,8 @@ public class Item : AuditableEntity
     public int WarrantyPeriodMonths { get; set; }         // مدة الضمان بالأشهر (مثال: 12، 24)
     public ICollection<ItemBarcode> Barcodes { get; set; } = new List<ItemBarcode>();
     public ICollection<ItemComponent> Components { get; set; } = new List<ItemComponent>();
+    public ICollection<ItemWarehouseBalance> WarehouseBalances { get; set; } = new List<ItemWarehouseBalance>();
+    public ICollection<ItemSerial> Serials { get; set; } = new List<ItemSerial>();
+    public ICollection<ItemBatch> Batches { get; set; } = new List<ItemBatch>();
 }
 

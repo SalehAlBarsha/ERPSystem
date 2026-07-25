@@ -90,3 +90,39 @@ public class ParsedLineDto
     public bool IsSerialTracked { get; set; }
 }
 
+public class ItemBatchDetailDto
+{
+    public int BatchId { get; set; }
+    public string BatchNumber { get; set; } = string.Empty;
+    public int ItemId { get; set; }
+    public string ItemCode { get; set; } = string.Empty;
+    public string ItemName { get; set; } = string.Empty;
+    public int WarehouseId { get; set; }
+    public string WarehouseName { get; set; } = string.Empty;
+    public decimal Quantity { get; set; }
+    public decimal ReservedQuantity { get; set; }
+    public DateTime? ManufactureDate { get; set; }
+    public DateTime? ExpiryDate { get; set; }
+    public bool IsFrozen { get; set; }
+}
+
+public class ItemSerialDetailDto
+{
+    public int SerialId { get; set; }
+    public string SerialNumber { get; set; } = string.Empty;
+    public int ItemId { get; set; }
+    public string ItemCode { get; set; } = string.Empty;
+    public string ItemName { get; set; } = string.Empty;
+    public int WarehouseId { get; set; }
+    public string? WarehouseName { get; set; }
+    public ItemSerialStatus Status { get; set; }
+    public string StatusName { get; set; } = string.Empty;
+    public decimal Cost { get; set; }
+    public string? BatchNumber { get; set; }
+    public DateTime? WarrantyExpirationDate { get; set; }
+}
+
+public class UpdateSerialWarrantyDto
+{
+    public DateTime? WarrantyExpirationDate { get; set; }
+}

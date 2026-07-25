@@ -3,6 +3,8 @@ using ERPSystem.Application.Inventory.UnitsOfMeasure.Queries;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System;
+using System.Threading.Tasks;
 
 namespace ERPSystem.API.Controllers.Inventory;
 
@@ -19,6 +21,14 @@ public class UnitsOfMeasureController : ControllerBase
     public async Task<IActionResult> Get()
         => Ok(await _mediator.Send(new GetUnitsOfMeasureQuery()));
 
+    [HttpGet("{id}")]
+    [Authorize(Policy = "UnitsOfMeasure.View")]
+    public async Task<IActionResult> GetById(int id)
+    {
+        var result = await _mediator.Send(new GetUnitOfMeasureByIdQuery { Id = id });
+        return result != null ? Ok(result) : NotFound();
+    }
+
     [HttpPost]
     [Authorize(Policy = "UnitsOfMeasure.Create")]
     public async Task<IActionResult> Create([FromBody] CreateUnitOfMeasureCommand command)
@@ -31,7 +41,13 @@ public class UnitsOfMeasureController : ControllerBase
     [Authorize(Policy = "UnitsOfMeasure.Edit")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateUnitOfMeasureCommand command)
     {
-        try { command.Id = id; await _mediator.Send(command); return Ok(new { Success = true }); }
+        if (id != command.Id) return BadRequest(new { Error = "Id mismatch" });
+        try
+        {
+            var success = await _mediator.Send(command);
+            if (!success) return NotFound();
+            return Ok(new { Success = true });
+        }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
 
@@ -39,7 +55,12 @@ public class UnitsOfMeasureController : ControllerBase
     [Authorize(Policy = "UnitsOfMeasure.Delete")]
     public async Task<IActionResult> Delete(int id)
     {
-        try { await _mediator.Send(new DeleteUnitOfMeasureCommand { Id = id }); return Ok(new { Success = true }); }
+        try
+        {
+            var success = await _mediator.Send(new DeleteUnitOfMeasureCommand { Id = id });
+            if (!success) return NotFound();
+            return Ok(new { Success = true });
+        }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
 }

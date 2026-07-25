@@ -121,8 +121,12 @@ public class GetItemMovementReportQueryHandler : IRequestHandler<GetItemMovement
                 MovementNumber = l.InventoryMovement.MovementNumber,
                 MovementTypeName = l.InventoryMovement.MovementType.ToString(),
                 WarehouseName = l.InventoryMovement.Warehouse.NameAr,
-                InQuantity = inTypes.Contains(l.InventoryMovement.MovementType) ? l.Quantity : 0,
-                OutQuantity = !inTypes.Contains(l.InventoryMovement.MovementType) ? l.Quantity : 0,
+                InQuantity = inTypes.Contains(l.InventoryMovement.MovementType) || 
+                    (l.InventoryMovement.MovementType == Domain.Inventory.Enums.MovementType.StockTransfer && request.WarehouseId.HasValue && l.InventoryMovement.DestinationWarehouseId == request.WarehouseId) 
+                    ? l.Quantity : 0,
+                OutQuantity = (!inTypes.Contains(l.InventoryMovement.MovementType) && 
+                    !(l.InventoryMovement.MovementType == Domain.Inventory.Enums.MovementType.StockTransfer && request.WarehouseId.HasValue && l.InventoryMovement.DestinationWarehouseId == request.WarehouseId)) 
+                    ? l.Quantity : 0,
                 UnitCost = l.UnitCost,
                 TotalCost = l.TotalCost,
                 Description = l.InventoryMovement.Description

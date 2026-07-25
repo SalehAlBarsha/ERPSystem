@@ -5,4 +5,5 @@
   <Project Path="ERPSystem.Server/ERPSystem.Server.csproj" />
   <Project Path="ERPSystem.Domain/ERPSystem.Domain.csproj" />
   <Project Path="ERPSystem.Infrastructure/ERPSystem.Infrastructure.csproj" />
+  <Project Path="ERPSystem.Tests/ERPSystem.Tests.csproj" />
 </Solution>

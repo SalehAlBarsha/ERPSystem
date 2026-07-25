@@ -161,7 +161,7 @@ public class InventoryMovementsController : ControllerBase
         var movement = await _mediator.Send(new GetInventoryMovementByIdQuery { Id = id });
         if (movement == null) return NotFound();
 
-        var policy = GetPolicyName(movement.MovementType, "Create");
+        var policy = GetPolicyName(movement.MovementType, "Edit");
         if (!await AuthorizePolicyAsync(policy)) return Forbid();
 
         try { command.Id = id; await _mediator.Send(command); return Ok(new { Success = true }); }
@@ -174,7 +174,7 @@ public class InventoryMovementsController : ControllerBase
         var movement = await _mediator.Send(new GetInventoryMovementByIdQuery { Id = id });
         if (movement == null) return NotFound();
 
-        var policy = GetPolicyName(movement.MovementType, "Create");
+        var policy = GetPolicyName(movement.MovementType, "Delete");
         if (!await AuthorizePolicyAsync(policy)) return Forbid();
 
         try { await _mediator.Send(new DeleteInventoryMovementCommand { Id = id }); return Ok(new { Success = true }); }

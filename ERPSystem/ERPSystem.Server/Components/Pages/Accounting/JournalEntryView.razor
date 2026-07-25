@@ -41,10 +41,11 @@ else if (!_edit)
     }
     <MudPaper Elevation="2" Class="pa-4 mb-4">
         <MudGrid>
-            <MudItem xs="3"><MudText Typo="Typo.caption">التاريخ</MudText><MudText>@entry.EntryDate.ToString("yyyy/MM/dd")</MudText></MudItem>
-            <MudItem xs="3"><MudText Typo="Typo.caption">البيان</MudText><MudText>@entry.Description</MudText></MudItem>
-            <MudItem xs="3"><MudText Typo="Typo.caption">العملة</MudText><MudText>@entry.CurrencyName (سعر الصرف: @entry.ExchangeRate)</MudText></MudItem>
-            <MudItem xs="3"><MudText Typo="Typo.caption">المرجع</MudText><MudText>@(entry.Reference ?? "-")</MudText></MudItem>
+            <MudItem xs="12" sm="2"><MudText Typo="Typo.caption">التاريخ</MudText><MudText>@entry.EntryDate.ToString("yyyy/MM/dd")</MudText></MudItem>
+            <MudItem xs="12" sm="3"><MudText Typo="Typo.caption">البيان</MudText><MudText>@entry.Description</MudText></MudItem>
+            <MudItem xs="12" sm="3"><MudText Typo="Typo.caption">العملة</MudText><MudText>@entry.CurrencyName (سعر الصرف: @entry.ExchangeRate)</MudText></MudItem>
+            <MudItem xs="12" sm="2"><MudText Typo="Typo.caption">المرجع</MudText><MudText>@(entry.Reference ?? "-")</MudText></MudItem>
+            <MudItem xs="12" sm="2"><MudText Typo="Typo.caption">المصدر</MudText><MudText>@(entry.DependentTransactionDescription ?? "قيد يدوي")</MudText></MudItem>
         </MudGrid>
     </MudPaper>
     <MudPaper Elevation="2" Class="pa-4 mb-4">

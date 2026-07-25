@@ -108,6 +108,18 @@
                     }
                 </CellTemplate>
             </PropertyColumn>
+            <PropertyColumn Property="x => x.DependentTransactionDescription" Title="المصدر" Sortable="false">
+                <CellTemplate>
+                    @if (!string.IsNullOrEmpty(context.Item.DependentTransactionDescription))
+                    {
+                        <MudText Typo="Typo.body2" Style="font-weight: 500;">@context.Item.DependentTransactionDescription</MudText>
+                    }
+                    else
+                    {
+                        <span style="color: gray;">قيد يدوي</span>
+                    }
+                </CellTemplate>
+            </PropertyColumn>
             <PropertyColumn Property="x => x.IsDistributed" Title="التوزيع" Sortable="false">
                 <CellTemplate>
                     @if (context.Item.IsDistributed)

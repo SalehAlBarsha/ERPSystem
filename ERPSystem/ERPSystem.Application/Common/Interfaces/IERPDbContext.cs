@@ -83,6 +83,8 @@ public interface IERPDbContext
     DbSet<ItemBatchBalance> ItemBatchBalances { get; }
     DbSet<ItemSerial> ItemSerials { get; }
     DbSet<InventoryMovementLineSerial> InventoryMovementLineSerials { get; }
+    DbSet<PhysicalCount> PhysicalCounts { get; }
+    DbSet<PhysicalCountLine> PhysicalCountLines { get; }
     
     // PriceList DbSets
     DbSet<PriceList> PriceLists { get; }

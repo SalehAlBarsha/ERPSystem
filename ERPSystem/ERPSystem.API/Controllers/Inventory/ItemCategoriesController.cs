@@ -26,6 +26,14 @@ public class ItemCategoriesController : ControllerBase
     public async Task<IActionResult> Get()
         => Ok(await _mediator.Send(new GetItemCategoriesQuery()));
 
+    [HttpGet("{id}")]
+    [Authorize(Policy = "ItemCategories.View")]
+    public async Task<IActionResult> GetById(int id)
+    {
+        var result = await _mediator.Send(new GetItemCategoryByIdQuery { Id = id });
+        return result != null ? Ok(result) : NotFound();
+    }
+
     [HttpPost]
     [Authorize(Policy = "ItemCategories.Create")]
     public async Task<IActionResult> Create([FromBody] CreateItemCategoryCommand command)
@@ -38,7 +46,13 @@ public class ItemCategoriesController : ControllerBase
     [Authorize(Policy = "ItemCategories.Edit")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateItemCategoryCommand command)
     {
-        try { command.Id = id; await _mediator.Send(command); return Ok(new { Success = true }); }
+        if (id != command.Id) return BadRequest(new { Error = "Id mismatch" });
+        try
+        {
+            var success = await _mediator.Send(command);
+            if (!success) return NotFound();
+            return Ok(new { Success = true });
+        }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
 
@@ -46,7 +60,12 @@ public class ItemCategoriesController : ControllerBase
     [Authorize(Policy = "ItemCategories.Delete")]
     public async Task<IActionResult> Delete(int id)
     {
-        try { await _mediator.Send(new DeleteItemCategoryCommand { Id = id }); return Ok(new { Success = true }); }
+        try
+        {
+            var success = await _mediator.Send(new DeleteItemCategoryCommand { Id = id });
+            if (!success) return NotFound();
+            return Ok(new { Success = true });
+        }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
 
@@ -90,7 +109,7 @@ public class ItemCategoriesController : ControllerBase
     }
 
     [HttpGet("download-template")]
-    [Authorize]
+    [Authorize(Policy = "ItemCategories.View")]
     public async Task<IActionResult> DownloadTemplate()
     {
         using var workbook = new ClosedXML.Excel.XLWorkbook();

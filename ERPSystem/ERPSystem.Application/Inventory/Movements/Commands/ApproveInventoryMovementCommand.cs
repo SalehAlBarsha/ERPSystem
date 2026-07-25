@@ -78,13 +78,16 @@ public class ApproveInventoryMovementCommandHandler : IRequestHandler<ApproveInv
             if (isIncoming)
             {
                 await AddToWarehouse(line.ItemId, movement.WarehouseId, line.Quantity, line.UnitCost, cancellationToken);
-                // Update item current cost (WAC)
-                var totalBalance = await _context.ItemWarehouseBalances
+                // Update item current cost (WAC) including local tracked entities
+                var allBalances = await _context.ItemWarehouseBalances
                     .Where(b => b.ItemId == line.ItemId)
-                    .SumAsync(b => b.Quantity, cancellationToken);
-                var totalValue = await _context.ItemWarehouseBalances
-                    .Where(b => b.ItemId == line.ItemId)
-                    .SumAsync(b => b.TotalValue, cancellationToken);
+                    .ToListAsync(cancellationToken);
+                foreach (var localEntry in _context.ItemWarehouseBalances.Local.Where(b => b.ItemId == line.ItemId && !allBalances.Contains(b)))
+                {
+                    allBalances.Add(localEntry);
+                }
+                var totalBalance = allBalances.Sum(b => b.Quantity);
+                var totalValue = allBalances.Sum(b => b.TotalValue);
                 item.CurrentCost = totalBalance > 0 ? totalValue / totalBalance : 0;
                 if (movement.MovementType == MovementType.GoodsReceipt)
                     item.LastPurchaseCost = line.UnitCost;

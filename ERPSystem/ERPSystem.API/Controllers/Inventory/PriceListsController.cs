@@ -3,14 +3,17 @@ using ERPSystem.Application.Inventory.PriceLists.Queries;
 using ERPSystem.Application.Inventory.PriceLists.DTOs;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading.Tasks;
 
-namespace ERPSystem.API.Controllers;
+namespace ERPSystem.API.Controllers.Inventory;
 
 [ApiController]
-[Route("api/[controller]")]
+[Route("api/inventory/price-lists")]
 [Authorize]
 public class PriceListsController : ControllerBase
 {
@@ -97,7 +100,7 @@ public class PriceListsController : ControllerBase
 
     [HttpPost("{id}/upload-excel")]
     [Authorize(Policy = "PriceLists.Manage")]
-    public async Task<ActionResult<bool>> UploadExcel(int id, Microsoft.AspNetCore.Http.IFormFile file)
+    public async Task<ActionResult<bool>> UploadExcel(int id, IFormFile file)
     {
         if (file == null || file.Length == 0)
             return BadRequest(new { Error = "لم يتم تحديد ملف أو الملف فارغ." });
@@ -118,7 +121,7 @@ public class PriceListsController : ControllerBase
 
     [HttpPost("{id}/upload-components-excel")]
     [Authorize(Policy = "PriceLists.Manage")]
-    public async Task<IActionResult> UploadComponentsExcel(int id, Microsoft.AspNetCore.Http.IFormFile file)
+    public async Task<IActionResult> UploadComponentsExcel(int id, IFormFile file)
     {
         if (file == null || file.Length == 0)
             return BadRequest(new { Error = "يرجى اختيار ملف اكسل صالح." });
@@ -145,20 +148,34 @@ public class PriceListsController : ControllerBase
     [Authorize(Policy = "PriceLists.View")]
     public async Task<IActionResult> GetItemComponents(int priceListId, int itemId)
     {
-        var query = new GetPriceListItemComponentsQuery { PriceListId = priceListId, ItemId = itemId };
-        return Ok(await _mediator.Send(query));
+        try
+        {
+            var query = new GetPriceListItemComponentsQuery { PriceListId = priceListId, ItemId = itemId };
+            return Ok(await _mediator.Send(query));
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
     }
 
     [HttpPost("{priceListId}/items/{itemId}/components")]
     [Authorize(Policy = "PriceLists.Manage")]
     public async Task<IActionResult> SaveItemComponents(int priceListId, int itemId, [FromBody] List<PriceListItemComponentInputDto> components)
     {
-        var command = new SavePriceListItemComponentsCommand 
-        { 
-            PriceListId = priceListId, 
-            ItemId = itemId, 
-            Components = components 
-        };
-        return Ok(await _mediator.Send(command));
+        try
+        {
+            var command = new SavePriceListItemComponentsCommand 
+            { 
+                PriceListId = priceListId, 
+                ItemId = itemId, 
+                Components = components 
+            };
+            return Ok(await _mediator.Send(command));
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
     }
 }

@@ -3,6 +3,8 @@ using ERPSystem.Application.Inventory.Warehouses.Queries;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System;
+using System.Threading.Tasks;
 
 namespace ERPSystem.API.Controllers.Inventory;
 
@@ -19,6 +21,14 @@ public class WarehousesController : ControllerBase
     public async Task<IActionResult> Get()
         => Ok(await _mediator.Send(new GetWarehousesQuery()));
 
+    [HttpGet("{id}")]
+    [Authorize(Policy = "Warehouses.View")]
+    public async Task<IActionResult> GetById(int id)
+    {
+        var result = await _mediator.Send(new GetWarehouseByIdQuery { Id = id });
+        return result != null ? Ok(result) : NotFound();
+    }
+
     [HttpPost]
     [Authorize(Policy = "Warehouses.Create")]
     public async Task<IActionResult> Create([FromBody] CreateWarehouseCommand command)
@@ -31,7 +41,13 @@ public class WarehousesController : ControllerBase
     [Authorize(Policy = "Warehouses.Edit")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateWarehouseCommand command)
     {
-        try { command.Id = id; await _mediator.Send(command); return Ok(new { Success = true }); }
+        if (id != command.Id) return BadRequest(new { Error = "Id mismatch" });
+        try
+        {
+            var success = await _mediator.Send(command);
+            if (!success) return NotFound();
+            return Ok(new { Success = true });
+        }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
 
@@ -39,7 +55,12 @@ public class WarehousesController : ControllerBase
     [Authorize(Policy = "Warehouses.Delete")]
     public async Task<IActionResult> Delete(int id)
     {
-        try { await _mediator.Send(new DeleteWarehouseCommand { Id = id }); return Ok(new { Success = true }); }
+        try
+        {
+            var success = await _mediator.Send(new DeleteWarehouseCommand { Id = id });
+            if (!success) return NotFound();
+            return Ok(new { Success = true });
+        }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
 }
