@@ -424,6 +424,12 @@ else if (CurrentModule == "inventory")
             <span>التسويات الجردية</span>
         </a>
     </AuthorizeView>
+    <AuthorizeView Policy="InventoryAdjustment.View">
+        <a href="/inventory/physical-counts" class="erp-nav-item @IsActive("/inventory/physical-counts")">
+            <MudIcon Icon="@Icons.Material.Filled.FactCheck" class="nav-icon" Size="Size.Small" />
+            <span>الجرد الفعلي للمخزون</span>
+        </a>
+    </AuthorizeView>
     <AuthorizeView Policy="PurchaseReturn.View">
         <a href="/inventory/purchase-return" class="erp-nav-item @IsActive("/inventory/purchase-return")">
             <MudIcon Icon="@Icons.Material.Filled.AssignmentReturn" class="nav-icon" Size="Size.Small" />
@@ -467,6 +473,18 @@ else if (CurrentModule == "inventory")
         <a href="/inventory/reports/stock-balance" class="erp-nav-item @IsActive("/inventory/reports/stock-balance")">
             <MudIcon Icon="@Icons.Material.Filled.Inventory" class="nav-icon" Size="Size.Small" />
             <span>أرصدة المخزون</span>
+        </a>
+        <a href="/inventory/reports/valuation" class="erp-nav-item @IsActive("/inventory/reports/valuation")">
+            <MudIcon Icon="@Icons.Material.Filled.AttachMoney" class="nav-icon" Size="Size.Small" />
+            <span>تقييم المخزون</span>
+        </a>
+        <a href="/inventory/reports/batch-expiry" class="erp-nav-item @IsActive("/inventory/reports/batch-expiry")">
+            <MudIcon Icon="@Icons.Material.Filled.EventBusy" class="nav-icon" Size="Size.Small" />
+            <span>صلاحية الدفعات</span>
+        </a>
+        <a href="/inventory/reports/reserved-stock" class="erp-nav-item @IsActive("/inventory/reports/reserved-stock")">
+            <MudIcon Icon="@Icons.Material.Filled.Lock" class="nav-icon" Size="Size.Small" />
+            <span>تفاصيل المحجوز والمتاح</span>
         </a>
         <a href="/inventory/reports/item-movement" class="erp-nav-item @IsActive("/inventory/reports/item-movement")">
             <MudIcon Icon="@Icons.Material.Filled.Timeline" class="nav-icon" Size="Size.Small" />

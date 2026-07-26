@@ -27,6 +27,9 @@ public class PhysicalCountDto
     public DateTime CreatedAt { get; set; }
     public string? CreatedBy { get; set; }
     public List<PhysicalCountLineDto> Lines { get; set; } = new List<PhysicalCountLineDto>();
+
+    public int TotalItemsCount => Lines.Count;
+    public decimal TotalVarianceCount => Lines.Sum(l => l.DifferenceQuantity);
 }
 
 public class PhysicalCountLineDto
@@ -35,6 +38,7 @@ public class PhysicalCountLineDto
     public int ItemId { get; set; }
     public string ItemCode { get; set; } = string.Empty;
     public string ItemName { get; set; } = string.Empty;
+    public string UOMName { get; set; } = string.Empty;
     public decimal SystemQuantity { get; set; }
     public decimal CountedQuantity { get; set; }
     public decimal DifferenceQuantity { get; set; }

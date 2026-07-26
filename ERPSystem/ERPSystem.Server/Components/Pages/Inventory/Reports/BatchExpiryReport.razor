@@ -1,0 +1,131 @@
+@page "/inventory/reports/batch-expiry"
+@attribute [Authorize(Policy = "InventoryReports.View")]
+@using ERPSystem.Application.Inventory.Reports.Queries
+@using ERPSystem.Application.Inventory.Warehouses.DTOs
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <div class="d-flex justify-space-between align-center mb-4">
+        <div>
+            <MudText Typo="Typo.h4" Style="font-weight: 700; color: var(--mud-palette-text-primary);">
+                <MudIcon Icon="@Icons.Material.Filled.EventBusy" Class="mr-2" Size="Size.Large" Color="Color.Warning" />
+                تقرير صلاحية الدفعات (Batch Expiry Report)
+            </MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">متابعة تواريخ انتهاء الصلاحية للدفعات المخزنية والتنبيه المبكر للدفعات القريبة من الانتهاء</MudText>
+        </div>
+    </div>
+
+    <MudCard Elevation="3" Class="pa-4 mb-4" Style="border-radius: 12px;">
+        <MudGrid AlignItems="Center">
+            <MudItem xs="12" sm="5">
+                <MudNumericField T="int" Label="الأيام المتبقية للانقضاء (التنبيه)" @bind-Value="_daysThreshold" Min="1" Max="365" Step="15" Format="N0" />
+            </MudItem>
+            <MudItem xs="12" sm="5">
+                <MudSelect T="int?" Label="المستودع" Value="_selectedWarehouseId" ValueChanged="OnWarehouseChanged" Clearable="true">
+                    @foreach (var wh in _warehouses)
+                    {
+                        <MudSelectItem Value="@((int?)wh.Id)">@wh.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="2" Class="d-flex justify-end">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="LoadData">استعلام</MudButton>
+            </MudItem>
+        </MudGrid>
+    </MudCard>
+
+    <MudTable Items="_reportItems" Loading="_loading" Hover="true" Striped="true" Elevation="2" Style="border-radius: 12px;">
+        <HeaderContent>
+            <MudTh>رقم الدفعة</MudTh>
+            <MudTh>كود الصنف</MudTh>
+            <MudTh>اسم الصنف</MudTh>
+            <MudTh>المستودع</MudTh>
+            <MudTh Style="text-align: right;">الكمية المتوفرة</MudTh>
+            <MudTh>تاريخ الانتهاء</MudTh>
+            <MudTh Style="text-align: center;">الأيام المتبقية</MudTh>
+            <MudTh Style="text-align: center;">الحالة</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="رقم الدفعة"><MudText Style="font-weight: 600;">@context.BatchNumber</MudText></MudTd>
+            <MudTd DataLabel="كود الصنف">@context.ItemCode</MudTd>
+            <MudTd DataLabel="اسم الصنف">@context.ItemName</MudTd>
+            <MudTd DataLabel="المستودع">@context.WarehouseName</MudTd>
+            <MudTd DataLabel="الكمية المتوفرة" Style="text-align: right; font-weight: 600;">@context.Quantity.ToString("N2")</MudTd>
+            <MudTd DataLabel="تاريخ الانتهاء">@(context.ExpiryDate?.ToString("yyyy-MM-dd") ?? "غير محدد")</MudTd>
+            <MudTd DataLabel="الأيام المتبقية" Style="text-align: center;">
+                @if (context.DaysUntilExpiry.HasValue)
+                {
+                    <MudText Color="@(context.DaysUntilExpiry <= 0 ? Color.Error : (context.DaysUntilExpiry <= 30 ? Color.Warning : Color.Success))" Style="font-weight: bold;">
+                        @(context.DaysUntilExpiry <= 0 ? "منتهية الصلاحية" : $"{context.DaysUntilExpiry} يوم")
+                    </MudText>
+                }
+                else
+                {
+                    <MudText Color="Color.Default">-</MudText>
+                }
+            </MudTd>
+            <MudTd DataLabel="الحالة" Style="text-align: center;">
+                @if (context.IsFrozen)
+                {
+                    <MudChip T="string" Color="Color.Error" Size="Size.Small">مجمدة</MudChip>
+                }
+                else
+                {
+                    <MudChip T="string" Color="Color.Success" Size="Size.Small">نشطة</MudChip>
+                }
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            <MudText Align="Align.Center" Class="pa-4">لا توجد دفعات قريبة من الانتهاء ضمن المعايير المحددة.</MudText>
+        </NoRecordsContent>
+    </MudTable>
+</MudContainer>
+
+@code {
+    private List<BatchExpiryReportItemDto> _reportItems = new();
+    private List<WarehouseDto> _warehouses = new();
+
+    private int _daysThreshold = 30;
+    private int? _selectedWarehouseId;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadWarehouses();
+        await LoadData();
+    }
+
+    private async Task LoadWarehouses()
+    {
+        try
+        {
+            var res = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses");
+            _warehouses = res ?? new();
+        }
+        catch { }
+    }
+
+    private async Task LoadData()
+    {
+        _loading = true;
+        try
+        {
+            var url = $"api/inventory/reports/batch-expiry?daysThreshold={_daysThreshold}&";
+            if (_selectedWarehouseId.HasValue) url += $"warehouseId={_selectedWarehouseId}";
+
+            var res = await Http.GetFromJsonAsync<List<BatchExpiryReportItemDto>>(url);
+            _reportItems = res ?? new();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في تحميل تقرير صلاحيات الدفعات: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task OnWarehouseChanged(int? id) { _selectedWarehouseId = id; await LoadData(); }
+}

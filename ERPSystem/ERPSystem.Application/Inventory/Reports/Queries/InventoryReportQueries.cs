@@ -102,36 +102,64 @@ public class GetItemMovementReportQueryHandler : IRequestHandler<GetItemMovement
         var inTypes = new[] { Domain.Inventory.Enums.MovementType.GoodsReceipt, Domain.Inventory.Enums.MovementType.StockAddition,
             Domain.Inventory.Enums.MovementType.SalesReturn, Domain.Inventory.Enums.MovementType.OverageAdjustment, Domain.Inventory.Enums.MovementType.OpeningBalance };
 
+        var fromDate = request.FromDate != default ? request.FromDate.Date : DateTime.Today.AddMonths(-1);
+        var toDate = request.ToDate != default ? request.ToDate.Date.AddDays(1).AddTicks(-1) : DateTime.Today.AddDays(1).AddTicks(-1);
+
         var query = _context.InventoryMovementLines
             .AsNoTracking()
             .Include(l => l.InventoryMovement).ThenInclude(m => m.Warehouse)
+            .Include(l => l.InventoryMovement).ThenInclude(m => m.DestinationWarehouse)
             .Where(l => l.ItemId == request.ItemId)
-            .Where(l => l.InventoryMovement.MovementDate >= request.FromDate && l.InventoryMovement.MovementDate <= request.ToDate)
+            .Where(l => l.InventoryMovement.MovementDate >= fromDate && l.InventoryMovement.MovementDate <= toDate)
             .Where(l => l.InventoryMovement.Status == Domain.Inventory.Enums.MovementStatus.Approved || l.InventoryMovement.Status == Domain.Inventory.Enums.MovementStatus.Posted);
 
         if (request.WarehouseId.HasValue)
             query = query.Where(l => l.InventoryMovement.WarehouseId == request.WarehouseId || l.InventoryMovement.DestinationWarehouseId == request.WarehouseId);
 
-        return await query
+        var list = await query
             .OrderBy(l => l.InventoryMovement.MovementDate)
             .ThenBy(l => l.InventoryMovement.Id)
-            .Select(l => new ItemMovementReportItem
+            .ToListAsync(cancellationToken);
+
+        return list.Select(l =>
+        {
+            var type = l.InventoryMovement.MovementType;
+            var isTransferIn = type == Domain.Inventory.Enums.MovementType.StockTransfer && request.WarehouseId.HasValue && l.InventoryMovement.DestinationWarehouseId == request.WarehouseId;
+            var isIn = inTypes.Contains(type) || isTransferIn;
+
+            var typeName = type switch
+            {
+                Domain.Inventory.Enums.MovementType.GoodsReceipt => "إذن استلام مخزني",
+                Domain.Inventory.Enums.MovementType.GoodsIssue => "إذن صرف مخزني",
+                Domain.Inventory.Enums.MovementType.StockTransfer => "تحويل مخزني",
+                Domain.Inventory.Enums.MovementType.ShortageAdjustment => "تسوية عجز مخزني",
+                Domain.Inventory.Enums.MovementType.OverageAdjustment => "تسوية زيادة مخزنية",
+                Domain.Inventory.Enums.MovementType.StockAddition => "إضافة مخزنية",
+                Domain.Inventory.Enums.MovementType.PurchaseReturn => "مرتجع مشتريات",
+                Domain.Inventory.Enums.MovementType.SalesReturn => "مرتجع مبيعات",
+                Domain.Inventory.Enums.MovementType.OpeningBalance => "رصيد افتتاحي",
+                _ => type.ToString()
+            };
+
+            var whName = l.InventoryMovement.Warehouse?.NameAr ?? "";
+            if (type == Domain.Inventory.Enums.MovementType.StockTransfer && l.InventoryMovement.DestinationWarehouse != null)
+            {
+                whName = $"{l.InventoryMovement.Warehouse.NameAr} ← {l.InventoryMovement.DestinationWarehouse.NameAr}";
+            }
+
+            return new ItemMovementReportItem
             {
                 MovementDate = l.InventoryMovement.MovementDate,
                 MovementNumber = l.InventoryMovement.MovementNumber,
-                MovementTypeName = l.InventoryMovement.MovementType.ToString(),
-                WarehouseName = l.InventoryMovement.Warehouse.NameAr,
-                InQuantity = inTypes.Contains(l.InventoryMovement.MovementType) || 
-                    (l.InventoryMovement.MovementType == Domain.Inventory.Enums.MovementType.StockTransfer && request.WarehouseId.HasValue && l.InventoryMovement.DestinationWarehouseId == request.WarehouseId) 
-                    ? l.Quantity : 0,
-                OutQuantity = (!inTypes.Contains(l.InventoryMovement.MovementType) && 
-                    !(l.InventoryMovement.MovementType == Domain.Inventory.Enums.MovementType.StockTransfer && request.WarehouseId.HasValue && l.InventoryMovement.DestinationWarehouseId == request.WarehouseId)) 
-                    ? l.Quantity : 0,
+                MovementTypeName = typeName,
+                WarehouseName = whName,
+                InQuantity = isIn ? l.Quantity : 0,
+                OutQuantity = !isIn ? l.Quantity : 0,
                 UnitCost = l.UnitCost,
                 TotalCost = l.TotalCost,
                 Description = l.InventoryMovement.Description
-            })
-            .ToListAsync(cancellationToken);
+            };
+        }).ToList();
     }
 }
 

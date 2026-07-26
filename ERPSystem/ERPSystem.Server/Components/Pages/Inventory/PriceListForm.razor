@@ -325,7 +325,7 @@
             fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
             content.Add(fileContent, "file", file.Name);
 
-            var response = await Http.PostAsync($"api/PriceLists/{Id}/upload-excel", content);
+            var response = await Http.PostAsync($"api/inventory/price-lists/{Id}/upload-excel", content);
             if (response.IsSuccessStatusCode)
             {
                 Snackbar.Add("تم تحديث قائمة الأسعار من ملف الاكسل بنجاح.", Severity.Success);

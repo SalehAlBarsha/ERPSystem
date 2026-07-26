@@ -18,7 +18,7 @@ public class PhysicalCountsController : ControllerBase
     public PhysicalCountsController(IMediator mediator) => _mediator = mediator;
 
     [HttpGet]
-    [Authorize(Policy = "InventoryReports.View")]
+    [Authorize]
     public async Task<IActionResult> Get(
         [FromQuery] int? warehouseId,
         [FromQuery] PhysicalCountStatus? status,

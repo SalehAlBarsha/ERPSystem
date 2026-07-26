@@ -396,7 +396,7 @@ public class GetItemBatchesQueryHandler : IRequestHandler<GetItemBatchesQuery, L
     {
         var query = _context.ItemBatchBalances
             .AsNoTracking()
-            .Include(b => b.ItemBatch).ThenInclude(b => b.Item)
+            .Include(b => b.ItemBatch).ThenInclude(ib => ib.Item)
             .Include(b => b.Warehouse)
             .Where(b => b.Quantity > 0)
             .AsQueryable();

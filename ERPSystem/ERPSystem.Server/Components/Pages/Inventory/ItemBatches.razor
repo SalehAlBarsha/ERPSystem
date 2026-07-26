@@ -114,7 +114,8 @@ else
         try
         {
             warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses") ?? new();
-            items = await Http.GetFromJsonAsync<List<ItemDto>>("api/inventory/items") ?? new();
+            var itemsRes = await Http.GetFromJsonAsync<ERPSystem.Application.Common.Models.PagedResult<ItemDto>>("api/inventory/items?pageSize=200");
+            items = itemsRes?.Items ?? new List<ItemDto>();
         }
         catch { }
         await LoadData();
@@ -159,7 +160,7 @@ else
     {
         try
         {
-            var response = await Http.PutAsync($"api/Items/batches/{batch.Id}/toggle-freeze", null);
+            var response = await Http.PutAsync($"api/inventory/items/batches/{batch.Id}/toggle-freeze", null);
             if (response.IsSuccessStatusCode)
             {
                 var result = await response.Content.ReadFromJsonAsync<ToggleFreezeResult>();

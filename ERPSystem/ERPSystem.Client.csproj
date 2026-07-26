@@ -39,6 +39,11 @@
     <Content Remove="ERPSystem.Server\**" />
     <EmbeddedResource Remove="ERPSystem.Server\**" />
     <None Remove="ERPSystem.Server\**" />
+
+    <Compile Remove="ERPSystem.Tests\**" />
+    <Content Remove="ERPSystem.Tests\**" />
+    <EmbeddedResource Remove="ERPSystem.Tests\**" />
+    <None Remove="ERPSystem.Tests\**" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,0 +1,159 @@
+@page "/inventory/reports/valuation"
+@attribute [Authorize(Policy = "InventoryReports.View")]
+@using ERPSystem.Application.Inventory.Reports.Queries
+@using ERPSystem.Application.Inventory.Warehouses.DTOs
+@using ERPSystem.Application.Inventory.ItemCategories.DTOs
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <div class="d-flex justify-space-between align-center mb-4">
+        <div>
+            <MudText Typo="Typo.h4" Style="font-weight: 700; color: var(--mud-palette-text-primary);">
+                <MudIcon Icon="@Icons.Material.Filled.AttachMoney" Class="mr-2" Size="Size.Large" Color="Color.Success" />
+                تقرير تقييم المخزون الإجمالي (Inventory Valuation Report)
+            </MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">تقييم إجمالي الكميات وأسعار التكلفة والقيمة الإجمالية للمخزون لكل صنف ومستودع</MudText>
+        </div>
+    </div>
+
+    <!-- Summary KPI Cards -->
+    <MudGrid Class="mb-4">
+        <MudItem xs="12" sm="4">
+            <MudPaper Elevation="2" Class="pa-4 d-flex align-center" Style="border-right: 4px solid var(--mud-palette-primary); border-radius: 8px;">
+                <MudIcon Icon="@Icons.Material.Filled.Category" Color="Color.Primary" Size="Size.Large" Class="mr-3" />
+                <div>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">عدد الأصناف بالمخزون</MudText>
+                    <MudText Typo="Typo.h5" Style="font-weight: bold;">@_totalItemsCount</MudText>
+                </div>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="4">
+            <MudPaper Elevation="2" Class="pa-4 d-flex align-center" Style="border-right: 4px solid var(--mud-palette-info); border-radius: 8px;">
+                <MudIcon Icon="@Icons.Material.Filled.Inventory2" Color="Color.Info" Size="Size.Large" Class="mr-3" />
+                <div>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">إجمالي كمية المخزون</MudText>
+                    <MudText Typo="Typo.h5" Style="font-weight: bold;">@_totalQuantity.ToString("N2")</MudText>
+                </div>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="4">
+            <MudPaper Elevation="2" Class="pa-4 d-flex align-center" Style="border-right: 4px solid var(--mud-palette-success); border-radius: 8px;">
+                <MudIcon Icon="@Icons.Material.Filled.Payments" Color="Color.Success" Size="Size.Large" Class="mr-3" />
+                <div>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">إجمالي قيمة التقييم (ر.س)</MudText>
+                    <MudText Typo="Typo.h5" Style="font-weight: bold; color: var(--mud-palette-success);">@_totalValuation.ToString("N2")</MudText>
+                </div>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudCard Elevation="3" Class="pa-4 mb-4" Style="border-radius: 12px;">
+        <MudGrid AlignItems="Center">
+            <MudItem xs="12" sm="5">
+                <MudSelect T="int?" Label="المستودع" Value="_selectedWarehouseId" ValueChanged="OnWarehouseChanged" Clearable="true">
+                    @foreach (var wh in _warehouses)
+                    {
+                        <MudSelectItem Value="@((int?)wh.Id)">@wh.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="5">
+                <MudSelect T="int?" Label="الفئة" Value="_selectedCategoryId" ValueChanged="OnCategoryChanged" Clearable="true">
+                    @foreach (var cat in _categories)
+                    {
+                        <MudSelectItem Value="@((int?)cat.Id)">@cat.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="2" Class="d-flex justify-end">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadData">تحديث البيانات</MudButton>
+            </MudItem>
+        </MudGrid>
+    </MudCard>
+
+    <MudTable Items="_reportItems" Loading="_loading" Hover="true" Striped="true" Elevation="2" Style="border-radius: 12px;">
+        <HeaderContent>
+            <MudTh>كود الصنف</MudTh>
+            <MudTh>اسم الصنف</MudTh>
+            <MudTh>الفئة</MudTh>
+            <MudTh>المستودع</MudTh>
+            <MudTh>الوحدة الأساسية</MudTh>
+            <MudTh Style="text-align: right;">الكمية</MudTh>
+            <MudTh Style="text-align: right;">متوسط التكلفة</MudTh>
+            <MudTh Style="text-align: right;">إجمالي القيمة</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="كود الصنف"><MudText Style="font-weight: 600;">@context.ItemCode</MudText></MudTd>
+            <MudTd DataLabel="اسم الصنف">@context.ItemName</MudTd>
+            <MudTd DataLabel="الفئة">@(context.CategoryName ?? "-")</MudTd>
+            <MudTd DataLabel="المستودع">@context.WarehouseName</MudTd>
+            <MudTd DataLabel="الوحدة">@context.UOMName</MudTd>
+            <MudTd DataLabel="الكمية" Style="text-align: right; font-weight: 600;">@context.Quantity.ToString("N2")</MudTd>
+            <MudTd DataLabel="متوسط التكلفة" Style="text-align: right;">@context.AverageCost.ToString("N2")</MudTd>
+            <MudTd DataLabel="إجمالي القيمة" Style="text-align: right; font-weight: bold; color: var(--mud-palette-success);">@context.TotalValuation.ToString("N2")</MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            <MudText Align="Align.Center" Class="pa-4">لا توجد بيانات متوفرة لهذا الاستعلام.</MudText>
+        </NoRecordsContent>
+    </MudTable>
+</MudContainer>
+
+@code {
+    private List<InventoryValuationReportItemDto> _reportItems = new();
+    private List<WarehouseDto> _warehouses = new();
+    private List<ItemCategoryDto> _categories = new();
+
+    private int? _selectedWarehouseId;
+    private int? _selectedCategoryId;
+    private bool _loading = true;
+
+    private int _totalItemsCount => _reportItems.Count;
+    private decimal _totalQuantity => _reportItems.Sum(i => i.Quantity);
+    private decimal _totalValuation => _reportItems.Sum(i => i.TotalValuation);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadFilters();
+        await LoadData();
+    }
+
+    private async Task LoadFilters()
+    {
+        try
+        {
+            var whTask = Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses");
+            var catTask = Http.GetFromJsonAsync<List<ItemCategoryDto>>("api/inventory/item-categories");
+            await Task.WhenAll(whTask, catTask);
+
+            _warehouses = (await whTask) ?? new();
+            _categories = (await catTask) ?? new();
+        }
+        catch { }
+    }
+
+    private async Task LoadData()
+    {
+        _loading = true;
+        try
+        {
+            var url = "api/inventory/reports/valuation?";
+            if (_selectedWarehouseId.HasValue) url += $"warehouseId={_selectedWarehouseId}&";
+            if (_selectedCategoryId.HasValue) url += $"categoryId={_selectedCategoryId}&";
+
+            var res = await Http.GetFromJsonAsync<List<InventoryValuationReportItemDto>>(url);
+            _reportItems = res ?? new();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في تحميل تقرير تقييم المخزون: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task OnWarehouseChanged(int? id) { _selectedWarehouseId = id; await LoadData(); }
+    private async Task OnCategoryChanged(int? id) { _selectedCategoryId = id; await LoadData(); }
+}

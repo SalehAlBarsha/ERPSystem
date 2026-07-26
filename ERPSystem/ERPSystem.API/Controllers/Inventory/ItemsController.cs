@@ -24,7 +24,7 @@ public class ItemsController : ControllerBase
     public ItemsController(IMediator mediator) => _mediator = mediator;
 
     [HttpGet]
-    [Authorize(Policy = "Items.View")]
+    [Authorize]
     public async Task<IActionResult> Get(
         [FromQuery] int? categoryId, 
         [FromQuery] ItemType? itemType, 

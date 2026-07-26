@@ -92,6 +92,7 @@ public class ParsedLineDto
 
 public class ItemBatchDetailDto
 {
+    public int Id { get => BatchId; set => BatchId = value; }
     public int BatchId { get; set; }
     public string BatchNumber { get; set; } = string.Empty;
     public int ItemId { get; set; }
@@ -108,6 +109,7 @@ public class ItemBatchDetailDto
 
 public class ItemSerialDetailDto
 {
+    public int Id { get => SerialId; set => SerialId = value; }
     public int SerialId { get; set; }
     public string SerialNumber { get; set; } = string.Empty;
     public int ItemId { get; set; }

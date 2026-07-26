@@ -21,8 +21,8 @@ public class InventoryReportsController : ControllerBase
         => Ok(await _mediator.Send(new GetStockBalanceReportQuery { WarehouseId = warehouseId, CategoryId = categoryId, ItemId = itemId }));
 
     [HttpGet("item-movement")]
-    public async Task<IActionResult> ItemMovement([FromQuery] int itemId, [FromQuery] int? warehouseId, [FromQuery] DateTime fromDate, [FromQuery] DateTime toDate)
-        => Ok(await _mediator.Send(new GetItemMovementReportQuery { ItemId = itemId, WarehouseId = warehouseId, FromDate = fromDate, ToDate = toDate }));
+    public async Task<IActionResult> ItemMovement([FromQuery] int itemId, [FromQuery] int? warehouseId, [FromQuery] DateTime? fromDate = null, [FromQuery] DateTime? toDate = null)
+        => Ok(await _mediator.Send(new GetItemMovementReportQuery { ItemId = itemId, WarehouseId = warehouseId, FromDate = fromDate ?? DateTime.Today.AddMonths(-1), ToDate = toDate ?? DateTime.Today }));
 
     [HttpGet("reorder-point")]
     public async Task<IActionResult> ReorderPoint()

@@ -1,99 +1,263 @@
 @page "/inventory/reports/item-movement"
+@attribute [Authorize(Policy = "InventoryReports.View")]
 @using ERPSystem.Application.Inventory.Reports.Queries
 @using ERPSystem.Application.Inventory.Items.DTOs
 @using ERPSystem.Application.Inventory.Warehouses.DTOs
-@using System.Net.Http.Json
+@using ERPSystem.Application.Common.Models
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 
-<MudText Typo="Typo.h4" Class="mb-4">تقرير حركة الأصناف</MudText>
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4 font-cairo">
+    <div class="d-flex justify-space-between align-center mb-4">
+        <div>
+            <MudText Typo="Typo.h4" Style="font-weight: 700; color: var(--mud-palette-text-primary);">
+                <MudIcon Icon="@Icons.Material.Filled.Timeline" Class="mr-2" Size="Size.Large" Color="Color.Primary" />
+                تقرير حركة الأصناف (Item Movement Ledger)
+            </MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">كشف تفصيلي لكافة الحركات المخزنية الواردة والصادرة وحركة التحويلات لصنف محدد خلال فترة زمنية</MudText>
+        </div>
+    </div>
 
-<MudPaper Elevation="2" Class="pa-4 mb-4">
-    <MudGrid>
-        <MudItem xs="12" md="3">
-            <MudSelect T="int" @bind-Value="selectedItemId" Label="الصنف" Variant="Variant.Outlined" Required="true">
-                @foreach (var item in allItems) { <MudSelectItem T="int" Value="@item.Id">@item.ItemCode - @item.NameAr</MudSelectItem> }
-            </MudSelect>
-        </MudItem>
-        <MudItem xs="12" md="3">
-            <MudSelect T="int?" @bind-Value="filterWarehouseId" Label="المستودع" Variant="Variant.Outlined" Clearable="true">
-                @foreach (var w in warehouses) { <MudSelectItem T="int?" Value="@((int?)w.Id)">@w.NameAr</MudSelectItem> }
-            </MudSelect>
-        </MudItem>
-        <MudItem xs="12" md="2"><MudDatePicker @bind-Date="fromDate" Label="من" Variant="Variant.Outlined" /></MudItem>
-        <MudItem xs="12" md="2"><MudDatePicker @bind-Date="toDate" Label="إلى" Variant="Variant.Outlined" /></MudItem>
-        <MudItem xs="12" md="2" Class="d-flex align-end">
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadReport" StartIcon="@Icons.Material.Filled.Search">عرض</MudButton>
-        </MudItem>
-    </MudGrid>
-</MudPaper>
+    <MudCard Elevation="3" Class="pa-4 mb-4" Style="border-radius: 12px;">
+        <MudGrid AlignItems="Center">
+            <!-- اختيار الصنف المباشر أو البحث -->
+            <MudItem xs="12" sm="4">
+                <MudSelect T="int" 
+                           Label="اختر الصنف من القائمة المنسدلة *" 
+                           Value="_selectedItemId" 
+                           ValueChanged="OnSelectItemIdChanged" 
+                           Variant="Variant.Outlined" 
+                           Dense="true" 
+                           AnchorOrigin="Origin.BottomCenter">
+                    <MudSelectItem T="int" Value="0">-- اختر الصنف --</MudSelectItem>
+                    @foreach (var item in _allItems)
+                    {
+                        <MudSelectItem T="int" Value="@item.Id">@($"[{item.ItemCode}] {item.NameAr}")</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
 
-@if (loading) { <MudProgressCircular Color="Color.Primary" Indeterminate="true" /> }
-else if (report != null && report.Any())
-{
-    <MudPaper Elevation="2" Class="pa-4 mb-4">
-        <MudGrid>
-            <MudItem xs="12" md="4"><MudText Typo="Typo.subtitle2">إجمالي الوارد: <strong style="color:green">@report.Sum(r => r.InQuantity).ToString("N2")</strong></MudText></MudItem>
-            <MudItem xs="12" md="4"><MudText Typo="Typo.subtitle2">إجمالي الصادر: <strong style="color:red">@report.Sum(r => r.OutQuantity).ToString("N2")</strong></MudText></MudItem>
-            <MudItem xs="12" md="4"><MudText Typo="Typo.subtitle2">صافي الحركة: <strong>@((report.Sum(r => r.InQuantity) - report.Sum(r => r.OutQuantity)).ToString("N2"))</strong></MudText></MudItem>
+            <!-- أو البحث السريع بالإكمال التلقائي -->
+            <MudItem xs="12" sm="3">
+                <MudAutocomplete T="ItemDto"
+                                 Value="_selectedItem"
+                                 ValueChanged="OnAutocompleteItemChanged"
+                                 SearchFunc="SearchItems"
+                                 ToStringFunc="@(i => i == null ? string.Empty : i.NameAr)"
+                                 Label="أو ابحث باسم أو كود الصنف..."
+                                 Variant="Variant.Outlined"
+                                 Dense="true"
+                                 Clearable="true"
+                                 MinCharacters="0"
+                                 ShowProgressIndicator="true"
+                                 AdornmentIcon="@Icons.Material.Filled.Search"
+                                 AdornmentColor="Color.Primary">
+                    <ItemTemplate Context="item">
+                        <div class="d-flex align-center justify-space-between w-100 pa-1">
+                            <MudText Style="font-weight: bold; color: var(--mud-palette-primary);">@item.ItemCode</MudText>
+                            <MudText Class="mr-2">@item.NameAr</MudText>
+                        </div>
+                    </ItemTemplate>
+                </MudAutocomplete>
+            </MudItem>
+
+            <MudItem xs="12" sm="2">
+                <MudSelect T="int?" Label="المستودع (اختياري)" Value="_filterWarehouseId" ValueChanged="OnWarehouseChanged" Variant="Variant.Outlined" Dense="true" Clearable="true">
+                    @foreach (var w in _warehouses)
+                    {
+                        <MudSelectItem T="int?" Value="@((int?)w.Id)">@w.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+
+            <MudItem xs="12" sm="1">
+                <MudDatePicker @bind-Date="_fromDate" Label="من تاريخ" Variant="Variant.Outlined" Dense="true" />
+            </MudItem>
+
+            <MudItem xs="12" sm="1">
+                <MudDatePicker @bind-Date="_toDate" Label="إلى تاريخ" Variant="Variant.Outlined" Dense="true" />
+            </MudItem>
+
+            <MudItem xs="12" sm="1" Class="d-flex align-center justify-end">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadReport" StartIcon="@Icons.Material.Filled.Search" Size="Size.Medium" Class="bold w-100">عرض</MudButton>
+            </MudItem>
         </MudGrid>
-    </MudPaper>
+    </MudCard>
 
-    <MudTable Items="@report" Hover="true" Striped="true" Elevation="2" Dense="true">
-        <HeaderContent>
-            <MudTh>التاريخ</MudTh>
-            <MudTh>رقم الحركة</MudTh>
-            <MudTh>النوع</MudTh>
-            <MudTh>المستودع</MudTh>
-            <MudTh Style="text-align:left; color:green">وارد</MudTh>
-            <MudTh Style="text-align:left; color:red">صادر</MudTh>
-            <MudTh Style="text-align:left">التكلفة</MudTh>
-            <MudTh>الوصف</MudTh>
-        </HeaderContent>
-        <RowTemplate>
-            <MudTd>@context.MovementDate.ToString("yyyy-MM-dd")</MudTd>
-            <MudTd>@context.MovementNumber</MudTd>
-            <MudTd>@context.MovementTypeName</MudTd>
-            <MudTd>@context.WarehouseName</MudTd>
-            <MudTd Style="text-align:left; color:green">@(context.InQuantity > 0 ? context.InQuantity.ToString("N2") : "")</MudTd>
-            <MudTd Style="text-align:left; color:red">@(context.OutQuantity > 0 ? context.OutQuantity.ToString("N2") : "")</MudTd>
-            <MudTd Style="text-align:left">@context.TotalCost.ToString("N2")</MudTd>
-            <MudTd>@context.Description</MudTd>
-        </RowTemplate>
-    </MudTable>
-}
-else if (report != null) { <MudAlert Severity="Severity.Info">لا توجد حركات لهذا الصنف في الفترة المحددة.</MudAlert> }
+    @if (_loading)
+    {
+        <div class="d-flex justify-center pa-8">
+            <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Large" />
+        </div>
+    }
+    else if (_report != null && _report.Any())
+    {
+        <!-- KPI Cards -->
+        <MudGrid Class="mb-4">
+            <MudItem xs="12" sm="4">
+                <MudPaper Elevation="2" Class="pa-4 d-flex align-center" Style="border-right: 4px solid var(--mud-palette-success); border-radius: 8px;">
+                    <MudIcon Icon="@Icons.Material.Filled.SouthWest" Color="Color.Success" Size="Size.Large" Class="mr-3" />
+                    <div>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">إجمالي الوارد</MudText>
+                        <MudText Typo="Typo.h5" Style="font-weight: bold; color: var(--mud-palette-success);">@_totalIn.ToString("N2")</MudText>
+                    </div>
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" sm="4">
+                <MudPaper Elevation="2" Class="pa-4 d-flex align-center" Style="border-right: 4px solid var(--mud-palette-error); border-radius: 8px;">
+                    <MudIcon Icon="@Icons.Material.Filled.NorthEast" Color="Color.Error" Size="Size.Large" Class="mr-3" />
+                    <div>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">إجمالي الصادر</MudText>
+                        <MudText Typo="Typo.h5" Style="font-weight: bold; color: var(--mud-palette-error);">@_totalOut.ToString("N2")</MudText>
+                    </div>
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" sm="4">
+                <MudPaper Elevation="2" Class="pa-4 d-flex align-center" Style="border-right: 4px solid var(--mud-palette-primary); border-radius: 8px;">
+                    <MudIcon Icon="@Icons.Material.Filled.Balance" Color="Color.Primary" Size="Size.Large" Class="mr-3" />
+                    <div>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">صافي الحركة للفترة</MudText>
+                        <MudText Typo="Typo.h5" Style="font-weight: bold; color: var(--mud-palette-primary);">@_netMovement.ToString("N2")</MudText>
+                    </div>
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
+
+        <MudTable Items="@_report" Hover="true" Striped="true" Elevation="2" Style="border-radius: 12px;">
+            <HeaderContent>
+                <MudTh>التاريخ</MudTh>
+                <MudTh>رقم الحركة</MudTh>
+                <MudTh>النوع</MudTh>
+                <MudTh>المستودع</MudTh>
+                <MudTh Style="text-align: right; color: var(--mud-palette-success);">وارد (+)</MudTh>
+                <MudTh Style="text-align: right; color: var(--mud-palette-error);">صادر (-)</MudTh>
+                <MudTh Style="text-align: right;">التكلفة الإجمالية</MudTh>
+                <MudTh>البيان / الملاحظات</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="التاريخ">@context.MovementDate.ToString("yyyy-MM-dd HH:mm")</MudTd>
+                <MudTd DataLabel="رقم الحركة"><MudText Style="font-weight: 600;">@context.MovementNumber</MudText></MudTd>
+                <MudTd DataLabel="النوع">@context.MovementTypeName</MudTd>
+                <MudTd DataLabel="المستودع">@context.WarehouseName</MudTd>
+                <MudTd DataLabel="وارد" Style="text-align: right; font-weight: bold; color: var(--mud-palette-success);">
+                    @(context.InQuantity > 0 ? context.InQuantity.ToString("N2") : "-")
+                </MudTd>
+                <MudTd DataLabel="صادر" Style="text-align: right; font-weight: bold; color: var(--mud-palette-error);">
+                    @(context.OutQuantity > 0 ? context.OutQuantity.ToString("N2") : "-")
+                </MudTd>
+                <MudTd DataLabel="التكلفة الإجمالية" Style="text-align: right;">@context.TotalCost.ToString("N2")</MudTd>
+                <MudTd DataLabel="البيان">@(context.Description ?? "-")</MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
+    else if (_report != null)
+    {
+        <MudAlert Severity="Severity.Info" Class="my-4">لا توجد حركات مخزنية لهذا الصنف ضمن الفترة والمستودع المحدد.</MudAlert>
+    }
+</MudContainer>
 
 @code {
-    private bool loading = false;
-    private List<ItemMovementReportItem>? report;
-    private List<ItemDto> allItems = new();
-    private List<WarehouseDto> warehouses = new();
-    private int selectedItemId;
-    private int? filterWarehouseId;
-    private DateTime? fromDate = DateTime.Today.AddMonths(-1);
-    private DateTime? toDate = DateTime.Today;
+    private bool _loading = false;
+    private List<ItemMovementReportItem>? _report;
+    private List<WarehouseDto> _warehouses = new();
+    private List<ItemDto> _allItems = new();
+    private ItemDto? _selectedItem;
+    private int _selectedItemId = 0;
+    private int? _filterWarehouseId;
+    private DateTime? _fromDate = DateTime.Today.AddMonths(-1);
+    private DateTime? _toDate = DateTime.Today;
+
+    private decimal _totalIn => _report?.Sum(r => r.InQuantity) ?? 0;
+    private decimal _totalOut => _report?.Sum(r => r.OutQuantity) ?? 0;
+    private decimal _netMovement => _totalIn - _totalOut;
 
     protected override async Task OnInitializedAsync()
     {
+        await LoadInitialData();
+    }
+
+    private async Task LoadInitialData()
+    {
         try
         {
-            allItems = await Http.GetFromJsonAsync<List<ItemDto>>("api/inventory/items") ?? new();
-            warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses") ?? new();
-        } catch { }
+            _warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses") ?? new();
+            
+            var itemsRes = await Http.GetFromJsonAsync<PagedResult<ItemDto>>("api/inventory/items?pageSize=200");
+            if (itemsRes?.Items != null)
+            {
+                _allItems = itemsRes.Items;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error initializing data: {ex.Message}");
+        }
+    }
+
+    private Task<IEnumerable<ItemDto>> SearchItems(string value, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return Task.FromResult<IEnumerable<ItemDto>>(_allItems);
+        }
+
+        var searchVal = value.Trim();
+
+        var matches = _allItems.Where(i =>
+            (i.ItemCode != null && i.ItemCode.Contains(searchVal, StringComparison.OrdinalIgnoreCase)) ||
+            (i.NameAr != null && i.NameAr.Contains(searchVal, StringComparison.OrdinalIgnoreCase)) ||
+            (i.NameEn != null && i.NameEn.Contains(searchVal, StringComparison.OrdinalIgnoreCase)) ||
+            (i.Barcode != null && i.Barcode.Contains(searchVal, StringComparison.OrdinalIgnoreCase))
+        ).ToList();
+
+        return Task.FromResult<IEnumerable<ItemDto>>(matches);
+    }
+
+    private void OnSelectItemIdChanged(int id)
+    {
+        _selectedItemId = id;
+        _selectedItem = _allItems.FirstOrDefault(i => i.Id == id);
+    }
+
+    private void OnAutocompleteItemChanged(ItemDto? item)
+    {
+        _selectedItem = item;
+        _selectedItemId = item?.Id ?? 0;
+    }
+
+    private void OnWarehouseChanged(int? id)
+    {
+        _filterWarehouseId = id;
     }
 
     private async Task LoadReport()
     {
-        if (selectedItemId == 0) { Snackbar.Add("اختر صنفاً", Severity.Warning); return; }
-        loading = true;
+        var targetItemId = _selectedItem?.Id ?? _selectedItemId;
+
+        if (targetItemId <= 0)
+        {
+            Snackbar.Add("يرجى اختيار صنف أولاً لعرض حركة المخزون.", Severity.Warning);
+            return;
+        }
+
+        _loading = true;
         try
         {
-            var url = $"api/inventory/reports/item-movement?itemId={selectedItemId}&fromDate={fromDate:yyyy-MM-dd}&toDate={toDate:yyyy-MM-dd}";
-            if (filterWarehouseId.HasValue) url += $"&warehouseId={filterWarehouseId}";
-            report = await Http.GetFromJsonAsync<List<ItemMovementReportItem>>(url);
+            var fromStr = _fromDate?.ToString("yyyy-MM-dd") ?? DateTime.Today.AddMonths(-1).ToString("yyyy-MM-dd");
+            var toStr = _toDate?.ToString("yyyy-MM-dd") ?? DateTime.Today.ToString("yyyy-MM-dd");
+
+            var url = $"api/inventory/reports/item-movement?itemId={targetItemId}&fromDate={fromStr}&toDate={toStr}";
+            if (_filterWarehouseId.HasValue) url += $"&warehouseId={_filterWarehouseId}";
+
+            _report = await Http.GetFromJsonAsync<List<ItemMovementReportItem>>(url);
         }
-        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
-        finally { loading = false; }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في تحميل تقرير حركة الصنف: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
     }
 }

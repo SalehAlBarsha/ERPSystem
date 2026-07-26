@@ -3,6 +3,7 @@
 @using ERPSystem.Application.Inventory.Items.DTOs
 @using ERPSystem.Application.Inventory.Warehouses.DTOs
 @using ERPSystem.Application.Common.Models
+@using ERPSystem.Domain.Inventory.Enums
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 
@@ -219,6 +220,7 @@
         }
     }
 
+    private string GetStatusAr(ItemSerialStatus status) => GetStatusAr(status.ToString());
     private string GetStatusAr(string status) => status switch
     {
         "Available" => "متوفر",
@@ -228,6 +230,7 @@
         _ => status
     };
 
+    private Color GetStatusColor(ItemSerialStatus status) => GetStatusColor(status.ToString());
     private Color GetStatusColor(string status) => status switch
     {
         "Available" => Color.Success,

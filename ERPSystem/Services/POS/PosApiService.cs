@@ -258,31 +258,31 @@ public class PosApiService
 
     public async Task<List<PriceListDto>> GetPriceListsAsync(bool onlyActive = true)
     {
-        return await _http.GetFromJsonAsync<List<PriceListDto>>($"api/PriceLists?onlyActive={onlyActive}") 
+        return await _http.GetFromJsonAsync<List<PriceListDto>>($"api/inventory/price-lists?onlyActive={onlyActive}") 
             ?? new List<PriceListDto>();
     }
 
     public async Task<PriceListDto?> GetPriceListByIdAsync(int id)
     {
-        return await _http.GetFromJsonAsync<PriceListDto>($"api/PriceLists/{id}");
+        return await _http.GetFromJsonAsync<PriceListDto>($"api/inventory/price-lists/{id}");
     }
 
     public async Task<List<PriceListItemComponentDto>> GetPriceListItemComponentsAsync(int priceListId, int itemId)
     {
-        return await _http.GetFromJsonAsync<List<PriceListItemComponentDto>>($"api/PriceLists/{priceListId}/items/{itemId}/components")
+        return await _http.GetFromJsonAsync<List<PriceListItemComponentDto>>($"api/inventory/price-lists/{priceListId}/items/{itemId}/components")
             ?? new List<PriceListItemComponentDto>();
     }
 
     public async Task<bool> SavePriceListItemComponentsAsync(int priceListId, int itemId, List<PriceListItemComponentInputDto> components)
     {
-        var response = await _http.PostAsJsonAsync($"api/PriceLists/{priceListId}/items/{itemId}/components", components);
+        var response = await _http.PostAsJsonAsync($"api/inventory/price-lists/{priceListId}/items/{itemId}/components", components);
         await EnsureSuccessAsync(response);
         return await response.Content.ReadFromJsonAsync<bool>();
     }
 
     public async Task<int> CreatePriceListAsync(CreatePriceListCommand command)
     {
-        var response = await _http.PostAsJsonAsync("api/PriceLists", command);
+        var response = await _http.PostAsJsonAsync("api/inventory/price-lists", command);
         await EnsureSuccessAsync(response);
         var result = await response.Content.ReadFromJsonAsync<CreateResult>();
         return result?.Id ?? 0;
@@ -290,7 +290,7 @@ public class PosApiService
 
     public async Task<bool> UpdatePriceListAsync(int id, UpdatePriceListCommand command)
     {
-        var response = await _http.PutAsJsonAsync($"api/PriceLists/{id}", command);
+        var response = await _http.PutAsJsonAsync($"api/inventory/price-lists/{id}", command);
         await EnsureSuccessAsync(response);
         var result = await response.Content.ReadFromJsonAsync<SuccessResponse>();
         return result?.Success ?? false;
@@ -298,7 +298,7 @@ public class PosApiService
 
     public async Task<bool> SetPriceListItemsAsync(int id, List<PriceListItemDto> items)
     {
-        var response = await _http.PostAsJsonAsync($"api/PriceLists/{id}/items", items);
+        var response = await _http.PostAsJsonAsync($"api/inventory/price-lists/{id}/items", items);
         await EnsureSuccessAsync(response);
         var result = await response.Content.ReadFromJsonAsync<SuccessResponse>();
         return result?.Success ?? false;
@@ -306,7 +306,7 @@ public class PosApiService
 
     public async Task<bool> DeletePriceListAsync(int id)
     {
-        var response = await _http.DeleteAsync($"api/PriceLists/{id}");
+        var response = await _http.DeleteAsync($"api/inventory/price-lists/{id}");
         await EnsureSuccessAsync(response);
         var result = await response.Content.ReadFromJsonAsync<SuccessResponse>();
         return result?.Success ?? false;

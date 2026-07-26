@@ -26,6 +26,7 @@
                 <MudMenuItem OnClick="@(() => OpenPrintPage("quantities"))">طباعة كميات فقط</MudMenuItem>
                 <MudMenuItem OnClick="@(() => OpenPrintPage("inventory"))">طباعة نموذج الجرد</MudMenuItem>
             </MudMenu>
+            <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Download" OnClick="ExportExcel">تصدير إكسيل (Excel)</MudButton>
             <MudCheckBox T="bool" @bind-Value="printGroupByCategory" Label="فصل التصنيفات في صفحات مستقلة" Color="Color.Primary" Dense="true" Class="ms-2" />
         </MudItem>
     </MudGrid>
@@ -108,5 +109,12 @@ else
             url += $"&warehouseId={filterWarehouseId}";
         }
         NavigationManager.NavigateTo(url);
+    }
+
+    private void ExportExcel()
+    {
+        var url = "api/inventory/reports/export-stock-balance";
+        if (filterWarehouseId.HasValue) url += $"?warehouseId={filterWarehouseId}";
+        NavigationManager.NavigateTo(url, forceLoad: true);
     }
 }

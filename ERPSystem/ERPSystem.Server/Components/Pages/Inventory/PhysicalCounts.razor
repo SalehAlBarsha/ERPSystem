@@ -1,0 +1,418 @@
+@page "/inventory/physical-counts"
+@attribute [Authorize(Policy = "InventoryAdjustment.View")]
+@using ERPSystem.Application.Inventory.PhysicalCounts.DTOs
+@using ERPSystem.Application.Inventory.PhysicalCounts.Commands
+@using ERPSystem.Application.Inventory.Warehouses.DTOs
+@using ERPSystem.Domain.Inventory.Enums
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <div class="d-flex justify-space-between align-center mb-4">
+        <div>
+            <MudText Typo="Typo.h4" Style="font-weight: 700; color: var(--mud-palette-text-primary);">
+                <MudIcon Icon="@Icons.Material.Filled.FactCheck" Class="mr-2" Size="Size.Large" Color="Color.Primary" />
+                الجرد الفعلي للمخزون (Physical Inventory)
+            </MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">إنشاء وإدارة جلسات الجرد الفعلي للمستودعات واعتماد التسويات المخزنية والمحاسبية تلقائياً</MudText>
+        </div>
+        <AuthorizeView Policy="InventoryAdjustment.Create">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog" Size="Size.Large">
+                بدء جلسة جرد جديدة
+            </MudButton>
+        </AuthorizeView>
+    </div>
+
+    <MudCard Elevation="3" Class="pa-4 mb-4" Style="border-radius: 12px;">
+        <MudGrid AlignItems="Center">
+            <MudItem xs="12" sm="6" md="4">
+                <MudSelect T="int?" Label="تصفية حسب المستودع" Value="_selectedWarehouseId" ValueChanged="OnWarehouseChanged" Clearable="true">
+                    @foreach (var wh in _warehouses)
+                    {
+                        <MudSelectItem Value="@((int?)wh.Id)">@wh.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="6" md="4">
+                <MudSelect T="PhysicalCountStatus?" Label="الحالة" Value="_selectedStatus" ValueChanged="OnStatusChanged" Clearable="true">
+                    <MudSelectItem Value="@((PhysicalCountStatus?)PhysicalCountStatus.Draft)">مسودة (Draft)</MudSelectItem>
+                    <MudSelectItem Value="@((PhysicalCountStatus?)PhysicalCountStatus.InProgress)">قيد الجرد (In Progress)</MudSelectItem>
+                    <MudSelectItem Value="@((PhysicalCountStatus?)PhysicalCountStatus.Approved)">معتمد (Approved)</MudSelectItem>
+                    <MudSelectItem Value="@((PhysicalCountStatus?)PhysicalCountStatus.Cancelled)">ملغى (Cancelled)</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="12" md="4" Class="d-flex justify-end">
+                <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadData">تحديث</MudButton>
+            </MudItem>
+        </MudGrid>
+    </MudCard>
+
+    <MudTable Items="_counts" Loading="_loading" Hover="true" Striped="true" Elevation="2" Style="border-radius: 12px;">
+        <HeaderContent>
+            <MudTh>رقم الجرد</MudTh>
+            <MudTh>المستودع</MudTh>
+            <MudTh>تاريخ الجرد</MudTh>
+            <MudTh>الحالة</MudTh>
+            <MudTh>عدد الأصناف</MudTh>
+            <MudTh>إجمالي الفروقات</MudTh>
+            <MudTh>البيان</MudTh>
+            <MudTh Style="text-align: center;">الإجراءات</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="رقم الجرد">
+                <MudText Typo="Typo.body2" Style="font-weight: 600;">@context.CountNumber</MudText>
+            </MudTd>
+            <MudTd DataLabel="المستودع">@context.WarehouseName</MudTd>
+            <MudTd DataLabel="تاريخ الجرد">@context.CountDate.ToString("yyyy-MM-dd HH:mm")</MudTd>
+            <MudTd DataLabel="الحالة">
+                <MudChip T="string" Color="@GetStatusColor(context.Status)" Size="Size.Small">@context.StatusName</MudChip>
+            </MudTd>
+            <MudTd DataLabel="عدد الأصناف">@context.TotalItemsCount</MudTd>
+            <MudTd DataLabel="إجمالي الفروقات">
+                @if (context.TotalVarianceCount != 0)
+                {
+                    <MudText Color="@(context.TotalVarianceCount < 0 ? Color.Error : Color.Success)" Style="font-weight: bold;">
+                        @(context.TotalVarianceCount > 0 ? $"+{context.TotalVarianceCount}" : context.TotalVarianceCount.ToString())
+                    </MudText>
+                }
+                else
+                {
+                    <MudText Color="Color.Default">مطابق</MudText>
+                }
+            </MudTd>
+            <MudTd DataLabel="البيان">@(context.Description ?? "-")</MudTd>
+            <MudTd DataLabel="الإجراءات" Style="text-align: center;">
+                <MudIconButton Icon="@Icons.Material.Filled.Visibility" Color="Color.Info" Size="Size.Small" OnClick="@(() => OpenDetails(context.Id))" Tooltip="عرض التفاصيل والجرد" />
+                @if (context.Status != PhysicalCountStatus.Approved && context.Status != PhysicalCountStatus.Cancelled)
+                {
+                    <AuthorizeView Policy="InventoryAdjustment.Approve" Context="auth">
+                        <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Small" Class="ml-2" StartIcon="@Icons.Material.Filled.CheckCircle" OnClick="@(() => ApproveCount(context.Id))">
+                            اعتماد الفروقات
+                        </MudButton>
+                    </AuthorizeView>
+                }
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            <MudText Align="Align.Center" Class="pa-4">لا توجد جلسات جرد فعلي مطابقة للبحث.</MudText>
+        </NoRecordsContent>
+    </MudTable>
+</MudContainer>
+
+@* Dialog: Create Physical Count *@
+<MudDialog @bind-Visible="_createDialogOpen" Options="_dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@Icons.Material.Filled.PlaylistAdd" Class="mr-2" />
+            بدء جلسة جرد فعلي جديدة
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudGrid>
+            <MudItem xs="12">
+                <MudSelect T="int" Label="اختيار المستودع" @bind-Value="_newWarehouseId" Required="true">
+                    @foreach (var wh in _warehouses)
+                    {
+                        <MudSelectItem Value="@wh.Id">@wh.NameAr (@wh.Code)</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12">
+                <MudTextField T="string" Label="الوصف / البيان" @bind-Value="_newDescription" Lines="2" Placeholder="مثال: جرد الربع الأول 2026" />
+            </MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _createDialogOpen = false)">إلغاء</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CreatePhysicalCount" Disabled="_submitting">
+            @if (_submitting) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" /> }
+            بدء الجرد الفعلي
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@* Dialog: Details & Quantities Entry *@
+<MudDialog @bind-Visible="_detailsDialogOpen" Options="_largeDialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            جلسة الجرد: @(_selectedCount?.CountNumber) - المستودع: @(_selectedCount?.WarehouseName)
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_selectedCount != null)
+        {
+            <MudTable Items="_selectedCount.Lines" Hover="true" Dense="true" Elevation="1">
+                <HeaderContent>
+                    <MudTh>كود الصنف</MudTh>
+                    <MudTh>اسم الصنف</MudTh>
+                    <MudTh>الوحدة</MudTh>
+                    <MudTh>الكمية بالنظام</MudTh>
+                    <MudTh>الكمية المجلوبة فعلياً</MudTh>
+                    <MudTh>الفارق</MudTh>
+                    <MudTh>ملاحظات الجرد</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd>@context.ItemCode</MudTd>
+                    <MudTd>@context.ItemName</MudTd>
+                    <MudTd>@context.UOMName</MudTd>
+                    <MudTd>@context.SystemQuantity</MudTd>
+                    <MudTd Style="width: 150px;">
+                        @if (_selectedCount.Status == PhysicalCountStatus.Approved || _selectedCount.Status == PhysicalCountStatus.Cancelled)
+                        {
+                            <MudText>@context.CountedQuantity</MudText>
+                        }
+                        else
+                        {
+                            <MudNumericField T="decimal" @bind-Value="context.CountedQuantity" Min="0" Format="N2" Immediate="true" />
+                        }
+                    </MudTd>
+                    <MudTd>
+                        <MudText Color="@(context.DifferenceQuantity < 0 ? Color.Error : (context.DifferenceQuantity > 0 ? Color.Success : Color.Default))" Style="font-weight: bold;">
+                            @(context.DifferenceQuantity > 0 ? $"+{context.DifferenceQuantity}" : context.DifferenceQuantity.ToString())
+                        </MudText>
+                    </MudTd>
+                    <MudTd>
+                        @if (_selectedCount.Status == PhysicalCountStatus.Approved || _selectedCount.Status == PhysicalCountStatus.Cancelled)
+                        {
+                            <MudText>@context.Notes</MudText>
+                        }
+                        else
+                        {
+                            <MudTextField T="string?" @bind-Value="context.Notes" Placeholder="ملاحظات..." />
+                        }
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _detailsDialogOpen = false)">إغلاق</MudButton>
+        @if (_selectedCount != null && _selectedCount.Status != PhysicalCountStatus.Approved && _selectedCount.Status != PhysicalCountStatus.Cancelled)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveCountedQuantities" Disabled="_submitting">حفظ الكميات</MudButton>
+            <AuthorizeView Policy="InventoryAdjustment.Approve" Context="auth">
+                <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="@(() => ApproveCount(_selectedCount.Id))" Disabled="_submitting">اعتماد وحساب التسويات</MudButton>
+            </AuthorizeView>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<PhysicalCountDto> _counts = new();
+    private List<WarehouseDto> _warehouses = new();
+    private PhysicalCountDto? _selectedCount;
+
+    private int? _selectedWarehouseId;
+    private PhysicalCountStatus? _selectedStatus;
+    private bool _loading = true;
+    private bool _submitting = false;
+
+    private bool _createDialogOpen = false;
+    private bool _detailsDialogOpen = false;
+
+    private int _newWarehouseId;
+    private string? _newDescription;
+
+    private readonly DialogOptions _dialogOptions = new() { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+    private readonly DialogOptions _largeDialogOptions = new() { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Large, FullWidth = true };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadWarehouses();
+        await LoadData();
+    }
+
+    private async Task LoadWarehouses()
+    {
+        try
+        {
+            var res = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses");
+            _warehouses = res ?? new();
+            if (_warehouses.Any()) _newWarehouseId = _warehouses.First().Id;
+        }
+        catch { }
+    }
+
+    private async Task LoadData()
+    {
+        _loading = true;
+        try
+        {
+            var url = "api/inventory/physical-counts?pageSize=200&";
+            if (_selectedWarehouseId.HasValue) url += $"warehouseId={_selectedWarehouseId}&";
+            if (_selectedStatus.HasValue) url += $"status={_selectedStatus}&";
+
+            var res = await Http.GetFromJsonAsync<ERPSystem.Application.Common.Models.PagedResult<PhysicalCountDto>>(url);
+            _counts = res?.Items ?? new();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في تحميل جلسات الجرد: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task OnWarehouseChanged(int? id) { _selectedWarehouseId = id; await LoadData(); }
+    private async Task OnStatusChanged(PhysicalCountStatus? st) { _selectedStatus = st; await LoadData(); }
+
+    private void OpenCreateDialog()
+    {
+        _newDescription = null;
+        _createDialogOpen = true;
+    }
+
+    private async Task CreatePhysicalCount()
+    {
+        if (_newWarehouseId <= 0)
+        {
+            Snackbar.Add("يرجى اختيار المستودع.", Severity.Warning);
+            return;
+        }
+
+        _submitting = true;
+        try
+        {
+            var cmd = new CreatePhysicalCountCommand
+            {
+                WarehouseId = _newWarehouseId,
+                Description = _newDescription
+            };
+
+            var res = await Http.PostAsJsonAsync("api/inventory/physical-counts", cmd);
+            if (res.IsSuccessStatusCode)
+            {
+                var result = await res.Content.ReadFromJsonAsync<CreateCountResponse>();
+                var countId = result?.Id ?? 0;
+                Snackbar.Add("تم بدء جلسة الجرد بنجاح وإدراج أرقام الأصناف بالنظام.", Severity.Success);
+                _createDialogOpen = false;
+                await LoadData();
+                if (countId > 0) await OpenDetails(countId);
+            }
+            else
+            {
+                Snackbar.Add("فشل بدء جلسة الجرد.", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _submitting = false;
+        }
+    }
+
+    private async Task OpenDetails(int id)
+    {
+        try
+        {
+            var count = await Http.GetFromJsonAsync<PhysicalCountDto>($"api/inventory/physical-counts/{id}");
+            if (count != null)
+            {
+                _selectedCount = count;
+                _detailsDialogOpen = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في تحميل تفاصيل الجرد: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task SaveCountedQuantities()
+    {
+        if (_selectedCount == null) return;
+        _submitting = true;
+
+        try
+        {
+            var cmd = new UpdatePhysicalCountCommand
+            {
+                Id = _selectedCount.Id,
+                Description = _selectedCount.Description,
+                Notes = _selectedCount.Notes,
+                Lines = _selectedCount.Lines.Select(l => new PhysicalCountLineInput
+                {
+                    ItemId = l.ItemId,
+                    ItemBatchId = l.ItemBatchId,
+                    CountedQuantity = l.CountedQuantity,
+                    Notes = l.Notes
+                }).ToList()
+            };
+
+            var res = await Http.PutAsJsonAsync($"api/inventory/physical-counts/{_selectedCount.Id}", cmd);
+            if (res.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم حفظ كميات الجرد الفعلي بنجاح.", Severity.Success);
+                await LoadData();
+                await OpenDetails(_selectedCount.Id);
+            }
+            else
+            {
+                Snackbar.Add("فشل حفظ التعديلات.", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _submitting = false;
+        }
+    }
+
+    private async Task ApproveCount(int id)
+    {
+        var confirm = await DialogService.ShowMessageBoxAsync(
+            "تأكيد الاعتماد",
+            "هل أنت تأكد من اعتماد جلسة الجرد الفعلي؟ سيتم تلقائياً إنشاء أذونات تسوية وعجز/زيادة مخزنية وتحديث القيود والأرصدة.",
+            yesText: "نعم، اعتمد الآن", cancelText: "إلغاء");
+
+        if (confirm == true)
+        {
+            _submitting = true;
+            try
+            {
+                var res = await Http.PostAsync($"api/inventory/physical-counts/{id}/approve", null);
+                if (res.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم اعتماد الجرد الفعلي وتسوية المخزون والقيود المحاسبية بنجاح!", Severity.Success);
+                    _detailsDialogOpen = false;
+                    await LoadData();
+                }
+                else
+                {
+                    Snackbar.Add("فشل اعتماد الجرد الفعلي.", Severity.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+            }
+            finally
+            {
+                _submitting = false;
+            }
+        }
+    }
+
+    private Color GetStatusColor(PhysicalCountStatus st) => st switch
+    {
+        PhysicalCountStatus.Draft => Color.Default,
+        PhysicalCountStatus.InProgress => Color.Warning,
+        PhysicalCountStatus.Approved => Color.Success,
+        PhysicalCountStatus.Cancelled => Color.Error,
+        _ => Color.Default
+    };
+
+    private class CreateCountResponse
+    {
+        public int Id { get; set; }
+    }
+}

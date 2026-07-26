@@ -126,11 +126,11 @@
             _components = await ApiService.GetPriceListItemComponentsAsync(PriceListId, ItemId);
 
             // 2. جلب جميع الأصناف النشطة المتاحة لتكون مكونات
-            var itemsResponse = await Http.GetFromJsonAsync<List<ItemDto>>("api/Items");
-            if (itemsResponse != null)
+            var itemsResponse = await Http.GetFromJsonAsync<ERPSystem.Application.Common.Models.PagedResult<ItemDto>>("api/inventory/items?pageSize=200");
+            if (itemsResponse?.Items != null)
             {
                 // لا نسمح بإضافة الصنف كمكون لنفسه
-                _allItems = itemsResponse.Where(i => i.Id != ItemId && i.IsActive).ToList();
+                _allItems = itemsResponse.Items.Where(i => i.Id != ItemId && i.IsActive).ToList();
             }
         }
         catch (Exception ex)
