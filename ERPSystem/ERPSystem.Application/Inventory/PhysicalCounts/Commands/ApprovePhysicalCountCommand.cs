@@ -28,6 +28,7 @@ public class ApprovePhysicalCountCommandHandler : IRequestHandler<ApprovePhysica
     {
         var count = await _context.PhysicalCounts
             .Include(c => c.Lines).ThenInclude(l => l.Item)
+            .Include(c => c.Lines).ThenInclude(l => l.ItemBatch)
             .FirstOrDefaultAsync(c => c.Id == request.Id, cancellationToken);
 
         if (count == null)
@@ -61,6 +62,7 @@ public class ApprovePhysicalCountCommandHandler : IRequestHandler<ApprovePhysica
                         ItemId = l.ItemId,
                         Quantity = Math.Abs(l.DifferenceQuantity),
                         UnitCost = l.UnitCost,
+                        BatchNumber = l.ItemBatch?.BatchNumber,
                         Notes = $"عجز جرد - النظام: {l.SystemQuantity}، الفعلي: {l.CountedQuantity}"
                     }).ToList()
                 };
@@ -84,6 +86,7 @@ public class ApprovePhysicalCountCommandHandler : IRequestHandler<ApprovePhysica
                         ItemId = l.ItemId,
                         Quantity = l.DifferenceQuantity,
                         UnitCost = l.UnitCost,
+                        BatchNumber = l.ItemBatch?.BatchNumber,
                         Notes = $"زيادة جرد - النظام: {l.SystemQuantity}، الفعلي: {l.CountedQuantity}"
                     }).ToList()
                 };

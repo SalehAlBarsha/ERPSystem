@@ -17,7 +17,7 @@ public class ItemWarehouseBalanceConfiguration : IEntityTypeConfiguration<ItemWa
         builder.Property(e => e.TotalValue).HasPrecision(18, 4);
 
         builder.HasOne(e => e.Item)
-               .WithMany()
+               .WithMany(i => i.WarehouseBalances)
                .HasForeignKey(e => e.ItemId)
                .OnDelete(DeleteBehavior.Restrict);
 

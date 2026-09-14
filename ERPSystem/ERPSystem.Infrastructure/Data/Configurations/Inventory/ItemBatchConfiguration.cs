@@ -16,7 +16,7 @@ public class ItemBatchConfiguration : IEntityTypeConfiguration<ItemBatch>
         builder.Property(e => e.BatchNumber).IsRequired().HasMaxLength(100);
 
         builder.HasOne(e => e.Item)
-               .WithMany()
+               .WithMany(i => i.Batches)
                .HasForeignKey(e => e.ItemId)
                .OnDelete(DeleteBehavior.Restrict);
     }

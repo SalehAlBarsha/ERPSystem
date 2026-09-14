@@ -7,6 +7,7 @@
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
+@inject NavigationManager Nav
 
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
     <div class="d-flex justify-space-between align-center mb-4">
@@ -83,7 +84,8 @@
             </MudTd>
             <MudTd DataLabel="البيان">@(context.Description ?? "-")</MudTd>
             <MudTd DataLabel="الإجراءات" Style="text-align: center;">
-                <MudIconButton Icon="@Icons.Material.Filled.Visibility" Color="Color.Info" Size="Size.Small" OnClick="@(() => OpenDetails(context.Id))" Tooltip="عرض التفاصيل والجرد" />
+                <MudIconButton Icon="@Icons.Material.Filled.Visibility" Color="Color.Info" Size="Size.Small" OnClick="@(() => OpenDetails(context.Id))" Title="عرض التفاصيل والجرد" />
+                <MudIconButton Icon="@Icons.Material.Filled.Print" Color="Color.Default" Size="Size.Small" OnClick="@(() => Nav.NavigateTo($"/inventory/physical-counts/{context.Id}/print"))" Title="طباعة استمارة الجرد" />
                 @if (context.Status != PhysicalCountStatus.Approved && context.Status != PhysicalCountStatus.Cancelled)
                 {
                     <AuthorizeView Policy="InventoryAdjustment.Approve" Context="auth">
@@ -188,6 +190,10 @@
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="@(() => _detailsDialogOpen = false)">إغلاق</MudButton>
+        @if (_selectedCount != null)
+        {
+            <MudButton Variant="Variant.Outlined" Color="Color.Default" StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => Nav.NavigateTo($"/inventory/physical-counts/{_selectedCount.Id}/print"))">طباعة استمارة الجرد</MudButton>
+        }
         @if (_selectedCount != null && _selectedCount.Status != PhysicalCountStatus.Approved && _selectedCount.Status != PhysicalCountStatus.Cancelled)
         {
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveCountedQuantities" Disabled="_submitting">حفظ الكميات</MudButton>

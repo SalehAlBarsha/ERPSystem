@@ -50,10 +50,11 @@ public class AcceptTransferCommandHandler : IRequestHandler<AcceptTransferComman
             var sourceBalance = await _context.ItemWarehouseBalances
                 .FirstOrDefaultAsync(b => b.ItemId == line.ItemId && b.WarehouseId == movement.WarehouseId, cancellationToken);
 
-            if (sourceBalance == null || (sourceBalance.Quantity - sourceBalance.ReservedQuantity) < line.Quantity)
-                throw new Exception($"الرصيد المتاح غير كافٍ للصنف {item.NameAr} في المخزن المصدر.");
+            if (sourceBalance == null || sourceBalance.Quantity < line.Quantity)
+                throw new Exception($"الرصيد غير كافٍ للصنف {item.NameAr} في المخزن المصدر.");
 
             sourceBalance.Quantity -= line.Quantity;
+            sourceBalance.ReservedQuantity = Math.Max(0, sourceBalance.ReservedQuantity - line.Quantity);
             sourceBalance.TotalValue = sourceBalance.Quantity * sourceBalance.AverageCost;
 
             // Add to destination warehouse (with same cost - no WAC change)
@@ -97,6 +98,7 @@ public class AcceptTransferCommandHandler : IRequestHandler<AcceptTransferComman
                     throw new Exception($"الدفعة {batch.BatchNumber} للصنف {item.NameAr} مجمدة ولا يمكن تحويلها.");
 
                 sourceBatch.Quantity -= line.Quantity;
+                sourceBatch.ReservedQuantity = Math.Max(0, sourceBatch.ReservedQuantity - line.Quantity);
 
                 var destBatch = await _context.ItemBatchBalances
                     .FirstOrDefaultAsync(b => b.ItemBatchId == line.ItemBatchId.Value && b.WarehouseId == movement.DestinationWarehouseId, cancellationToken);
@@ -123,6 +125,7 @@ public class AcceptTransferCommandHandler : IRequestHandler<AcceptTransferComman
                 foreach (var sl in line.SerialLinks)
                 {
                     sl.ItemSerial.WarehouseId = movement.DestinationWarehouseId;
+                    sl.ItemSerial.Status = ItemSerialStatus.Available;
                 }
             }
         }
@@ -158,6 +161,9 @@ public class RejectTransferCommandHandler : IRequestHandler<RejectTransferComman
     public async Task<bool> Handle(RejectTransferCommand request, CancellationToken cancellationToken)
     {
         var movement = await _context.InventoryMovements
+            .Include(m => m.Lines)
+                .ThenInclude(l => l.SerialLinks)
+                    .ThenInclude(sl => sl.ItemSerial)
             .FirstOrDefaultAsync(m => m.Id == request.Id, cancellationToken)
             ?? throw new Exception("التحويل غير موجود.");
 
@@ -166,6 +172,35 @@ public class RejectTransferCommandHandler : IRequestHandler<RejectTransferComman
 
         if (movement.Status != MovementStatus.Pending)
             throw new Exception("يمكن رفض التحويلات المعلقة فقط.");
+
+        // Release reserved quantities in source warehouse
+        foreach (var line in movement.Lines)
+        {
+            var sourceBalance = await _context.ItemWarehouseBalances
+                .FirstOrDefaultAsync(b => b.ItemId == line.ItemId && b.WarehouseId == movement.WarehouseId, cancellationToken);
+            if (sourceBalance != null)
+            {
+                sourceBalance.ReservedQuantity = Math.Max(0, sourceBalance.ReservedQuantity - line.Quantity);
+            }
+
+            if (line.ItemBatchId.HasValue)
+            {
+                var sourceBatch = await _context.ItemBatchBalances
+                    .FirstOrDefaultAsync(b => b.ItemBatchId == line.ItemBatchId.Value && b.WarehouseId == movement.WarehouseId, cancellationToken);
+                if (sourceBatch != null)
+                {
+                    sourceBatch.ReservedQuantity = Math.Max(0, sourceBatch.ReservedQuantity - line.Quantity);
+                }
+            }
+
+            foreach (var sl in line.SerialLinks)
+            {
+                if (sl.ItemSerial != null)
+                {
+                    sl.ItemSerial.Status = ItemSerialStatus.Available;
+                }
+            }
+        }
 
         movement.Status = MovementStatus.Rejected;
         movement.RejectedAt = DateTime.UtcNow;
@@ -239,6 +274,37 @@ public class CancelInventoryMovementCommandHandler : IRequestHandler<CancelInven
 
         if (movement.Status is MovementStatus.Draft or MovementStatus.Pending)
         {
+            if (movement.MovementType == MovementType.StockTransfer && movement.Status == MovementStatus.Pending)
+            {
+                foreach (var line in movement.Lines)
+                {
+                    var sourceBalance = await _context.ItemWarehouseBalances
+                        .FirstOrDefaultAsync(b => b.ItemId == line.ItemId && b.WarehouseId == movement.WarehouseId, cancellationToken);
+                    if (sourceBalance != null)
+                    {
+                        sourceBalance.ReservedQuantity = Math.Max(0, sourceBalance.ReservedQuantity - line.Quantity);
+                    }
+
+                    if (line.ItemBatchId.HasValue)
+                    {
+                        var sourceBatch = await _context.ItemBatchBalances
+                            .FirstOrDefaultAsync(b => b.ItemBatchId == line.ItemBatchId.Value && b.WarehouseId == movement.WarehouseId, cancellationToken);
+                        if (sourceBatch != null)
+                        {
+                            sourceBatch.ReservedQuantity = Math.Max(0, sourceBatch.ReservedQuantity - line.Quantity);
+                        }
+                    }
+
+                    foreach (var sl in line.SerialLinks)
+                    {
+                        if (sl.ItemSerial != null)
+                        {
+                            sl.ItemSerial.Status = ItemSerialStatus.Available;
+                        }
+                    }
+                }
+            }
+
             movement.Status = MovementStatus.Cancelled;
             await _context.SaveChangesAsync(cancellationToken);
             return true;

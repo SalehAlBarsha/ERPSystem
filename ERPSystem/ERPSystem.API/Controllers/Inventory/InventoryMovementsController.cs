@@ -141,9 +141,14 @@ public class InventoryMovementsController : ControllerBase
     }
 
     [HttpGet("pending-transfers")]
-    [Authorize(Policy = "StockTransfer.Accept")]
+    [Authorize]
     public async Task<IActionResult> GetPendingTransfers()
-        => Ok(await _mediator.Send(new GetPendingTransfersQuery()));
+    {
+        if (!await AuthorizePolicyAsync("StockTransfer.View") && !await AuthorizePolicyAsync("StockTransfer.Accept"))
+            return Forbid();
+
+        return Ok(await _mediator.Send(new GetPendingTransfersQuery()));
+    }
 
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateInventoryMovementCommand command)

@@ -18,6 +18,7 @@ public class ItemConfiguration : IEntityTypeConfiguration<Item>
         builder.Property(e => e.Barcode).HasMaxLength(100);
 
         builder.Property(e => e.ConversionFactor).HasPrecision(18, 4);
+        builder.Property(e => e.MinStock).HasPrecision(18, 4);
         builder.Property(e => e.ReorderPoint).HasPrecision(18, 4);
         builder.Property(e => e.ReorderQuantity).HasPrecision(18, 4);
         builder.Property(e => e.MaxStock).HasPrecision(18, 4);

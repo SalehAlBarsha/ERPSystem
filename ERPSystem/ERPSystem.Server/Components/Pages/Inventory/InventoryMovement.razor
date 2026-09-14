@@ -188,6 +188,7 @@ else
                 <MudTable Items="@createModel.Lines" Hover="true" Dense="true" Elevation="0">
                     <HeaderContent>
                         <MudTh>الصنف</MudTh>
+                        <MudTh>الوحدة</MudTh>
                         <MudTh>الكمية</MudTh>
                         <MudTh>التتبع</MudTh>
                         @if (isIncomingMovement) { <MudTh>تكلفة الوحدة (@currencySymbol)</MudTh> }
@@ -198,7 +199,13 @@ else
                         <MudTd>
                             <MudAutocomplete T="ItemDto"
                                              Value="@GetCachedItem(lineContext.ItemId)"
-                                             ValueChanged="@(i => { lineContext.ItemId = i?.Id ?? 0; if (i != null) _itemCache[i.Id] = i; })"
+                                             ValueChanged="@(i => { 
+                                                 lineContext.ItemId = i?.Id ?? 0; 
+                                                 if (i != null) { 
+                                                     _itemCache[i.Id] = i; 
+                                                     if (!lineContext.UnitOfMeasureId.HasValue) lineContext.UnitOfMeasureId = i.PrimaryUOMId; 
+                                                 } 
+                                             })"
                                              SearchFunc="@SearchItems"
                                              ToStringFunc="@(i => i == null ? string.Empty : $"{i.ItemCode} - {i.NameAr}")"
                                              @ref="this[lineContext]"
@@ -210,6 +217,29 @@ else
                                              OpenOnFocus="true"
                                              Dense="true"
                                              Variant="Variant.Text" />
+                        </MudTd>
+                        <MudTd>
+                            @{
+                                var currentItem = GetCachedItem(lineContext.ItemId);
+                                if (currentItem != null)
+                                {
+                                    if (currentItem.SecondaryUOMId.HasValue && !string.IsNullOrEmpty(currentItem.SecondaryUOMName))
+                                    {
+                                        <MudSelect T="int?" @bind-Value="lineContext.UnitOfMeasureId" Dense="true" Margin="Margin.Dense" Variant="Variant.Text" Style="min-width: 100px;">
+                                            <MudSelectItem T="int?" Value="@((int?)currentItem.PrimaryUOMId)">@currentItem.PrimaryUOMName</MudSelectItem>
+                                            <MudSelectItem T="int?" Value="@((int?)currentItem.SecondaryUOMId.Value)">@currentItem.SecondaryUOMName (x@(currentItem.ConversionFactor.ToString("G29")))</MudSelectItem>
+                                        </MudSelect>
+                                    }
+                                    else
+                                    {
+                                        <MudText Typo="Typo.body2" Color="Color.Secondary">@(string.IsNullOrEmpty(currentItem.PrimaryUOMName) ? "-" : currentItem.PrimaryUOMName)</MudText>
+                                    }
+                                }
+                                else
+                                {
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary">-</MudText>
+                                }
+                            }
                         </MudTd>
                         <MudTd>
                             <MudNumericField T="decimal" @bind-Value="lineContext.Quantity" Variant="Variant.Text" Min="0.01m" 

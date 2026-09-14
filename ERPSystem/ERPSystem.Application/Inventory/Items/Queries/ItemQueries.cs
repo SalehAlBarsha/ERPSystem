@@ -471,23 +471,38 @@ public class GetItemSerialsQueryHandler : IRequestHandler<GetItemSerialsQuery, P
             query = query.Skip(request.PageNumber * request.PageSize).Take(request.PageSize);
         }
 
-        var list = await query
-            .Select(s => new ItemSerialDetailDto
+        var rawList = await query
+            .Select(s => new
             {
-                SerialId = s.Id,
-                SerialNumber = s.SerialNumber,
-                ItemId = s.ItemId,
+                s.Id,
+                s.SerialNumber,
+                s.ItemId,
                 ItemCode = s.Item.ItemCode,
                 ItemName = s.Item.NameAr,
                 WarehouseId = s.WarehouseId ?? 0,
                 WarehouseName = s.Warehouse != null ? s.Warehouse.NameAr : null,
-                Status = s.Status,
-                StatusName = s.Status.ToString(),
-                Cost = s.Cost,
+                s.Status,
+                s.Cost,
                 BatchNumber = s.ItemBatch != null ? s.ItemBatch.BatchNumber : null,
-                WarrantyExpirationDate = s.WarrantyExpirationDate
+                s.WarrantyExpirationDate
             })
             .ToListAsync(cancellationToken);
+
+        var list = rawList.Select(s => new ItemSerialDetailDto
+        {
+            SerialId = s.Id,
+            SerialNumber = s.SerialNumber,
+            ItemId = s.ItemId,
+            ItemCode = s.ItemCode,
+            ItemName = s.ItemName,
+            WarehouseId = s.WarehouseId,
+            WarehouseName = s.WarehouseName,
+            Status = s.Status,
+            StatusName = s.Status.ToString(),
+            Cost = s.Cost,
+            BatchNumber = s.BatchNumber,
+            WarrantyExpirationDate = s.WarrantyExpirationDate
+        }).ToList();
 
         return new PagedResult<ItemSerialDetailDto>(list, totalItems, request.PageNumber, request.PageSize);
     }

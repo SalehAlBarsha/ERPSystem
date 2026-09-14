@@ -194,14 +194,39 @@ public class ApproveInventoryMovementCommandHandler : IRequestHandler<ApproveInv
 
     private async Task DeductFromWarehouse(int itemId, int warehouseId, decimal quantity, CancellationToken cancellationToken)
     {
+        var settings = await _context.SystemSettings
+            .Where(s => s.Group == "Inventory")
+            .ToDictionaryAsync(s => s.Key, s => s.Value, cancellationToken);
+        var allowNegative = settings.TryGetValue("AllowNegativeInventory", out var anVal) && anVal == "true";
+
         var balance = await _context.ItemWarehouseBalances
             .FirstOrDefaultAsync(b => b.ItemId == itemId && b.WarehouseId == warehouseId, cancellationToken);
 
-        if (balance == null || (balance.Quantity - balance.ReservedQuantity) < quantity)
-            throw new Exception($"الرصيد المتاح غير كافٍ للصنف في المستودع.");
+        if (balance == null)
+        {
+            if (!allowNegative)
+                throw new Exception("الرصيد المتاح غير كافٍ للصنف في المستودع.");
 
-        balance.Quantity -= quantity;
-        balance.TotalValue = balance.Quantity * balance.AverageCost;
+            var item = await _context.Items.FindAsync(new object[] { itemId }, cancellationToken);
+            var cost = item?.CurrentCost ?? 0;
+            balance = new ItemWarehouseBalance
+            {
+                ItemId = itemId,
+                WarehouseId = warehouseId,
+                Quantity = -quantity,
+                AverageCost = cost,
+                TotalValue = -quantity * cost
+            };
+            _context.ItemWarehouseBalances.Add(balance);
+        }
+        else
+        {
+            if (!allowNegative && (balance.Quantity - balance.ReservedQuantity) < quantity)
+                throw new Exception("الرصيد المتاح غير كافٍ للصنف في المستودع.");
+
+            balance.Quantity -= quantity;
+            balance.TotalValue = balance.Quantity * balance.AverageCost;
+        }
     }
 
 }

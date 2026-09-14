@@ -219,7 +219,14 @@
     {
         try
         {
-            var response = await Http.GetAsync("api/Items/download-lines-template");
+            var url1 = $"api/inventory/items/download-lines-template?includeCost={ShowUnitPrice.ToString().ToLower()}";
+            var url2 = $"api/items/download-lines-template?includeCost={ShowUnitPrice.ToString().ToLower()}";
+            var response = await Http.GetAsync(url1);
+            if (!response.IsSuccessStatusCode)
+            {
+                response = await Http.GetAsync(url2);
+            }
+
             if (response.IsSuccessStatusCode)
             {
                 var fileBytes = await response.Content.ReadAsByteArrayAsync();
@@ -228,7 +235,7 @@
             }
             else
             {
-                Snackbar.Add("فشل تحميل ملف النموذج.", Severity.Error);
+                Snackbar.Add($"فشل تحميل ملف النموذج (رمز الاستجابة: {(int)response.StatusCode}).", Severity.Error);
             }
         }
         catch (Exception ex)
@@ -264,7 +271,14 @@
     {
         try
         {
-            allItems = await Http.GetFromJsonAsync<List<ItemDto>>("api/Items") ?? new();
+            try
+            {
+                allItems = await Http.GetFromJsonAsync<List<ItemDto>>("api/items") ?? new();
+            }
+            catch
+            {
+                allItems = await Http.GetFromJsonAsync<List<ItemDto>>("api/inventory/items/all") ?? new();
+            }
         }
         catch (Exception ex)
         {
@@ -303,13 +317,27 @@
 
         try
         {
-            using var content = new MultipartFormDataContent();
-            using var stream = file.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024); // 5MB
-            using var streamContent = new StreamContent(stream);
-            streamContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(file.ContentType ?? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-            content.Add(streamContent, "file", file.Name);
+            using var stream = new MemoryStream();
+            await file.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024).CopyToAsync(stream);
+            var fileBytes = stream.ToArray();
 
-            var response = await Http.PostAsync("api/Items/parse-excel-lines", content);
+            // Try api/inventory/items/parse-excel-lines first
+            using var content1 = new MultipartFormDataContent();
+            var byteContent1 = new ByteArrayContent(fileBytes);
+            byteContent1.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(file.ContentType ?? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            content1.Add(byteContent1, "file", file.Name);
+
+            var response = await Http.PostAsync("api/inventory/items/parse-excel-lines", content1);
+            if (!response.IsSuccessStatusCode)
+            {
+                // Fallback to api/items/parse-excel-lines
+                using var content2 = new MultipartFormDataContent();
+                var byteContent2 = new ByteArrayContent(fileBytes);
+                byteContent2.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(file.ContentType ?? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+                content2.Add(byteContent2, "file", file.Name);
+                response = await Http.PostAsync("api/items/parse-excel-lines", content2);
+            }
+
             if (response.IsSuccessStatusCode)
             {
                 var parsedList = await response.Content.ReadFromJsonAsync<List<ParsedLineDto>>();

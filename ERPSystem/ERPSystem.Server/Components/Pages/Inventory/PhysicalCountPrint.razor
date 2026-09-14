@@ -1,0 +1,265 @@
+@page "/inventory/physical-counts/{Id:int}/print"
+@layout PrintLayout
+@using ERPSystem.Application.Inventory.PhysicalCounts.DTOs
+@using ERPSystem.Domain.Inventory.Enums
+@inject HttpClient Http
+@inject IJSRuntime JS
+@inject NavigationManager NavigationManager
+
+<style>
+    /* ===== SCREEN PREVIEW STYLES ===== */
+    .print-page {
+        width: 210mm;
+        min-height: 297mm;
+        margin: 0 auto;
+        padding: 15mm;
+        background: #fff;
+        box-shadow: 0 2px 20px rgba(0,0,0,0.15);
+        font-family: 'Segoe UI', Tahoma, sans-serif;
+        font-size: 13px;
+        color: #111;
+        direction: rtl;
+        box-sizing: border-box;
+    }
+
+    .print-actions {
+        max-width: 210mm;
+        margin: 0 auto 16px auto;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .doc-title { text-align: center; margin-bottom: 20px; }
+    .doc-title h1 { font-size: 24px; font-weight: 800; margin: 0; }
+    .doc-title .sub { font-size: 13px; color: #555; margin-top: 3px; }
+    .doc-title::after {
+        content: '';
+        display: block;
+        width: 100%;
+        height: 3px;
+        background: #111;
+        margin-top: 10px;
+    }
+
+    .info-tbl {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 15px;
+    }
+    .info-tbl td {
+        border: 1px solid #bbb;
+        padding: 8px 12px;
+        font-size: 13px;
+        vertical-align: top;
+    }
+    .info-tbl td strong { color: #222; }
+
+    .data-tbl {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 20px;
+    }
+    .data-tbl th, .data-tbl td {
+        border: 1px solid #666;
+        padding: 8px;
+        font-size: 12px;
+        text-align: right;
+    }
+    .data-tbl th {
+        background: #f0f0f0;
+        font-weight: 700;
+    }
+    .data-tbl .num { text-align: left; font-family: Consolas, monospace; }
+    .data-tbl .handwrite-cell {
+        min-width: 80px;
+        background-color: #fafafa;
+    }
+    .data-tbl .total-row td {
+        font-weight: 800;
+        background: #fafafa;
+        border-top: 2px solid #111;
+    }
+
+    .sigs {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 60px;
+    }
+    .sigs > div {
+        text-align: center;
+        width: 30%;
+    }
+    .sigs .sig-line {
+        border-top: 1.5px solid #111;
+        padding-top: 8px;
+        font-weight: 600;
+        font-size: 13px;
+    }
+
+    /* ===== PRINT OVERRIDES ===== */
+    @@media print {
+        .print-page {
+            width: auto !important;
+            min-height: auto !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            box-shadow: none !important;
+        }
+        .no-print {
+            display: none !important;
+        }
+    }
+</style>
+
+@if (count == null)
+{
+    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+}
+else
+{
+    <div class="print-actions no-print">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print"
+                   OnClick="Print">طباعة</MudButton>
+        <MudSwitch @bind-Value="blindCount" Color="Color.Warning" Label="وضع الجرد الأعمى (إخفاء الرصيد الدفتري)" />
+        <MudSpacer />
+        <MudButton Variant="Variant.Outlined" OnClick="GoBack">رجوع</MudButton>
+    </div>
+
+    <div class="print-page">
+        <div class="doc-title">
+            <h1>استمارة الجرد الفعلي للمخزون</h1>
+            <div class="sub">
+                @(blindCount ? "استمارة عد فعلي (جرد أعمى - Blind Physical Count Sheet)" : "استمارة مطابقة الجرد الفعلي (Detailed Physical Count Sheet)")
+            </div>
+        </div>
+
+        <table class="info-tbl">
+            <tr>
+                <td><strong>رقم الجلسة:</strong> @count.CountNumber</td>
+                <td><strong>التاريخ:</strong> @count.CountDate.ToString("yyyy/MM/dd HH:mm")</td>
+                <td><strong>الحالة:</strong> @count.StatusName</td>
+            </tr>
+            <tr>
+                <td><strong>المستودع:</strong> @count.WarehouseName</td>
+                <td><strong>إجمالي الأصناف:</strong> @count.TotalItemsCount</td>
+                <td><strong>نوع النموذج:</strong> @(blindCount ? "جرد أعمى (دون رصيد دفتري)" : "جرد تفصيلي مطابقة")</td>
+            </tr>
+            @if (!string.IsNullOrWhiteSpace(count.Description))
+            {
+                <tr>
+                    <td colspan="3"><strong>البيان / الوصف:</strong> @count.Description</td>
+                </tr>
+            }
+        </table>
+
+        @if (blindCount)
+        {
+            <div style="background-color: #fff9db; border: 1px dashed #e67700; padding: 6px 12px; margin-bottom: 12px; font-size: 11px; border-radius: 4px;">
+                <strong>تنبيه لأعضاء لجنة الجرد:</strong> يرجى كتابة الكمية المجرودة يدوياً في خانة "الكمية الفعلية المجرودة" بعد العد الفعلي للأصناف وتدوين أية ملاحظات على حالة البضاعة.
+            </div>
+        }
+
+        <table class="data-tbl">
+            <thead>
+                <tr>
+                    <th style="width: 35px;">#</th>
+                    <th>كود الصنف</th>
+                    <th>اسم الصنف</th>
+                    <th>الوحدة</th>
+                    <th>الدفعة / التتبع</th>
+                    @if (!blindCount)
+                    {
+                        <th class="num">الرصيد الدفتري</th>
+                        <th class="num">الكمية الفعلية</th>
+                        <th class="num">الفارق</th>
+                    }
+                    else
+                    {
+                        <th style="width: 120px; text-align: center;">الكمية الفعلية (كتابة)</th>
+                    }
+                    <th>حالة الصنف والملاحظات</th>
+                </tr>
+            </thead>
+            <tbody>
+                @{ int rowNum = 1; }
+                @foreach (var line in count.Lines)
+                {
+                    <tr>
+                        <td style="text-align: center;">@(rowNum++)</td>
+                        <td style="font-family: Consolas, monospace; font-weight: bold;">@line.ItemCode</td>
+                        <td>@line.ItemName</td>
+                        <td>@line.UOMName</td>
+                        <td>
+                            @if (!string.IsNullOrEmpty(line.BatchNumber))
+                            {
+                                <span>دفعة: @line.BatchNumber</span>
+                            }
+                            else
+                            {
+                                <span>-</span>
+                            }
+                        </td>
+                        @if (!blindCount)
+                        {
+                            <td class="num">@line.SystemQuantity.ToString("N2")</td>
+                            <td class="num">@line.CountedQuantity.ToString("N2")</td>
+                            <td class="num" style="font-weight: bold; color: @(line.DifferenceQuantity < 0 ? "#c92a2a" : (line.DifferenceQuantity > 0 ? "#2b8a3e" : "inherit"));">
+                                @(line.DifferenceQuantity > 0 ? $"+{line.DifferenceQuantity:N2}" : line.DifferenceQuantity.ToString("N2"))
+                            </td>
+                        }
+                        else
+                        {
+                            <td class="handwrite-cell" style="text-align: center;"></td>
+                        }
+                        <td>@(line.Notes ?? "")</td>
+                    </tr>
+                }
+                @if (!blindCount)
+                {
+                    <tr class="total-row">
+                        <td colspan="5" style="text-align:left;">الإجمالي</td>
+                        <td class="num">@count.Lines.Sum(l => l.SystemQuantity).ToString("N2")</td>
+                        <td class="num">@count.Lines.Sum(l => l.CountedQuantity).ToString("N2")</td>
+                        <td class="num">@count.TotalVarianceCount.ToString("N2")</td>
+                        <td></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <div class="sigs">
+            <div><div class="sig-line">لجنة الجرد الفعلي</div></div>
+            <div><div class="sig-line">أمين المستودع</div></div>
+            <div><div class="sig-line">رئيس اللجنة / المدير المالي</div></div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private PhysicalCountDto? count;
+    private bool blindCount = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            count = await Http.GetFromJsonAsync<PhysicalCountDto>($"api/inventory/physical-counts/{Id}");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading physical count for print: {ex.Message}");
+        }
+    }
+
+    private async Task Print()
+    {
+        await JS.InvokeVoidAsync("erpPrint.printPage");
+    }
+
+    private void GoBack()
+    {
+        NavigationManager.NavigateTo("/inventory/physical-counts");
+    }
+}

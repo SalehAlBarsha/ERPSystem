@@ -116,24 +116,48 @@ else
     {
         try
         {
-            var itemsTask = Http.GetFromJsonAsync<List<Application.Inventory.Items.DTOs.ItemDto>>("api/inventory/items");
-            var movementsTask = Http.GetFromJsonAsync<List<InventoryMovementDto>>("api/inventory/movements");
-            var reorderTask = Http.GetFromJsonAsync<List<ReorderPointReportItem>>("api/inventory/reports/reorder-point");
-            var pendingTask = Http.GetFromJsonAsync<List<InventoryMovementDto>>("api/inventory/movements/pending-transfers");
+            var valuationTask = SafeFetchAsync<List<InventoryValuationReportItemDto>>("api/inventory/reports/valuation");
+            var itemsTask = SafeFetchAsync<ERPSystem.Application.Common.Models.PagedResult<Application.Inventory.Items.DTOs.ItemDto>>("api/inventory/items?pageSize=1");
+            var movementsTask = SafeFetchAsync<List<InventoryMovementDto>>("api/inventory/movements");
+            var reorderTask = SafeFetchAsync<List<ReorderPointReportItem>>("api/inventory/reports/reorder-point");
+            var pendingTask = SafeFetchAsync<List<InventoryMovementDto>>("api/inventory/movements/pending-transfers");
 
-            await Task.WhenAll(itemsTask, movementsTask, reorderTask, pendingTask);
+            await Task.WhenAll(valuationTask, itemsTask, movementsTask, reorderTask, pendingTask);
 
-            var items = itemsTask.Result;
-            totalItems = items?.Count ?? 0;
-            totalValue = items?.Sum(i => i.TotalValue) ?? 0;
+            var pagedItems = await itemsTask;
+            totalItems = pagedItems?.TotalItems ?? 0;
 
-            recentMovements = movementsTask.Result?.Take(10).ToList();
-            reorderItems = reorderTask.Result?.Take(10).ToList();
-            belowReorderPoint = reorderTask.Result?.Count ?? 0;
-            pendingTransfers = pendingTask.Result?.Count ?? 0;
+            var valuation = await valuationTask;
+            totalValue = valuation?.Sum(v => v.TotalValuation) ?? 0;
+
+            var movements = await movementsTask;
+            recentMovements = movements?.Take(10).ToList();
+
+            var reorders = await reorderTask;
+            reorderItems = reorders?.Take(10).ToList();
+            belowReorderPoint = reorders?.Count ?? 0;
+
+            var pending = await pendingTask;
+            pendingTransfers = pending?.Count ?? 0;
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في تحميل لوحة تحكم المخزون: {ex.Message}", Severity.Error);
+        }
         finally { loading = false; }
+    }
+
+    private async Task<T?> SafeFetchAsync<T>(string uri)
+    {
+        try
+        {
+            return await Http.GetFromJsonAsync<T>(uri);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[InventoryDashboard] Failed to fetch {uri}: {ex.Message}");
+            return default;
+        }
     }
 
     private Color GetStatusColor(MovementStatus status) => status switch

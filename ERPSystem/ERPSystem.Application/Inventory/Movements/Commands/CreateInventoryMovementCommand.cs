@@ -42,6 +42,7 @@ public class CreateInventoryMovementCommandHandler : IRequestHandler<CreateInven
             .Where(s => s.Group == "Inventory")
             .ToDictionaryAsync(s => s.Key, s => s.Value, cancellationToken);
         var requireCostCenter = settings.TryGetValue("InventoryRequireCostCenter", out var reqVal) ? reqVal == "true" : true;
+        var allowNegative = settings.TryGetValue("AllowNegativeInventory", out var anVal) && anVal == "true";
 
         if (request.MovementType == MovementType.GoodsIssue && requireCostCenter && !request.CostCenterId.HasValue)
             throw new Exception("يجب تحديد مركز التكلفة لإذن الصرف.");
@@ -109,22 +110,51 @@ public class CreateInventoryMovementCommandHandler : IRequestHandler<CreateInven
             if (line.UnitCost < 0)
                 throw new Exception($"تكلفة الوحدة لا يمكن أن تكون سالبة للصنف {item.NameAr}.");
 
+            var effectiveQuantity = line.Quantity;
             var unitCost = line.UnitCost;
+
+            // Handle UOM conversion to primary unit of measure
+            if (line.UnitOfMeasureId.HasValue && item.SecondaryUOMId.HasValue && line.UnitOfMeasureId == item.SecondaryUOMId && item.ConversionFactor > 0)
+            {
+                effectiveQuantity = line.Quantity * item.ConversionFactor;
+                unitCost = item.ConversionFactor > 0 ? unitCost / item.ConversionFactor : unitCost;
+            }
 
             if (isOutgoing || request.MovementType == MovementType.StockTransfer)
             {
-                // Use current WAC for outgoing movements
+                // Use current WAC for outgoing movements and transfers
                 var balance = await _context.ItemWarehouseBalances
                     .FirstOrDefaultAsync(b => b.ItemId == line.ItemId && b.WarehouseId == request.WarehouseId, cancellationToken);
 
-                if (isOutgoing)
+                var available = (balance?.Quantity ?? 0) - (balance?.ReservedQuantity ?? 0);
+                if (!allowNegative && available < effectiveQuantity)
                 {
-                    var available = (balance?.Quantity ?? 0) - (balance?.ReservedQuantity ?? 0);
-                    if (available < line.Quantity)
-                        throw new Exception($"الرصيد المتاح غير كافٍ للصنف {item.NameAr}. المتاح: {available}، المطلوب: {line.Quantity}");
+                    var action = request.MovementType == MovementType.StockTransfer ? "للتحويل" : "للصرف";
+                    throw new Exception($"الرصيد المتاح غير كافٍ للصنف {item.NameAr} {action}. المتاح: {available}، المطلوب: {effectiveQuantity}");
                 }
 
                 unitCost = balance?.AverageCost ?? 0;
+
+                // For StockTransfer: reserve quantity in source warehouse
+                if (request.MovementType == MovementType.StockTransfer)
+                {
+                    if (balance == null)
+                    {
+                        balance = new ItemWarehouseBalance
+                        {
+                            ItemId = line.ItemId,
+                            WarehouseId = request.WarehouseId,
+                            Quantity = 0,
+                            ReservedQuantity = effectiveQuantity,
+                            AverageCost = item.CurrentCost
+                        };
+                        _context.ItemWarehouseBalances.Add(balance);
+                    }
+                    else
+                    {
+                        balance.ReservedQuantity += effectiveQuantity;
+                    }
+                }
             }
 
             int? itemBatchId = null;
@@ -169,14 +199,25 @@ public class CreateInventoryMovementCommandHandler : IRequestHandler<CreateInven
                     }
                 }
                 itemBatchId = batch.Id;
+
+                // For StockTransfer: reserve batch quantity in source warehouse
+                if (request.MovementType == MovementType.StockTransfer)
+                {
+                    var sourceBatch = await _context.ItemBatchBalances
+                        .FirstOrDefaultAsync(b => b.ItemBatchId == batch.Id && b.WarehouseId == request.WarehouseId, cancellationToken);
+                    if (sourceBatch != null)
+                    {
+                        sourceBatch.ReservedQuantity += effectiveQuantity;
+                    }
+                }
             }
 
             var movLine = new InventoryMovementLine
             {
                 ItemId = line.ItemId,
-                Quantity = line.Quantity,
+                Quantity = effectiveQuantity,
                 UnitCost = unitCost,
-                TotalCost = line.Quantity * unitCost,
+                TotalCost = effectiveQuantity * unitCost,
                 BinLocation = line.BinLocation,
                 LineOrder = lineOrder++,
                 Notes = line.Notes,
@@ -185,8 +226,8 @@ public class CreateInventoryMovementCommandHandler : IRequestHandler<CreateInven
 
             if (item.IsSerialTracked)
             {
-                if (line.SerialNumbers == null || line.SerialNumbers.Count != (int)line.Quantity)
-                    throw new Exception($"عدد الأرقام التسلسلية يجب أن يكون مساوياً للكمية ({line.Quantity}) للصنف {item.NameAr}.");
+                if (line.SerialNumbers == null || line.SerialNumbers.Count != (int)effectiveQuantity)
+                    throw new Exception($"عدد الأرقام التسلسلية يجب أن يكون مساوياً للكمية ({effectiveQuantity}) للصنف {item.NameAr}.");
 
                 var isIncoming = request.MovementType is MovementType.GoodsReceipt or MovementType.StockAddition
                     or MovementType.SalesReturn or MovementType.OverageAdjustment or MovementType.OpeningBalance;
@@ -229,6 +270,11 @@ public class CreateInventoryMovementCommandHandler : IRequestHandler<CreateInven
 
                         if (serial.WarehouseId != request.WarehouseId)
                             throw new Exception($"الرقم التسلسلي {snTrimmed} للصنف {item.NameAr} غير موجود في المستودع المحدد للصرف.");
+
+                        if (request.MovementType == MovementType.StockTransfer)
+                        {
+                            serial.Status = ItemSerialStatus.Reserved;
+                        }
                     }
 
                     movLine.SerialLinks.Add(new InventoryMovementLineSerial

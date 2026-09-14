@@ -1,3 +1,4 @@
+using ERPSystem.Application.Common.Extensions;
 using ERPSystem.Application.Inventory.Warehouses.Commands;
 using ERPSystem.Application.Inventory.Warehouses.Queries;
 using MediatR;
@@ -19,7 +20,10 @@ public class WarehousesController : ControllerBase
     [HttpGet]
     [Authorize(Policy = "Warehouses.View")]
     public async Task<IActionResult> Get()
-        => Ok(await _mediator.Send(new GetWarehousesQuery()));
+    {
+        var userId = User.IsSystemAdmin() ? null : User.GetUserIdString();
+        return Ok(await _mediator.Send(new GetWarehousesQuery { UserId = userId }));
+    }
 
     [HttpGet("{id}")]
     [Authorize(Policy = "Warehouses.View")]

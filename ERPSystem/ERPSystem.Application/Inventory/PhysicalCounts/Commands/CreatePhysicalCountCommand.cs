@@ -61,6 +61,35 @@ public class CreatePhysicalCountCommandHandler : IRequestHandler<CreatePhysicalC
 
         foreach (var bal in balances)
         {
+            if (bal.Item.IsBatchTracked)
+            {
+                var itemBatchIds = await _context.ItemBatches
+                    .Where(b => b.ItemId == bal.ItemId)
+                    .Select(b => b.Id)
+                    .ToListAsync(cancellationToken);
+
+                var batchBalances = await _context.ItemBatchBalances
+                    .Where(bb => bb.WarehouseId == request.WarehouseId && itemBatchIds.Contains(bb.ItemBatchId))
+                    .ToListAsync(cancellationToken);
+
+                if (batchBalances.Any())
+                {
+                    foreach (var bb in batchBalances)
+                    {
+                        count.Lines.Add(new PhysicalCountLine
+                        {
+                            ItemId = bal.ItemId,
+                            ItemBatchId = bb.ItemBatchId,
+                            SystemQuantity = bb.Quantity,
+                            CountedQuantity = bb.Quantity,
+                            UnitCost = bal.AverageCost > 0 ? bal.AverageCost : bal.Item.CurrentCost,
+                            Notes = null
+                        });
+                    }
+                    continue;
+                }
+            }
+
             count.Lines.Add(new PhysicalCountLine
             {
                 ItemId = bal.ItemId,

@@ -17,6 +17,7 @@ namespace ERPSystem.API.Controllers.Inventory;
 
 [ApiController]
 [Route("api/inventory/items")]
+[Route("api/items")]
 [Authorize]
 public class ItemsController : ControllerBase
 {
@@ -32,14 +33,26 @@ public class ItemsController : ControllerBase
         [FromQuery] string? search,
         [FromQuery] int? warehouseId,
         [FromQuery] bool? onlyWithBalance,
-        [FromQuery] int pageNumber = 0,
-        [FromQuery] int pageSize = 10,
+        [FromQuery] int? pageNumber = null,
+        [FromQuery] int? pageSize = null,
         [FromQuery] string? sortLabel = null,
         [FromQuery] string? sortDirection = null)
     {
-        if (pageSize < 1) pageSize = 10;
-        if (pageSize > 200) pageSize = 200;
-        if (pageNumber < 0) pageNumber = 0;
+        // When pageSize is not specified (e.g., flat list requested via api/items or api/Items)
+        if (!pageSize.HasValue)
+        {
+            return Ok(await _mediator.Send(new GetItemsQuery 
+            { 
+                CategoryId = categoryId, 
+                Search = search 
+            }));
+        }
+
+        int page = pageNumber ?? 0;
+        int size = pageSize.Value;
+        if (size < 1) size = 10;
+        if (size > 200) size = 200;
+        if (page < 0) page = 0;
 
         return Ok(await _mediator.Send(new GetItemsPagedQuery 
         { 
@@ -49,14 +62,19 @@ public class ItemsController : ControllerBase
             Search = search,
             WarehouseId = warehouseId,
             OnlyWithBalance = onlyWithBalance,
-            PageNumber = pageNumber,
-            PageSize = pageSize,
+            PageNumber = page,
+            PageSize = size,
             SortLabel = sortLabel,
             SortDirection = sortDirection
         }));
     }
 
-    [HttpGet("{id}")]
+    [HttpGet("all")]
+    [Authorize]
+    public async Task<IActionResult> GetAll([FromQuery] int? categoryId, [FromQuery] string? search)
+        => Ok(await _mediator.Send(new GetItemsQuery { CategoryId = categoryId, Search = search }));
+
+    [HttpGet("{id:int}")]
     [Authorize(Policy = "Items.View")]
     public async Task<IActionResult> GetById(int id)
     {
@@ -72,7 +90,7 @@ public class ItemsController : ControllerBase
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
 
-    [HttpPut("{id}")]
+    [HttpPut("{id:int}")]
     [Authorize(Policy = "Items.Edit")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateItemCommand command)
     {
@@ -86,7 +104,7 @@ public class ItemsController : ControllerBase
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
 
-    [HttpDelete("{id}")]
+    [HttpDelete("{id:int}")]
     [Authorize(Policy = "Items.Delete")]
     public async Task<IActionResult> Delete(int id)
     {
@@ -145,6 +163,35 @@ public class ItemsController : ControllerBase
             if (range == null)
                 return BadRequest("ملف الإكسيل فارغ.");
 
+            var firstRow = range.FirstRow();
+            int codeCol = 1;
+            int qtyCol = 2;
+            int costCol = -1;
+            int notesCol = -1;
+
+            for (int c = 1; c <= firstRow.CellCount(); c++)
+            {
+                var h = firstRow.Cell(c).GetString().Trim().ToLower();
+                if (h.Contains("رمز") || h.Contains("كود") || h.Contains("code")) codeCol = c;
+                else if (h.Contains("كمية") || h.Contains("qty") || h.Contains("quantity")) qtyCol = c;
+                else if (h.Contains("سعر") || h.Contains("تكل") || h.Contains("cost") || h.Contains("price")) costCol = c;
+                else if (h.Contains("ملاحظ") || h.Contains("note")) notesCol = c;
+            }
+
+            // If header detection didn't match price or notes, fallback to standard column layout
+            if (costCol == -1 && notesCol == -1)
+            {
+                if (firstRow.CellCount() >= 4)
+                {
+                    costCol = 3;
+                    notesCol = 4;
+                }
+                else if (firstRow.CellCount() == 3)
+                {
+                    notesCol = 3;
+                }
+            }
+
             var rows = range.RowsUsed().Skip(1); // Skip header row
             var parsedLines = new List<ParsedLineDto>();
             
@@ -153,19 +200,22 @@ public class ItemsController : ControllerBase
 
             foreach (var row in rows)
             {
-                var codeCell = row.Cell(1).GetString().Trim();
+                var codeCell = row.Cell(codeCol).GetString().Trim();
                 if (string.IsNullOrEmpty(codeCell)) continue;
 
-                var qtyStr = row.Cell(2).GetString().Trim();
-                var priceStr = row.Cell(3).GetString().Trim();
-                var notesCell = row.Cell(4).GetString().Trim();
+                var qtyStr = row.Cell(qtyCol).GetString().Trim();
+                var priceStr = costCol > 0 ? row.Cell(costCol).GetString().Trim() : "0";
+                var notesCell = notesCol > 0 ? row.Cell(notesCol).GetString().Trim() : "";
 
                 decimal qty = 1;
                 decimal.TryParse(qtyStr, out qty);
                 if (qty <= 0) qty = 1;
 
                 decimal price = 0;
-                decimal.TryParse(priceStr, out price);
+                if (!string.IsNullOrEmpty(priceStr))
+                {
+                    decimal.TryParse(priceStr, out price);
+                }
 
                 if (itemLookup.TryGetValue(codeCell.ToLower(), out var matchedItem))
                 {
@@ -247,7 +297,7 @@ public class ItemsController : ControllerBase
         }
     }
 
-    [HttpGet("{id}/available-serials")]
+    [HttpGet("{id:int}/available-serials")]
     [Authorize(Policy = "Items.View")]
     public async Task<IActionResult> GetAvailableSerials(int id, [FromQuery] int warehouseId)
     {
@@ -624,7 +674,7 @@ public class ItemsController : ControllerBase
 
     [HttpGet("download-lines-template")]
     [Authorize(Policy = "Items.View")]
-    public async Task<IActionResult> DownloadLinesTemplate()
+    public async Task<IActionResult> DownloadLinesTemplate([FromQuery] bool includeCost = true)
     {
         using var workbook = new ClosedXML.Excel.XLWorkbook();
         var worksheet = workbook.Worksheets.Add("بنود الحركة");
@@ -632,11 +682,20 @@ public class ItemsController : ControllerBase
         // Write headers
         worksheet.Cell(1, 1).Value = "رمز الصنف";
         worksheet.Cell(1, 2).Value = "الكمية";
-        worksheet.Cell(1, 3).Value = "السعر/التكلفة";
-        worksheet.Cell(1, 4).Value = "الملاحظات";
+        int lastCol = 3;
+        if (includeCost)
+        {
+            worksheet.Cell(1, 3).Value = "السعر/التكلفة";
+            worksheet.Cell(1, 4).Value = "الملاحظات";
+            lastCol = 4;
+        }
+        else
+        {
+            worksheet.Cell(1, 3).Value = "الملاحظات";
+        }
 
         // Style headers
-        var headerRange = worksheet.Range("A1:D1");
+        var headerRange = worksheet.Range(1, 1, 1, lastCol);
         headerRange.Style.Font.Bold = true;
         headerRange.Style.Fill.BackgroundColor = ClosedXML.Excel.XLColor.FromHtml("#4F81BD");
         headerRange.Style.Font.FontColor = ClosedXML.Excel.XLColor.White;
@@ -644,8 +703,15 @@ public class ItemsController : ControllerBase
         // Sample row
         worksheet.Cell(2, 1).Value = "ITM-001";
         worksheet.Cell(2, 2).Value = 10;
-        worksheet.Cell(2, 3).Value = 15.5;
-        worksheet.Cell(2, 4).Value = "ملاحظة تجريبية";
+        if (includeCost)
+        {
+            worksheet.Cell(2, 3).Value = 15.5;
+            worksheet.Cell(2, 4).Value = "ملاحظة تجريبية";
+        }
+        else
+        {
+            worksheet.Cell(2, 3).Value = "ملاحظة تجريبية";
+        }
 
         // Create Lookups sheet for Dropdown values
         var lookupSheet = workbook.Worksheets.Add("Lookups");
@@ -679,14 +745,14 @@ public class ItemsController : ControllerBase
         return File(content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "TransactionLinesTemplate.xlsx");
     }
 
-    [HttpGet("{id}/components")]
+    [HttpGet("{id:int}/components")]
     [Authorize(Policy = "Items.View")]
     public async Task<IActionResult> GetComponents(int id)
     {
         return Ok(await _mediator.Send(new GetItemComponentsQuery { ParentItemId = id }));
     }
 
-    [HttpPost("{id}/components")]
+    [HttpPost("{id:int}/components")]
     [Authorize(Policy = "Items.Edit")]
     public async Task<IActionResult> SaveComponents(int id, [FromBody] List<ItemComponentInputDto> components)
     {

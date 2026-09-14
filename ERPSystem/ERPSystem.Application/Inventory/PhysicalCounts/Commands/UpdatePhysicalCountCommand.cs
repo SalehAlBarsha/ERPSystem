@@ -43,14 +43,19 @@ public class UpdatePhysicalCountCommandHandler : IRequestHandler<UpdatePhysicalC
         count.UpdatedAt = DateTime.Now;
 
         // Update line quantities
-        var inputDict = request.Lines.ToDictionary(l => (l.ItemId, l.ItemBatchId));
-
         foreach (var line in count.Lines)
         {
-            if (inputDict.TryGetValue((line.ItemId, line.ItemBatchId), out var input))
+            var input = request.Lines.FirstOrDefault(l => l.ItemId == line.ItemId && l.ItemBatchId == line.ItemBatchId)
+                     ?? (line.ItemBatchId == null ? request.Lines.FirstOrDefault(l => l.ItemId == line.ItemId) : null);
+
+            if (input != null)
             {
                 line.CountedQuantity = input.CountedQuantity;
                 line.Notes = input.Notes;
+                if (input.ItemBatchId.HasValue)
+                {
+                    line.ItemBatchId = input.ItemBatchId;
+                }
             }
         }
 

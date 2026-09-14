@@ -5,7 +5,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ERPSystem.Application.Inventory.Warehouses.Queries;
 
-public class GetWarehousesQuery : IRequest<List<WarehouseDto>> { }
+public class GetWarehousesQuery : IRequest<List<WarehouseDto>>
+{
+    public string? UserId { get; set; }
+}
 
 public class GetWarehousesQueryHandler : IRequestHandler<GetWarehousesQuery, List<WarehouseDto>>
 {
@@ -14,8 +17,22 @@ public class GetWarehousesQueryHandler : IRequestHandler<GetWarehousesQuery, Lis
 
     public async Task<List<WarehouseDto>> Handle(GetWarehousesQuery request, CancellationToken cancellationToken)
     {
-        return await _context.Warehouses
-            .AsNoTracking()
+        var query = _context.Warehouses.AsNoTracking();
+
+        if (!string.IsNullOrEmpty(request.UserId))
+        {
+            var userWarehouseIds = await _context.UserWarehouses
+                .Where(uw => uw.UserId == request.UserId)
+                .Select(uw => uw.WarehouseId)
+                .ToListAsync(cancellationToken);
+
+            if (userWarehouseIds.Any())
+            {
+                query = query.Where(w => userWarehouseIds.Contains(w.Id));
+            }
+        }
+
+        return await query
             .OrderBy(w => w.Code)
             .Select(w => new WarehouseDto
             {

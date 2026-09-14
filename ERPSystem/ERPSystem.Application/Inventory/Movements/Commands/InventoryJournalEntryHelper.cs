@@ -129,9 +129,18 @@ public static class InventoryJournalEntryHelper
                 journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), 0, totalCost, movement.Description ?? "", lineOrder++, movement.CostCenterId));
                 break;
             case MovementType.SalesReturn:
-                // Dr: Inventory, Cr: COGS
+                // Dr: Inventory, Cr: COGS (reversing cost of goods sold for returned items)
+                int cogsAccountId;
+                try
+                {
+                    cogsAccountId = GetAccountId("COGSAccountId");
+                }
+                catch
+                {
+                    cogsAccountId = GetAccountId("SalesReturnAccountId");
+                }
                 journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), totalCost, 0, movement.Description ?? "", lineOrder++, movement.CostCenterId));
-                journalEntry.Lines.Add(CreateJELine(GetAccountId("SalesReturnAccountId"), 0, totalCost, movement.Description ?? "", lineOrder++, movement.CostCenterId));
+                journalEntry.Lines.Add(CreateJELine(cogsAccountId, 0, totalCost, movement.Description ?? "", lineOrder++, movement.CostCenterId));
                 break;
         }
 

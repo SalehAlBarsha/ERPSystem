@@ -91,6 +91,9 @@ public class InventoryMovementLineDto
     public string? BatchNumber { get; set; }
     public DateTime? ExpiryDate { get; set; }
     public List<string> SerialNumbers { get; set; } = new();
+
+    // Unit of Measure
+    public int? UnitOfMeasureId { get; set; }
 }
 
 public class InventoryMovementLineInput
@@ -100,6 +103,9 @@ public class InventoryMovementLineInput
     public decimal UnitCost { get; set; }
     public string? BinLocation { get; set; }
     public string? Notes { get; set; }
+
+    // Unit of Measure selection
+    public int? UnitOfMeasureId { get; set; }
 
     // Batch details for creation
     public string? BatchNumber { get; set; }

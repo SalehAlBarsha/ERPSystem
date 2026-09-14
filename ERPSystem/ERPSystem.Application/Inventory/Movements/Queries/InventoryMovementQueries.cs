@@ -80,8 +80,8 @@ public class GetInventoryMovementsQueryHandler : IRequestHandler<GetInventoryMov
                 RejectedAt = m.RejectedAt,
                 RejectedBy = m.RejectedBy,
                 RejectionReason = m.RejectionReason,
-                TotalQuantity = m.Lines.Sum(l => l.Quantity),
-                TotalCost = m.Lines.Sum(l => l.TotalCost),
+                TotalQuantity = m.Lines.Sum(l => (decimal?)l.Quantity) ?? 0m,
+                TotalCost = m.Lines.Sum(l => (decimal?)l.TotalCost) ?? 0m,
                 CreatedAt = m.CreatedAt
             })
             .ToListAsync(cancellationToken);
@@ -155,6 +155,7 @@ public class GetInventoryMovementByIdQueryHandler : IRequestHandler<GetInventory
                 ItemCode = l.Item.ItemCode,
                 ItemName = l.Item.NameAr,
                 UOMName = l.Item.PrimaryUOM.NameAr,
+                UnitOfMeasureId = l.Item.PrimaryUOMId,
                 Quantity = l.Quantity,
                 UnitCost = l.UnitCost,
                 TotalCost = l.TotalCost,
@@ -262,8 +263,8 @@ public class GetPendingTransfersQueryHandler : IRequestHandler<GetPendingTransfe
                 WarehouseName = m.Warehouse.NameAr,
                 DestinationWarehouseId = m.DestinationWarehouseId,
                 DestinationWarehouseName = m.DestinationWarehouse != null ? m.DestinationWarehouse.NameAr : null,
-                TotalQuantity = m.Lines.Sum(l => l.Quantity),
-                TotalCost = m.Lines.Sum(l => l.TotalCost),
+                TotalQuantity = m.Lines.Sum(l => (decimal?)l.Quantity) ?? 0m,
+                TotalCost = m.Lines.Sum(l => (decimal?)l.TotalCost) ?? 0m,
                 CreatedAt = m.CreatedAt
             })
             .ToListAsync(cancellationToken);
@@ -370,8 +371,8 @@ public class GetInventoryMovementsPagedQueryHandler : IRequestHandler<GetInvento
                 RejectedAt = m.RejectedAt,
                 RejectedBy = m.RejectedBy,
                 RejectionReason = m.RejectionReason,
-                TotalQuantity = m.Lines.Sum(l => l.Quantity),
-                TotalCost = m.Lines.Sum(l => l.TotalCost),
+                TotalQuantity = m.Lines.Sum(l => (decimal?)l.Quantity) ?? 0m,
+                TotalCost = m.Lines.Sum(l => (decimal?)l.TotalCost) ?? 0m,
                 CreatedAt = m.CreatedAt
             })
             .ToListAsync(cancellationToken);

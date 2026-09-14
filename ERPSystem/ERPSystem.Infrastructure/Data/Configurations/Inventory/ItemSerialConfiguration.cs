@@ -17,7 +17,7 @@ public class ItemSerialConfiguration : IEntityTypeConfiguration<ItemSerial>
         builder.Property(e => e.Cost).HasPrecision(18, 4);
 
         builder.HasOne(e => e.Item)
-               .WithMany()
+               .WithMany(i => i.Serials)
                .HasForeignKey(e => e.ItemId)
                .OnDelete(DeleteBehavior.Restrict);
 

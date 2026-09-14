@@ -1,4 +1,5 @@
 using ERPSystem.Application.Common.Interfaces;
+using ERPSystem.Domain.Inventory.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -46,21 +47,36 @@ public class GetInventoryValuationReportQueryHandler : IRequestHandler<GetInvent
         if (request.CategoryId.HasValue)
             query = query.Where(b => b.Item.CategoryId == request.CategoryId);
 
-        return await query.Select(b => new InventoryValuationReportItemDto
+        var rawData = await query.Select(b => new
         {
-            ItemId = b.ItemId,
-            ItemCode = b.Item.ItemCode,
-            ItemName = b.Item.NameAr,
-            CategoryName = b.Item.Category != null ? b.Item.Category.NameAr : "-",
-            WarehouseName = b.Warehouse.NameAr,
-            UOMName = b.Item.PrimaryUOM != null ? b.Item.PrimaryUOM.NameAr : "-",
-            Quantity = b.Quantity,
-            AverageCost = b.AverageCost > 0 ? b.AverageCost : b.Item.CurrentCost,
-            TotalValuation = b.TotalValue > 0 ? b.TotalValue : (b.Quantity * (b.AverageCost > 0 ? b.AverageCost : b.Item.CurrentCost)),
-            CostingMethod = b.Item.CostingMethod.ToString()
+            b.ItemId,
+            ItemCode = b.Item != null ? b.Item.ItemCode : "",
+            ItemName = b.Item != null ? b.Item.NameAr : "",
+            CategoryName = b.Item != null && b.Item.Category != null ? b.Item.Category.NameAr : "-",
+            WarehouseName = b.Warehouse != null ? b.Warehouse.NameAr : "-",
+            UOMName = b.Item != null && b.Item.PrimaryUOM != null ? b.Item.PrimaryUOM.NameAr : "-",
+            b.Quantity,
+            b.AverageCost,
+            ItemCurrentCost = b.Item != null ? b.Item.CurrentCost : 0,
+            b.TotalValue,
+            CostingMethod = b.Item != null ? b.Item.CostingMethod : CostingMethod.WeightedAverage
         })
         .OrderBy(v => v.ItemCode)
         .ToListAsync(cancellationToken);
+
+        return rawData.Select(b => new InventoryValuationReportItemDto
+        {
+            ItemId = b.ItemId,
+            ItemCode = b.ItemCode,
+            ItemName = b.ItemName,
+            CategoryName = b.CategoryName,
+            WarehouseName = b.WarehouseName,
+            UOMName = b.UOMName,
+            Quantity = b.Quantity,
+            AverageCost = b.AverageCost > 0 ? b.AverageCost : b.ItemCurrentCost,
+            TotalValuation = b.TotalValue > 0 ? b.TotalValue : (b.Quantity * (b.AverageCost > 0 ? b.AverageCost : b.ItemCurrentCost)),
+            CostingMethod = b.CostingMethod.ToString()
+        }).ToList();
     }
 }
 
