@@ -52,10 +52,28 @@ public class InventoryMovementsController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> Get([FromQuery] MovementType? movementType, [FromQuery] MovementStatus? status,
+    public async Task<IActionResult> Get([FromQuery] MovementType? movementType, [FromQuery] string? movementTypes, [FromQuery] MovementStatus? status,
         [FromQuery] int? warehouseId, [FromQuery] DateTime? fromDate, [FromQuery] DateTime? toDate, [FromQuery] string? search)
     {
-        if (movementType.HasValue)
+        List<MovementType>? typesList = null;
+        if (!string.IsNullOrWhiteSpace(movementTypes))
+        {
+            typesList = movementTypes.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(s => Enum.TryParse<MovementType>(s.Trim(), true, out var mt) ? (MovementType?)mt : null)
+                .Where(mt => mt.HasValue)
+                .Select(mt => mt!.Value)
+                .ToList();
+        }
+
+        if (typesList != null && typesList.Any())
+        {
+            foreach (var mt in typesList)
+            {
+                var policy = GetPolicyName(mt, "View");
+                if (!await AuthorizePolicyAsync(policy)) return Forbid();
+            }
+        }
+        else if (movementType.HasValue)
         {
             var policy = GetPolicyName(movementType.Value, "View");
             if (!await AuthorizePolicyAsync(policy)) return Forbid();
@@ -76,7 +94,7 @@ public class InventoryMovementsController : ControllerBase
 
         return Ok(await _mediator.Send(new GetInventoryMovementsQuery
         {
-            MovementType = movementType, Status = status, WarehouseId = warehouseId,
+            MovementType = movementType, MovementTypes = typesList, Status = status, WarehouseId = warehouseId,
             FromDate = fromDate, ToDate = toDate, Search = search
         }));
     }
@@ -84,6 +102,7 @@ public class InventoryMovementsController : ControllerBase
     [HttpGet("paged")]
     public async Task<IActionResult> GetPaged(
         [FromQuery] MovementType? movementType, 
+        [FromQuery] string? movementTypes,
         [FromQuery] MovementStatus? status,
         [FromQuery] int? warehouseId, 
         [FromQuery] DateTime? fromDate, 
@@ -94,7 +113,25 @@ public class InventoryMovementsController : ControllerBase
         [FromQuery] string? sortLabel = null,
         [FromQuery] string? sortDirection = null)
     {
-        if (movementType.HasValue)
+        List<MovementType>? typesList = null;
+        if (!string.IsNullOrWhiteSpace(movementTypes))
+        {
+            typesList = movementTypes.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(s => Enum.TryParse<MovementType>(s.Trim(), true, out var mt) ? (MovementType?)mt : null)
+                .Where(mt => mt.HasValue)
+                .Select(mt => mt!.Value)
+                .ToList();
+        }
+
+        if (typesList != null && typesList.Any())
+        {
+            foreach (var mt in typesList)
+            {
+                var policy = GetPolicyName(mt, "View");
+                if (!await AuthorizePolicyAsync(policy)) return Forbid();
+            }
+        }
+        else if (movementType.HasValue)
         {
             var policy = GetPolicyName(movementType.Value, "View");
             if (!await AuthorizePolicyAsync(policy)) return Forbid();
@@ -116,6 +153,7 @@ public class InventoryMovementsController : ControllerBase
         return Ok(await _mediator.Send(new GetInventoryMovementsPagedQuery
         {
             MovementType = movementType,
+            MovementTypes = typesList,
             Status = status,
             WarehouseId = warehouseId,
             FromDate = fromDate,
@@ -158,6 +196,25 @@ public class InventoryMovementsController : ControllerBase
 
         try { return Ok(new { Id = await _mediator.Send(command) }); }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
+
+    [HttpPost("combined-adjustment")]
+    public async Task<IActionResult> CreateCombinedAdjustment([FromBody] CreateCombinedAdjustmentCommand command)
+    {
+        if (!await AuthorizePolicyAsync("InventoryAdjustment.Create")) return Forbid();
+
+        if (command.PostImmediately && !await AuthorizePolicyAsync("InventoryAdjustment.Approve"))
+            return Forbid();
+
+        try
+        {
+            var result = await _mediator.Send(command);
+            return Ok(result);
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
     }
 
     [HttpPut("{id}")]

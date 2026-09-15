@@ -129,11 +129,18 @@ public class CreateInventoryMovementCommandHandler : IRequestHandler<CreateInven
                 var available = (balance?.Quantity ?? 0) - (balance?.ReservedQuantity ?? 0);
                 if (!allowNegative && available < effectiveQuantity)
                 {
-                    var action = request.MovementType == MovementType.StockTransfer ? "للتحويل" : "للصرف";
+                    var action = request.MovementType == MovementType.StockTransfer ? "للتحويل" : (request.MovementType == MovementType.ShortageAdjustment ? "لتسوية العجز" : "للصرف");
                     throw new Exception($"الرصيد المتاح غير كافٍ للصنف {item.NameAr} {action}. المتاح: {available}، المطلوب: {effectiveQuantity}");
                 }
 
-                unitCost = balance?.AverageCost ?? 0;
+                if (request.MovementType == MovementType.ShortageAdjustment)
+                {
+                    unitCost = unitCost > 0 ? unitCost : ((balance?.AverageCost > 0) ? balance.AverageCost : item.CurrentCost);
+                }
+                else
+                {
+                    unitCost = (balance?.AverageCost > 0) ? balance.AverageCost : item.CurrentCost;
+                }
 
                 // For StockTransfer: reserve quantity in source warehouse
                 if (request.MovementType == MovementType.StockTransfer)
@@ -154,6 +161,17 @@ public class CreateInventoryMovementCommandHandler : IRequestHandler<CreateInven
                     {
                         balance.ReservedQuantity += effectiveQuantity;
                     }
+                }
+            }
+            else
+            {
+                var isIncomingMovement = request.MovementType is MovementType.GoodsReceipt or MovementType.StockAddition
+                    or MovementType.SalesReturn or MovementType.OverageAdjustment or MovementType.OpeningBalance;
+                if (isIncomingMovement && unitCost <= 0)
+                {
+                    var balance = await _context.ItemWarehouseBalances
+                        .FirstOrDefaultAsync(b => b.ItemId == line.ItemId && b.WarehouseId == request.WarehouseId, cancellationToken);
+                    unitCost = (balance?.AverageCost > 0) ? balance.AverageCost : item.CurrentCost;
                 }
             }
 

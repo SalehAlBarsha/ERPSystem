@@ -12,6 +12,7 @@ public class CreatePhysicalCountCommand : IRequest<int>
     public string? Description { get; set; }
     public string? Notes { get; set; }
     public int? CategoryId { get; set; } // Optional filter to count specific category
+    public string? Scope { get; set; } // "All" or "MovedOnly"
 }
 
 public class CreatePhysicalCountCommandHandler : IRequestHandler<CreatePhysicalCountCommand, int>
@@ -29,6 +30,13 @@ public class CreatePhysicalCountCommandHandler : IRequestHandler<CreatePhysicalC
         if (warehouse == null)
             throw new Exception("المستودع المكتوب غير موجود.");
 
+        // Determine scope: from request, or from SystemSettings, defaulting to "All"
+        var scopeSetting = await _context.SystemSettings
+            .Where(s => s.Key == "InventoryReconciliationScope")
+            .Select(s => s.Value)
+            .FirstOrDefaultAsync(cancellationToken);
+        var scope = !string.IsNullOrEmpty(request.Scope) ? request.Scope : (scopeSetting ?? "All");
+
         // Generate count number (e.g. PC-202607-0001)
         var countSeq = await _context.PhysicalCounts.CountAsync(cancellationToken) + 1;
         var countNumber = $"PC-{DateTime.Now:yyyyMM}-{countSeq:D4}";
@@ -45,26 +53,52 @@ public class CreatePhysicalCountCommandHandler : IRequestHandler<CreatePhysicalC
             CreatedAt = DateTime.Now
         };
 
-        // Pre-populate lines from current system balances
-        var balancesQuery = _context.ItemWarehouseBalances
+        var itemsQuery = _context.Items
             .AsNoTracking()
-            .Include(b => b.Item)
-            .Where(b => b.WarehouseId == request.WarehouseId && b.Item.IsActive && b.Item.TrackInventory)
-            .AsQueryable();
+            .Where(i => i.IsActive && i.TrackInventory);
 
         if (request.CategoryId.HasValue)
         {
-            balancesQuery = balancesQuery.Where(b => b.Item.CategoryId == request.CategoryId.Value);
+            itemsQuery = itemsQuery.Where(i => i.CategoryId == request.CategoryId.Value);
         }
 
-        var balances = await balancesQuery.ToListAsync(cancellationToken);
-
-        foreach (var bal in balances)
+        if (scope == "MovedOnly")
         {
-            if (bal.Item.IsBatchTracked)
+            // Only items with existing balance or previous movements in this warehouse
+            var movedItemIds = await _context.InventoryMovementLines
+                .Where(l => l.InventoryMovement.WarehouseId == request.WarehouseId || l.InventoryMovement.DestinationWarehouseId == request.WarehouseId)
+                .Select(l => l.ItemId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+
+            var balanceItemIds = await _context.ItemWarehouseBalances
+                .Where(b => b.WarehouseId == request.WarehouseId && b.Quantity != 0)
+                .Select(b => b.ItemId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+
+            var targetItemIds = movedItemIds.Union(balanceItemIds).ToHashSet();
+            itemsQuery = itemsQuery.Where(i => targetItemIds.Contains(i.Id));
+        }
+
+        var targetItems = await itemsQuery.ToListAsync(cancellationToken);
+        var targetIds = targetItems.Select(i => i.Id).ToList();
+
+        var balances = await _context.ItemWarehouseBalances
+            .AsNoTracking()
+            .Where(b => b.WarehouseId == request.WarehouseId && targetIds.Contains(b.ItemId))
+            .ToDictionaryAsync(b => b.ItemId, cancellationToken);
+
+        foreach (var item in targetItems)
+        {
+            balances.TryGetValue(item.Id, out var bal);
+            var systemQty = bal?.Quantity ?? 0m;
+            var unitCost = (bal?.AverageCost > 0 ? bal.AverageCost : item.CurrentCost);
+
+            if (item.IsBatchTracked)
             {
                 var itemBatchIds = await _context.ItemBatches
-                    .Where(b => b.ItemId == bal.ItemId)
+                    .Where(b => b.ItemId == item.Id)
                     .Select(b => b.Id)
                     .ToListAsync(cancellationToken);
 
@@ -78,11 +112,11 @@ public class CreatePhysicalCountCommandHandler : IRequestHandler<CreatePhysicalC
                     {
                         count.Lines.Add(new PhysicalCountLine
                         {
-                            ItemId = bal.ItemId,
+                            ItemId = item.Id,
                             ItemBatchId = bb.ItemBatchId,
                             SystemQuantity = bb.Quantity,
                             CountedQuantity = bb.Quantity,
-                            UnitCost = bal.AverageCost > 0 ? bal.AverageCost : bal.Item.CurrentCost,
+                            UnitCost = unitCost,
                             Notes = null
                         });
                     }
@@ -92,10 +126,10 @@ public class CreatePhysicalCountCommandHandler : IRequestHandler<CreatePhysicalC
 
             count.Lines.Add(new PhysicalCountLine
             {
-                ItemId = bal.ItemId,
-                SystemQuantity = bal.Quantity,
-                CountedQuantity = bal.Quantity, // Default to system quantity
-                UnitCost = bal.AverageCost > 0 ? bal.AverageCost : bal.Item.CurrentCost,
+                ItemId = item.Id,
+                SystemQuantity = systemQty,
+                CountedQuantity = systemQty, // Default to system quantity
+                UnitCost = unitCost,
                 Notes = null
             });
         }

@@ -114,5 +114,8 @@ public class InventoryMovementLineInput
 
     // Serial numbers for creation
     public List<string> SerialNumbers { get; set; } = new();
+
+    // For mixed adjustments (true = عجز / shortage, false = زيادة / overage)
+    public bool IsShortage { get; set; } = true;
 }
 

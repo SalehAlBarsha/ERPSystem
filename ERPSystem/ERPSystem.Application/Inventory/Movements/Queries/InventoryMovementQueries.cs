@@ -10,6 +10,7 @@ namespace ERPSystem.Application.Inventory.Movements.Queries;
 public class GetInventoryMovementsQuery : IRequest<List<InventoryMovementDto>>
 {
     public MovementType? MovementType { get; set; }
+    public List<MovementType>? MovementTypes { get; set; }
     public MovementStatus? Status { get; set; }
     public int? WarehouseId { get; set; }
     public DateTime? FromDate { get; set; }
@@ -35,7 +36,9 @@ public class GetInventoryMovementsQueryHandler : IRequestHandler<GetInventoryMov
             .Include(m => m.Lines)
             .AsQueryable();
 
-        if (request.MovementType.HasValue)
+        if (request.MovementTypes != null && request.MovementTypes.Any())
+            query = query.Where(m => request.MovementTypes.Contains(m.MovementType));
+        else if (request.MovementType.HasValue)
             query = query.Where(m => m.MovementType == request.MovementType);
         if (request.Status.HasValue)
             query = query.Where(m => m.Status == request.Status);
@@ -274,6 +277,7 @@ public class GetPendingTransfersQueryHandler : IRequestHandler<GetPendingTransfe
 public class GetInventoryMovementsPagedQuery : IRequest<PagedResult<InventoryMovementDto>>
 {
     public MovementType? MovementType { get; set; }
+    public List<MovementType>? MovementTypes { get; set; }
     public MovementStatus? Status { get; set; }
     public int? WarehouseId { get; set; }
     public DateTime? FromDate { get; set; }
@@ -303,7 +307,9 @@ public class GetInventoryMovementsPagedQueryHandler : IRequestHandler<GetInvento
             .Include(m => m.Lines)
             .AsQueryable();
 
-        if (request.MovementType.HasValue)
+        if (request.MovementTypes != null && request.MovementTypes.Any())
+            query = query.Where(m => request.MovementTypes.Contains(m.MovementType));
+        else if (request.MovementType.HasValue)
             query = query.Where(m => m.MovementType == request.MovementType);
         if (request.Status.HasValue)
             query = query.Where(m => m.Status == request.Status);

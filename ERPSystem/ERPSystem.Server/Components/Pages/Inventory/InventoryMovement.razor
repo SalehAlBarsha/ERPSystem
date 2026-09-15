@@ -47,11 +47,12 @@ else
             <MudTh>المستودع</MudTh>
             @if (movementType == MovementType.StockTransfer) { <MudTh>المستودع الوجهة</MudTh> }
             @if (movementType == MovementType.GoodsIssue) { <MudTh>مركز التكلفة</MudTh> }
+            @if (isAdjustment) { <MudTh>نوع التسوية</MudTh> }
             <MudTh Style="text-align:left">الكمية</MudTh>
-            <MudTh Style="text-align:left">التكلفة</MudTh>
+            <MudTh Style="text-align:left">التكلفة (@currencySymbol)</MudTh>
             <MudTh>الحالة</MudTh>
             <MudTh>القيد</MudTh>
-            <MudTh>الإجراءات</MudTh>
+            <MudTh Style="text-align:center">الإجراءات</MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd>@context.MovementNumber</MudTd>
@@ -59,9 +60,30 @@ else
             <MudTd>@context.WarehouseName</MudTd>
             @if (movementType == MovementType.StockTransfer) { <MudTd>@context.DestinationWarehouseName</MudTd> }
             @if (movementType == MovementType.GoodsIssue) { <MudTd>@context.CostCenterName</MudTd> }
+            @if (isAdjustment)
+            {
+                <MudTd>
+                    @if (context.MovementType == MovementType.ShortageAdjustment)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Filled" Style="border-radius: 4px; font-weight: bold;">
+                            عجز جردي @(context.IssueReason.HasValue ? $"({GetIssueReasonName(context.IssueReason.Value)})" : "")
+                        </MudChip>
+                    }
+                    else if (context.MovementType == MovementType.OverageAdjustment)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Filled" Style="border-radius: 4px; font-weight: bold;">
+                            فائض جردي @(context.AdditionReason.HasValue ? $"({GetAdditionReasonName(context.AdditionReason.Value)})" : "")
+                        </MudChip>
+                    }
+                    else
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Outlined" Style="border-radius: 4px;">@context.MovementType</MudChip>
+                    }
+                </MudTd>
+            }
             <MudTd Style="text-align:left">@context.TotalQuantity.ToString("N2")</MudTd>
             <MudTd Style="text-align:left">@context.TotalCost.ToString("N2")</MudTd>
-            <MudTd><MudChip T="string" Size="Size.Small" Color="@GetStatusColor(context.Status)">@context.StatusName</MudChip></MudTd>
+            <MudTd><MudChip T="string" Size="Size.Small" Color="@GetStatusColor(context.Status)" Style="border-radius: 4px;">@context.StatusName</MudChip></MudTd>
             <MudTd>
                 @if (context.JournalEntryId.HasValue)
                 {
@@ -72,27 +94,41 @@ else
                     <MudText Typo="Typo.body2" Color="Color.Secondary">-</MudText>
                 }
             </MudTd>
-            <MudTd>
-                <div class="d-flex align-center gap-2 flex-wrap">
+            <MudTd Style="text-align:center">
+                <div class="d-flex justify-center align-center gap-1">
                     @if (context.Status == MovementStatus.Draft)
                     {
-                        <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEditDialog(context))">تعديل</MudButton>
-                        <MudButton Variant="Variant.Filled" Size="Size.Small" Color="Color.Success" OnClick="@(() => Approve(context))">اعتماد</MudButton>
-                        <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Error" OnClick="@(() => Cancel(context))">إلغاء</MudButton>
+                        <MudTooltip Text="تعديل">
+                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small" Style="border-radius: 4px; width: 32px; height: 32px;" OnClick="@(() => OpenEditDialog(context))" />
+                        </MudTooltip>
+                        <MudTooltip Text="اعتماد">
+                            <MudIconButton Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Variant="Variant.Filled" Size="Size.Small" Style="border-radius: 4px; width: 32px; height: 32px;" OnClick="@(() => Approve(context))" />
+                        </MudTooltip>
+                        <MudTooltip Text="إلغاء">
+                            <MudIconButton Icon="@Icons.Material.Filled.Cancel" Color="Color.Error" Variant="Variant.Outlined" Size="Size.Small" Style="border-radius: 4px; width: 32px; height: 32px;" OnClick="@(() => Cancel(context))" />
+                        </MudTooltip>
                     }
                     @if ((context.Status == MovementStatus.Approved || context.Status == MovementStatus.Posted) && !context.JournalEntryId.HasValue)
                     {
-                        <MudButton Variant="Variant.Filled" Size="Size.Small" Color="Color.Info" OnClick="@(() => PostJE(context))">ترحيل القيد</MudButton>
+                        <MudTooltip Text="ترحيل القيد">
+                            <MudIconButton Icon="@Icons.Material.Filled.Send" Color="Color.Info" Variant="Variant.Filled" Size="Size.Small" Style="border-radius: 4px; width: 32px; height: 32px;" OnClick="@(() => PostJE(context))" />
+                        </MudTooltip>
                     }
-                    <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Default" StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => PrintMovement(context))">طباعة السند</MudButton>
+                    <MudTooltip Text="طباعة السند">
+                        <MudIconButton Icon="@Icons.Material.Filled.Print" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small" Style="border-radius: 4px; width: 32px; height: 32px;" OnClick="@(() => PrintMovement(context))" />
+                    </MudTooltip>
                     @if (context.JournalEntryId.HasValue)
                     {
-                        <MudButton Variant="Variant.Filled" Size="Size.Small" Color="Color.Info" StartIcon="@Icons.Material.Filled.Receipt" OnClick="@(() => Nav.NavigateTo($"/accounting/journal-entries/{context.JournalEntryId}/print?returnUrl={Uri.EscapeDataString(Nav.Uri)}"))">طباعة القيد</MudButton>
+                        <MudTooltip Text="طباعة القيد">
+                            <MudIconButton Icon="@Icons.Material.Filled.Receipt" Color="Color.Info" Variant="Variant.Filled" Size="Size.Small" Style="border-radius: 4px; width: 32px; height: 32px;" OnClick="@(() => Nav.NavigateTo($"/accounting/journal-entries/{context.JournalEntryId}/print?returnUrl={Uri.EscapeDataString(Nav.Uri)}"))" />
+                        </MudTooltip>
                     }
                     <AuthorizeView Policy="JournalEntries.Unpost" Context="authContext">
                         @if (context.Status == MovementStatus.Posted || context.Status == MovementStatus.Approved)
                         {
-                            <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Warning" StartIcon="@Icons.Material.Filled.Undo" OnClick="@(() => RecallMovement(context))">استرجاع</MudButton>
+                            <MudTooltip Text="استرجاع الحركة لمسودة">
+                                <MudIconButton Icon="@Icons.Material.Filled.Undo" Color="Color.Warning" Variant="Variant.Outlined" Size="Size.Small" Style="border-radius: 4px; width: 32px; height: 32px;" OnClick="@(() => RecallMovement(context))" />
+                            </MudTooltip>
                         }
                     </AuthorizeView>
                 </div>
@@ -101,9 +137,16 @@ else
     </MudTable>
 }
 
-@* Create Dialog *@
+@* Create / Edit Dialog *@
 <MudDialog @bind-Visible="createDialogVisible" Options="createDialogOptions">
-    <TitleContent><MudText Typo="Typo.h6">إنشاء @pageTitle</MudText></TitleContent>
+    <TitleContent>
+        <div class="d-flex align-center">
+            <MudIcon Icon="@(isAdjustment ? Icons.Material.Filled.Tune : Icons.Material.Filled.Inventory)" Class="mr-2 text-primary" Size="Size.Large" />
+            <MudText Typo="Typo.h6" Class="font-weight-bold" Style="margin-right: 8px;">
+                @(editingId.HasValue ? "تعديل" : "إنشاء") @(isAdjustment ? "تسوية جردية" : pageTitle)
+            </MudText>
+        </div>
+    </TitleContent>
     <DialogContent>
         <MudOverlay Visible="saving" DarkBackground="true" Absolute="true" ZIndex="9999">
             <div class="d-flex flex-column align-center justify-center text-center">
@@ -112,6 +155,79 @@ else
             </div>
         </MudOverlay>
         <MudGrid>
+            @if (isAdjustment)
+            {
+                <MudItem xs="12" md="6">
+                    <MudText Typo="Typo.caption" Class="font-weight-bold mb-1 d-block">نوع التسوية الجردية:</MudText>
+                    <MudRadioGroup T="string" Value="createModel.AdjustmentMode" ValueChanged="@((string val) => {
+                        createModel.AdjustmentMode = val;
+                        if (val == "Shortage") {
+                            createModel.AdjustmentMovementType = MovementType.ShortageAdjustment;
+                            foreach (var l in createModel.Lines) l.IsShortage = true;
+                        } else if (val == "Overage") {
+                            createModel.AdjustmentMovementType = MovementType.OverageAdjustment;
+                            foreach (var l in createModel.Lines) l.IsShortage = false;
+                        }
+                    })">
+                        <MudRadio Value="@("Shortage")" Color="Color.Error" Dense="true">
+                            <MudChip T="string" Color="Color.Error" Size="Size.Small" Variant="@(createModel.AdjustmentMode == "Shortage" ? Variant.Filled : Variant.Outlined)">🔻 تسوية عجز (خصم)</MudChip>
+                        </MudRadio>
+                        <MudRadio Value="@("Overage")" Color="Color.Success" Dense="true">
+                            <MudChip T="string" Color="Color.Success" Size="Size.Small" Variant="@(createModel.AdjustmentMode == "Overage" ? Variant.Filled : Variant.Outlined)">🔺 تسوية فائض (إضافة)</MudChip>
+                        </MudRadio>
+                        <MudRadio Value="@("Mixed")" Color="Color.Primary" Dense="true">
+                            <MudChip T="string" Color="Color.Primary" Size="Size.Small" Variant="@(createModel.AdjustmentMode == "Mixed" ? Variant.Filled : Variant.Outlined)">🔄 تسوية مختلطة (عجز وفائض معاً)</MudChip>
+                        </MudRadio>
+                    </MudRadioGroup>
+                </MudItem>
+                <MudItem xs="12" md="3">
+                    @if (createModel.AdjustmentMode == "Shortage")
+                    {
+                        <MudSelect T="IssueReason?" @bind-Value="createModel.IssueReason" Label="سبب التسوية (عجز)" Variant="Variant.Outlined">
+                            <MudSelectItem T="IssueReason?" Value="@((IssueReason?)IssueReason.ShortageAdjustment)">عجز جردي</MudSelectItem>
+                            <MudSelectItem T="IssueReason?" Value="@((IssueReason?)IssueReason.Damage)">تلف</MudSelectItem>
+                            <MudSelectItem T="IssueReason?" Value="@((IssueReason?)IssueReason.Expiry)">انتهاء صلاحية</MudSelectItem>
+                            <MudSelectItem T="IssueReason?" Value="@((IssueReason?)IssueReason.Scrap)">خردة / هالك</MudSelectItem>
+                            <MudSelectItem T="IssueReason?" Value="@((IssueReason?)IssueReason.Theft)">سرقة / فقدان</MudSelectItem>
+                            <MudSelectItem T="IssueReason?" Value="@((IssueReason?)IssueReason.Other)">أخرى</MudSelectItem>
+                        </MudSelect>
+                    }
+                    else if (createModel.AdjustmentMode == "Overage")
+                    {
+                        <MudSelect T="AdditionReason?" @bind-Value="createModel.AdditionReason" Label="سبب التسوية (فائض)" Variant="Variant.Outlined">
+                            <MudSelectItem T="AdditionReason?" Value="@((AdditionReason?)AdditionReason.OverageAdjustment)">فائض جردي</MudSelectItem>
+                            <MudSelectItem T="AdditionReason?" Value="@((AdditionReason?)AdditionReason.Surplus)">زيادة بضاعة</MudSelectItem>
+                            <MudSelectItem T="AdditionReason?" Value="@((AdditionReason?)AdditionReason.ReturnWithoutInvoice)">مرتجع بدون فاتورة</MudSelectItem>
+                            <MudSelectItem T="AdditionReason?" Value="@((AdditionReason?)AdditionReason.Gift)">هدايا / عينات</MudSelectItem>
+                            <MudSelectItem T="AdditionReason?" Value="@((AdditionReason?)AdditionReason.Other)">أخرى</MudSelectItem>
+                        </MudSelect>
+                    }
+                    else
+                    {
+                        <div class="d-flex gap-2">
+                            <MudSelect T="IssueReason?" @bind-Value="createModel.IssueReason" Label="سبب العجز" Variant="Variant.Outlined" Dense="true">
+                                <MudSelectItem T="IssueReason?" Value="@((IssueReason?)IssueReason.ShortageAdjustment)">عجز جردي</MudSelectItem>
+                                <MudSelectItem T="IssueReason?" Value="@((IssueReason?)IssueReason.Damage)">تلف</MudSelectItem>
+                                <MudSelectItem T="IssueReason?" Value="@((IssueReason?)IssueReason.Other)">أخرى</MudSelectItem>
+                            </MudSelect>
+                            <MudSelect T="AdditionReason?" @bind-Value="createModel.AdditionReason" Label="سبب الفائض" Variant="Variant.Outlined" Dense="true">
+                                <MudSelectItem T="AdditionReason?" Value="@((AdditionReason?)AdditionReason.OverageAdjustment)">فائض جردي</MudSelectItem>
+                                <MudSelectItem T="AdditionReason?" Value="@((AdditionReason?)AdditionReason.Surplus)">زيادة بضاعة</MudSelectItem>
+                                <MudSelectItem T="AdditionReason?" Value="@((AdditionReason?)AdditionReason.Other)">أخرى</MudSelectItem>
+                            </MudSelect>
+                        </div>
+                    }
+                </MudItem>
+                <MudItem xs="12" md="3">
+                    <MudSelect T="int?" @bind-Value="createModel.CostCenterId" Label="مركز التكلفة (اختياري)" Variant="Variant.Outlined" Clearable="true">
+                        <MudSelectItem T="int?" Value="@((int?)null)">-- لا يوجد مركز تكلفة --</MudSelectItem>
+                        @foreach (var cc in costCenters.Where(c => c.IsActive))
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)cc.Id)">@cc.Code - @cc.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+            }
             <MudItem xs="12" md="4">
                 <MudDatePicker @bind-Date="createModel.MovementDate" Label="التاريخ" Variant="Variant.Outlined" />
             </MudItem>
@@ -185,15 +301,32 @@ else
                     <MudSpacer />
                     <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="AddLine" StartIcon="@Icons.Material.Filled.Add" Size="Size.Small">إضافة سطر</MudButton>
                 </div>
-                <MudTable Items="@createModel.Lines" Hover="true" Dense="true" Elevation="0">
+                <div style="overflow-x: auto; width: 100%;">
+                <MudTable Items="@createModel.Lines" Hover="true" Dense="true" Elevation="0" Style="min-width: 950px;">
                     <HeaderContent>
-                        <MudTh>الصنف</MudTh>
-                        <MudTh>الوحدة</MudTh>
-                        <MudTh>الكمية</MudTh>
-                        <MudTh>التتبع</MudTh>
-                        @if (isIncomingMovement) { <MudTh>تكلفة الوحدة (@currencySymbol)</MudTh> }
+                        <MudTh Style="min-width: 250px;">الصنف</MudTh>
+                        <MudTh Style="min-width: 90px;">الوحدة</MudTh>
+                        @if (isAdjustment)
+                        {
+                            <MudTh Style="text-align: center; min-width: 90px;">الرصيد الحالي</MudTh>
+                        }
+                        @if (isAdjustment && createModel.AdjustmentMode == "Mixed")
+                        {
+                            <MudTh Style="text-align: center; min-width: 140px;">نوع البند</MudTh>
+                        }
+                        <MudTh Style="min-width: 100px;">الكمية</MudTh>
+                        @if (isAdjustment)
+                        {
+                            <MudTh Style="text-align: center; min-width: 110px;">الرصيد بعد التسوية</MudTh>
+                        }
+                        <MudTh Style="min-width: 110px;">التتبع</MudTh>
+                        @if (isIncomingMovement || isAdjustment)
+                        {
+                            <MudTh Style="min-width: 110px;">تكلفة الوحدة (@currencySymbol)</MudTh>
+                            <MudTh Style="text-align: center; min-width: 110px;">إجمالي القيمة (@currencySymbol)</MudTh>
+                        }
                         <MudTh>ملاحظات</MudTh>
-                        <MudTh></MudTh>
+                        <MudTh Style="width: 40px;"></MudTh>
                     </HeaderContent>
                     <RowTemplate Context="lineContext">
                         <MudTd>
@@ -204,16 +337,24 @@ else
                                                  if (i != null) { 
                                                      _itemCache[i.Id] = i; 
                                                      if (!lineContext.UnitOfMeasureId.HasValue) lineContext.UnitOfMeasureId = i.PrimaryUOMId; 
+                                                     if (lineContext.UnitCost == 0)
+                                                     {
+                                                         var wb = i.WarehouseBalances?.FirstOrDefault(b => b.WarehouseId == createModel.WarehouseId);
+                                                         var cost = (wb != null && wb.AverageCost > 0) ? wb.AverageCost : i.CurrentCost;
+                                                         if (cost > 0) lineContext.UnitCost = cost;
+                                                     }
                                                  } 
+                                                 StateHasChanged();
                                              })"
                                              SearchFunc="@SearchItems"
                                              ToStringFunc="@(i => i == null ? string.Empty : $"{i.ItemCode} - {i.NameAr}")"
                                              @ref="this[lineContext]"
+                                             Placeholder="ابحث برمز أو اسم الصنف..."
                                              Required="true"
                                              RequiredError="الصنف مطلوب"
                                              ResetValueOnEmptyText="true"
-                                             CoerceText="true"
-                                             CoerceValue="true"
+                                             CoerceValue="false"
+                                             Clearable="true"
                                              OpenOnFocus="true"
                                              Dense="true"
                                              Variant="Variant.Text" />
@@ -241,18 +382,73 @@ else
                                 }
                             }
                         </MudTd>
+                        @if (isAdjustment)
+                        {
+                            <MudTd Style="text-align: center;">
+                                @{
+                                    var itm = GetCachedItem(lineContext.ItemId);
+                                    var wb = itm?.WarehouseBalances?.FirstOrDefault(b => b.WarehouseId == createModel.WarehouseId);
+                                    var curBal = wb?.Quantity ?? 0m;
+                                }
+                                <MudText Typo="Typo.body2" Class="font-weight-bold">@curBal.ToString("N2")</MudText>
+                            </MudTd>
+                        }
+                        @if (isAdjustment && createModel.AdjustmentMode == "Mixed")
+                        {
+                            <MudTd Style="text-align: center;">
+                                <div class="d-flex justify-center align-center gap-1">
+                                    <MudButton Size="Size.Small"
+                                               Variant="@(lineContext.IsShortage ? Variant.Filled : Variant.Outlined)"
+                                               Color="Color.Error"
+                                               OnClick="@(() => { lineContext.IsShortage = true; StateHasChanged(); })"
+                                               Style="padding: 2px 6px; min-width: 45px; font-size: 0.75rem; border-radius: 4px;">
+                                        🔻 عجز
+                                    </MudButton>
+                                    <MudButton Size="Size.Small"
+                                               Variant="@(!lineContext.IsShortage ? Variant.Filled : Variant.Outlined)"
+                                               Color="Color.Success"
+                                               OnClick="@(() => { lineContext.IsShortage = false; StateHasChanged(); })"
+                                               Style="padding: 2px 6px; min-width: 45px; font-size: 0.75rem; border-radius: 4px;">
+                                        🔺 فائض
+                                    </MudButton>
+                                </div>
+                            </MudTd>
+                        }
                         <MudTd>
                             <MudNumericField T="decimal" @bind-Value="lineContext.Quantity" Variant="Variant.Text" Min="0.01m" 
                                              @onkeydown="@((KeyboardEventArgs e) => OnKeyDownInRow(e, lineContext))" />
                         </MudTd>
+                        @if (isAdjustment)
+                        {
+                            <MudTd Style="text-align: center;">
+                                @{
+                                    var itm = GetCachedItem(lineContext.ItemId);
+                                    var wb = itm?.WarehouseBalances?.FirstOrDefault(b => b.WarehouseId == createModel.WarehouseId);
+                                    var curBal = wb?.Quantity ?? 0m;
+                                    bool isLineShortage = createModel.AdjustmentMode switch
+                                    {
+                                        "Shortage" => true,
+                                        "Overage" => false,
+                                        _ => lineContext.IsShortage
+                                    };
+                                    var afterBal = isLineShortage
+                                        ? curBal - lineContext.Quantity
+                                        : curBal + lineContext.Quantity;
+                                }
+                                <MudChip T="string" Size="Size.Small" Color="@(afterBal < 0 ? Color.Error : (isLineShortage ? Color.Warning : Color.Success))" Variant="Variant.Outlined" Style="font-weight: bold; border-radius: 4px;">
+                                    @afterBal.ToString("N2")
+                                </MudChip>
+                            </MudTd>
+                        }
                         <MudTd>
                             @{
                                 var item = GetCachedItem(lineContext.ItemId);
                                 if (item != null)
                                 {
+                                    var isIncoming = isAdjustment ? (createModel.AdjustmentMode == "Overage" || (createModel.AdjustmentMode == "Mixed" && !lineContext.IsShortage)) : isIncomingMovement;
                                     if (item.IsBatchTracked)
                                     {
-                                        if (isIncomingMovement)
+                                        if (isIncoming)
                                         {
                                             <div class="d-flex align-center gap-1">
                                                 <MudTextField @bind-Value="lineContext.BatchNumber" Placeholder="رقم الدفعة" Required="true" Dense="true" Style="max-width: 120px;" />
@@ -287,17 +483,59 @@ else
                                 }
                             }
                         </MudTd>
-                        @if (isIncomingMovement)
+                        @if (isIncomingMovement || isAdjustment)
                         {
                             <MudTd>
                                 <MudNumericField T="decimal" @bind-Value="lineContext.UnitCost" Variant="Variant.Text" Min="0m" 
                                                  @onkeydown="@((KeyboardEventArgs e) => OnKeyDownInRow(e, lineContext))" />
+                            </MudTd>
+                            <MudTd Style="text-align: center;">
+                                <MudText Typo="Typo.body2" Class="font-weight-bold">@((lineContext.Quantity * lineContext.UnitCost).ToString("N2"))</MudText>
                             </MudTd>
                         }
                         <MudTd><MudTextField @bind-Value="lineContext.Notes" Variant="Variant.Text" @onkeydown="@((KeyboardEventArgs e) => OnKeyDownInRow(e, lineContext))" /></MudTd>
                         <MudTd><MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => createModel.Lines.Remove(lineContext))" /></MudTd>
                     </RowTemplate>
                 </MudTable>
+                </div>
+                @if (isAdjustment && createModel.AdjustmentMode == "Mixed")
+                {
+                    var shortageLines = createModel.Lines.Where(l => l.ItemId > 0 && l.Quantity > 0 && l.IsShortage).ToList();
+                    var overageLines = createModel.Lines.Where(l => l.ItemId > 0 && l.Quantity > 0 && !l.IsShortage).ToList();
+                    var totalShortageQty = shortageLines.Sum(l => l.Quantity);
+                    var totalShortageVal = shortageLines.Sum(l => l.Quantity * l.UnitCost);
+                    var totalOverageQty = overageLines.Sum(l => l.Quantity);
+                    var totalOverageVal = overageLines.Sum(l => l.Quantity * l.UnitCost);
+                    var netVal = totalOverageVal - totalShortageVal;
+                    <div class="d-flex justify-space-between align-center flex-wrap gap-4 pa-3 mt-2" style="background-color: var(--mud-palette-background-grey); border-radius: 8px; border: 1px solid var(--mud-palette-divider);">
+                        <div class="d-flex align-center gap-3">
+                            <MudChip T="string" Color="Color.Error" Variant="Variant.Filled" Size="Size.Small">
+                                🔻 عجز: @shortageLines.Count صنف | كمية: @totalShortageQty.ToString("N2") | قيمة: @totalShortageVal.ToString("N2") @currencySymbol
+                            </MudChip>
+                            <MudChip T="string" Color="Color.Success" Variant="Variant.Filled" Size="Size.Small">
+                                🔺 فائض: @overageLines.Count صنف | كمية: @totalOverageQty.ToString("N2") | قيمة: @totalOverageVal.ToString("N2") @currencySymbol
+                            </MudChip>
+                        </div>
+                        <div>
+                            <MudText Typo="Typo.subtitle2" Class="font-weight-bold">
+                                صافي أثر التسوية: 
+                                <span style="color: @(netVal >= 0 ? "var(--mud-palette-success)" : "var(--mud-palette-error)")">
+                                    @(netVal >= 0 ? $"+{netVal:N2}" : netVal.ToString("N2")) @currencySymbol
+                                </span>
+                            </MudText>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="d-flex justify-end gap-6 pa-3 mt-2" style="background-color: var(--mud-palette-background-grey); border-radius: 4px;">
+                        <MudText Typo="Typo.subtitle2">إجمالي الكمية: <b>@createModel.Lines.Sum(l => l.Quantity).ToString("N2")</b></MudText>
+                        @if (isIncomingMovement || isAdjustment)
+                        {
+                            <MudText Typo="Typo.subtitle2">إجمالي القيمة: <b>@createModel.Lines.Sum(l => l.Quantity * l.UnitCost).ToString("N2") @currencySymbol</b></MudText>
+                        }
+                    </div>
+                }
             </MudItem>
         </MudGrid>
     </DialogContent>
@@ -314,6 +552,7 @@ else
     private bool loading = true, createDialogVisible = false, saving = false;
     private List<InventoryMovementDto>? movements;
      private List<WarehouseDto> warehouses = new();
+    private List<ItemDto> allItems = new();
     private Dictionary<int, ItemDto> _itemCache = new();
     private List<VendorDto> vendors = new();
     private List<CustomerDto> customers = new();
@@ -325,7 +564,14 @@ else
     private ItemDto? GetCachedItem(int id)
     {
         if (id == 0) return null;
-        return _itemCache.TryGetValue(id, out var item) ? item : null;
+        if (_itemCache.TryGetValue(id, out var item)) return item;
+        var it = allItems.FirstOrDefault(x => x.Id == id);
+        if (it != null)
+        {
+            _itemCache[id] = it;
+            return it;
+        }
+        return null;
     }
 
     private Dictionary<object, MudAutocomplete<ItemDto>> _itemAutocompletes = new();
@@ -341,6 +587,8 @@ else
         }
     }
 
+    private bool isAdjustment => movementType is MovementType.ShortageAdjustment or MovementType.OverageAdjustment;
+
     private bool isIncomingMovement => movementType is MovementType.GoodsReceipt or MovementType.SalesReturn
         or MovementType.OverageAdjustment or MovementType.OpeningBalance or MovementType.StockAddition;
 
@@ -348,6 +596,10 @@ else
     private class CustomerDto { public int Id { get; set; } public string Code { get; set; } = ""; public string NameAr { get; set; } = ""; }
     private class CreateModel
     {
+        public MovementType AdjustmentMovementType { get; set; } = MovementType.ShortageAdjustment;
+        public string AdjustmentMode { get; set; } = "Shortage"; // "Shortage", "Overage", "Mixed"
+        public ERPSystem.Domain.Inventory.Enums.IssueReason? IssueReason { get; set; } = ERPSystem.Domain.Inventory.Enums.IssueReason.ShortageAdjustment;
+        public ERPSystem.Domain.Inventory.Enums.AdditionReason? AdditionReason { get; set; } = ERPSystem.Domain.Inventory.Enums.AdditionReason.OverageAdjustment;
         public DateTime? MovementDate { get; set; } = DateTime.Today;
         public int WarehouseId { get; set; }
         public int? DestinationWarehouseId { get; set; }
@@ -367,17 +619,11 @@ else
         try
         {
             var warehousesTask = Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses");
-            var vendorsTask = Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors");
-            var customersTask = Http.GetFromJsonAsync<List<CustomerDto>>("api/Customers");
-            var costCentersTask = Http.GetFromJsonAsync<List<ERPSystem.Application.Accounting.CostCenters.CostCenterDto>>("api/CostCenters");
             var settingsTask = Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings");
 
-            await Task.WhenAll(warehousesTask, vendorsTask, customersTask, costCentersTask, settingsTask);
+            await Task.WhenAll(warehousesTask, settingsTask);
 
             warehouses = await warehousesTask ?? new();
-            vendors = await vendorsTask ?? new();
-            customers = await customersTask ?? new();
-            costCenters = await costCentersTask ?? new();
 
             var settingsResult = await settingsTask;
             if (settingsResult != null)
@@ -387,6 +633,46 @@ else
                 {
                     currencySymbol = defaultCurrencySetting == "LYD" ? "د.ل" : (defaultCurrencySetting == "SAR" ? "ر.س." : defaultCurrencySetting);
                 }
+            }
+        }
+        catch { }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    var items = await Http.GetFromJsonAsync<List<ItemDto>>("api/inventory/items");
+                    if (items != null)
+                    {
+                        allItems = items;
+                        foreach (var itm in items)
+                        {
+                            _itemCache[itm.Id] = itm;
+                        }
+                    }
+                }
+                catch { }
+            });
+        }
+    }
+
+    private async Task EnsureLookupsLoadedAsync()
+    {
+        try
+        {
+            var tasks = new List<Task>();
+            if (!vendors.Any()) tasks.Add(Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors").ContinueWith(t => { if (t.IsCompletedSuccessfully && t.Result != null) vendors = t.Result; }));
+            if (!customers.Any()) tasks.Add(Http.GetFromJsonAsync<List<CustomerDto>>("api/Customers").ContinueWith(t => { if (t.IsCompletedSuccessfully && t.Result != null) customers = t.Result; }));
+            if (!costCenters.Any()) tasks.Add(Http.GetFromJsonAsync<List<ERPSystem.Application.Accounting.CostCenters.CostCenterDto>>("api/CostCenters").ContinueWith(t => { if (t.IsCompletedSuccessfully && t.Result != null) costCenters = t.Result; }));
+            if (tasks.Any())
+            {
+                await Task.WhenAll(tasks);
+                StateHasChanged();
             }
         }
         catch { }
@@ -430,28 +716,49 @@ else
         loading = true;
         try
         {
-            movements = await Http.GetFromJsonAsync<List<InventoryMovementDto>>($"api/inventory/movements?movementType={movementType}");
+            if (isAdjustment)
+            {
+                movements = await Http.GetFromJsonAsync<List<InventoryMovementDto>>("api/inventory/movements?movementTypes=ShortageAdjustment,OverageAdjustment");
+            }
+            else
+            {
+                movements = await Http.GetFromJsonAsync<List<InventoryMovementDto>>($"api/inventory/movements?movementType={movementType}");
+            }
         }
         catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
         finally { loading = false; }
     }
 
-    private void OpenCreateDialog()
+    private async Task OpenCreateDialog()
     {
         editingId = null;
-        createModel = new() { MovementDate = DateTime.Today, WarehouseId = warehouses.FirstOrDefault()?.Id ?? 0 };
+        createModel = new()
+        {
+            MovementDate = DateTime.Today,
+            WarehouseId = warehouses.FirstOrDefault()?.Id ?? 0,
+            AdjustmentMovementType = MovementType.ShortageAdjustment,
+            AdjustmentMode = "Shortage",
+            IssueReason = IssueReason.ShortageAdjustment,
+            AdditionReason = AdditionReason.OverageAdjustment
+        };
         createModel.Lines.Add(new());
         createDialogVisible = true;
+        await EnsureLookupsLoadedAsync();
     }
 
     private async Task OpenEditDialog(InventoryMovementDto m)
     {
+        _ = EnsureLookupsLoadedAsync();
         var detailed = await Http.GetFromJsonAsync<InventoryMovementDto>($"api/inventory/movements/{m.Id}");
         if (detailed == null) return;
 
         editingId = m.Id;
         createModel = new CreateModel
         {
+            AdjustmentMovementType = detailed.MovementType,
+            AdjustmentMode = detailed.MovementType == MovementType.OverageAdjustment ? "Overage" : "Shortage",
+            IssueReason = detailed.IssueReason,
+            AdditionReason = detailed.AdditionReason,
             MovementDate = detailed.MovementDate,
             WarehouseId = detailed.WarehouseId,
             DestinationWarehouseId = detailed.DestinationWarehouseId,
@@ -480,6 +787,7 @@ else
                 Id = line.ItemId,
                 ItemCode = line.ItemCode,
                 NameAr = line.ItemName,
+                CurrentCost = line.UnitCost,
                 IsBatchTracked = !string.IsNullOrEmpty(line.BatchNumber),
                 IsSerialTracked = line.SerialNumbers.Any()
             };
@@ -564,7 +872,7 @@ else
 
     private async Task OpenImportExcelDialog()
     {
-        var parameters = new DialogParameters { ["ShowUnitPrice"] = isIncomingMovement };
+        var parameters = new DialogParameters { ["ShowUnitPrice"] = (isIncomingMovement || isAdjustment) };
         var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Large, FullWidth = true };
         var dialog = await DialogService.ShowAsync<ImportLinesPreviewDialog>("معاينة واستيراد البنود من Excel", parameters, options);
         var result = await dialog.Result;
@@ -585,16 +893,27 @@ else
                         Id = line.ItemId,
                         ItemCode = line.ItemCode,
                         NameAr = line.ItemName,
+                        CurrentCost = line.UnitPrice,
                         IsBatchTracked = line.IsBatchTracked,
                         IsSerialTracked = line.IsSerialTracked
                     };
                 }
+                bool isShortage = true;
+                if (createModel.AdjustmentMode == "Overage") isShortage = false;
+                else if (createModel.AdjustmentMode == "Shortage") isShortage = true;
+                else
+                {
+                    // Mixed mode: negative quantity denotes shortage, positive denotes overage
+                    isShortage = line.Quantity < 0;
+                }
+
                 createModel.Lines.Add(new InventoryMovementLineInput
                 {
                     ItemId = line.ItemId,
-                    Quantity = line.Quantity,
+                    Quantity = Math.Abs(line.Quantity),
                     UnitCost = line.UnitPrice,
-                    Notes = line.Notes
+                    Notes = line.Notes,
+                    IsShortage = isShortage
                 });
             }
             Snackbar.Add($"تم استيراد {lines.Count} بند بنجاح.", Severity.Success);
@@ -616,15 +935,46 @@ else
 
     private async Task<IEnumerable<ItemDto>> SearchItems(string value, CancellationToken token)
     {
-        try
+        if (allItems != null && allItems.Any())
         {
-            var url = string.IsNullOrEmpty(value) 
-                ? "api/inventory/items?pageSize=20" 
-                : $"api/inventory/items?search={Uri.EscapeDataString(value)}&pageSize=20";
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return allItems.Take(40);
+            }
+
+            var searchParts = value.Split('*', StringSplitOptions.RemoveEmptyEntries)
+                .Select(p => p.Trim())
+                .Where(p => !string.IsNullOrEmpty(p))
+                .ToList();
+
+            if (!searchParts.Any()) return allItems.Take(40);
+
+            var filtered = allItems.Where(i => searchParts.All(part => 
+                i.ItemCode.Contains(part, StringComparison.OrdinalIgnoreCase) || 
+                i.NameAr.Contains(part, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrEmpty(i.NameEn) && i.NameEn.Contains(part, StringComparison.OrdinalIgnoreCase)) ||
+                (!string.IsNullOrEmpty(i.Barcode) && i.Barcode.Contains(part, StringComparison.OrdinalIgnoreCase)) ||
+                (i.Barcodes != null && i.Barcodes.Any(b => b.Barcode.Contains(part, StringComparison.OrdinalIgnoreCase)))
+            ));
 
             if (movementType == MovementType.StockTransfer && createModel.WarehouseId > 0)
             {
-                url += $"&warehouseId={createModel.WarehouseId}&onlyWithBalance=true";
+                filtered = filtered.Where(i => i.WarehouseBalances != null && i.WarehouseBalances.Any(b => b.WarehouseId == createModel.WarehouseId && b.Quantity > 0));
+            }
+
+            return filtered.Take(40);
+        }
+
+        try
+        {
+            var whParam = createModel.WarehouseId > 0 ? $"&warehouseId={createModel.WarehouseId}" : "";
+            var url = string.IsNullOrWhiteSpace(value) 
+                ? $"api/inventory/items?pageSize=40{whParam}" 
+                : $"api/inventory/items?search={Uri.EscapeDataString(value.Trim())}&pageSize=40{whParam}";
+
+            if (movementType == MovementType.StockTransfer && createModel.WarehouseId > 0)
+            {
+                url += "&onlyWithBalance=true";
             }
 
             var result = await Http.GetFromJsonAsync<PagedResult<ItemDto>>(url, token);
@@ -636,11 +986,15 @@ else
                 }
                 return result.Items;
             }
-            return new List<ItemDto>();
+            return Enumerable.Empty<ItemDto>();
+        }
+        catch (OperationCanceledException)
+        {
+            return Enumerable.Empty<ItemDto>();
         }
         catch
         {
-            return new List<ItemDto>();
+            return Enumerable.Empty<ItemDto>();
         }
     }
 
@@ -660,11 +1014,15 @@ else
         saving = true;
         try
         {
+            var actualMovementType = isAdjustment ? createModel.AdjustmentMovementType : movementType;
             if (editingId.HasValue)
             {
                 var cmd = new UpdateInventoryMovementCommand
                 {
                     Id = editingId.Value,
+                    MovementType = isAdjustment ? actualMovementType : null,
+                    IssueReason = isAdjustment && actualMovementType == MovementType.ShortageAdjustment ? createModel.IssueReason : null,
+                    AdditionReason = isAdjustment && actualMovementType == MovementType.OverageAdjustment ? createModel.AdditionReason : null,
                     MovementDate = createModel.MovementDate ?? DateTime.Today,
                     Description = createModel.Description,
                     Reference = createModel.Reference,
@@ -701,14 +1059,45 @@ else
                     Snackbar.Add(errorMsg, Severity.Error);
                 }
             }
+            else if (isAdjustment && createModel.AdjustmentMode == "Mixed")
+            {
+                var combinedCmd = new CreateCombinedAdjustmentCommand
+                {
+                    MovementDate = createModel.MovementDate ?? DateTime.Today,
+                    WarehouseId = createModel.WarehouseId,
+                    Reference = createModel.Reference,
+                    Description = createModel.Description,
+                    CostCenterId = createModel.CostCenterId,
+                    IssueReason = createModel.IssueReason,
+                    AdditionReason = createModel.AdditionReason,
+                    PostImmediately = postImmediately,
+                    Lines = createModel.Lines.Where(l => l.ItemId > 0 && l.Quantity > 0).ToList()
+                };
+
+                var response = await Http.PostAsJsonAsync("api/inventory/movements/combined-adjustment", combinedCmd);
+                if (response.IsSuccessStatusCode)
+                {
+                    var result = await response.Content.ReadFromJsonAsync<CombinedAdjustmentResultDto>();
+                    Snackbar.Add(result?.Message ?? "تم حفظ التسوية بنجاح", Severity.Success);
+                    createDialogVisible = false;
+                    await LoadData();
+                }
+                else
+                {
+                    var errorMsg = await response.GetErrorMessageAsync();
+                    Snackbar.Add(errorMsg, Severity.Error);
+                }
+            }
             else
             {
                 var cmd = new CreateInventoryMovementCommand
                 {
-                    MovementType = movementType,
+                    MovementType = actualMovementType,
                     MovementDate = createModel.MovementDate ?? DateTime.Today,
                     WarehouseId = createModel.WarehouseId,
                     DestinationWarehouseId = createModel.DestinationWarehouseId,
+                    IssueReason = isAdjustment && actualMovementType == MovementType.ShortageAdjustment ? createModel.IssueReason : null,
+                    AdditionReason = isAdjustment && actualMovementType == MovementType.OverageAdjustment ? createModel.AdditionReason : null,
                     VendorId = createModel.VendorId,
                     CustomerId = createModel.CustomerId,
                     CostCenterId = createModel.CostCenterId,
@@ -749,6 +1138,36 @@ else
         catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
         finally { saving = false; }
     }
+
+    private string GetIssueReasonName(IssueReason reason) => reason switch
+    {
+        IssueReason.ShortageAdjustment => "عجز جردي",
+        IssueReason.Damage => "تلف",
+        IssueReason.Expiry => "انتهاء صلاحية",
+        IssueReason.Scrap => "خردة / هالك",
+        IssueReason.Theft => "سرقة / فقدان",
+        IssueReason.Sales => "مبيعات",
+        IssueReason.Production => "إنتاج",
+        IssueReason.Administrative => "إداري / مكتبي",
+        IssueReason.PurchaseReturn => "مرتد مشتريات",
+        IssueReason.Other => "أخرى",
+        _ => reason.ToString()
+    };
+
+    private string GetAdditionReasonName(AdditionReason reason) => reason switch
+    {
+        AdditionReason.OverageAdjustment => "فائض جردي",
+        AdditionReason.Surplus => "زيادة بضاعة",
+        AdditionReason.ReturnWithoutInvoice => "مرتجع بدون فاتورة",
+        AdditionReason.Gift => "هدايا / عينات",
+        AdditionReason.InternalManufacturing => "تصنيع داخلي",
+        AdditionReason.InternalReturn => "مردود داخلي",
+        AdditionReason.Purchase => "شراء",
+        AdditionReason.SalesReturn => "مرتد مبيعات",
+        AdditionReason.OpeningBalance => "رصيد افتتاحي",
+        AdditionReason.Other => "أخرى",
+        _ => reason.ToString()
+    };
 
     private void PrintMovement(InventoryMovementDto m)
     {

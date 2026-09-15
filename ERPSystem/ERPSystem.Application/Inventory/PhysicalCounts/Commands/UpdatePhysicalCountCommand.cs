@@ -51,6 +51,10 @@ public class UpdatePhysicalCountCommandHandler : IRequestHandler<UpdatePhysicalC
             if (input != null)
             {
                 line.CountedQuantity = input.CountedQuantity;
+                if (input.UnitCost.HasValue && input.UnitCost.Value >= 0)
+                {
+                    line.UnitCost = input.UnitCost.Value;
+                }
                 line.Notes = input.Notes;
                 if (input.ItemBatchId.HasValue)
                 {

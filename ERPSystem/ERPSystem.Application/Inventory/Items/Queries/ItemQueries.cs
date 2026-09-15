@@ -57,18 +57,35 @@ public class GetItemsQueryHandler : IRequestHandler<GetItemsQuery, List<ItemDto>
         var items = await query.OrderBy(i => i.ItemCode).ToListAsync(cancellationToken);
         var itemIds = items.Select(i => i.Id).ToList();
 
-        var balances = await _context.ItemWarehouseBalances
+        var warehouseBalancesList = await _context.ItemWarehouseBalances
             .AsNoTracking()
+            .Include(b => b.Warehouse)
             .Where(b => itemIds.Contains(b.ItemId))
-            .GroupBy(b => b.ItemId)
-            .Select(g => new { ItemId = g.Key, TotalQty = g.Sum(b => b.Quantity), TotalVal = g.Sum(b => b.TotalValue) })
             .ToListAsync(cancellationToken);
 
-        var balanceLookup = balances.ToDictionary(b => b.ItemId);
+        var balancesByItem = warehouseBalancesList
+            .GroupBy(b => b.ItemId)
+            .ToDictionary(
+                g => g.Key,
+                g => new 
+                { 
+                    TotalQty = g.Sum(b => b.Quantity), 
+                    TotalVal = g.Sum(b => b.TotalValue),
+                    Balances = g.Select(wb => new ItemBalanceDto
+                    {
+                        WarehouseId = wb.WarehouseId,
+                        WarehouseName = wb.Warehouse?.NameAr ?? string.Empty,
+                        Quantity = wb.Quantity,
+                        ReservedQuantity = wb.ReservedQuantity,
+                        AverageCost = wb.AverageCost,
+                        TotalValue = wb.TotalValue
+                    }).ToList()
+                }
+            );
 
         return items.Select(i =>
         {
-            balanceLookup.TryGetValue(i.Id, out var bal);
+            balancesByItem.TryGetValue(i.Id, out var bal);
             return new ItemDto
             {
                 Id = i.Id,
@@ -105,7 +122,8 @@ public class GetItemsQueryHandler : IRequestHandler<GetItemsQuery, List<ItemDto>
                     Description = b.Description
                 }).ToList(),
                 TotalQuantity = bal?.TotalQty ?? 0,
-                TotalValue = bal?.TotalVal ?? 0
+                TotalValue = bal?.TotalVal ?? 0,
+                WarehouseBalances = bal?.Balances ?? new List<ItemBalanceDto>()
             };
         }).ToList();
     }

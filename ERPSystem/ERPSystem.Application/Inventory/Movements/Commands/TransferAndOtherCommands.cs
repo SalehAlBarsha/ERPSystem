@@ -486,11 +486,14 @@ public class CancelInventoryMovementCommandHandler : IRequestHandler<CancelInven
 public class UpdateInventoryMovementCommand : IRequest<bool>
 {
     public int Id { get; set; }
+    public MovementType? MovementType { get; set; }
     public DateTime MovementDate { get; set; }
     public string? Description { get; set; }
     public string? Reference { get; set; }
     public string? BinLocation { get; set; }
     public string? DestinationBinLocation { get; set; }
+    public IssueReason? IssueReason { get; set; }
+    public AdditionReason? AdditionReason { get; set; }
     public int? CostCenterId { get; set; }
     public List<InventoryMovementLineInput> Lines { get; set; } = new();
 }
@@ -518,6 +521,15 @@ public class UpdateInventoryMovementCommandHandler : IRequestHandler<UpdateInven
 
         if (movement.MovementType == MovementType.GoodsIssue && requireCostCenter && !request.CostCenterId.HasValue)
             throw new Exception("يجب تحديد مركز التكلفة لإذن الصرف.");
+
+        if (request.MovementType.HasValue && movement.MovementType is MovementType.ShortageAdjustment or MovementType.OverageAdjustment)
+        {
+            movement.MovementType = request.MovementType.Value;
+        }
+        if (request.IssueReason.HasValue)
+            movement.IssueReason = request.IssueReason;
+        if (request.AdditionReason.HasValue)
+            movement.AdditionReason = request.AdditionReason;
 
         movement.MovementDate = request.MovementDate;
         movement.Description = request.Description;
@@ -574,10 +586,31 @@ public class UpdateInventoryMovementCommandHandler : IRequestHandler<UpdateInven
                 {
                     var available = (balance?.Quantity ?? 0) - (balance?.ReservedQuantity ?? 0);
                     if (available < line.Quantity)
-                        throw new Exception($"الرصيد المتاح غير كافٍ للصنف {item.NameAr}. المتاح: {available}، المطلوب: {line.Quantity}");
+                    {
+                        var action = movement.MovementType == MovementType.ShortageAdjustment ? "لتسوية العجز" : "للصرف";
+                        throw new Exception($"الرصيد المتاح غير كافٍ للصنف {item.NameAr} {action}. المتاح: {available}، المطلوب: {line.Quantity}");
+                    }
                 }
 
-                unitCost = balance?.AverageCost ?? 0;
+                if (movement.MovementType == MovementType.ShortageAdjustment)
+                {
+                    unitCost = unitCost > 0 ? unitCost : ((balance?.AverageCost > 0) ? balance.AverageCost : item.CurrentCost);
+                }
+                else
+                {
+                    unitCost = (balance?.AverageCost > 0) ? balance.AverageCost : item.CurrentCost;
+                }
+            }
+            else
+            {
+                var isIncomingMovement = movement.MovementType is MovementType.GoodsReceipt or MovementType.StockAddition
+                    or MovementType.SalesReturn or MovementType.OverageAdjustment or MovementType.OpeningBalance;
+                if (isIncomingMovement && unitCost <= 0)
+                {
+                    var balance = await _context.ItemWarehouseBalances
+                        .FirstOrDefaultAsync(b => b.ItemId == line.ItemId && b.WarehouseId == movement.WarehouseId, cancellationToken);
+                    unitCost = (balance?.AverageCost > 0) ? balance.AverageCost : item.CurrentCost;
+                }
             }
 
             int? itemBatchId = null;

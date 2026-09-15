@@ -30,6 +30,11 @@ public class PhysicalCountDto
 
     public int TotalItemsCount => Lines.Count;
     public decimal TotalVarianceCount => Lines.Sum(l => l.DifferenceQuantity);
+    public decimal TotalShortageQuantity => Lines.Where(l => l.DifferenceQuantity < 0).Sum(l => Math.Abs(l.DifferenceQuantity));
+    public decimal TotalShortageValue => Lines.Where(l => l.DifferenceQuantity < 0).Sum(l => Math.Abs(l.DifferenceValue));
+    public decimal TotalOverageQuantity => Lines.Where(l => l.DifferenceQuantity > 0).Sum(l => l.DifferenceQuantity);
+    public decimal TotalOverageValue => Lines.Where(l => l.DifferenceQuantity > 0).Sum(l => l.DifferenceValue);
+    public decimal NetVarianceValue => Lines.Sum(l => l.DifferenceValue);
 }
 
 public class PhysicalCountLineDto
@@ -44,6 +49,7 @@ public class PhysicalCountLineDto
     public decimal DifferenceQuantity { get; set; }
     public decimal UnitCost { get; set; }
     public decimal DifferenceValue { get; set; }
+    public string DifferenceType => DifferenceQuantity < 0 ? "عجز" : (DifferenceQuantity > 0 ? "زيادة" : "مطابق");
     public string? Notes { get; set; }
     public int? ItemBatchId { get; set; }
     public string? BatchNumber { get; set; }
@@ -53,6 +59,7 @@ public class PhysicalCountLineInput
 {
     public int ItemId { get; set; }
     public decimal CountedQuantity { get; set; }
+    public decimal? UnitCost { get; set; }
     public string? Notes { get; set; }
     public int? ItemBatchId { get; set; }
 }

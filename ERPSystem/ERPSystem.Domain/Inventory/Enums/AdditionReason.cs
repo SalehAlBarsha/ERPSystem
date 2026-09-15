@@ -8,5 +8,8 @@ public enum AdditionReason
     InternalReturn,        // مردود داخلي
     InternalManufacturing, // تصنيع داخلي
     OverageAdjustment,     // تسوية فائض
-    OpeningBalance         // رصيد افتتاحي
+    OpeningBalance,        // رصيد افتتاحي
+    Surplus,               // زيادة بضاعة
+    ReturnWithoutInvoice,  // مرتجع بدون فاتورة
+    Other                  // أخرى
 }

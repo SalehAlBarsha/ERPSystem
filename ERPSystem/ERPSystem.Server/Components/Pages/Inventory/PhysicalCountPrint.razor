@@ -143,8 +143,16 @@ else
             <tr>
                 <td><strong>المستودع:</strong> @count.WarehouseName</td>
                 <td><strong>إجمالي الأصناف:</strong> @count.TotalItemsCount</td>
-                <td><strong>نوع النموذج:</strong> @(blindCount ? "جرد أعمى (دون رصيد دفتري)" : "جرد تفصيلي مطابقة")</td>
+                <td><strong>نوع النموذج:</strong> @(blindCount ? "جرد أعمى (دون رصيد دفتري)" : "جرد تفصيلي مطابقة وقيم مالية")</td>
             </tr>
+            @if (!blindCount)
+            {
+                <tr>
+                    <td style="color: #c92a2a;"><strong>إجمالي العجز:</strong> @count.TotalShortageQuantity.ToString("N2") (@count.TotalShortageValue.ToString("N2") ر.س)</td>
+                    <td style="color: #2b8a3e;"><strong>إجمالي الزيادة:</strong> @count.TotalOverageQuantity.ToString("N2") (@count.TotalOverageValue.ToString("N2") ر.س)</td>
+                    <td style="font-weight: bold;"><strong>صافي التسوية:</strong> @count.NetVarianceValue.ToString("N2") ر.س</td>
+                </tr>
+            }
             @if (!string.IsNullOrWhiteSpace(count.Description))
             {
                 <tr>
@@ -163,7 +171,7 @@ else
         <table class="data-tbl">
             <thead>
                 <tr>
-                    <th style="width: 35px;">#</th>
+                    <th style="width: 30px;">#</th>
                     <th>كود الصنف</th>
                     <th>اسم الصنف</th>
                     <th>الوحدة</th>
@@ -173,12 +181,15 @@ else
                         <th class="num">الرصيد الدفتري</th>
                         <th class="num">الكمية الفعلية</th>
                         <th class="num">الفارق</th>
+                        <th class="num">التكلفة</th>
+                        <th style="text-align: center;">نوع التسوية</th>
+                        <th class="num">قيمة الفارق</th>
                     }
                     else
                     {
                         <th style="width: 120px; text-align: center;">الكمية الفعلية (كتابة)</th>
                     }
-                    <th>حالة الصنف والملاحظات</th>
+                    <th>الملاحظات</th>
                 </tr>
             </thead>
             <tbody>
@@ -207,6 +218,13 @@ else
                             <td class="num" style="font-weight: bold; color: @(line.DifferenceQuantity < 0 ? "#c92a2a" : (line.DifferenceQuantity > 0 ? "#2b8a3e" : "inherit"));">
                                 @(line.DifferenceQuantity > 0 ? $"+{line.DifferenceQuantity:N2}" : line.DifferenceQuantity.ToString("N2"))
                             </td>
+                            <td class="num">@line.UnitCost.ToString("N2")</td>
+                            <td style="text-align: center; font-weight: 600; color: @(line.DifferenceType == "عجز" ? "#c92a2a" : (line.DifferenceType == "زيادة" ? "#2b8a3e" : "#555"));">
+                                @line.DifferenceType
+                            </td>
+                            <td class="num" style="font-weight: bold; color: @(line.DifferenceValue < 0 ? "#c92a2a" : (line.DifferenceValue > 0 ? "#2b8a3e" : "inherit"));">
+                                @line.DifferenceValue.ToString("N2")
+                            </td>
                         }
                         else
                         {
@@ -222,6 +240,9 @@ else
                         <td class="num">@count.Lines.Sum(l => l.SystemQuantity).ToString("N2")</td>
                         <td class="num">@count.Lines.Sum(l => l.CountedQuantity).ToString("N2")</td>
                         <td class="num">@count.TotalVarianceCount.ToString("N2")</td>
+                        <td class="num">-</td>
+                        <td style="text-align: center;">-</td>
+                        <td class="num">@count.NetVarianceValue.ToString("N2")</td>
                         <td></td>
                     </tr>
                 }

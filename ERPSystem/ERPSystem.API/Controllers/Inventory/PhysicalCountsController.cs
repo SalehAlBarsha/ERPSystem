@@ -38,7 +38,7 @@ public class PhysicalCountsController : ControllerBase
         }));
     }
 
-    [HttpGet("{id}")]
+    [HttpGet("{id:int}")]
     [Authorize(Policy = "InventoryReports.View")]
     public async Task<IActionResult> GetById(int id)
     {
@@ -54,7 +54,7 @@ public class PhysicalCountsController : ControllerBase
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
 
-    [HttpPut("{id}")]
+    [HttpPut("{id:int}")]
     [Authorize(Policy = "InventoryAdjustment.Edit")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdatePhysicalCountCommand command)
     {
@@ -68,7 +68,7 @@ public class PhysicalCountsController : ControllerBase
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
 
-    [HttpPost("{id}/approve")]
+    [HttpPost("{id:int}/approve")]
     [Authorize(Policy = "InventoryAdjustment.Approve")]
     public async Task<IActionResult> Approve(int id)
     {
@@ -78,5 +78,79 @@ public class PhysicalCountsController : ControllerBase
             return Ok(new { Success = success });
         }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
+
+    [HttpGet("{id:int}/export-excel")]
+    [Authorize(Policy = "InventoryReports.View")]
+    public async Task<IActionResult> ExportExcel(int id)
+    {
+        try
+        {
+            var bytes = await _mediator.Send(new ExportPhysicalCountExcelQuery { Id = id });
+            return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"PhysicalCount_{id}.xlsx");
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
+    }
+
+    [HttpPost("{id:int}/import-excel")]
+    [Authorize(Policy = "InventoryAdjustment.Edit")]
+    public async Task<IActionResult> ImportExcel(int id, Microsoft.AspNetCore.Http.IFormFile file)
+    {
+        if (file == null || file.Length == 0)
+            return BadRequest("الملف فارغ أو غير صالح.");
+
+        try
+        {
+            using var ms = new System.IO.MemoryStream();
+            await file.CopyToAsync(ms);
+            var result = await _mediator.Send(new ImportPhysicalCountExcelCommand
+            {
+                Id = id,
+                FileContent = ms.ToArray()
+            });
+
+            if (result.Success)
+            {
+                return Ok(result);
+            }
+            return BadRequest(result);
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
+    }
+
+    [HttpDelete("{id:int}")]
+    [Authorize(Policy = "InventoryAdjustment.Delete")]
+    public async Task<IActionResult> Delete(int id)
+    {
+        try
+        {
+            var success = await _mediator.Send(new DeletePhysicalCountCommand { Id = id });
+            return Ok(new { Success = success });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
+    }
+
+    [HttpPost("{id:int}/cancel")]
+    [Authorize(Policy = "InventoryAdjustment.Edit")]
+    public async Task<IActionResult> Cancel(int id, [FromQuery] string? reason)
+    {
+        try
+        {
+            var success = await _mediator.Send(new CancelPhysicalCountCommand { Id = id, Reason = reason });
+            return Ok(new { Success = success });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
     }
 }

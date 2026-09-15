@@ -4,10 +4,12 @@
 @using ERPSystem.Application.Inventory.PhysicalCounts.Commands
 @using ERPSystem.Application.Inventory.Warehouses.DTOs
 @using ERPSystem.Domain.Inventory.Enums
+@using ERPSystem.Domain.System.Entities
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
     <div class="d-flex justify-space-between align-center mb-4">
@@ -19,7 +21,7 @@
             <MudText Typo="Typo.body2" Color="Color.Secondary">إنشاء وإدارة جلسات الجرد الفعلي للمستودعات واعتماد التسويات المخزنية والمحاسبية تلقائياً</MudText>
         </div>
         <AuthorizeView Policy="InventoryAdjustment.Create">
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog" Size="Size.Large">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog" Size="Size.Large" Style="border-radius: 6px;">
                 بدء جلسة جرد جديدة
             </MudButton>
         </AuthorizeView>
@@ -44,7 +46,7 @@
                 </MudSelect>
             </MudItem>
             <MudItem xs="12" sm="12" md="4" Class="d-flex justify-end">
-                <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadData">تحديث</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadData" Style="border-radius: 6px;">تحديث</MudButton>
             </MudItem>
         </MudGrid>
     </MudCard>
@@ -58,7 +60,7 @@
             <MudTh>عدد الأصناف</MudTh>
             <MudTh>إجمالي الفروقات</MudTh>
             <MudTh>البيان</MudTh>
-            <MudTh Style="text-align: center;">الإجراءات</MudTh>
+            <MudTh Style="text-align: center; min-width: 220px;">الإجراءات والعمليات</MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd DataLabel="رقم الجرد">
@@ -67,7 +69,7 @@
             <MudTd DataLabel="المستودع">@context.WarehouseName</MudTd>
             <MudTd DataLabel="تاريخ الجرد">@context.CountDate.ToString("yyyy-MM-dd HH:mm")</MudTd>
             <MudTd DataLabel="الحالة">
-                <MudChip T="string" Color="@GetStatusColor(context.Status)" Size="Size.Small">@context.StatusName</MudChip>
+                <MudChip T="string" Color="@GetStatusColor(context.Status)" Size="Size.Small" Style="border-radius: 4px;">@context.StatusName</MudChip>
             </MudTd>
             <MudTd DataLabel="عدد الأصناف">@context.TotalItemsCount</MudTd>
             <MudTd DataLabel="إجمالي الفروقات">
@@ -84,16 +86,76 @@
             </MudTd>
             <MudTd DataLabel="البيان">@(context.Description ?? "-")</MudTd>
             <MudTd DataLabel="الإجراءات" Style="text-align: center;">
-                <MudIconButton Icon="@Icons.Material.Filled.Visibility" Color="Color.Info" Size="Size.Small" OnClick="@(() => OpenDetails(context.Id))" Title="عرض التفاصيل والجرد" />
-                <MudIconButton Icon="@Icons.Material.Filled.Print" Color="Color.Default" Size="Size.Small" OnClick="@(() => Nav.NavigateTo($"/inventory/physical-counts/{context.Id}/print"))" Title="طباعة استمارة الجرد" />
-                @if (context.Status != PhysicalCountStatus.Approved && context.Status != PhysicalCountStatus.Cancelled)
-                {
-                    <AuthorizeView Policy="InventoryAdjustment.Approve" Context="auth">
-                        <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Small" Class="ml-2" StartIcon="@Icons.Material.Filled.CheckCircle" OnClick="@(() => ApproveCount(context.Id))">
-                            اعتماد الفروقات
-                        </MudButton>
-                    </AuthorizeView>
-                }
+                <div class="d-flex justify-center align-center gap-1">
+                    <MudTooltip Text="عرض وتعديل كشف الجرد">
+                        <MudIconButton Icon="@Icons.Material.Filled.EditNote"
+                                       Color="Color.Info"
+                                       Variant="Variant.Filled"
+                                       Size="Size.Small"
+                                       Style="border-radius: 4px; width: 32px; height: 32px;"
+                                       OnClick="@(() => OpenDetails(context.Id))" />
+                    </MudTooltip>
+                    <MudTooltip Text="تصدير كشف الجرد (Excel)">
+                        <MudIconButton Icon="@Icons.Custom.FileFormats.FileExcel"
+                                       Color="Color.Success"
+                                       Variant="Variant.Outlined"
+                                       Size="Size.Small"
+                                       Style="border-radius: 4px; width: 32px; height: 32px;"
+                                       OnClick="@(() => ExportExcel(context.Id))" />
+                    </MudTooltip>
+                    <MudTooltip Text="طباعة استمارة الجرد">
+                        <MudIconButton Icon="@Icons.Material.Filled.Print"
+                                       Color="Color.Dark"
+                                       Variant="Variant.Outlined"
+                                       Size="Size.Small"
+                                       Style="border-radius: 4px; width: 32px; height: 32px;"
+                                       OnClick="@(() => Nav.NavigateTo($"/inventory/physical-counts/{context.Id}/print"))" />
+                    </MudTooltip>
+                    @if (context.Status != PhysicalCountStatus.Approved && context.Status != PhysicalCountStatus.Cancelled)
+                    {
+                        <AuthorizeView Policy="InventoryAdjustment.Approve" Context="auth">
+                            <MudTooltip Text="اعتماد الفروقات والتسوية">
+                                <MudIconButton Icon="@Icons.Material.Filled.CheckCircle"
+                                               Color="Color.Success"
+                                               Variant="Variant.Filled"
+                                               Size="Size.Small"
+                                               Style="border-radius: 4px; width: 32px; height: 32px;"
+                                               OnClick="@(() => ApproveCount(context.Id))" />
+                            </MudTooltip>
+                        </AuthorizeView>
+                        <MudTooltip Text="إلغاء جلسة الجرد">
+                            <MudIconButton Icon="@Icons.Material.Filled.Block"
+                                           Color="Color.Warning"
+                                           Variant="Variant.Outlined"
+                                           Size="Size.Small"
+                                           Style="border-radius: 4px; width: 32px; height: 32px;"
+                                           OnClick="@(() => CancelCount(context.Id))" />
+                        </MudTooltip>
+                        <AuthorizeView Policy="InventoryAdjustment.Delete" Context="auth">
+                            <MudTooltip Text="حذف جلسة الجرد">
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                                               Color="Color.Error"
+                                               Variant="Variant.Filled"
+                                               Size="Size.Small"
+                                               Style="border-radius: 4px; width: 32px; height: 32px;"
+                                               OnClick="@(() => DeleteCount(context.Id))" />
+                            </MudTooltip>
+                        </AuthorizeView>
+                    }
+                    else if (context.Status == PhysicalCountStatus.Cancelled)
+                    {
+                        <AuthorizeView Policy="InventoryAdjustment.Delete" Context="auth">
+                            <MudTooltip Text="حذف جلسة الجرد الملغاة">
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                                               Color="Color.Error"
+                                               Variant="Variant.Outlined"
+                                               Size="Size.Small"
+                                               Style="border-radius: 4px; width: 32px; height: 32px;"
+                                               OnClick="@(() => DeleteCount(context.Id))" />
+                            </MudTooltip>
+                        </AuthorizeView>
+                    }
+                </div>
             </MudTd>
         </RowTemplate>
         <NoRecordsContent>
@@ -113,7 +175,7 @@
     <DialogContent>
         <MudGrid>
             <MudItem xs="12">
-                <MudSelect T="int" Label="اختيار المستودع" @bind-Value="_newWarehouseId" Required="true">
+                <MudSelect T="int" Label="اختيار المستودع" @bind-Value="_newWarehouseId" Required="true" Variant="Variant.Outlined">
                     @foreach (var wh in _warehouses)
                     {
                         <MudSelectItem Value="@wh.Id">@wh.NameAr (@wh.Code)</MudSelectItem>
@@ -121,7 +183,13 @@
                 </MudSelect>
             </MudItem>
             <MudItem xs="12">
-                <MudTextField T="string" Label="الوصف / البيان" @bind-Value="_newDescription" Lines="2" Placeholder="مثال: جرد الربع الأول 2026" />
+                <MudSelect T="string" Label="نطاق الجرد والتسوية" @bind-Value="_newScope" Variant="Variant.Outlined" HelperText="تحديد الأصناف المشمولة في جلسة الجرد">
+                    <MudSelectItem Value="@("All")">كافة الأصناف (حتى التي بدون رصيد أو حركة)</MudSelectItem>
+                    <MudSelectItem Value="@("MovedOnly")">الأصناف التي عليها حركة أو رصيد فقط بالمستودع</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12">
+                <MudTextField T="string" Label="الوصف / البيان" @bind-Value="_newDescription" Lines="2" Variant="Variant.Outlined" Placeholder="مثال: جرد الربع الأول 2026" />
             </MudItem>
         </MudGrid>
     </DialogContent>
@@ -137,68 +205,188 @@
 @* Dialog: Details & Quantities Entry *@
 <MudDialog @bind-Visible="_detailsDialogOpen" Options="_largeDialogOptions">
     <TitleContent>
-        <MudText Typo="Typo.h6">
-            جلسة الجرد: @(_selectedCount?.CountNumber) - المستودع: @(_selectedCount?.WarehouseName)
-        </MudText>
+        <div class="d-flex justify-space-between align-center">
+            <MudText Typo="Typo.h6">
+                جلسة الجرد: @(_selectedCount?.CountNumber) - المستودع: @(_selectedCount?.WarehouseName)
+            </MudText>
+            @if (_selectedCount != null)
+            {
+                <MudChip T="string" Color="@GetStatusColor(_selectedCount.Status)" Size="Size.Small">@_selectedCount.StatusName</MudChip>
+            }
+        </div>
     </TitleContent>
     <DialogContent>
         @if (_selectedCount != null)
         {
-            <MudTable Items="_selectedCount.Lines" Hover="true" Dense="true" Elevation="1">
+            <MudGrid Class="mb-3">
+                <MudItem xs="6" sm="3">
+                    <MudCard Elevation="1" Class="pa-2 text-center" Style="border-right: 4px solid var(--mud-palette-info);">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">إجمالي البنود</MudText>
+                        <MudText Typo="Typo.h6">@_selectedCount.TotalItemsCount</MudText>
+                    </MudCard>
+                </MudItem>
+                <MudItem xs="6" sm="3">
+                    <MudCard Elevation="1" Class="pa-2 text-center" Style="border-right: 4px solid var(--mud-palette-error);">
+                        <MudText Typo="Typo.caption" Color="Color.Error">إجمالي العجز</MudText>
+                        <MudText Typo="Typo.h6" Color="Color.Error">@_selectedCount.TotalShortageQuantity (قيمة: @_selectedCount.TotalShortageValue.ToString("N2"))</MudText>
+                    </MudCard>
+                </MudItem>
+                <MudItem xs="6" sm="3">
+                    <MudCard Elevation="1" Class="pa-2 text-center" Style="border-right: 4px solid var(--mud-palette-success);">
+                        <MudText Typo="Typo.caption" Color="Color.Success">إجمالي الزيادة</MudText>
+                        <MudText Typo="Typo.h6" Color="Color.Success">@_selectedCount.TotalOverageQuantity (قيمة: @_selectedCount.TotalOverageValue.ToString("N2"))</MudText>
+                    </MudCard>
+                </MudItem>
+                <MudItem xs="6" sm="3">
+                    <MudCard Elevation="1" Class="pa-2 text-center" Style="border-right: 4px solid var(--mud-palette-primary);">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">صافي فرق القيمة</MudText>
+                        <MudText Typo="Typo.h6" Color="@(_selectedCount.NetVarianceValue < 0 ? Color.Error : (_selectedCount.NetVarianceValue > 0 ? Color.Success : Color.Default))">
+                            @(_selectedCount.NetVarianceValue > 0 ? $"+{_selectedCount.NetVarianceValue:N2}" : _selectedCount.NetVarianceValue.ToString("N2"))
+                        </MudText>
+                    </MudCard>
+                </MudItem>
+            </MudGrid>
+
+            <div class="d-flex justify-space-between align-center mb-3 flex-wrap gap-2">
+                <div class="d-flex align-center gap-2 flex-grow-1" style="max-width: 600px;">
+                    <MudTextField @bind-Value="_linesSearch" Placeholder="بحث برمز أو اسم الصنف..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Small" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" />
+                    <MudSelect T="string" @bind-Value="_varianceFilter" Label="تصفية الفروقات" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="min-width: 200px;">
+                        <MudSelectItem Value="@("All")">كافة الأصناف</MudSelectItem>
+                        <MudSelectItem Value="@("Variances")">الفروقات فقط (عجز وفائض معاً)</MudSelectItem>
+                        <MudSelectItem Value="@("ShortageOnly")">عجز فقط (نقص)</MudSelectItem>
+                        <MudSelectItem Value="@("OverageOnly")">فائض فقط (زيادة)</MudSelectItem>
+                        <MudSelectItem Value="@("MatchedOnly")">مطابق فقط (بدون فرق)</MudSelectItem>
+                    </MudSelect>
+                </div>
+                <div class="d-flex align-center gap-2">
+                    <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Custom.FileFormats.FileExcel" OnClick="@(() => ExportExcel(_selectedCount.Id))" Size="Size.Small" Style="border-radius: 4px;">
+                        تصدير كشف الجرد (Excel)
+                    </MudButton>
+                    @if (_selectedCount.Status != PhysicalCountStatus.Approved && _selectedCount.Status != PhysicalCountStatus.Cancelled)
+                    {
+                        <MudFileUpload T="IBrowserFile" FilesChanged="@(f => ImportExcel(_selectedCount.Id, f))" Accept=".xlsx">
+                            <ActivatorContent>
+                                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.UploadFile" Size="Size.Small" Disabled="_importingExcel" Style="border-radius: 4px;">
+                                    @(_importingExcel ? "جاري المعالجة..." : "استيراد الجرد من Excel")
+                                </MudButton>
+                            </ActivatorContent>
+                        </MudFileUpload>
+                    }
+                </div>
+            </div>
+
+            <MudTable Items="FilteredLines" Hover="true" Dense="true" Elevation="1">
                 <HeaderContent>
                     <MudTh>كود الصنف</MudTh>
                     <MudTh>اسم الصنف</MudTh>
                     <MudTh>الوحدة</MudTh>
-                    <MudTh>الكمية بالنظام</MudTh>
-                    <MudTh>الكمية المجلوبة فعلياً</MudTh>
-                    <MudTh>الفارق</MudTh>
+                    <MudTh>الرصيد بالنظام</MudTh>
+                    <MudTh Style="width: 140px;">الكمية المجرودة (الفعلي)</MudTh>
+                    <MudTh Style="width: 140px;">سعر التكلفة (قابل للتعديل)</MudTh>
+                    <MudTh Style="text-align: center;">نوع التسوية</MudTh>
+                    <MudTh Style="text-align: center;">قيمة التسوية</MudTh>
                     <MudTh>ملاحظات الجرد</MudTh>
                 </HeaderContent>
                 <RowTemplate>
-                    <MudTd>@context.ItemCode</MudTd>
+                    <MudTd>
+                        <MudText Typo="Typo.body2" Style="font-weight: 600;">@context.ItemCode</MudText>
+                    </MudTd>
                     <MudTd>@context.ItemName</MudTd>
                     <MudTd>@context.UOMName</MudTd>
                     <MudTd>@context.SystemQuantity</MudTd>
-                    <MudTd Style="width: 150px;">
+                    <MudTd Style="width: 140px;">
                         @if (_selectedCount.Status == PhysicalCountStatus.Approved || _selectedCount.Status == PhysicalCountStatus.Cancelled)
                         {
-                            <MudText>@context.CountedQuantity</MudText>
+                            <MudText Typo="Typo.body2" Style="font-weight: bold;">@context.CountedQuantity</MudText>
                         }
                         else
                         {
-                            <MudNumericField T="decimal" @bind-Value="context.CountedQuantity" Min="0" Format="N2" Immediate="true" />
+                            <MudNumericField T="decimal" @bind-Value="context.CountedQuantity" Min="0" Format="N2" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
                         }
                     </MudTd>
-                    <MudTd>
-                        <MudText Color="@(context.DifferenceQuantity < 0 ? Color.Error : (context.DifferenceQuantity > 0 ? Color.Success : Color.Default))" Style="font-weight: bold;">
-                            @(context.DifferenceQuantity > 0 ? $"+{context.DifferenceQuantity}" : context.DifferenceQuantity.ToString())
+                    <MudTd Style="width: 140px;">
+                        @if (_selectedCount.Status == PhysicalCountStatus.Approved || _selectedCount.Status == PhysicalCountStatus.Cancelled)
+                        {
+                            <MudText Typo="Typo.body2">@context.UnitCost.ToString("N2")</MudText>
+                        }
+                        else
+                        {
+                            <MudNumericField T="decimal" @bind-Value="context.UnitCost" Min="0" Format="N2" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        }
+                    </MudTd>
+                    <MudTd Style="text-align: center;">
+                        @{
+                            var diffQty = context.DifferenceQuantity;
+                        }
+                        @if (diffQty < 0)
+                        {
+                            <MudChip T="string" Color="Color.Error" Size="Size.Small" Variant="Variant.Filled">عجز (@Math.Abs(diffQty))</MudChip>
+                        }
+                        else if (diffQty > 0)
+                        {
+                            <MudChip T="string" Color="Color.Success" Size="Size.Small" Variant="Variant.Filled">زيادة (+@diffQty)</MudChip>
+                        }
+                        else
+                        {
+                            <MudChip T="string" Color="Color.Default" Size="Size.Small" Variant="Variant.Text">مطابق</MudChip>
+                        }
+                    </MudTd>
+                    <MudTd Style="text-align: center;">
+                        @{
+                            var diffVal = context.DifferenceValue;
+                        }
+                        <MudText Color="@(diffVal < 0 ? Color.Error : (diffVal > 0 ? Color.Success : Color.Default))" Style="font-weight: bold;">
+                            @(diffVal > 0 ? $"+{diffVal:N2}" : diffVal.ToString("N2"))
                         </MudText>
                     </MudTd>
                     <MudTd>
                         @if (_selectedCount.Status == PhysicalCountStatus.Approved || _selectedCount.Status == PhysicalCountStatus.Cancelled)
                         {
-                            <MudText>@context.Notes</MudText>
+                            <MudText Typo="Typo.body2">@(context.Notes ?? "-")</MudText>
                         }
                         else
                         {
-                            <MudTextField T="string?" @bind-Value="context.Notes" Placeholder="ملاحظات..." />
+                            <MudTextField T="string?" @bind-Value="context.Notes" Placeholder="ملاحظات..." Variant="Variant.Outlined" Margin="Margin.Dense" />
                         }
                     </MudTd>
                 </RowTemplate>
+                <NoRecordsContent>
+                    <MudText Align="Align.Center" Class="pa-4">لا توجد أصناف مطابقة للبحث.</MudText>
+                </NoRecordsContent>
             </MudTable>
         }
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="@(() => _detailsDialogOpen = false)">إغلاق</MudButton>
+        @if (_selectedCount != null && _selectedCount.Status != PhysicalCountStatus.Approved && _selectedCount.Status != PhysicalCountStatus.Cancelled)
+        {
+            <AuthorizeView Policy="InventoryAdjustment.Delete" Context="auth">
+                <MudButton Variant="Variant.Filled" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="@(() => DeleteCount(_selectedCount.Id))" Disabled="_submitting" Style="border-radius: 4px;">
+                    حذف الجلسة
+                </MudButton>
+            </AuthorizeView>
+            <MudButton Variant="Variant.Outlined" Color="Color.Warning" StartIcon="@Icons.Material.Filled.Block" OnClick="@(() => CancelCount(_selectedCount.Id))" Disabled="_submitting" Style="border-radius: 4px;">
+                إلغاء الجلسة
+            </MudButton>
+        }
+        else if (_selectedCount != null && _selectedCount.Status == PhysicalCountStatus.Cancelled)
+        {
+            <AuthorizeView Policy="InventoryAdjustment.Delete" Context="auth">
+                <MudButton Variant="Variant.Filled" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="@(() => DeleteCount(_selectedCount.Id))" Disabled="_submitting" Style="border-radius: 4px;">
+                    حذف الجلسة الملغاة
+                </MudButton>
+            </AuthorizeView>
+        }
+        <MudSpacer />
+        <MudButton OnClick="@(() => _detailsDialogOpen = false)" Style="border-radius: 4px;">إغلاق</MudButton>
         @if (_selectedCount != null)
         {
-            <MudButton Variant="Variant.Outlined" Color="Color.Default" StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => Nav.NavigateTo($"/inventory/physical-counts/{_selectedCount.Id}/print"))">طباعة استمارة الجرد</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Default" StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => Nav.NavigateTo($"/inventory/physical-counts/{_selectedCount.Id}/print"))" Style="border-radius: 4px;">طباعة استمارة الجرد</MudButton>
         }
         @if (_selectedCount != null && _selectedCount.Status != PhysicalCountStatus.Approved && _selectedCount.Status != PhysicalCountStatus.Cancelled)
         {
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveCountedQuantities" Disabled="_submitting">حفظ الكميات</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveCountedQuantities" Disabled="_submitting" Style="border-radius: 4px;">حفظ الكميات والتكلفة</MudButton>
             <AuthorizeView Policy="InventoryAdjustment.Approve" Context="auth">
-                <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="@(() => ApproveCount(_selectedCount.Id))" Disabled="_submitting">اعتماد وحساب التسويات</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.CheckCircle" OnClick="@(() => ApproveCount(_selectedCount.Id))" Disabled="_submitting" Style="border-radius: 4px;">اعتماد وحساب التسويات</MudButton>
             </AuthorizeView>
         }
     </DialogActions>
@@ -213,19 +401,39 @@
     private PhysicalCountStatus? _selectedStatus;
     private bool _loading = true;
     private bool _submitting = false;
+    private bool _importingExcel = false;
+    private string _linesSearch = "";
+    private string _varianceFilter = "All";
+
+    private IEnumerable<PhysicalCountLineDto> FilteredLines =>
+        _selectedCount?.Lines.Where(l =>
+            (string.IsNullOrWhiteSpace(_linesSearch) ||
+             l.ItemCode.Contains(_linesSearch, StringComparison.OrdinalIgnoreCase) ||
+             l.ItemName.Contains(_linesSearch, StringComparison.OrdinalIgnoreCase)) &&
+            (_varianceFilter switch
+            {
+                "Variances" => l.DifferenceQuantity != 0,
+                "ShortageOnly" => l.DifferenceQuantity < 0,
+                "OverageOnly" => l.DifferenceQuantity > 0,
+                "MatchedOnly" => l.DifferenceQuantity == 0,
+                _ => true
+            })
+        ) ?? Enumerable.Empty<PhysicalCountLineDto>();
 
     private bool _createDialogOpen = false;
     private bool _detailsDialogOpen = false;
 
     private int _newWarehouseId;
+    private string _newScope = "All";
     private string? _newDescription;
 
     private readonly DialogOptions _dialogOptions = new() { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
-    private readonly DialogOptions _largeDialogOptions = new() { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Large, FullWidth = true };
+    private readonly DialogOptions _largeDialogOptions = new() { CloseOnEscapeKey = true, MaxWidth = MaxWidth.ExtraLarge, FullWidth = true };
 
     protected override async Task OnInitializedAsync()
     {
         await LoadWarehouses();
+        await LoadDefaultScope();
         await LoadData();
     }
 
@@ -236,6 +444,17 @@
             var res = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses");
             _warehouses = res ?? new();
             if (_warehouses.Any()) _newWarehouseId = _warehouses.First().Id;
+        }
+        catch { }
+    }
+
+    private async Task LoadDefaultScope()
+    {
+        try
+        {
+            var settings = await Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings");
+            var scope = settings?.FirstOrDefault(s => s.Key == "InventoryReconciliationScope")?.Value;
+            if (!string.IsNullOrEmpty(scope)) _newScope = scope;
         }
         catch { }
     }
@@ -285,6 +504,7 @@
             var cmd = new CreatePhysicalCountCommand
             {
                 WarehouseId = _newWarehouseId,
+                Scope = _newScope,
                 Description = _newDescription
             };
 
@@ -321,6 +541,7 @@
             if (count != null)
             {
                 _selectedCount = count;
+                _linesSearch = "";
                 _detailsDialogOpen = true;
             }
         }
@@ -347,6 +568,7 @@
                     ItemId = l.ItemId,
                     ItemBatchId = l.ItemBatchId,
                     CountedQuantity = l.CountedQuantity,
+                    UnitCost = l.UnitCost,
                     Notes = l.Notes
                 }).ToList()
             };
@@ -354,7 +576,7 @@
             var res = await Http.PutAsJsonAsync($"api/inventory/physical-counts/{_selectedCount.Id}", cmd);
             if (res.IsSuccessStatusCode)
             {
-                Snackbar.Add("تم حفظ كميات الجرد الفعلي بنجاح.", Severity.Success);
+                Snackbar.Add("تم حفظ كميات وتكلفة الجرد الفعلي بنجاح.", Severity.Success);
                 await LoadData();
                 await OpenDetails(_selectedCount.Id);
             }
@@ -373,11 +595,74 @@
         }
     }
 
+    private async Task ExportExcel(int id)
+    {
+        try
+        {
+            var response = await Http.GetAsync($"api/inventory/physical-counts/{id}/export-excel");
+            if (response.IsSuccessStatusCode)
+            {
+                var bytes = await response.Content.ReadAsByteArrayAsync();
+                var fileName = $"PhysicalCount_{_selectedCount?.CountNumber ?? id.ToString()}.xlsx";
+                await JS.InvokeVoidAsync("downloadFileFromByteArray", fileName, bytes);
+                Snackbar.Add("تم تحميل كشف الجرد بصيغة Excel بنجاح.", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add("فشل تصدير كشف الجرد.", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في التصدير: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task ImportExcel(int id, IBrowserFile file)
+    {
+        if (file == null) return;
+        _importingExcel = true;
+
+        try
+        {
+            using var stream = file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+
+            using var content = new MultipartFormDataContent();
+            var byteContent = new ByteArrayContent(ms.ToArray());
+            byteContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(file.ContentType ?? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            content.Add(byteContent, "file", file.Name);
+
+            var response = await Http.PostAsync($"api/inventory/physical-counts/{id}/import-excel", content);
+            if (response.IsSuccessStatusCode)
+            {
+                var result = await response.Content.ReadFromJsonAsync<ImportPhysicalCountExcelResult>();
+                Snackbar.Add(result?.Message ?? "تم استيراد كميات الجرد بنجاح.", Severity.Success);
+                await OpenDetails(id);
+                await LoadData();
+            }
+            else
+            {
+                var err = await response.Content.ReadAsStringAsync();
+                Snackbar.Add($"فشل استيراد الملف: {err}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ أثناء قراءة الملف: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _importingExcel = false;
+        }
+    }
+
     private async Task ApproveCount(int id)
     {
         var confirm = await DialogService.ShowMessageBoxAsync(
             "تأكيد الاعتماد",
-            "هل أنت تأكد من اعتماد جلسة الجرد الفعلي؟ سيتم تلقائياً إنشاء أذونات تسوية وعجز/زيادة مخزنية وتحديث القيود والأرصدة.",
+            "هل أنت متأكد من اعتماد جلسة الجرد الفعلي؟ سيتم تلقائياً إنشاء أذونات تسوية وعجز/زيادة مخزنية وتحديث القيود والأرصدة.",
             yesText: "نعم، اعتمد الآن", cancelText: "إلغاء");
 
         if (confirm == true)
@@ -395,6 +680,84 @@
                 else
                 {
                     Snackbar.Add("فشل اعتماد الجرد الفعلي.", Severity.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+            }
+            finally
+            {
+                _submitting = false;
+            }
+        }
+    }
+
+    private async Task DeleteCount(int id)
+    {
+        var confirm = await DialogService.ShowMessageBoxAsync(
+            "تأكيد حذف جلسة الجرد",
+            "هل أنت متأكد من حذف جلسة الجرد نهائياً؟ سيتم حذف جميع كميات وبنود الجرد في هذه الجلسة ولا يمكن التراجع عن هذه العملية.",
+            yesText: "نعم، احذف الآن", cancelText: "إلغاء");
+
+        if (confirm == true)
+        {
+            _submitting = true;
+            try
+            {
+                var res = await Http.DeleteAsync($"api/inventory/physical-counts/{id}");
+                if (res.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم حذف جلسة الجرد بنجاح.", Severity.Success);
+                    if (_detailsDialogOpen && _selectedCount?.Id == id)
+                    {
+                        _detailsDialogOpen = false;
+                    }
+                    await LoadData();
+                }
+                else
+                {
+                    var err = await res.Content.ReadAsStringAsync();
+                    Snackbar.Add($"فشل حذف جلسة الجرد: {err}", Severity.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+            }
+            finally
+            {
+                _submitting = false;
+            }
+        }
+    }
+
+    private async Task CancelCount(int id)
+    {
+        var confirm = await DialogService.ShowMessageBoxAsync(
+            "تأكيد إلغاء جلسة الجرد",
+            "هل أنت متأكد من إلغاء جلسة الجرد؟ ستتغير حالة الجلسة إلى ملغاة ولن يتم إنشاء أية تسويات.",
+            yesText: "نعم، ألغِ الجلسة", cancelText: "تراجع");
+
+        if (confirm == true)
+        {
+            _submitting = true;
+            try
+            {
+                var res = await Http.PostAsync($"api/inventory/physical-counts/{id}/cancel", null);
+                if (res.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم إلغاء جلسة الجرد بنجاح.", Severity.Info);
+                    if (_detailsDialogOpen && _selectedCount?.Id == id)
+                    {
+                        await OpenDetails(id);
+                    }
+                    await LoadData();
+                }
+                else
+                {
+                    var err = await res.Content.ReadAsStringAsync();
+                    Snackbar.Add($"فشل إلغاء جلسة الجرد: {err}", Severity.Error);
                 }
             }
             catch (Exception ex)

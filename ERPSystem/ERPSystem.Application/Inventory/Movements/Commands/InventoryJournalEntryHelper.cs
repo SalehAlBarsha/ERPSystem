@@ -149,6 +149,150 @@ public static class InventoryJournalEntryHelper
         movement.JournalEntryId = journalEntry.Id;
     }
 
+    public static async Task<JournalEntry> CreateCompoundAdjustmentJournalEntry(
+        IERPDbContext context,
+        InventoryMovement? shortageMovement,
+        InventoryMovement? overageMovement,
+        CancellationToken cancellationToken)
+    {
+        if (shortageMovement == null && overageMovement == null)
+            throw new Exception("لا توجد حركات تسوية لإنشاء قيد مركب.");
+
+        // If only one exists, delegate to single CreateJournalEntry
+        if (shortageMovement == null && overageMovement != null)
+        {
+            await CreateJournalEntry(context, overageMovement, cancellationToken);
+            return await context.JournalEntries.FindAsync(new object[] { overageMovement.JournalEntryId!.Value }, cancellationToken)!;
+        }
+
+        if (shortageMovement != null && overageMovement == null)
+        {
+            await CreateJournalEntry(context, shortageMovement, cancellationToken);
+            return await context.JournalEntries.FindAsync(new object[] { shortageMovement.JournalEntryId!.Value }, cancellationToken)!;
+        }
+
+        // Both shortage and overage exist: Build a single COMPOUND journal entry!
+        var settings = await context.SystemSettings
+            .Where(s => s.Group == "Inventory")
+            .ToListAsync(cancellationToken);
+        var settingsDict = settings.ToDictionary(s => s.Key, s => s.Value);
+
+        int GetAccountId(string key)
+        {
+            if (settingsDict.TryGetValue(key, out var val) && int.TryParse(val, out var id) && id > 0)
+                return id;
+            throw new Exception($"يجب تحديد {key} في إعدادات المخزون قبل ترحيل القيد.");
+        }
+
+        int warehouseId = shortageMovement!.WarehouseId > 0 ? shortageMovement.WarehouseId : overageMovement!.WarehouseId;
+        var warehouse = await context.Warehouses.FindAsync(new object[] { warehouseId }, cancellationToken);
+        int inventoryAccountId = warehouse?.InventoryAccountId ?? GetAccountId("InventoryAccountId");
+        int adjustmentAccountId = GetAccountId("InventoryAdjustmentAccountId");
+
+        var baseCurrency = await context.Currencies.FirstOrDefaultAsync(c => c.IsBaseCurrency, cancellationToken)
+            ?? throw new Exception("لا توجد عملة أساسية معرفة في النظام.");
+
+        var fiscalPeriod = await context.FiscalPeriods
+            .Where(fp => !fp.IsClosed)
+            .OrderByDescending(fp => fp.StartDate)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new Exception("لا توجد فترة مالية مفتوحة في النظام.");
+
+        var shortageCost = shortageMovement.Lines.Sum(l => l.TotalCost);
+        var overageCost = overageMovement!.Lines.Sum(l => l.TotalCost);
+
+        var entries = await context.JournalEntries
+            .AsNoTracking()
+            .Where(j => j.EntryNumber.StartsWith("JE-"))
+            .Select(j => j.EntryNumber)
+            .ToListAsync(cancellationToken);
+
+        int maxNum = 0;
+        foreach (var entryNum in entries)
+        {
+            var parts = entryNum.Split('-');
+            if (parts.Length > 0 && int.TryParse(parts[^1], out int parsed))
+            {
+                if (parsed > maxNum) maxNum = parsed;
+            }
+        }
+        int nextNum = maxNum + 1;
+
+        var refCode = !string.IsNullOrWhiteSpace(shortageMovement.Reference) ? shortageMovement.Reference : overageMovement.Reference;
+        var entryDate = shortageMovement.MovementDate;
+
+        var journalEntry = new JournalEntry
+        {
+            EntryNumber = $"JE-{nextNum:D6}",
+            EntryDate = entryDate,
+            Description = $"تسوية جردية مركبة (عجز وفائض) - مرجع: {refCode} ({shortageMovement.MovementNumber} / {overageMovement.MovementNumber})",
+            Reference = refCode,
+            Status = JournalEntryStatus.Posted,
+            PostedAt = DateTime.UtcNow,
+            PostedBy = "System",
+            CreatedAt = DateTime.UtcNow,
+            CurrencyId = baseCurrency.Id,
+            FiscalPeriodId = fiscalPeriod.Id,
+            ExchangeRate = 1,
+            Lines = new List<JournalEntryLine>()
+        };
+
+        int lineOrder = 1;
+
+        // 1. جانب الفائض (الزيادة):
+        // Dr: حـ/ المخزون (Inventory)
+        // Cr: حـ/ تسوية المخزون (Gain/Adjustment)
+        if (overageCost > 0)
+        {
+            journalEntry.Lines.Add(CreateJELine(
+                inventoryAccountId,
+                overageCost,
+                0,
+                $"فائض تسوية مخزنية - {overageMovement.MovementNumber} - {overageMovement.Description}",
+                lineOrder++,
+                overageMovement.CostCenterId));
+
+            journalEntry.Lines.Add(CreateJELine(
+                adjustmentAccountId,
+                0,
+                overageCost,
+                $"أرباح وفائض تسوية مخزنية - {overageMovement.MovementNumber}",
+                lineOrder++,
+                overageMovement.CostCenterId));
+        }
+
+        // 2. جانب العجز (النقص):
+        // Dr: حـ/ تسوية المخزون (Loss/Adjustment)
+        // Cr: حـ/ المخزون (Inventory)
+        if (shortageCost > 0)
+        {
+            journalEntry.Lines.Add(CreateJELine(
+                adjustmentAccountId,
+                shortageCost,
+                0,
+                $"خسائر وعجز تسوية مخزنية - {shortageMovement.MovementNumber}",
+                lineOrder++,
+                shortageMovement.CostCenterId));
+
+            journalEntry.Lines.Add(CreateJELine(
+                inventoryAccountId,
+                0,
+                shortageCost,
+                $"عجز تسوية مخزنية - {shortageMovement.MovementNumber} - {shortageMovement.Description}",
+                lineOrder++,
+                shortageMovement.CostCenterId));
+        }
+
+        context.JournalEntries.Add(journalEntry);
+        await context.SaveChangesAsync(cancellationToken);
+
+        shortageMovement.JournalEntryId = journalEntry.Id;
+        overageMovement.JournalEntryId = journalEntry.Id;
+        await context.SaveChangesAsync(cancellationToken);
+
+        return journalEntry;
+    }
+
     public static async Task ReverseJournalEntry(IERPDbContext context, int journalEntryId, CancellationToken cancellationToken)
     {
         var original = await context.JournalEntries

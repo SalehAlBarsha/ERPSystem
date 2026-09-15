@@ -844,4 +844,145 @@ public class InventoryMovementTests
         found!.TotalQuantity.Should().Be(0);
         found.TotalCost.Should().Be(0);
     }
+
+    [Fact]
+    public async Task ShortageAndOverageAdjustment_CreateAndUpdate_ShouldWorkCorrectly()
+    {
+        // Arrange
+        using var context = TestDbContextFactory.CreateDbContext();
+        var item = new Item
+        {
+            Id = 401,
+            ItemCode = "ITEM-ADJ-TEST",
+            NameAr = "صنف اختبار التسوية",
+            NameEn = "Adjustment Test Item",
+            PrimaryUOMId = 1,
+            CurrentCost = 50
+        };
+        context.Items.Add(item);
+
+        // Warehouse balance of 20 units @ 50
+        context.ItemWarehouseBalances.Add(new ItemWarehouseBalance
+        {
+            ItemId = 401,
+            WarehouseId = 1,
+            Quantity = 20,
+            AverageCost = 50,
+            TotalValue = 1000
+        });
+        await context.SaveChangesAsync();
+
+        var createHandler = new CreateInventoryMovementCommandHandler(context);
+        var updateHandler = new UpdateInventoryMovementCommandHandler(context);
+        var queryHandler = new GetInventoryMovementsQueryHandler(context);
+
+        // 1. Create ShortageAdjustment with custom unit cost 60 and IssueReason.Damage
+        var shortageId = await createHandler.Handle(new CreateInventoryMovementCommand
+        {
+            MovementType = MovementType.ShortageAdjustment,
+            MovementDate = DateTime.Today,
+            WarehouseId = 1,
+            IssueReason = IssueReason.Damage,
+            Lines = new List<InventoryMovementLineInput>
+            {
+                new InventoryMovementLineInput { ItemId = 401, Quantity = 2, UnitCost = 60 }
+            }
+        }, CancellationToken.None);
+
+        var shortage = await context.InventoryMovements.Include(m => m.Lines).FirstOrDefaultAsync(m => m.Id == shortageId);
+        shortage.Should().NotBeNull();
+        shortage!.MovementType.Should().Be(MovementType.ShortageAdjustment);
+        shortage.IssueReason.Should().Be(IssueReason.Damage);
+        shortage.Lines.First().UnitCost.Should().Be(60);
+        shortage.Lines.First().TotalCost.Should().Be(120);
+
+        // 2. Create OverageAdjustment with AdditionReason.Surplus
+        var overageId = await createHandler.Handle(new CreateInventoryMovementCommand
+        {
+            MovementType = MovementType.OverageAdjustment,
+            MovementDate = DateTime.Today,
+            WarehouseId = 1,
+            AdditionReason = AdditionReason.Surplus,
+            Lines = new List<InventoryMovementLineInput>
+            {
+                new InventoryMovementLineInput { ItemId = 401, Quantity = 5, UnitCost = 55 }
+            }
+        }, CancellationToken.None);
+
+        var overage = await context.InventoryMovements.Include(m => m.Lines).FirstOrDefaultAsync(m => m.Id == overageId);
+        overage.Should().NotBeNull();
+        overage!.MovementType.Should().Be(MovementType.OverageAdjustment);
+        overage.AdditionReason.Should().Be(AdditionReason.Surplus);
+        overage.Lines.First().UnitCost.Should().Be(55);
+
+        // 3. Query both using MovementTypes
+        var adjustments = await queryHandler.Handle(new GetInventoryMovementsQuery
+        {
+            MovementTypes = new List<MovementType> { MovementType.ShortageAdjustment, MovementType.OverageAdjustment }
+        }, CancellationToken.None);
+
+        adjustments.Should().Contain(m => m.Id == shortageId);
+        adjustments.Should().Contain(m => m.Id == overageId);
+
+        // 4. Update shortage movement
+        var updateSuccess = await updateHandler.Handle(new UpdateInventoryMovementCommand
+        {
+            Id = shortageId,
+            MovementType = MovementType.ShortageAdjustment,
+            IssueReason = IssueReason.Expiry,
+            MovementDate = DateTime.Today,
+            Lines = new List<InventoryMovementLineInput>
+            {
+                new InventoryMovementLineInput { ItemId = 401, Quantity = 3, UnitCost = 65 }
+            }
+        }, CancellationToken.None);
+
+        updateSuccess.Should().BeTrue();
+        var updatedShortage = await context.InventoryMovements.Include(m => m.Lines).FirstOrDefaultAsync(m => m.Id == shortageId);
+        updatedShortage!.IssueReason.Should().Be(IssueReason.Expiry);
+        updatedShortage.Lines.First().Quantity.Should().Be(3);
+        updatedShortage.Lines.First().UnitCost.Should().Be(65);
+    }
+
+    [Fact]
+    public async Task GetItemsPagedQuery_WithSearchAndWarehouseId_ShouldWorkCorrectly()
+    {
+        using var context = TestDbContextFactory.CreateDbContext();
+        context.UnitsOfMeasure.Add(new UnitOfMeasure { Id = 1, Code = "PCS", NameAr = "قطعة" });
+        var item = new Item
+        {
+            Id = 501,
+            ItemCode = "A001",
+            NameAr = "صنف أ",
+            NameEn = "Item A",
+            PrimaryUOMId = 1,
+            CurrentCost = 100,
+            IsActive = true
+        };
+        context.Items.Add(item);
+        context.ItemWarehouseBalances.Add(new ItemWarehouseBalance
+        {
+            ItemId = 501,
+            WarehouseId = 2,
+            Quantity = 10,
+            AverageCost = 100,
+            TotalValue = 1000
+        });
+        await context.SaveChangesAsync();
+
+        var handler = new ERPSystem.Application.Inventory.Items.Queries.GetItemsPagedQueryHandler(context);
+        var result = await handler.Handle(new ERPSystem.Application.Inventory.Items.Queries.GetItemsPagedQuery
+        {
+            Search = "A",
+            WarehouseId = 2,
+            PageSize = 20,
+            PageNumber = 0
+        }, CancellationToken.None);
+
+        result.Should().NotBeNull();
+        result.Items.Should().NotBeEmpty();
+        result.Items.First().ItemCode.Should().Be("A001");
+        result.Items.First().WarehouseBalances.Should().NotBeEmpty();
+    }
 }
+

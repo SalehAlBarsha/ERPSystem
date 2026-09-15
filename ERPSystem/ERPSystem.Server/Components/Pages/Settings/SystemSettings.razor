@@ -136,6 +136,12 @@
                         </MudSelect>
                     </MudItem>
                     <MudItem xs="12" md="6">
+                        <MudSelect T="string" @bind-Value="settingsModel.InventoryReconciliationScope" Label="نطاق الجرد والتسوية الافتراضي" Variant="Variant.Outlined" HelperText="تحديد الأصناف المشمولة افتراضياً عند بدء جلسة جرد">
+                            <MudSelectItem Value="@("All")">كافة الأصناف (حتى التي بدون رصيد أو حركة)</MudSelectItem>
+                            <MudSelectItem Value="@("MovedOnly")">الأصناف التي عليها حركة أو رصيد فقط</MudSelectItem>
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="6">
                         <MudSwitch @bind-Value="settingsModel.InventoryAutoPostJournal" Label="ترحيل القيود تلقائياً عند الاعتماد" Color="Color.Primary" />
                     </MudItem>
                     <MudItem xs="12" md="6">
@@ -322,6 +328,7 @@
         public string InventoryCostingMethod { get; set; } = "WAC";
         public bool InventoryAutoPostJournal { get; set; } = true;
         public bool InventoryRequireCostCenter { get; set; } = true;
+        public string InventoryReconciliationScope { get; set; } = "All";
         public string InventoryAccountId { get; set; } = string.Empty;
         public string COGSAccountId { get; set; } = string.Empty;
         public string InventoryAdjustmentAccountId { get; set; } = string.Empty;
@@ -390,6 +397,7 @@
                 settingsModel.InventoryCostingMethod = dict.GetValueOrDefault("InventoryCostingMethod", "WAC");
                 settingsModel.InventoryAutoPostJournal = dict.GetValueOrDefault("InventoryAutoPostJournal", "true") == "true";
                 settingsModel.InventoryRequireCostCenter = dict.GetValueOrDefault("InventoryRequireCostCenter", "true") == "true";
+                settingsModel.InventoryReconciliationScope = dict.GetValueOrDefault("InventoryReconciliationScope", "All");
                 settingsModel.InventoryAccountId = dict.GetValueOrDefault("InventoryAccountId", "");
                 settingsModel.COGSAccountId = dict.GetValueOrDefault("COGSAccountId", "");
                 settingsModel.InventoryAdjustmentAccountId = dict.GetValueOrDefault("InventoryAdjustmentAccountId", "");
@@ -451,6 +459,7 @@
                 { "InventoryCostingMethod", settingsModel.InventoryCostingMethod },
                 { "InventoryAutoPostJournal", settingsModel.InventoryAutoPostJournal ? "true" : "false" },
                 { "InventoryRequireCostCenter", settingsModel.InventoryRequireCostCenter ? "true" : "false" },
+                { "InventoryReconciliationScope", settingsModel.InventoryReconciliationScope },
                 { "InventoryAccountId", settingsModel.InventoryAccountId ?? string.Empty },
                 { "COGSAccountId", settingsModel.COGSAccountId ?? string.Empty },
                 { "InventoryAdjustmentAccountId", settingsModel.InventoryAdjustmentAccountId ?? string.Empty },

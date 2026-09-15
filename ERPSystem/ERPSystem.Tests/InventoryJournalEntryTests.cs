@@ -119,4 +119,69 @@ public class InventoryJournalEntryTests
             matchingReverseLine.CreditAmount.Should().Be(origLine.DebitAmount);
         }
     }
+
+    [Fact]
+    public async Task CreateCompoundAdjustmentJournalEntry_ShouldGenerateSingleBalancedCompoundJournalEntry()
+    {
+        // Arrange
+        using var context = TestDbContextFactory.CreateDbContext();
+        var shortageMov = new InventoryMovement
+        {
+            Id = 881,
+            MovementNumber = "ADJ-S-001",
+            MovementType = MovementType.ShortageAdjustment,
+            MovementDate = DateTime.Today,
+            Description = "تسوية عجز جردي",
+            Reference = "REF-MIXED-100",
+            WarehouseId = 1,
+            Status = MovementStatus.Approved,
+            Lines = new List<InventoryMovementLine>
+            {
+                new InventoryMovementLine { ItemId = 1, Quantity = 2, UnitCost = 100, TotalCost = 200 }
+            }
+        };
+
+        var overageMov = new InventoryMovement
+        {
+            Id = 882,
+            MovementNumber = "ADJ-O-001",
+            MovementType = MovementType.OverageAdjustment,
+            MovementDate = DateTime.Today,
+            Description = "تسوية زيادة جردي",
+            Reference = "REF-MIXED-100",
+            WarehouseId = 1,
+            Status = MovementStatus.Approved,
+            Lines = new List<InventoryMovementLine>
+            {
+                new InventoryMovementLine { ItemId = 1, Quantity = 5, UnitCost = 100, TotalCost = 500 }
+            }
+        };
+
+        context.InventoryMovements.AddRange(shortageMov, overageMov);
+        await context.SaveChangesAsync();
+
+        // Act: Create compound journal entry for both shortage and overage
+        var compoundJe = await InventoryJournalEntryHelper.CreateCompoundAdjustmentJournalEntry(
+            context,
+            shortageMov,
+            overageMov,
+            CancellationToken.None);
+
+        // Assert
+        compoundJe.Should().NotBeNull();
+        compoundJe.Status.Should().Be(JournalEntryStatus.Posted);
+        compoundJe.Lines.Should().HaveCount(4); // Dr Inventory, Cr Gain, Dr Loss, Cr Inventory
+
+        var totalDebit = compoundJe.Lines.Sum(l => l.DebitAmount);
+        var totalCredit = compoundJe.Lines.Sum(l => l.CreditAmount);
+
+        // Total debit must equal total credit: 500 + 200 = 700
+        totalDebit.Should().Be(700);
+        totalCredit.Should().Be(700);
+        totalDebit.Should().Be(totalCredit);
+
+        // Both movements must point to the SAME compound journal entry!
+        shortageMov.JournalEntryId.Should().Be(compoundJe.Id);
+        overageMov.JournalEntryId.Should().Be(compoundJe.Id);
+    }
 }

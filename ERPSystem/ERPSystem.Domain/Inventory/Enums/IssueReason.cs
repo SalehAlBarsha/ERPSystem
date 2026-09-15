@@ -6,5 +6,10 @@ public enum IssueReason
     Production,         // صرف للإنتاج
     Administrative,     // صرف إداري/مكتبي
     PurchaseReturn,     // مرتد مشتريات
-    ShortageAdjustment  // تسوية عجز
+    ShortageAdjustment, // تسوية عجز
+    Damage,             // تلف
+    Expiry,             // انتهاء صلاحية
+    Scrap,              // خردة / هالك
+    Theft,              // سرقة / فقدان
+    Other               // أخرى
 }
