@@ -29,6 +29,24 @@
     --erp-shadow: 0 2px 8px rgba(0,0,0,0.06);
     --erp-shadow-lg: 0 4px 16px rgba(0,0,0,0.08);
     --erp-transition: all 0.2s ease;
+
+    /* MudBlazor synchronization */
+    --mud-palette-primary: #4361ee;
+    --mud-palette-secondary: #6c83f2;
+    --mud-palette-background: #f8f9fc;
+    --mud-palette-surface: #ffffff;
+    --mud-palette-appbar-background: #ffffff;
+    --mud-palette-appbar-text: #1e293b;
+    --mud-palette-drawer-background: #ffffff;
+    --mud-palette-drawer-text: #1e293b;
+    --mud-palette-text-primary: #1e293b;
+    --mud-palette-text-secondary: #64748b;
+    --mud-palette-lines-default: #e2e8f0;
+    --mud-palette-lines-inputs: #cbd5e1;
+    --mud-palette-table-lines: #e2e8f0;
+    --mud-palette-divider: #e2e8f0;
+    --mud-palette-action-default: #64748b;
+    --mud-palette-hover-color: #f1f5f9;
 }
 
 /* Dark mode overrides */
@@ -43,6 +61,24 @@
     --erp-border: #334155;
     --erp-hover: #334155;
     --erp-active-bg: rgba(67, 97, 238, 0.15);
+
+    /* MudBlazor synchronization */
+    --mud-palette-primary: #6c83f2;
+    --mud-palette-secondary: #4361ee;
+    --mud-palette-background: #0f172a;
+    --mud-palette-surface: #1e293b;
+    --mud-palette-appbar-background: #1e293b;
+    --mud-palette-appbar-text: #e2e8f0;
+    --mud-palette-drawer-background: #1e293b;
+    --mud-palette-drawer-text: #e2e8f0;
+    --mud-palette-text-primary: #e2e8f0;
+    --mud-palette-text-secondary: #94a3b8;
+    --mud-palette-lines-default: #334155;
+    --mud-palette-lines-inputs: #475569;
+    --mud-palette-table-lines: #334155;
+    --mud-palette-divider: #334155;
+    --mud-palette-action-default: #94a3b8;
+    --mud-palette-hover-color: #334155;
 }
 
 [data-theme="dark"] .erp-dock-tooltip {
@@ -74,12 +110,23 @@ html, body {
 /* Fix text readability across themes */
 .mud-input, 
 .mud-input > input,
+.mud-input > textarea,
+.mud-input-slot,
+.mud-select-input,
 .mud-table-cell {
     color: var(--erp-text) !important;
 }
 
 .mud-input-label {
     color: var(--erp-text-secondary) !important;
+}
+
+.mud-input-outlined-border {
+    border-color: var(--erp-border) !important;
+}
+
+.mud-input:focus-within .mud-input-outlined-border {
+    border-color: var(--erp-primary) !important;
 }
 
 ::placeholder {
@@ -559,12 +606,41 @@ html, body {
 /* ==================
    CARDS & TABLES
    ================== */
-.mud-paper, .mud-card {
+.mud-paper:not([class*="mud-alert"]):not([class*="mud-chip"]):not([class*="mud-badge"]), .mud-card {
     border-radius: var(--erp-radius) !important;
     border: 1px solid var(--erp-border) !important;
     box-shadow: var(--erp-shadow-sm) !important;
     background-color: var(--erp-surface) !important;
     color: var(--erp-text) !important;
+}
+
+.mud-popover.mud-paper {
+    background-color: var(--erp-surface) !important;
+    border: 1px solid var(--erp-border) !important;
+    color: var(--erp-text) !important;
+}
+
+.mud-list-item {
+    color: var(--erp-text) !important;
+}
+
+.mud-list-item:hover {
+    background-color: var(--erp-hover) !important;
+}
+
+.mud-dialog.mud-paper {
+    background-color: var(--erp-surface) !important;
+    border: 1px solid var(--erp-border) !important;
+    color: var(--erp-text) !important;
+}
+
+.mud-dialog-title {
+    color: var(--erp-text) !important;
+    border-bottom: 1px solid var(--erp-border);
+}
+
+.mud-dialog-actions {
+    border-top: 1px solid var(--erp-border);
 }
 
 .mud-table, .mud-table-container {
@@ -583,16 +659,23 @@ html, body {
     letter-spacing: 0.5px !important;
     color: var(--erp-text-secondary) !important;
     border-bottom: 1px solid var(--erp-border) !important;
+    background-color: var(--erp-surface) !important;
 }
 
 .mud-table .mud-table-body .mud-table-row .mud-table-cell {
     font-size: 13px !important;
     border-bottom: 1px solid var(--erp-border) !important;
     padding: 12px 16px !important;
+    color: var(--erp-text) !important;
 }
 
 .mud-table .mud-table-body .mud-table-row:hover {
     background: var(--erp-hover) !important;
+}
+
+.mud-table-pagination {
+    color: var(--erp-text-secondary) !important;
+    border-top: 1px solid var(--erp-border) !important;
 }
 
 /* Chips */

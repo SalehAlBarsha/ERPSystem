@@ -205,7 +205,20 @@ else
                     <tr>
                         <td>@line.LineOrder</td>
                         <td>@line.ItemCode</td>
-                        <td>@line.ItemName</td>
+                        <td>
+                            @line.ItemName
+                            @if (movement.MovementType == MovementType.StockAdjustment)
+                            {
+                                if (line.IsShortage)
+                                {
+                                    <span style="display:inline-block; margin-right:6px; padding:1px 6px; font-size:11px; background:#fee2e2; color:#b91c1c; border-radius:4px; font-weight:bold;">عجز</span>
+                                }
+                                else
+                                {
+                                    <span style="display:inline-block; margin-right:6px; padding:1px 6px; font-size:11px; background:#dcfce7; color:#15803d; border-radius:4px; font-weight:bold;">فائض</span>
+                                }
+                            }
+                        </td>
                         <td>@line.UOMName</td>
                         <td>
                             @if (!string.IsNullOrEmpty(line.BatchNumber))
@@ -295,6 +308,7 @@ else
             MovementType.SalesReturn => "مرتد مبيعات",
             MovementType.ShortageAdjustment => "تسوية عجز مخزني",
             MovementType.OverageAdjustment => "تسوية فائض مخزني",
+            MovementType.StockAdjustment => "إذن تسوية جردية (عجز وفائض)",
             MovementType.OpeningBalance => "رصيد افتتاحي للمخزون",
             _ => "سند مخزني"
         };
@@ -313,6 +327,7 @@ else
             MovementType.SalesReturn => "Sales Return Note",
             MovementType.ShortageAdjustment => "Stock Shortage Adjustment",
             MovementType.OverageAdjustment => "Stock Overage Adjustment",
+            MovementType.StockAdjustment => "Stock Adjustment Note (Shortage & Overage)",
             MovementType.OpeningBalance => "Opening Stock Balance",
             _ => "Inventory Voucher"
         };

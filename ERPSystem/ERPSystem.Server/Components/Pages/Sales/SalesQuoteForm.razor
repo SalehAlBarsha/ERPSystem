@@ -50,7 +50,7 @@
             
             <!-- Column 1: Quote Cart & Parameters Panel (flex-grow-1 width) -->
             <div class="d-flex flex-column flex-grow-1" style="height: 100%; overflow: hidden;">
-                <MudPaper Elevation="3" Class="pa-3 flex-grow-1 d-flex flex-column" Style="border-radius: 12px; height: 100%; overflow: hidden; border-top: 4px solid var(--mud-palette-primary); background-color: #ffffff;">
+                <MudPaper Elevation="3" Class="pa-3 flex-grow-1 d-flex flex-column" Style="border-radius: 12px; height: 100%; overflow: hidden; border-top: 4px solid var(--mud-palette-primary); background-color: var(--erp-surface);">
                     
                     <!-- Scrollable Settings & Cart Section -->
                     <div class="overflow-y-auto pr-1 flex-grow-1 mb-2" style="max-height: calc(100% - 130px); overflow-y: auto;">
@@ -147,10 +147,10 @@
                                                          OnKeyDown="OnManualItemKeyDown"
                                                          ToStringFunc="@(i => i == null ? "" : $"{i.ItemCode} | {i.NameAr}")"
                                                          Class="compact-table-input"
-                                                         Style="background-color: #ffffff;"
+                                                         Style="background-color: var(--erp-surface);"
                                                          FullWidth="true" />
                                     </MudTd>
-                                    <MudTd Style="padding: 4px 6px; width: 70px; min-width: 70px; max-width: 70px; background-color: #faf5ff; border-top: 2px solid var(--mud-palette-primary);">
+                                    <MudTd Style="padding: 4px 6px; width: 70px; min-width: 70px; max-width: 70px; background-color: var(--erp-hover); border-top: 2px solid var(--mud-palette-primary);">
                                         <MudNumericField T="decimal" 
                                                          @bind-Value="manualQty" 
                                                          Variant="Variant.Outlined" 
@@ -158,10 +158,10 @@
                                                          HideSpinButtons="true"
                                                          OnKeyDown="OnManualFieldsKeyDown"
                                                          Class="compact-table-input"
-                                                         Style="text-align: right; background-color: #ffffff;"
+                                                         Style="text-align: right; background-color: var(--erp-surface);"
                                                          FullWidth="true" />
                                     </MudTd>
-                                    <MudTd Style="padding: 4px 6px; width: 95px; min-width: 95px; max-width: 95px; background-color: #faf5ff; border-top: 2px solid var(--mud-palette-primary);">
+                                    <MudTd Style="padding: 4px 6px; width: 95px; min-width: 95px; max-width: 95px; background-color: var(--erp-hover); border-top: 2px solid var(--mud-palette-primary);">
                                         <MudNumericField T="decimal" 
                                                          @bind-Value="manualPrice" 
                                                          Variant="Variant.Outlined" 
@@ -169,10 +169,10 @@
                                                          HideSpinButtons="true"
                                                          OnKeyDown="OnManualFieldsKeyDown"
                                                          Class="compact-table-input"
-                                                         Style="text-align: right; background-color: #ffffff;"
+                                                         Style="text-align: right; background-color: var(--erp-surface);"
                                                          FullWidth="true" />
                                     </MudTd>
-                                    <MudTd Style="padding: 4px 6px; width: 70px; min-width: 70px; max-width: 70px; background-color: #faf5ff; border-top: 2px solid var(--mud-palette-primary);">
+                                    <MudTd Style="padding: 4px 6px; width: 70px; min-width: 70px; max-width: 70px; background-color: var(--erp-hover); border-top: 2px solid var(--mud-palette-primary);">
                                         <MudNumericField T="decimal" 
                                                          @bind-Value="manualDiscount" 
                                                          Variant="Variant.Outlined" 
@@ -180,13 +180,13 @@
                                                          HideSpinButtons="true"
                                                          OnKeyDown="OnManualFieldsKeyDown"
                                                          Class="compact-table-input"
-                                                         Style="text-align: right; background-color: #ffffff;"
+                                                         Style="text-align: right; background-color: var(--erp-surface);"
                                                          FullWidth="true" />
                                     </MudTd>
-                                    <MudTd Style="padding: 4px 6px; width: 95px; min-width: 95px; max-width: 95px; text-align: right; font-weight: bold; font-size: 0.8rem; color: var(--mud-palette-primary); background-color: #faf5ff; border-top: 2px solid var(--mud-palette-primary);">
+                                    <MudTd Style="padding: 4px 6px; width: 95px; min-width: 95px; max-width: 95px; text-align: right; font-weight: bold; font-size: 0.8rem; color: var(--mud-palette-primary); background-color: var(--erp-hover); border-top: 2px solid var(--mud-palette-primary);">
                                         @(((manualQty * manualPrice) - ((manualQty * manualPrice) * (manualDiscount / 100))).ToString("N2"))
                                     </MudTd>
-                                    <MudTd Style="padding: 4px 6px; width: 75px; min-width: 75px; max-width: 75px; text-align: center; background-color: #faf5ff; border-top: 2px solid var(--mud-palette-primary);">
+                                    <MudTd Style="padding: 4px 6px; width: 75px; min-width: 75px; max-width: 75px; text-align: center; background-color: var(--erp-hover); border-top: 2px solid var(--mud-palette-primary);">
                                         <div class="d-flex align-center justify-center gap-1">
                                             <MudIconButton Icon="@Icons.Material.Filled.Add" Color="Color.Primary" Size="Size.Small" OnClick="AddManualItemToCart" Class="pa-0" Title="إضافة صنف" />
                                             <MudIconButton Icon="@Icons.Material.Filled.Clear" Color="Color.Error" Size="Size.Small" OnClick="ClearManualInput" Class="pa-0" Title="تراجع / تفريغ الحقول" />
@@ -198,15 +198,15 @@
                     </div>
 
                     <!-- Footer Checkout Summary (Sticky Bottom) -->
-                    <div class="pt-2 mt-auto border-t" style="border-top: 1px solid #e2e8f0; background-color: #ffffff;">
-                        <div class="d-flex justify-between mb-1" style="font-size: 0.85rem; color: #475569;">
+                    <div class="pt-2 mt-auto border-t" style="border-top: 1px solid var(--erp-border); background-color: var(--erp-surface);">
+                        <div class="d-flex justify-between mb-1" style="font-size: 0.85rem; color: var(--erp-text-secondary);">
                             <span>المجموع: @SubTotal.ToString("N2") @currencySymbol</span>
                             <span>الخصم: -@DiscountAmount.ToString("N2") @currencySymbol</span>
                             <span>الضريبة: @TaxAmount.ToString("N2") @currencySymbol</span>
                         </div>
 
                         <div class="d-flex justify-between align-center mb-3">
-                            <span style="font-size: 0.8rem; color: #64748b;">الإجمالي النهائي</span>
+                            <span style="font-size: 0.8rem; color: var(--erp-text-secondary);">الإجمالي النهائي</span>
                             <MudText Typo="Typo.h5" Color="Color.Primary" Class="font-weight-bold">@TotalAmount.ToString("N2") @currencySymbol</MudText>
                         </div>
 
@@ -222,7 +222,7 @@
 
             <!-- Column 2: Product Catalog (fixed 520px width) -->
             <div class="d-flex flex-column" style="width: 520px; min-width: 520px; max-width: 520px; height: 100%; overflow: hidden;">
-                <MudPaper Elevation="3" Class="pa-3 flex-grow-1 d-flex flex-column" Style="border-radius: 12px; height: 100%; overflow: hidden; background-color: #ffffff;">
+                <MudPaper Elevation="3" Class="pa-3 flex-grow-1 d-flex flex-column" Style="border-radius: 12px; height: 100%; overflow: hidden; background-color: var(--erp-surface);">
                     
                     @if (command.BranchId == 0)
                     {
@@ -236,8 +236,8 @@
                     {
                         <!-- Search Controls -->
                         <div class="d-flex gap-2 mb-2 align-center flex-wrap">
-                            <MudTextField T="string" Value="searchTerm" ValueChanged="OnSearchTextChanged" Placeholder="ابحث بالاسم أو رمز الصنف..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" Class="flex-grow-1" Style="background-color: #f8fafc;" />
-                            <MudTextField @bind-Value="barcodeInput" Placeholder="امسح الباركود واضغط Enter..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.QrCodeScanner" Variant="Variant.Outlined" Margin="Margin.Dense" OnKeyDown="OnBarcodeKeyDown" Class="max-width-200" Style="background-color: #f8fafc;" />
+                            <MudTextField T="string" Value="searchTerm" ValueChanged="OnSearchTextChanged" Placeholder="ابحث بالاسم أو رمز الصنف..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" Class="flex-grow-1" Style="background-color: var(--erp-hover);" />
+                            <MudTextField @bind-Value="barcodeInput" Placeholder="امسح الباركود واضغط Enter..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.QrCodeScanner" Variant="Variant.Outlined" Margin="Margin.Dense" OnKeyDown="OnBarcodeKeyDown" Class="max-width-200" Style="background-color: var(--erp-hover);" />
                             <MudButton Color="Color.Secondary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.TextFields" OnClick="AddFreeTextLine" Size="Size.Medium" Style="height: 40px; white-space: nowrap;">إضافة بند خدمي</MudButton>
                         </div>
 

@@ -75,6 +75,12 @@ else
                             فائض جردي @(context.AdditionReason.HasValue ? $"({GetAdditionReasonName(context.AdditionReason.Value)})" : "")
                         </MudChip>
                     }
+                    else if (context.MovementType == MovementType.StockAdjustment)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Filled" Style="border-radius: 4px; font-weight: bold;">
+                            تسوية جردية (عجز وفائض)
+                        </MudChip>
+                    }
                     else
                     {
                         <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Outlined" Style="border-radius: 4px;">@context.MovementType</MudChip>
@@ -587,7 +593,7 @@ else
         }
     }
 
-    private bool isAdjustment => movementType is MovementType.ShortageAdjustment or MovementType.OverageAdjustment;
+    private bool isAdjustment => movementType is MovementType.ShortageAdjustment or MovementType.OverageAdjustment or MovementType.StockAdjustment;
 
     private bool isIncomingMovement => movementType is MovementType.GoodsReceipt or MovementType.SalesReturn
         or MovementType.OverageAdjustment or MovementType.OpeningBalance or MovementType.StockAddition;
@@ -718,7 +724,7 @@ else
         {
             if (isAdjustment)
             {
-                movements = await Http.GetFromJsonAsync<List<InventoryMovementDto>>("api/inventory/movements?movementTypes=ShortageAdjustment,OverageAdjustment");
+                movements = await Http.GetFromJsonAsync<List<InventoryMovementDto>>("api/inventory/movements?movementTypes=ShortageAdjustment,OverageAdjustment,StockAdjustment");
             }
             else
             {
@@ -756,7 +762,9 @@ else
         createModel = new CreateModel
         {
             AdjustmentMovementType = detailed.MovementType,
-            AdjustmentMode = detailed.MovementType == MovementType.OverageAdjustment ? "Overage" : "Shortage",
+            AdjustmentMode = detailed.MovementType == MovementType.StockAdjustment
+                ? "Mixed"
+                : (detailed.MovementType == MovementType.OverageAdjustment ? "Overage" : "Shortage"),
             IssueReason = detailed.IssueReason,
             AdditionReason = detailed.AdditionReason,
             MovementDate = detailed.MovementDate,
@@ -776,7 +784,8 @@ else
                 Notes = l.Notes,
                 BatchNumber = l.BatchNumber,
                 ExpiryDate = l.ExpiryDate,
-                SerialNumbers = l.SerialNumbers
+                SerialNumbers = l.SerialNumbers,
+                IsShortage = l.IsShortage
             }).ToList()
         };
 
@@ -1014,15 +1023,17 @@ else
         saving = true;
         try
         {
-            var actualMovementType = isAdjustment ? createModel.AdjustmentMovementType : movementType;
+            var actualMovementType = isAdjustment 
+                ? (createModel.AdjustmentMode == "Mixed" ? MovementType.StockAdjustment : createModel.AdjustmentMovementType) 
+                : movementType;
             if (editingId.HasValue)
             {
                 var cmd = new UpdateInventoryMovementCommand
                 {
                     Id = editingId.Value,
                     MovementType = isAdjustment ? actualMovementType : null,
-                    IssueReason = isAdjustment && actualMovementType == MovementType.ShortageAdjustment ? createModel.IssueReason : null,
-                    AdditionReason = isAdjustment && actualMovementType == MovementType.OverageAdjustment ? createModel.AdditionReason : null,
+                    IssueReason = isAdjustment && (actualMovementType == MovementType.ShortageAdjustment || actualMovementType == MovementType.StockAdjustment) ? createModel.IssueReason : null,
+                    AdditionReason = isAdjustment && (actualMovementType == MovementType.OverageAdjustment || actualMovementType == MovementType.StockAdjustment) ? createModel.AdditionReason : null,
                     MovementDate = createModel.MovementDate ?? DateTime.Today,
                     Description = createModel.Description,
                     Reference = createModel.Reference,

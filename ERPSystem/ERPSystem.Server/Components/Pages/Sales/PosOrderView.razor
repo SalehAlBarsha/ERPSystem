@@ -32,19 +32,19 @@ else
     <MudGrid Class="font-cairo">
         <!-- 1. General Order Details -->
         <MudItem xs="12" md="8">
-            <MudPaper Elevation="3" Class="pa-4 mb-4" Style="border-radius: 8px; background-color: #1e293b; color: #f8fafc;">
-                <MudText Typo="Typo.h6" Class="mb-4 font-weight-bold" Color="Color.Info">البيانات العامة للفاتورة</MudText>
+            <MudPaper Elevation="2" Class="pa-4 mb-4 rounded-lg">
+                <MudText Typo="Typo.h6" Class="mb-4 font-weight-bold" Color="Color.Primary">البيانات العامة للفاتورة</MudText>
                 <MudGrid>
                     <MudItem xs="6" sm="4">
-                        <MudText Typo="Typo.caption" Style="color: #94a3b8;">رقم الفاتورة</MudText>
-                        <MudText Style="font-weight: bold; font-size: 1.1rem; color: #fff;">@order.OrderNumber</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">رقم الفاتورة</MudText>
+                        <MudText Style="font-weight: bold; font-size: 1.1rem;">@order.OrderNumber</MudText>
                     </MudItem>
                     <MudItem xs="6" sm="4">
-                        <MudText Typo="Typo.caption" Style="color: #94a3b8;">تاريخ البيع</MudText>
-                        <MudText Style="color: #fff;">@order.OrderDate.ToString("yyyy/MM/dd HH:mm")</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">تاريخ البيع</MudText>
+                        <MudText>@order.OrderDate.ToString("yyyy/MM/dd HH:mm")</MudText>
                     </MudItem>
                     <MudItem xs="6" sm="4">
-                        <MudText Typo="Typo.caption" Style="color: #94a3b8;">الحالة</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">الحالة</MudText>
                         <div>
                             <MudChip T="string" Color="@GetStatusColor(order.Status)" Size="Size.Small" Variant="Variant.Text" Class="font-weight-bold">
                                 @order.StatusName
@@ -53,7 +53,7 @@ else
                     </MudItem>
                     
                     <MudItem xs="6" sm="4">
-                        <MudText Typo="Typo.caption" Style="color: #94a3b8;">نوع البيع</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">نوع البيع</MudText>
                         <div>
                             <MudChip T="string" Color="@GetOrderTypeColor(order.Type)" Size="Size.Small" Class="font-weight-bold">
                                 @order.TypeName
@@ -61,27 +61,27 @@ else
                         </div>
                     </MudItem>
                     <MudItem xs="6" sm="4">
-                        <MudText Typo="Typo.caption" Style="color: #94a3b8;">الكاشير (نقطة البيع)</MudText>
-                        <MudText Style="color: #fff;">@order.CashierName</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">الكاشير (نقطة البيع)</MudText>
+                        <MudText>@order.CashierName</MudText>
                     </MudItem>
                     <MudItem xs="6" sm="4">
-                        <MudText Typo="Typo.caption" Style="color: #94a3b8;">الفرع / الموقع</MudText>
-                        <MudText Style="color: #fff;">@order.BranchName</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">الفرع / الموقع</MudText>
+                        <MudText>@order.BranchName</MudText>
                     </MudItem>
 
                     @if (!string.IsNullOrEmpty(order.SessionNumber))
                     {
                         <MudItem xs="6" sm="4">
-                            <MudText Typo="Typo.caption" Style="color: #94a3b8;">رقم الوردية</MudText>
-                            <MudText Style="color: #fff;">@order.SessionNumber</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">رقم الوردية</MudText>
+                            <MudText>@order.SessionNumber</MudText>
                         </MudItem>
                     }
                     @if (order.OriginalOrderId.HasValue)
                     {
                         <MudItem xs="6" sm="4">
-                            <MudText Typo="Typo.caption" Style="color: #94a3b8;">مرتبطة بالفاتورة الأصلية</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">مرتبطة بالفاتورة الأصلية</MudText>
                             <MudText>
-                                <a href="/pos/orders/view/@order.OriginalOrderId" style="text-decoration: underline; color: #60a5fa;">
+                                <a href="/pos/orders/view/@order.OriginalOrderId" style="text-decoration: underline; color: var(--erp-primary);">
                                     @order.OriginalOrderNumber
                                 </a>
                             </MudText>
@@ -91,18 +91,18 @@ else
             </MudPaper>
 
             <!-- 2. Customer Information -->
-            <MudPaper Elevation="3" Class="pa-4 mb-4" Style="border-radius: 8px; background-color: #1e293b; color: #f8fafc;">
-                <MudText Typo="Typo.h6" Class="mb-4 font-weight-bold" Color="Color.Info">بيانات العميل</MudText>
+            <MudPaper Elevation="2" Class="pa-4 mb-4 rounded-lg">
+                <MudText Typo="Typo.h6" Class="mb-4 font-weight-bold" Color="Color.Primary">بيانات العميل</MudText>
                 <MudGrid>
                     <MudItem xs="12" sm="6">
-                        <MudText Typo="Typo.caption" Style="color: #94a3b8;">اسم العميل</MudText>
-                        <MudText Style="font-weight: 600; color: #fff;">@(order.CustomerName ?? "زبون نقدي")</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">اسم العميل</MudText>
+                        <MudText Style="font-weight: 600;">@(order.CustomerName ?? "زبون نقدي")</MudText>
                     </MudItem>
                     @if (!string.IsNullOrEmpty(order.CustomerPhone))
                     {
                         <MudItem xs="12" sm="6">
-                            <MudText Typo="Typo.caption" Style="color: #94a3b8;">رقم الهاتف</MudText>
-                            <MudText Style="color: #fff;">@order.CustomerPhone</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">رقم الهاتف</MudText>
+                            <MudText>@order.CustomerPhone</MudText>
                         </MudItem>
                     }
                 </MudGrid>
@@ -111,38 +111,38 @@ else
 
         <!-- 3. Financial Totals -->
         <MudItem xs="12" md="4">
-            <MudPaper Elevation="3" Class="pa-4 mb-4" Style="border-radius: 8px; background-color: #111827; color: #f8fafc; border: 1px solid #1e3a8a;">
-                <MudText Typo="Typo.h6" Class="mb-4 font-weight-bold" Color="Color.Info">الملخص المالي</MudText>
-                <div class="d-flex justify-between py-2" style="border-bottom: 1px solid #1e293b;">
-                    <MudText Style="color: #94a3b8;">المجموع قبل الضريبة والخصم:</MudText>
+            <MudPaper Elevation="2" Class="pa-4 mb-4 rounded-lg">
+                <MudText Typo="Typo.h6" Class="mb-4 font-weight-bold" Color="Color.Primary">الملخص المالي</MudText>
+                <div class="d-flex justify-between py-2" style="border-bottom: 1px solid var(--erp-border);">
+                    <MudText Color="Color.Secondary">المجموع قبل الضريبة والخصم:</MudText>
                     <MudText Style="font-weight: 600;">@order.SubTotal.ToString("N2") د.ل</MudText>
                 </div>
-                <div class="d-flex justify-between py-2" style="border-bottom: 1px solid #1e293b;">
-                    <MudText Style="color: #94a3b8;">الخصم الممنوح:</MudText>
+                <div class="d-flex justify-between py-2" style="border-bottom: 1px solid var(--erp-border);">
+                    <MudText Color="Color.Secondary">الخصم الممنوح:</MudText>
                     <MudText Color="Color.Error" Style="font-weight: 600;">- @order.DiscountAmount.ToString("N2") د.ل (@order.DiscountPercentage.ToString("N1")%)</MudText>
                 </div>
-                <div class="d-flex justify-between py-2" style="border-bottom: 1px solid #1e293b;">
-                    <MudText Style="color: #94a3b8;">ضريبة القيمة المضافة:</MudText>
+                <div class="d-flex justify-between py-2" style="border-bottom: 1px solid var(--erp-border);">
+                    <MudText Color="Color.Secondary">ضريبة القيمة المضافة:</MudText>
                     <MudText Style="font-weight: 600;">@order.TaxAmount.ToString("N2") د.ل</MudText>
                 </div>
-                <div class="d-flex justify-between py-3" style="font-size: 1.2rem; font-weight: bold; color: #60a5fa; border-bottom: 1px solid #1e293b;">
+                <div class="d-flex justify-between py-3" style="font-size: 1.2rem; font-weight: bold; color: var(--erp-primary); border-bottom: 1px solid var(--erp-border);">
                     <MudText Typo="Typo.body1" Class="font-weight-bold">الإجمالي النهائي:</MudText>
                     <MudText>@order.TotalAmount.ToString("N2") د.ل</MudText>
                 </div>
-                <div class="d-flex justify-between py-2" style="color: #10b981; border-bottom: 1px solid #1e293b;">
+                <div class="d-flex justify-between py-2" style="color: var(--erp-success); border-bottom: 1px solid var(--erp-border);">
                     <MudText>المبلغ المدفوع:</MudText>
                     <MudText Style="font-weight: 600;">@order.PaidAmount.ToString("N2") د.ل</MudText>
                 </div>
                 @if (order.ChangeAmount > 0)
                 {
-                    <div class="d-flex justify-between py-2" style="color: #60a5fa; border-bottom: 1px solid #1e293b;">
+                    <div class="d-flex justify-between py-2" style="color: var(--erp-primary); border-bottom: 1px solid var(--erp-border);">
                         <MudText>الباقي (الفكة):</MudText>
                         <MudText Style="font-weight: 600;">@order.ChangeAmount.ToString("N2") د.ل</MudText>
                     </div>
                 }
                 @if (order.RemainingAmount > 0)
                 {
-                    <div class="d-flex justify-between py-2" style="color: #ef4444; font-weight: bold;">
+                    <div class="d-flex justify-between py-2" style="color: var(--erp-danger); font-weight: bold;">
                         <MudText>المبلغ المتبقي (آجل):</MudText>
                         <MudText>@order.RemainingAmount.ToString("N2") د.ل</MudText>
                     </div>
@@ -152,32 +152,32 @@ else
 
         <!-- 4. Order Items Table -->
         <MudItem xs="12">
-            <MudPaper Elevation="3" Class="pa-4 mb-4" Style="border-radius: 8px; background-color: #1e293b; color: #f8fafc;">
-                <MudText Typo="Typo.h6" Class="mb-3 font-weight-bold" Color="Color.Info">أصناف وبنود الفاتورة</MudText>
-                <MudTable Items="order.Lines" Hover="true" Dense="true" Elevation="0" Style="background-color: transparent;">
+            <MudPaper Elevation="2" Class="pa-4 mb-4 rounded-lg">
+                <MudText Typo="Typo.h6" Class="mb-3 font-weight-bold" Color="Color.Primary">أصناف وبنود الفاتورة</MudText>
+                <MudTable Items="order.Lines" Hover="true" Dense="true" Elevation="0">
                     <HeaderContent>
-                        <MudTh Style="width: 60px; text-align: center; color: #94a3b8;">#</MudTh>
-                        <MudTh Style="color: #94a3b8;">رمز الصنف</MudTh>
-                        <MudTh Style="color: #94a3b8;">اسم الصنف / الوصف</MudTh>
-                        <MudTh Style="color: #94a3b8;">الباركود</MudTh>
-                        <MudTh Style="text-align: center; color: #94a3b8;">الكمية</MudTh>
-                        <MudTh Style="color: #94a3b8;">وحدة القياس</MudTh>
-                        <MudTh Style="text-align: right; color: #94a3b8;">سعر الوحدة</MudTh>
-                        <MudTh Style="text-align: right; color: #94a3b8;">الخصم</MudTh>
-                        <MudTh Style="text-align: right; color: #94a3b8;">الضريبة</MudTh>
-                        <MudTh Style="text-align: right; color: #94a3b8;">الإجمالي</MudTh>
+                        <MudTh Style="width: 60px; text-align: center;">#</MudTh>
+                        <MudTh>رمز الصنف</MudTh>
+                        <MudTh>اسم الصنف / الوصف</MudTh>
+                        <MudTh>الباركود</MudTh>
+                        <MudTh Style="text-align: center;">الكمية</MudTh>
+                        <MudTh>وحدة القياس</MudTh>
+                        <MudTh Style="text-align: right;">سعر الوحدة</MudTh>
+                        <MudTh Style="text-align: right;">الخصم</MudTh>
+                        <MudTh Style="text-align: right;">الضريبة</MudTh>
+                        <MudTh Style="text-align: right;">الإجمالي</MudTh>
                     </HeaderContent>
                     <RowTemplate Context="line">
-                        <MudTd Style="text-align: center; color: #fff;">@line.LineOrder</MudTd>
-                        <MudTd Style="color: #fff;">@line.ItemCode</MudTd>
-                        <MudTd Style="color: #fff;">@line.ItemNameAr</MudTd>
-                        <MudTd Style="color: #fff;">@(line.ItemBarcode ?? "-")</MudTd>
-                        <MudTd Style="text-align: center; color: #fff; font-weight: bold;">@line.Quantity.ToString("N0")</MudTd>
-                        <MudTd Style="color: #fff;">@line.UnitOfMeasureName</MudTd>
-                        <MudTd Style="text-align: right; color: #fff;">@line.UnitPrice.ToString("N2")</MudTd>
-                        <MudTd Style="text-align: right; color: #ef4444;">@line.DiscountAmount.ToString("N2") (@line.DiscountPercentage.ToString("N1")%)</MudTd>
-                        <MudTd Style="text-align: right; color: #fff;">@line.TaxAmount.ToString("N2")</MudTd>
-                        <MudTd Style="text-align: right; font-weight: 600; color: #60a5fa;">@line.LineTotal.ToString("N2")</MudTd>
+                        <MudTd Style="text-align: center;">@line.LineOrder</MudTd>
+                        <MudTd>@line.ItemCode</MudTd>
+                        <MudTd>@line.ItemNameAr</MudTd>
+                        <MudTd>@(line.ItemBarcode ?? "-")</MudTd>
+                        <MudTd Style="text-align: center; font-weight: bold;">@line.Quantity.ToString("N0")</MudTd>
+                        <MudTd>@line.UnitOfMeasureName</MudTd>
+                        <MudTd Style="text-align: right;">@line.UnitPrice.ToString("N2")</MudTd>
+                        <MudTd Style="text-align: right; color: var(--erp-danger);">@line.DiscountAmount.ToString("N2") (@line.DiscountPercentage.ToString("N1")%)</MudTd>
+                        <MudTd Style="text-align: right;">@line.TaxAmount.ToString("N2")</MudTd>
+                        <MudTd Style="text-align: right; font-weight: 600; color: var(--erp-primary);">@line.LineTotal.ToString("N2")</MudTd>
                     </RowTemplate>
                 </MudTable>
             </MudPaper>
@@ -187,22 +187,22 @@ else
         @if (order.Payments != null && order.Payments.Any())
         {
             <MudItem xs="12">
-                <MudPaper Elevation="3" Class="pa-4 mb-4" Style="border-radius: 8px; background-color: #1e293b; color: #f8fafc;">
-                    <MudText Typo="Typo.h6" Class="mb-3 font-weight-bold" Color="Color.Info">تفاصيل الدفعات والتسوية</MudText>
-                    <MudTable Items="order.Payments" Hover="true" Dense="true" Elevation="0" Style="background-color: transparent;">
+                <MudPaper Elevation="2" Class="pa-4 mb-4 rounded-lg">
+                    <MudText Typo="Typo.h6" Class="mb-3 font-weight-bold" Color="Color.Primary">تفاصيل الدفعات والتسوية</MudText>
+                    <MudTable Items="order.Payments" Hover="true" Dense="true" Elevation="0">
                         <HeaderContent>
-                            <MudTh Style="color: #94a3b8;">طريقة الدفع</MudTh>
-                            <MudTh Style="color: #94a3b8;">الكود</MudTh>
-                            <MudTh Style="text-align: right; color: #94a3b8;">المبلغ المسدد</MudTh>
-                            <MudTh Style="color: #94a3b8;">تاريخ الدفع</MudTh>
-                            <MudTh Style="color: #94a3b8;">الرقم المرجعي (Reference)</MudTh>
+                            <MudTh>طريقة الدفع</MudTh>
+                            <MudTh>الكود</MudTh>
+                            <MudTh Style="text-align: right;">المبلغ المسدد</MudTh>
+                            <MudTh>تاريخ الدفع</MudTh>
+                            <MudTh>الرقم المرجعي (Reference)</MudTh>
                         </HeaderContent>
                         <RowTemplate Context="pay">
-                            <MudTd Style="color: #fff;">@pay.PaymentMethodName</MudTd>
-                            <MudTd Style="color: #fff;">@pay.PaymentMethodCode</MudTd>
-                            <MudTd Style="text-align: right; font-weight: 600; color: #10b981;">@pay.Amount.ToString("N2") د.ل</MudTd>
-                            <MudTd Style="color: #fff;">@pay.PaymentDate.ToString("yyyy/MM/dd HH:mm")</MudTd>
-                            <MudTd Style="color: #fff;">@(pay.Reference ?? "-")</MudTd>
+                            <MudTd>@pay.PaymentMethodName</MudTd>
+                            <MudTd>@pay.PaymentMethodCode</MudTd>
+                            <MudTd Style="text-align: right; font-weight: 600; color: var(--erp-success);">@pay.Amount.ToString("N2") د.ل</MudTd>
+                            <MudTd>@pay.PaymentDate.ToString("yyyy/MM/dd HH:mm")</MudTd>
+                            <MudTd>@(pay.Reference ?? "-")</MudTd>
                         </RowTemplate>
                     </MudTable>
                 </MudPaper>
@@ -213,9 +213,9 @@ else
         @if (!string.IsNullOrWhiteSpace(order.Notes))
         {
             <MudItem xs="12">
-                <MudPaper Elevation="3" Class="pa-4" Style="border-radius: 8px; background-color: #1e293b; color: #f8fafc;">
-                    <MudText Typo="Typo.h6" Class="mb-2 font-weight-bold" Color="Color.Info">الملاحظات والبيان</MudText>
-                    <MudText Style="white-space: pre-line; color: #fff;">@order.Notes</MudText>
+                <MudPaper Elevation="2" Class="pa-4 rounded-lg">
+                    <MudText Typo="Typo.h6" Class="mb-2 font-weight-bold" Color="Color.Primary">الملاحظات والبيان</MudText>
+                    <MudText Style="white-space: pre-line;">@order.Notes</MudText>
                 </MudPaper>
             </MudItem>
         }

@@ -54,7 +54,7 @@
             
             <!-- Column 1: Purchases Cart & Details (flex-grow-1 width, on the right) -->
             <div class="d-flex flex-column flex-grow-1" style="height: 100%; overflow: hidden;">
-                <MudPaper Elevation="3" Class="pa-3 flex-grow-1 d-flex flex-column" Style="border-radius: 12px; height: 100%; overflow: hidden; border-top: 4px solid var(--mud-palette-success); background-color: #ffffff;">
+                <MudPaper Elevation="3" Class="pa-3 flex-grow-1 d-flex flex-column" Style="border-radius: 12px; height: 100%; overflow: hidden; border-top: 4px solid var(--mud-palette-success); background-color: var(--erp-surface);">
                     
                     <!-- Scrollable Settings & Cart Section -->
                     <div class="overflow-y-auto pr-1 flex-grow-1 mb-2" style="max-height: calc(100% - 140px); overflow-y: auto;">
@@ -119,7 +119,7 @@
                                             
                                             @if (itemBatchTracking.GetValueOrDefault(line.ItemId, false))
                                             {
-                                                <div class="d-flex gap-1 mt-1 pa-1 rounded border" style="background-color: #ffffff; border-color: #cbd5e1; font-size: 0.75rem;">
+                                                <div class="d-flex gap-1 mt-1 pa-1 rounded border" style="background-color: var(--erp-surface); border-color: var(--erp-border); font-size: 0.75rem;">
                                                     <MudTextField @bind-Value="line.BatchNumber" Placeholder="رقم التشغيلة/الدفعة" Margin="Margin.None" Dense="true" Style="font-size: 0.72rem;" Class="compact-table-input" Required="true" />
                                                     <MudDatePicker @bind-Date="line.ExpiryDate" Placeholder="تاريخ الصلاحية" Margin="Margin.None" Dense="true" Style="font-size: 0.72rem;" Class="compact-table-input" Required="true" />
                                                 </div>
@@ -127,7 +127,7 @@
 
                                             @if (itemSerialTracking.GetValueOrDefault(line.ItemId, false))
                                             {
-                                                <div class="mt-1 border pa-2 rounded" style="background-color: #ffffff; border-color: #cbd5e1;">
+                                                <div class="mt-1 border pa-2 rounded" style="background-color: var(--erp-surface); border-color: var(--erp-border);">
                                                     <div class="d-flex align-center justify-between mb-1">
                                                         <span style="font-size: 0.72rem; color: var(--mud-palette-warning-darker); font-weight: bold;">أرقام تسلسلية مطلوبة: @((int)line.Quantity)</span>
                                                     </div>
@@ -171,15 +171,15 @@
                     </div>
 
                     <!-- Footer Checkout Summary (Sticky Bottom) -->
-                    <div class="pt-2 mt-auto border-t" style="border-top: 1px solid #e2e8f0; background-color: #ffffff;">
-                        <div class="d-flex justify-between mb-1" style="font-size: 0.8rem; color: #475569;">
+                    <div class="pt-2 mt-auto border-t" style="border-top: 1px solid var(--erp-border); background-color: var(--erp-surface);">
+                        <div class="d-flex justify-between mb-1" style="font-size: 0.8rem; color: var(--erp-text-secondary);">
                             <span>المجموع المالي: @SubTotal.ToString("N2") @currencySymbol</span>
                             <span>الضريبة @(enableTax ? $"({(taxRateFromConfig * 100):0}%)" : "(0%)"): @TaxAmount.ToString("N2") @currencySymbol</span>
                         </div>
 
                         <div class="d-flex justify-between align-center mb-2">
                             <div class="d-flex flex-column">
-                                <span style="font-size: 0.75rem; color: #64748b;">إجمالي تكلفة المشتريات</span>
+                                <span style="font-size: 0.75rem; color: var(--erp-text-secondary);">إجمالي تكلفة المشتريات</span>
                                 <MudText Typo="Typo.h5" Color="Color.Success" Class="font-weight-bold">@TotalAmount.ToString("N2") @currencySymbol</MudText>
                             </div>
                         </div>
@@ -205,7 +205,7 @@
 
             <!-- Column 2: Product Catalog (fixed 520px width, on the left) -->
             <div class="d-flex flex-column" style="width: 520px; min-width: 520px; max-width: 520px; height: 100%; overflow: hidden;">
-                <MudPaper Elevation="3" Class="pa-3 flex-grow-1 d-flex flex-column" Style="border-radius: 12px; height: 100%; overflow: hidden; background-color: #ffffff;">
+                <MudPaper Elevation="3" Class="pa-3 flex-grow-1 d-flex flex-column" Style="border-radius: 12px; height: 100%; overflow: hidden; background-color: var(--erp-surface);">
                     
                     @if (command.BranchId == 0)
                     {
@@ -219,8 +219,8 @@
                     {
                         <!-- Search Controls -->
                         <div class="d-flex gap-2 mb-2 align-center flex-wrap">
-                            <MudTextField T="string" Value="searchTerm" ValueChanged="OnSearchTextChanged" Placeholder="ابحث بالاسم أو الرمز (متقطع باستخدام *)..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" Class="flex-grow-1" Style="background-color: #f8fafc;" />
-                            <MudTextField @bind-Value="barcodeInput" Placeholder="امسح الباركود واضغط Enter..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.QrCodeScanner" Variant="Variant.Outlined" Margin="Margin.Dense" OnKeyDown="OnBarcodeKeyDown" Class="max-width-180" Style="background-color: #f8fafc;" />
+                            <MudTextField T="string" Value="searchTerm" ValueChanged="OnSearchTextChanged" Placeholder="ابحث بالاسم أو الرمز (متقطع باستخدام *)..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" Class="flex-grow-1" Style="background-color: var(--erp-hover);" />
+                            <MudTextField @bind-Value="barcodeInput" Placeholder="امسح الباركود واضغط Enter..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.QrCodeScanner" Variant="Variant.Outlined" Margin="Margin.Dense" OnKeyDown="OnBarcodeKeyDown" Class="max-width-180" Style="background-color: var(--erp-hover);" />
                         </div>
 
                         <!-- Items & Categories Grid Container -->

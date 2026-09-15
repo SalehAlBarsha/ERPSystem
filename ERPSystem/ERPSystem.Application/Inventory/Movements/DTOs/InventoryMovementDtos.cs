@@ -18,6 +18,7 @@ public class InventoryMovementDto
         MovementType.ShortageAdjustment => "تسوية عجز",
         MovementType.OverageAdjustment => "تسوية فائض",
         MovementType.OpeningBalance => "رصيد افتتاحي",
+        MovementType.StockAdjustment => "تسوية جردية",
         _ => ""
     };
     public MovementStatus Status { get; set; }
@@ -94,6 +95,9 @@ public class InventoryMovementLineDto
 
     // Unit of Measure
     public int? UnitOfMeasureId { get; set; }
+
+    // Mixed adjustment direction: true = shortage (عجز), false = overage (فائض)
+    public bool IsShortage { get; set; } = true;
 }
 
 public class InventoryMovementLineInput

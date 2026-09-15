@@ -10,5 +10,6 @@ public enum MovementType
     SalesReturn,        // مرتد مبيعات
     ShortageAdjustment, // تسوية عجز
     OverageAdjustment,  // تسوية فائض
-    OpeningBalance      // رصيد افتتاحي
+    OpeningBalance,     // رصيد افتتاحي
+    StockAdjustment     // تسوية جردية (تشمل عجز وزيادة معاً في إذن واحد)
 }

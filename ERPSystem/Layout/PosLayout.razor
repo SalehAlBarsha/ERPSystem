@@ -7,7 +7,7 @@
 @inject NavigationManager NavManager
 @inject IDialogService DialogService
 
-<MudThemeProvider Theme="_theme" />
+<MudThemeProvider Theme="_theme" IsDarkMode="true" />
 <MudRTLProvider RightToLeft="true">
     <div class="pos-layout">
         <MudDialogProvider />
@@ -107,7 +107,7 @@
 
     private MudTheme _theme = new MudTheme()
     {
-        PaletteLight = new PaletteLight()
+        PaletteDark = new PaletteDark()
         {
             Primary = "#3b82f6", // أزرق ناصع
             Secondary = "#10b981", // أخضر حيوي
@@ -165,7 +165,7 @@
 
     private void ExitToErp()
     {
-        NavManager.NavigateTo("/");
+        NavManager.NavigateTo("/", forceLoad: true);
     }
 
     private async Task CloseActiveSession()

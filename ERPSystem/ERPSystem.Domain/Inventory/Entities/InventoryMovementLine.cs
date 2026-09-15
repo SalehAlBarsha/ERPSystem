@@ -26,4 +26,7 @@ public class InventoryMovementLine : BaseEntity
 
     // Serial links
     public ICollection<InventoryMovementLineSerial> SerialLinks { get; set; } = new List<InventoryMovementLineSerial>();
+
+    // Mixed adjustment direction: true = عجز (shortage/outgoing), false = زيادة/فائض (overage/incoming)
+    public bool IsShortage { get; set; } = true;
 }

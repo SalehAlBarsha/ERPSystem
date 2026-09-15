@@ -22,6 +22,8 @@ public class CreateCombinedAdjustmentCommand : IRequest<CombinedAdjustmentResult
 
 public class CombinedAdjustmentResultDto
 {
+    public int MovementId { get; set; }
+    public string? MovementNumber { get; set; }
     public int? ShortageMovementId { get; set; }
     public string? ShortageMovementNumber { get; set; }
     public int? OverageMovementId { get; set; }
@@ -49,117 +51,49 @@ public class CreateCombinedAdjustmentCommandHandler : IRequestHandler<CreateComb
         if (!validLines.Any())
             throw new Exception("يجب إضافة سطر واحد على الأقل بصنف وكمية صحيحة.");
 
-        var shortageLines = validLines.Where(l => l.IsShortage).ToList();
-        var overageLines = validLines.Where(l => !l.IsShortage).ToList();
-
-        var result = new CombinedAdjustmentResultDto
-        {
-            TotalLinesCount = validLines.Count
-        };
-
         var refCode = !string.IsNullOrWhiteSpace(request.Reference)
             ? request.Reference
             : $"ADJ-MIXED-{DateTime.Now:yyyyMMdd-HHmmss}";
 
-        InventoryMovement? shortageMov = null;
-        InventoryMovement? overageMov = null;
-
-        // 1. Create Shortage Movement if any shortage lines exist
-        if (shortageLines.Any())
+        var createCmd = new CreateInventoryMovementCommand
         {
-            var shortageCmd = new CreateInventoryMovementCommand
-            {
-                MovementType = MovementType.ShortageAdjustment,
-                MovementDate = request.MovementDate,
-                WarehouseId = request.WarehouseId,
-                Reference = refCode,
-                Description = string.IsNullOrWhiteSpace(request.Description)
-                    ? "تسوية عجز جردي (تسوية مختلطة)"
-                    : $"{request.Description} (عجز)",
-                IssueReason = request.IssueReason ?? IssueReason.ShortageAdjustment,
-                CostCenterId = request.CostCenterId,
-                Lines = shortageLines
-            };
+            MovementType = MovementType.StockAdjustment,
+            MovementDate = request.MovementDate,
+            WarehouseId = request.WarehouseId,
+            Reference = refCode,
+            Description = string.IsNullOrWhiteSpace(request.Description)
+                ? "تسوية جردية (عجز وفائض)"
+                : request.Description,
+            IssueReason = request.IssueReason ?? IssueReason.ShortageAdjustment,
+            AdditionReason = request.AdditionReason ?? AdditionReason.OverageAdjustment,
+            CostCenterId = request.CostCenterId,
+            Lines = validLines
+        };
 
-            var shortageId = await _mediator.Send(shortageCmd, cancellationToken);
-            result.ShortageMovementId = shortageId;
+        var movementId = await _mediator.Send(createCmd, cancellationToken);
 
-            // Update balances without posting journal entry yet (post compound JE later)
-            if (request.PostImmediately)
-            {
-                await _mediator.Send(new ApproveInventoryMovementCommand { Id = shortageId, PostJournalEntry = false }, cancellationToken);
-            }
-
-            shortageMov = await _context.InventoryMovements
-                .Include(m => m.Lines)
-                .Include(m => m.Warehouse)
-                .FirstOrDefaultAsync(m => m.Id == shortageId, cancellationToken);
-
-            result.ShortageMovementNumber = shortageMov?.MovementNumber;
-        }
-
-        // 2. Create Overage Movement if any overage lines exist
-        if (overageLines.Any())
-        {
-            var overageCmd = new CreateInventoryMovementCommand
-            {
-                MovementType = MovementType.OverageAdjustment,
-                MovementDate = request.MovementDate,
-                WarehouseId = request.WarehouseId,
-                Reference = refCode,
-                Description = string.IsNullOrWhiteSpace(request.Description)
-                    ? "تسوية فائض جردي (تسوية مختلطة)"
-                    : $"{request.Description} (فائض)",
-                AdditionReason = request.AdditionReason ?? AdditionReason.OverageAdjustment,
-                CostCenterId = request.CostCenterId,
-                Lines = overageLines
-            };
-
-            var overageId = await _mediator.Send(overageCmd, cancellationToken);
-            result.OverageMovementId = overageId;
-
-            // Update balances without posting journal entry yet (post compound JE later)
-            if (request.PostImmediately)
-            {
-                await _mediator.Send(new ApproveInventoryMovementCommand { Id = overageId, PostJournalEntry = false }, cancellationToken);
-            }
-
-            overageMov = await _context.InventoryMovements
-                .Include(m => m.Lines)
-                .Include(m => m.Warehouse)
-                .FirstOrDefaultAsync(m => m.Id == overageId, cancellationToken);
-
-            result.OverageMovementNumber = overageMov?.MovementNumber;
-        }
-
-        // 3. If PostImmediately is requested: create the COMPOUND journal entry!
         if (request.PostImmediately)
         {
-            var compoundJe = await InventoryJournalEntryHelper.CreateCompoundAdjustmentJournalEntry(
-                _context,
-                shortageMov,
-                overageMov,
-                cancellationToken);
-
-            if (shortageMov != null)
-            {
-                shortageMov.Status = MovementStatus.Posted;
-            }
-            if (overageMov != null)
-            {
-                overageMov.Status = MovementStatus.Posted;
-            }
-
-            await _context.SaveChangesAsync(cancellationToken);
-
-            result.JournalEntryId = compoundJe.Id;
-            result.JournalEntryNumber = compoundJe.EntryNumber;
-            result.Message = $"تم حفظ وترحيل التسوية المختلطة بنجاح بالقيد المركب {compoundJe.EntryNumber}.";
+            await _mediator.Send(new ApproveInventoryMovementCommand { Id = movementId, PostJournalEntry = true }, cancellationToken);
         }
-        else
+
+        var mov = await _context.InventoryMovements
+            .Include(m => m.JournalEntry)
+            .FirstOrDefaultAsync(m => m.Id == movementId, cancellationToken);
+
+        var result = new CombinedAdjustmentResultDto
         {
-            result.Message = "تم حفظ مسودات التسوية المختلطة بنجاح.";
-        }
+            MovementId = movementId,
+            MovementNumber = mov?.MovementNumber,
+            ShortageMovementId = movementId,
+            ShortageMovementNumber = mov?.MovementNumber,
+            JournalEntryId = mov?.JournalEntryId,
+            JournalEntryNumber = mov?.JournalEntry?.EntryNumber,
+            TotalLinesCount = validLines.Count,
+            Message = request.PostImmediately && mov?.JournalEntry != null
+                ? $"تم حفظ وترحيل إذن التسوية الجردية رقم {mov.MovementNumber} بنجاح بالقيد المركب {mov.JournalEntry.EntryNumber}."
+                : $"تم حفظ إذن التسوية الجردية رقم {mov?.MovementNumber} كمسودة بنجاح."
+        };
 
         return result;
     }

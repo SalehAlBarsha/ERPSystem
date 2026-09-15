@@ -8,7 +8,9 @@ using ERPSystem.Domain.Inventory.Entities;
 using ERPSystem.Domain.Inventory.Enums;
 using ERPSystem.Domain.System.Entities;
 using FluentAssertions;
+using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Moq;
 using Xunit;
 
 namespace ERPSystem.Tests;
@@ -983,6 +985,102 @@ public class InventoryMovementTests
         result.Items.Should().NotBeEmpty();
         result.Items.First().ItemCode.Should().Be("A001");
         result.Items.First().WarehouseBalances.Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public async Task CreateCombinedAdjustment_ShouldCreateSingleStockAdjustmentMovement_AndCompoundJournalEntry()
+    {
+        // Arrange
+        using var context = TestDbContextFactory.CreateDbContext();
+
+        var item1 = new Item { Id = 601, ItemCode = "SHORT-1", NameAr = "صنف عجز", PrimaryUOMId = 1, CurrentCost = 50 };
+        var item2 = new Item { Id = 602, ItemCode = "OVER-1", NameAr = "صنف زيادة", PrimaryUOMId = 1, CurrentCost = 100 };
+        context.Items.AddRange(item1, item2);
+
+        context.ItemWarehouseBalances.Add(new ItemWarehouseBalance
+        {
+            ItemId = 601,
+            WarehouseId = 1,
+            Quantity = 20,
+            AverageCost = 50,
+            TotalValue = 1000
+        });
+
+        await context.SaveChangesAsync();
+
+        var mockMediator = new Mock<IMediator>();
+        var createMovHandler = new CreateInventoryMovementCommandHandler(context);
+        var approveMovHandler = new ApproveInventoryMovementCommandHandler(context);
+
+        mockMediator.Setup(m => m.Send(It.IsAny<CreateInventoryMovementCommand>(), It.IsAny<CancellationToken>()))
+            .Returns<CreateInventoryMovementCommand, CancellationToken>((cmd, ct) => createMovHandler.Handle(cmd, ct));
+
+        mockMediator.Setup(m => m.Send(It.IsAny<ApproveInventoryMovementCommand>(), It.IsAny<CancellationToken>()))
+            .Returns<ApproveInventoryMovementCommand, CancellationToken>((cmd, ct) => approveMovHandler.Handle(cmd, ct));
+
+        var combinedHandler = new CreateCombinedAdjustmentCommandHandler(context, mockMediator.Object);
+
+        var command = new CreateCombinedAdjustmentCommand
+        {
+            WarehouseId = 1,
+            MovementDate = new DateTime(2026, 2, 1),
+            PostImmediately = true,
+            Lines = new List<InventoryMovementLineInput>
+            {
+                new InventoryMovementLineInput { ItemId = 601, Quantity = 5, UnitCost = 50, IsShortage = true },
+                new InventoryMovementLineInput { ItemId = 602, Quantity = 3, UnitCost = 100, IsShortage = false }
+            }
+        };
+
+        // Act
+        var result = await combinedHandler.Handle(command, CancellationToken.None);
+
+        // Assert
+        result.Should().NotBeNull();
+        result.MovementId.Should().BeGreaterThan(0);
+
+        // Crucial assertion: exactly ONE movement created in database!
+        var movements = await context.InventoryMovements
+            .Include(m => m.Lines)
+            .Include(m => m.JournalEntry)
+                .ThenInclude(je => je!.Lines)
+            .ToListAsync();
+
+        movements.Should().HaveCount(1);
+
+        var mov = movements.Single();
+        mov.Id.Should().Be(result.MovementId);
+        mov.MovementType.Should().Be(MovementType.StockAdjustment);
+        mov.MovementNumber.Should().StartWith("ADJ-");
+        mov.Lines.Should().HaveCount(2);
+
+        // Shortage line
+        var shortageLine = mov.Lines.Single(l => l.ItemId == 601);
+        shortageLine.IsShortage.Should().BeTrue();
+        shortageLine.Quantity.Should().Be(5);
+
+        // Overage line
+        var overageLine = mov.Lines.Single(l => l.ItemId == 602);
+        overageLine.IsShortage.Should().BeFalse();
+        overageLine.Quantity.Should().Be(3);
+
+        // Stock balances updated properly
+        var bal1 = await context.ItemWarehouseBalances.FirstOrDefaultAsync(b => b.ItemId == 601 && b.WarehouseId == 1);
+        bal1!.Quantity.Should().Be(15); // 20 - 5 = 15
+
+        var bal2 = await context.ItemWarehouseBalances.FirstOrDefaultAsync(b => b.ItemId == 602 && b.WarehouseId == 1);
+        bal2!.Quantity.Should().Be(3); // 0 + 3 = 3
+
+        // Compound Journal Entry assertions
+        mov.JournalEntryId.Should().NotBeNull();
+        mov.JournalEntry.Should().NotBeNull();
+        var je = mov.JournalEntry!;
+        je.Lines.Should().NotBeEmpty();
+
+        var totalDebit = je.Lines.Sum(l => l.DebitAmount);
+        var totalCredit = je.Lines.Sum(l => l.CreditAmount);
+        totalDebit.Should().Be(totalCredit);
+        totalDebit.Should().Be(550); // Shortage 5*50 = 250, Overage 3*100 = 300 => 250 + 300 = 550
     }
 }
 

@@ -142,11 +142,70 @@ public static class InventoryJournalEntryHelper
                 journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), totalCost, 0, movement.Description ?? "", lineOrder++, movement.CostCenterId));
                 journalEntry.Lines.Add(CreateJELine(cogsAccountId, 0, totalCost, movement.Description ?? "", lineOrder++, movement.CostCenterId));
                 break;
+            case MovementType.StockAdjustment:
+                // Compound entry for single adjustment voucher containing both shortage and overage lines
+                var overageLines = movement.Lines.Where(l => !l.IsShortage).ToList();
+                var shortageLines = movement.Lines.Where(l => l.IsShortage).ToList();
+                var overageCost = overageLines.Sum(l => l.TotalCost);
+                var shortageCost = shortageLines.Sum(l => l.TotalCost);
+
+                int invAccId = GetInventoryAccountId(movement.WarehouseId);
+                int adjAccId = GetAccountId("InventoryAdjustmentAccountId");
+
+                // 1. Overage side (فائض): Dr Inventory, Cr Gain
+                if (overageCost > 0)
+                {
+                    journalEntry.Lines.Add(CreateJELine(
+                        invAccId,
+                        overageCost,
+                        0,
+                        $"فائض تسوية مخزنية - {movement.MovementNumber}",
+                        lineOrder++,
+                        movement.CostCenterId));
+
+                    journalEntry.Lines.Add(CreateJELine(
+                        adjAccId,
+                        0,
+                        overageCost,
+                        $"أرباح وفائض تسوية مخزنية - {movement.MovementNumber}",
+                        lineOrder++,
+                        movement.CostCenterId));
+                }
+
+                // 2. Shortage side (عجز): Dr Loss, Cr Inventory
+                if (shortageCost > 0)
+                {
+                    journalEntry.Lines.Add(CreateJELine(
+                        adjAccId,
+                        shortageCost,
+                        0,
+                        $"خسائر وعجز تسوية مخزنية - {movement.MovementNumber}",
+                        lineOrder++,
+                        movement.CostCenterId));
+
+                    journalEntry.Lines.Add(CreateJELine(
+                        invAccId,
+                        0,
+                        shortageCost,
+                        $"عجز تسوية مخزنية - {movement.MovementNumber}",
+                        lineOrder++,
+                        movement.CostCenterId));
+                }
+                break;
         }
 
         context.JournalEntries.Add(journalEntry);
         await context.SaveChangesAsync(cancellationToken);
         movement.JournalEntryId = journalEntry.Id;
+    }
+
+    public static async Task<JournalEntry> CreateCompoundAdjustmentJournalEntry(
+        IERPDbContext context,
+        InventoryMovement stockAdjustmentMovement,
+        CancellationToken cancellationToken)
+    {
+        await CreateJournalEntry(context, stockAdjustmentMovement, cancellationToken);
+        return (await context.JournalEntries.FindAsync(new object[] { stockAdjustmentMovement.JournalEntryId!.Value }, cancellationToken))!;
     }
 
     public static async Task<JournalEntry> CreateCompoundAdjustmentJournalEntry(

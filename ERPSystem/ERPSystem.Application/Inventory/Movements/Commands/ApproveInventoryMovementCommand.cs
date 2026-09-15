@@ -67,10 +67,12 @@ public class ApproveInventoryMovementCommandHandler : IRequestHandler<ApproveInv
         foreach (var line in movement.Lines)
         {
             var isIncoming = movement.MovementType is MovementType.GoodsReceipt or MovementType.StockAddition
-                or MovementType.SalesReturn or MovementType.OverageAdjustment or MovementType.OpeningBalance;
+                or MovementType.SalesReturn or MovementType.OverageAdjustment or MovementType.OpeningBalance
+                || (movement.MovementType == MovementType.StockAdjustment && !line.IsShortage);
 
             var isOutgoing = movement.MovementType is MovementType.GoodsIssue
-                or MovementType.PurchaseReturn or MovementType.ShortageAdjustment;
+                or MovementType.PurchaseReturn or MovementType.ShortageAdjustment
+                || (movement.MovementType == MovementType.StockAdjustment && line.IsShortage);
 
             var item = await _context.Items.FindAsync(new object[] { line.ItemId }, cancellationToken)
                 ?? throw new Exception("الصنف غير موجود.");

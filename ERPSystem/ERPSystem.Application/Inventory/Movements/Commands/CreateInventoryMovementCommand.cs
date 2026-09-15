@@ -73,6 +73,7 @@ public class CreateInventoryMovementCommandHandler : IRequestHandler<CreateInven
             MovementType.SalesReturn => "SR",
             MovementType.ShortageAdjustment => "ADJ-S",
             MovementType.OverageAdjustment => "ADJ-O",
+            MovementType.StockAdjustment => "ADJ",
             MovementType.OpeningBalance => "OB",
             _ => "INV"
         };
@@ -120,7 +121,14 @@ public class CreateInventoryMovementCommandHandler : IRequestHandler<CreateInven
                 unitCost = item.ConversionFactor > 0 ? unitCost / item.ConversionFactor : unitCost;
             }
 
-            if (isOutgoing || request.MovementType == MovementType.StockTransfer)
+            var lineIsOutgoing = (request.MovementType is MovementType.GoodsIssue or MovementType.ShortageAdjustment or MovementType.PurchaseReturn)
+                || (request.MovementType == MovementType.StockAdjustment && line.IsShortage);
+
+            var lineIsIncoming = (request.MovementType is MovementType.GoodsReceipt or MovementType.StockAddition
+                or MovementType.SalesReturn or MovementType.OverageAdjustment or MovementType.OpeningBalance)
+                || (request.MovementType == MovementType.StockAdjustment && !line.IsShortage);
+
+            if (lineIsOutgoing || request.MovementType == MovementType.StockTransfer)
             {
                 // Use current WAC for outgoing movements and transfers
                 var balance = await _context.ItemWarehouseBalances
@@ -129,11 +137,12 @@ public class CreateInventoryMovementCommandHandler : IRequestHandler<CreateInven
                 var available = (balance?.Quantity ?? 0) - (balance?.ReservedQuantity ?? 0);
                 if (!allowNegative && available < effectiveQuantity)
                 {
-                    var action = request.MovementType == MovementType.StockTransfer ? "للتحويل" : (request.MovementType == MovementType.ShortageAdjustment ? "لتسوية العجز" : "للصرف");
+                    var action = request.MovementType == MovementType.StockTransfer ? "للتحويل" : 
+                        (request.MovementType is MovementType.ShortageAdjustment or MovementType.StockAdjustment ? "لتسوية العجز" : "للصرف");
                     throw new Exception($"الرصيد المتاح غير كافٍ للصنف {item.NameAr} {action}. المتاح: {available}، المطلوب: {effectiveQuantity}");
                 }
 
-                if (request.MovementType == MovementType.ShortageAdjustment)
+                if (request.MovementType == MovementType.ShortageAdjustment || (request.MovementType == MovementType.StockAdjustment && line.IsShortage))
                 {
                     unitCost = unitCost > 0 ? unitCost : ((balance?.AverageCost > 0) ? balance.AverageCost : item.CurrentCost);
                 }
@@ -165,9 +174,7 @@ public class CreateInventoryMovementCommandHandler : IRequestHandler<CreateInven
             }
             else
             {
-                var isIncomingMovement = request.MovementType is MovementType.GoodsReceipt or MovementType.StockAddition
-                    or MovementType.SalesReturn or MovementType.OverageAdjustment or MovementType.OpeningBalance;
-                if (isIncomingMovement && unitCost <= 0)
+                if (lineIsIncoming && unitCost <= 0)
                 {
                     var balance = await _context.ItemWarehouseBalances
                         .FirstOrDefaultAsync(b => b.ItemId == line.ItemId && b.WarehouseId == request.WarehouseId, cancellationToken);
@@ -187,8 +194,7 @@ public class CreateInventoryMovementCommandHandler : IRequestHandler<CreateInven
 
                 if (batch == null)
                 {
-                    var isIncoming = request.MovementType is MovementType.GoodsReceipt or MovementType.StockAddition
-                        or MovementType.SalesReturn or MovementType.OverageAdjustment or MovementType.OpeningBalance;
+                    var isIncoming = lineIsIncoming;
 
                     if (isIncoming)
                     {
@@ -211,7 +217,7 @@ public class CreateInventoryMovementCommandHandler : IRequestHandler<CreateInven
                 }
                 else
                 {
-                    if ((isOutgoing || request.MovementType == MovementType.StockTransfer) && batch.IsFrozen)
+                    if ((lineIsOutgoing || request.MovementType == MovementType.StockTransfer) && batch.IsFrozen)
                     {
                         throw new Exception($"الدفعة {batch.BatchNumber} للصنف {item.NameAr} مجمدة ولا يمكن السحب منها أو تحويلها.");
                     }
@@ -239,7 +245,10 @@ public class CreateInventoryMovementCommandHandler : IRequestHandler<CreateInven
                 BinLocation = line.BinLocation,
                 LineOrder = lineOrder++,
                 Notes = line.Notes,
-                ItemBatchId = itemBatchId
+                ItemBatchId = itemBatchId,
+                IsShortage = request.MovementType == MovementType.StockAdjustment
+                    ? line.IsShortage
+                    : (request.MovementType != MovementType.OverageAdjustment)
             };
 
             if (item.IsSerialTracked)
@@ -247,8 +256,7 @@ public class CreateInventoryMovementCommandHandler : IRequestHandler<CreateInven
                 if (line.SerialNumbers == null || line.SerialNumbers.Count != (int)effectiveQuantity)
                     throw new Exception($"عدد الأرقام التسلسلية يجب أن يكون مساوياً للكمية ({effectiveQuantity}) للصنف {item.NameAr}.");
 
-                var isIncoming = request.MovementType is MovementType.GoodsReceipt or MovementType.StockAddition
-                    or MovementType.SalesReturn or MovementType.OverageAdjustment or MovementType.OpeningBalance;
+                var isIncoming = lineIsIncoming;
 
                 foreach (var sn in line.SerialNumbers)
                 {

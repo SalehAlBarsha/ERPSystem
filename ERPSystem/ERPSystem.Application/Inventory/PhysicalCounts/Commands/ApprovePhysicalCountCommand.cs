@@ -44,60 +44,39 @@ public class ApprovePhysicalCountCommandHandler : IRequestHandler<ApprovePhysica
 
         if (diffLines.Any())
         {
-            // Group into ShortageAdjustment lines (diff < 0) and OverageAdjustment lines (diff > 0)
             var shortages = diffLines.Where(l => l.DifferenceQuantity < 0).ToList();
             var overages = diffLines.Where(l => l.DifferenceQuantity > 0).ToList();
 
-            if (shortages.Any())
+            MovementType movType;
+            if (shortages.Any() && overages.Any())
+                movType = MovementType.StockAdjustment;
+            else if (shortages.Any())
+                movType = MovementType.ShortageAdjustment;
+            else
+                movType = MovementType.OverageAdjustment;
+
+            var createCmd = new CreateInventoryMovementCommand
             {
-                var createCmd = new CreateInventoryMovementCommand
+                MovementType = movType,
+                MovementDate = DateTime.Now,
+                WarehouseId = count.WarehouseId,
+                Description = $"تسوية جرد فعلي رقم {count.CountNumber}",
+                IssueReason = IssueReason.ShortageAdjustment,
+                AdditionReason = AdditionReason.OverageAdjustment,
+                Lines = diffLines.Select(l => new InventoryMovementLineInput
                 {
-                    MovementType = MovementType.ShortageAdjustment,
-                    MovementDate = DateTime.Now,
-                    WarehouseId = count.WarehouseId,
-                    Description = $"تسوية عجز جرد فعلي رقم {count.CountNumber}",
-                    IssueReason = IssueReason.ShortageAdjustment,
-                    Lines = shortages.Select(l => new InventoryMovementLineInput
-                    {
-                        ItemId = l.ItemId,
-                        Quantity = Math.Abs(l.DifferenceQuantity),
-                        UnitCost = l.UnitCost,
-                        BatchNumber = l.ItemBatch?.BatchNumber,
-                        Notes = $"عجز جرد - النظام: {l.SystemQuantity}، الفعلي: {l.CountedQuantity}"
-                    }).ToList()
-                };
+                    ItemId = l.ItemId,
+                    Quantity = Math.Abs(l.DifferenceQuantity),
+                    UnitCost = l.UnitCost,
+                    BatchNumber = l.ItemBatch?.BatchNumber,
+                    IsShortage = l.DifferenceQuantity < 0,
+                    Notes = $"فارق جرد - النظام: {l.SystemQuantity}، الفعلي: {l.CountedQuantity}"
+                }).ToList()
+            };
 
-                var movementId = await _mediator.Send(createCmd, cancellationToken);
-                await _mediator.Send(new ApproveInventoryMovementCommand { Id = movementId }, cancellationToken);
-                count.AdjustmentMovementId = movementId;
-            }
-
-            if (overages.Any())
-            {
-                var createCmd = new CreateInventoryMovementCommand
-                {
-                    MovementType = MovementType.OverageAdjustment,
-                    MovementDate = DateTime.Now,
-                    WarehouseId = count.WarehouseId,
-                    Description = $"تسوية زيادة جرد فعلي رقم {count.CountNumber}",
-                    AdditionReason = AdditionReason.OverageAdjustment,
-                    Lines = overages.Select(l => new InventoryMovementLineInput
-                    {
-                        ItemId = l.ItemId,
-                        Quantity = l.DifferenceQuantity,
-                        UnitCost = l.UnitCost,
-                        BatchNumber = l.ItemBatch?.BatchNumber,
-                        Notes = $"زيادة جرد - النظام: {l.SystemQuantity}، الفعلي: {l.CountedQuantity}"
-                    }).ToList()
-                };
-
-                var movementId = await _mediator.Send(createCmd, cancellationToken);
-                await _mediator.Send(new ApproveInventoryMovementCommand { Id = movementId }, cancellationToken);
-                if (!count.AdjustmentMovementId.HasValue)
-                {
-                    count.AdjustmentMovementId = movementId;
-                }
-            }
+            var movementId = await _mediator.Send(createCmd, cancellationToken);
+            await _mediator.Send(new ApproveInventoryMovementCommand { Id = movementId, PostJournalEntry = true }, cancellationToken);
+            count.AdjustmentMovementId = movementId;
         }
 
         count.Status = PhysicalCountStatus.Approved;

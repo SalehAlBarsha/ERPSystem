@@ -421,7 +421,8 @@
         _isDarkMode = !_isDarkMode;
         try
         {
-            await JS.InvokeVoidAsync("eval", $"document.documentElement.setAttribute('data-theme', '{(_isDarkMode ? "dark" : "light")}')");
+            var themeName = _isDarkMode ? "dark" : "light";
+            await JS.InvokeVoidAsync("eval", $"document.documentElement.setAttribute('data-theme', '{themeName}'); localStorage.setItem('erp-theme', '{themeName}');");
         }
         catch { }
     }
@@ -522,19 +523,34 @@
             Background = "#f8f9fc",
             Surface = "#ffffff",
             DrawerBackground = "#ffffff",
+            DrawerText = "#1e293b",
             TextPrimary = "#1e293b",
             TextSecondary = "#64748b",
+            LinesDefault = "#e2e8f0",
+            LinesInputs = "#cbd5e1",
+            TableLines = "#e2e8f0",
+            Divider = "#e2e8f0",
+            ActionDefault = "#64748b",
+            HoverColor = "#f1f5f9"
         },
         PaletteDark = new PaletteDark()
         {
             Primary = "#6c83f2",
             Secondary = "#4361ee",
             AppbarBackground = "#1e293b",
+            AppbarText = "#e2e8f0",
             Background = "#0f172a",
             Surface = "#1e293b",
             DrawerBackground = "#1e293b",
+            DrawerText = "#e2e8f0",
             TextPrimary = "#e2e8f0",
             TextSecondary = "#94a3b8",
+            LinesDefault = "#334155",
+            LinesInputs = "#475569",
+            TableLines = "#334155",
+            Divider = "#334155",
+            ActionDefault = "#94a3b8",
+            HoverColor = "#334155"
         }
     };
 
@@ -542,6 +558,19 @@
     {
         if (firstRender)
         {
+            try
+            {
+                var savedTheme = await JS.InvokeAsync<string>("eval", "localStorage.getItem('erp-theme') || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')");
+                bool shouldBeDark = savedTheme == "dark";
+                if (_isDarkMode != shouldBeDark)
+                {
+                    _isDarkMode = shouldBeDark;
+                    await JS.InvokeVoidAsync("eval", $"document.documentElement.setAttribute('data-theme', '{(_isDarkMode ? "dark" : "light")}');");
+                    StateHasChanged();
+                }
+            }
+            catch { }
+
             await JS.InvokeVoidAsync("eval", @"
                 document.addEventListener('keypress', function (e) {
                     if (e.target && e.target.tagName === 'INPUT') {

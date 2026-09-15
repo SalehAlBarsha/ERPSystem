@@ -168,7 +168,8 @@ public class GetInventoryMovementByIdQueryHandler : IRequestHandler<GetInventory
                 ItemBatchId = l.ItemBatchId,
                 BatchNumber = l.ItemBatch?.BatchNumber,
                 ExpiryDate = l.ItemBatch?.ExpiryDate,
-                SerialNumbers = l.SerialLinks.Select(s => s.ItemSerial.SerialNumber).ToList()
+                SerialNumbers = l.SerialLinks.Select(s => s.ItemSerial.SerialNumber).ToList(),
+                IsShortage = l.IsShortage
             }).ToList()
         };
     }
