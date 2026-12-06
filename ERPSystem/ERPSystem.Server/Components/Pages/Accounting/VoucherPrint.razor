@@ -1,4 +1,5 @@
 @page "/accounting/vouchers/{Id:int}/print"
+@attribute [Authorize]
 @layout PrintLayout
 @using ERPSystem.Application.Accounting.Vouchers.DTOs
 @using ERPSystem.Domain.Accounting.Enums
@@ -120,61 +121,62 @@ else
 {
     <div class="print-actions no-print">
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print"
-                   OnClick="Print">ØÈÇÚÉ</MudButton>
-        <MudButton Variant="Variant.Outlined" OnClick="GoBack">ÑÌæÚ</MudButton>
+                   OnClick="Print">Ø·Ø¨Ø§Ø¹Ø©</MudButton>
+        <MudButton Variant="Variant.Outlined" OnClick="GoBack">Ø±Ø¬ÙˆØ¹</MudButton>
     </div>
 
     <div class="print-page">
         <div class="doc-title">
             @if (voucher.VoucherType == VoucherType.Receipt)
             {
-                <h1>ÓäÏ ŞÈÖ</h1>
+                <h1>Ø³Ù†Ø¯ Ù‚Ø¨Ø¶</h1>
                 <div class="sub">Receipt Voucher</div>
             }
             else
             {
-                <h1>ÓäÏ ÕÑİ</h1>
+                <h1>Ø³Ù†Ø¯ ØµØ±Ù</h1>
                 <div class="sub">Payment Voucher</div>
             }
         </div>
 
         <table class="info-tbl">
             <tr>
-                <td><strong>ÑŞã ÇáÓäÏ:</strong> @voucher.VoucherNumber</td>
-                <td><strong>ÇáÊÇÑíÎ:</strong> @voucher.VoucherDate.ToString("yyyy/MM/dd")</td>
-                <td><strong>ØÑíŞÉ ÇáÏİÚ:</strong> @TranslatePaymentMethod(voucher.PaymentMethod)</td>
+                <td><strong>Ø±Ù‚Ù… Ø§Ù„Ø³Ù†Ø¯:</strong> @voucher.VoucherNumber</td>
+                <td><strong>Ø§Ù„ØªØ§Ø±ÙŠØ®:</strong> @voucher.VoucherDate.ToString("yyyy/MM/dd")</td>
+                <td><strong>Ø·Ø±ÙŠÙ‚Ø© Ø§Ù„Ø¯ÙØ¹:</strong> @TranslatePaymentMethod(voucher.PaymentMethod)</td>
             </tr>
             <tr>
-                <td><strong>ÇáÍÓÇÈ ÇáÑÆíÓí:</strong> @voucher.AccountCode - @voucher.AccountNameAr</td>
+                <td><strong>Ø§Ù„Ø­Ø³Ø§Ø¨ Ø§Ù„Ø±Ø¦ÙŠØ³ÙŠ:</strong> @voucher.AccountCode - @voucher.AccountNameAr</td>
                 <td>
                     @if (voucher.PaymentMethod == PaymentMethod.Safe && !string.IsNullOrEmpty(voucher.SafeName))
                     {
-                        <strong>ÇáÕäÏæŞ:</strong> @voucher.SafeName
+                        <strong>Ø§Ù„Ø®Ø²ÙŠÙ†Ø©:</strong> @voucher.SafeName
                     }
                     else if ((voucher.PaymentMethod == PaymentMethod.Bank || voucher.PaymentMethod == PaymentMethod.Check) && !string.IsNullOrEmpty(voucher.BankName))
                     {
-                        <strong>ÇáÈäß:</strong> @voucher.BankName
+                        <strong>Ø§Ù„Ø¨Ù†Ùƒ:</strong> @voucher.BankName
+                    }
+                    else
+                    {
+                        <strong>Ø§Ù„Ø¬Ù‡Ø©:</strong> @voucher.AccountNameAr
                     }
                 </td>
                 <td>
-                    @if (!string.IsNullOrWhiteSpace(voucher.Reference))
-                    {
-                        <strong>ÇáãÑÌÚ:</strong> @voucher.Reference
-                    }
+                    <strong>Ø§Ù„Ù…Ø±Ø¬Ø¹:</strong> @(string.IsNullOrWhiteSpace(voucher.Reference) ? "-" : voucher.Reference)
                 </td>
             </tr>
             @if (voucher.PaymentMethod == PaymentMethod.Check)
             {
                 <tr>
-                    <td><strong>ÑŞã ÇáÔíß:</strong> @(voucher.CheckNumber ?? "-")</td>
-                    <td><strong>ÊÇÑíÎ ÇáÔíß:</strong> @(voucher.CheckDate?.ToString("yyyy/MM/dd") ?? "-")</td>
-                    <td><strong>ãÓÍæÈ Úáì Èäß:</strong> @(voucher.CheckBankName ?? "-")</td>
+                    <td><strong>Ø±Ù‚Ù… Ø§Ù„Ø´ÙŠÙƒ:</strong> @(voucher.CheckNumber ?? "-")</td>
+                    <td><strong>ØªØ§Ø±ÙŠØ® Ø§Ù„Ø§Ø³ØªØ­Ù‚Ø§Ù‚:</strong> @(voucher.CheckDate?.ToString("yyyy/MM/dd") ?? "-")</td>
+                    <td><strong>Ø§Ù„Ø¨Ù†Ùƒ Ø§Ù„Ù…Ø³Ø­ÙˆØ¨ Ø¹Ù„ÙŠÙ‡:</strong> @(voucher.CheckBankName ?? "-")</td>
                 </tr>
             }
         </table>
 
         <div class="desc-row">
-            <strong>ÇáÈíÇä ÇáÚÇã:</strong> @voucher.Description
+            <strong>Ø§Ù„Ø¨ÙŠØ§Ù† Ø§Ù„Ø¹Ø§Ù…:</strong> @voucher.Description
         </div>
 
         <table class="data-tbl">
@@ -189,11 +191,11 @@ else
             <thead>
                 <tr>
                     <th>#</th>
-                    <th>ÇáÍÓÇÈ ÇáãŞÇÈá</th>
-                    <th>ÇáÚãíá / ÇáãæÑÏ</th>
-                    <th>ÇáÈíÇä ÇáÊİÕíáí</th>
-                    <th>ãÑßÒ ÇáÊßáİÉ</th>
-                    <th class="num">ÇáãÈáÛ</th>
+                    <th>Ø§Ù„Ø­Ø³Ø§Ø¨ Ø§Ù„Ù…Ù‚Ø§Ø¨Ù„</th>
+                    <th>Ø§Ù„Ø¹Ù…ÙŠÙ„ / Ø§Ù„Ù…ÙˆØ±Ø¯</th>
+                    <th>Ø§Ù„Ø¨ÙŠØ§Ù† Ø§Ù„ØªÙØµÙŠÙ„ÙŠ</th>
+                    <th>Ù…Ø±ÙƒØ² Ø§Ù„ØªÙƒÙ„ÙØ©</th>
+                    <th class="num">Ø§Ù„Ù…Ø¨Ù„Øº</th>
                 </tr>
             </thead>
             <tbody>
@@ -205,9 +207,9 @@ else
                         <td>@line.AccountCode - @line.AccountNameAr</td>
                         <td>
                             @if (!string.IsNullOrEmpty(line.CustomerName))
-                            { <span>@line.CustomerName (Úãíá)</span> }
+                            { <span>@line.CustomerName (Ø¹Ù…ÙŠÙ„)</span> }
                             else if (!string.IsNullOrEmpty(line.VendorName))
-                            { <span>@line.VendorName (ãæÑÏ)</span> }
+                            { <span>@line.VendorName (Ù…ÙˆØ±Ø¯)</span> }
                             else
                             { <span>-</span> }
                         </td>
@@ -218,16 +220,16 @@ else
                     idx++;
                 }
                 <tr class="total-row">
-                    <td colspan="5" style="text-align:left;">ÇáÅÌãÇáí</td>
+                    <td colspan="5" style="text-align:left;">Ø§Ù„Ø¥Ø¬Ù…Ø§Ù„ÙŠ</td>
                     <td class="num" style="font-size:14px;">@voucher.TotalAmount.ToString("N")</td>
                 </tr>
             </tbody>
         </table>
 
         <div class="sigs">
-            <div><div class="sig-line">ÇáãÓÊáã / ÇáãÓáã</div></div>
-            <div><div class="sig-line">Ããíä ÇáÕäÏæŞ / ÇáãÍÇÓÈ</div></div>
-            <div><div class="sig-line">ÇáãÏíÑ</div></div>
+            <div><div class="sig-line">Ø§Ù„Ù…Ø­Ø§Ø³Ø¨ / Ø§Ù„Ù…Ø¹Ø¯</div></div>
+            <div><div class="sig-line">Ø£Ù…ÙŠÙ† Ø§Ù„ØµÙ†Ø¯ÙˆÙ‚ / Ø§Ù„Ø¨Ù†Ùƒ</div></div>
+            <div><div class="sig-line">Ø§Ù„Ø§Ø¹ØªÙ…Ø§Ø¯</div></div>
         </div>
     </div>
 }
@@ -284,11 +286,11 @@ else
     {
         return method switch
         {
-            PaymentMethod.Safe => "äŞÏÇğ",
-            PaymentMethod.Bank => "ÍæÇáÉ ÈäßíÉ",
-            PaymentMethod.Check => "Ôíß",
+            PaymentMethod.Safe => "Ø®Ø²ÙŠÙ†Ø©",
+            PaymentMethod.Bank => "ØªØ­ÙˆÙŠÙ„ Ø¨Ù†ÙƒÙŠ",
+            PaymentMethod.Check => "Ø´ÙŠÙƒ",
+            PaymentMethod.Account => "Ø­Ø³Ø§Ø¨ Ù…Ø¨Ø§Ø´Ø±",
             _ => method.ToString()
         };
     }
 }
-

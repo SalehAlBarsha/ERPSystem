@@ -1,5 +1,5 @@
 @page "/accounting/payment-methods"
-@attribute [Authorize(Policy = "Banks.View")]
+@attribute [Authorize(Policy = "PaymentMethods.View")]
 @using ERPSystem.Application.Accounting.PaymentMethods.DTOs
 @using ERPSystem.Application.Accounting.PaymentMethods.Commands
 @using ERPSystem.Application.Accounting.PaymentMethods.Queries
@@ -15,7 +15,7 @@
         <MudText Typo="Typo.h6">إدارة طرق الدفع والربط المحاسبي</MudText>
         <MudSpacer />
         <MudTextField @bind-Value="searchString" Placeholder="بحث عن طريقة دفع..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Style="max-width:300px;" Immediate="true" Clearable="true" />
-        <AuthorizeView Policy="Banks.Edit" Context="authContext">
+        <AuthorizeView Policy="PaymentMethods.Manage" Context="authContext">
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OpenAddDialog" StartIcon="@Icons.Material.Filled.Add">
                 إضافة طريقة دفع
             </MudButton>
@@ -41,9 +41,10 @@ else
             <MudTh>الحساب المحاسبي المرتبط</MudTh>
             <MudTh>البنك المرتبط</MudTh>
             <MudTh>الخزينة المرتبطة</MudTh>
+            <MudTh>العمولة %</MudTh>
             <MudTh>رقم مرجعي؟</MudTh>
             <MudTh>الحالة</MudTh>
-            <MudTh Style="width:100px;">الإجراءات</MudTh>
+            <MudTh Style="width:120px;">الإجراءات</MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd DataLabel="الكود">
@@ -63,6 +64,7 @@ else
             </MudTd>
             <MudTd DataLabel="البنك المرتبط">@((string.IsNullOrEmpty(context.BankName)) ? "-" : context.BankName)</MudTd>
             <MudTd DataLabel="الخزينة المرتبطة">@((string.IsNullOrEmpty(context.SafeName)) ? "-" : context.SafeName)</MudTd>
+            <MudTd DataLabel="العمولة %">@context.AdjustmentRate.ToString("0.##")%</MudTd>
             <MudTd DataLabel="رقم مرجعي؟">
                 <MudIcon Icon="@(context.RequiresReference ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.Cancel)" 
                          Color="@(context.RequiresReference ? Color.Success : Color.Default)" Size="Size.Small" />
@@ -73,9 +75,12 @@ else
                 </MudChip>
             </MudTd>
             <MudTd DataLabel="الإجراءات" Style="text-align:center;">
-                <AuthorizeView Policy="Banks.Edit" Context="authContext">
+                <AuthorizeView Policy="PaymentMethods.Manage" Context="authContext">
                     <MudTooltip Text="تعديل طريقة الدفع والربط">
                         <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEditDialog(context))" />
+                    </MudTooltip>
+                    <MudTooltip Text="حذف طريقة الدفع">
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeletePaymentMethod(context))" />
                     </MudTooltip>
                 </AuthorizeView>
             </MudTd>
@@ -143,6 +148,23 @@ else
         if (!result!.Canceled)
         {
             await LoadData();
+        }
+    }
+
+    private async Task DeletePaymentMethod(PaymentMethodDto pm)
+    {
+        bool? confirm = await DialogService.ShowMessageBoxAsync("تأكيد الحذف", $"هل أنت متأكد من حذف طريقة الدفع '{pm.NameAr}'؟", yesText: "حذف", cancelText: "إلغاء");
+        if (confirm != true) return;
+
+        var response = await Http.DeleteAsync($"api/PaymentMethods/{pm.Id}");
+        if (response.IsSuccessStatusCode)
+        {
+            Snackbar.Add("تم حذف طريقة الدفع بنجاح", Severity.Success);
+            await LoadData();
+        }
+        else
+        {
+            Snackbar.Add($"فشل الحذف: {await response.Content.ReadAsStringAsync()}", Severity.Error);
         }
     }
 }

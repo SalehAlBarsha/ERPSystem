@@ -163,8 +163,9 @@
 
     private Task<IEnumerable<AccountDto>> SearchAccounts(string value, CancellationToken token)
     {
-        if (string.IsNullOrEmpty(value)) return Task.FromResult(Accounts.AsEnumerable());
-        return Task.FromResult(Accounts.Where(x => x.AccountCode.Contains(value, StringComparison.OrdinalIgnoreCase) || x.AccountNameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+        var leaf = Accounts.Where(x => !x.IsSummary && x.IsActive);
+        if (string.IsNullOrEmpty(value)) return Task.FromResult(leaf);
+        return Task.FromResult(leaf.Where(x => x.AccountCode.Contains(value, StringComparison.OrdinalIgnoreCase) || x.AccountNameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
     }
 
     private void OnAccountSelected(AccountDto account)

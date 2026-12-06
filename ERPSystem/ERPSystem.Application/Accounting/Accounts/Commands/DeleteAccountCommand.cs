@@ -34,6 +34,18 @@ public class DeleteAccountCommandHandler : IRequestHandler<DeleteAccountCommand,
         if (hasEntries)
             throw new Exception("لا يمكن حذف هذا الحساب لأنه مرتبط بقيود محاسبية.");
 
+        if (await _context.Vouchers.AnyAsync(v => v.AccountId == request.Id, cancellationToken) ||
+            await _context.VoucherLines.AnyAsync(vl => vl.AccountId == request.Id, cancellationToken))
+            throw new Exception("لا يمكن حذف هذا الحساب لارتباطه بسندات قبض أو صرف.");
+
+        if (await _context.Safes.AnyAsync(s => s.AccountId == request.Id, cancellationToken) ||
+            await _context.Banks.AnyAsync(b => b.AccountId == request.Id, cancellationToken) ||
+            await _context.Customers.AnyAsync(c => c.AccountId == request.Id, cancellationToken) ||
+            await _context.Vendors.AnyAsync(v => v.AccountId == request.Id, cancellationToken) ||
+            await _context.PaymentMethods.AnyAsync(p => p.AccountId == request.Id || p.IntermediaryAccountId == request.Id, cancellationToken) ||
+            await _context.FiscalYearOpeningBalances.AnyAsync(ob => ob.AccountId == request.Id, cancellationToken))
+            throw new Exception("لا يمكن حذف هذا الحساب لارتباطه ببيانات أساسية أو أرصدة افتتاحية.");
+
         _context.Accounts.Remove(account);
         await _context.SaveChangesAsync(cancellationToken);
         return true;

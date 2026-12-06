@@ -1,3 +1,4 @@
+using ERPSystem.Domain.Accounting.Enums;
 using ERPSystem.Domain.Common;
 
 namespace ERPSystem.Domain.Accounting.Entities;
@@ -18,4 +19,16 @@ public class AccountingSettings : AuditableEntity
 
     // Audit and Control Settings
     public bool AllowEditPostedEntries { get; set; } = false;
+
+    // Year-End Closing Settings
+    public int? RetainedEarningsAccountId { get; set; }
+
+    // Check Lifecycle Settings (true = intermediary Checks Under Collection / Notes Payable, false = direct Bank posting)
+    public bool UseCheckLifecycle { get; set; } = true;
+    public int? ChecksUnderCollectionAccountId { get; set; }
+    public int? NotesPayableAccountId { get; set; }
+
+    // Opening Balance & Party Balance Modes (both optional/configurable)
+    public OpeningBalanceMode OpeningBalanceMode { get; set; } = OpeningBalanceMode.AccountField;
+    public PartyBalanceSource PartyBalanceSource { get; set; } = PartyBalanceSource.StoredLedger;
 }

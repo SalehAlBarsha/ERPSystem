@@ -1,13 +1,9 @@
+using ERPSystem.Application.Accounting.Services;
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Accounting.Entities;
 using ERPSystem.Domain.Accounting.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 
 namespace ERPSystem.Application.Accounting.FinancialReports;
 
@@ -16,6 +12,7 @@ public class GetRevenueExpenseQuery : IRequest<RevenueExpenseResult>
     public DateTime FromDate { get; set; }
     public DateTime ToDate { get; set; }
     public int? CostCenterId { get; set; }
+    public string? UserId { get; set; }
 }
 
 public class RevenueExpenseResult
@@ -26,7 +23,7 @@ public class RevenueExpenseResult
     public List<RevenueExpenseItem> Expenses { get; set; } = new();
     public decimal TotalExpenses { get; set; }
 
-    public decimal Surplus { get; set; } // TotalRevenues - TotalExpenses (positive = Surplus, negative = Deficit)
+    public decimal Surplus { get; set; }
     public bool IsConfigured { get; set; }
 }
 
@@ -36,61 +33,52 @@ public class RevenueExpenseItem
     public string AccountNameAr { get; set; } = string.Empty;
     public string AccountNameEn { get; set; } = string.Empty;
     public decimal Balance { get; set; }
-    public decimal SharePercentage { get; set; } // Percentage of this item relative to total category
+    public decimal SharePercentage { get; set; }
 }
 
 public class GetRevenueExpenseQueryHandler : IRequestHandler<GetRevenueExpenseQuery, RevenueExpenseResult>
 {
     private readonly IERPDbContext _context;
-
-    public GetRevenueExpenseQueryHandler(IERPDbContext context)
-    {
-        _context = context;
-    }
+    public GetRevenueExpenseQueryHandler(IERPDbContext context) => _context = context;
 
     public async Task<RevenueExpenseResult> Handle(GetRevenueExpenseQuery request, CancellationToken cancellationToken)
     {
-        // 1. Fetch settings
-        var settings = await _context.AccountingSettings.FirstOrDefaultAsync(cancellationToken);
-        
-        bool isConfigured = settings != null && (
-            !string.IsNullOrEmpty(settings.RevenueExpenseRevenueAccounts) ||
-            !string.IsNullOrEmpty(settings.RevenueExpenseExpenseAccounts)
-        );
+        var fromDate = request.FromDate.Date;
+        var toDateExclusive = AccountingTreeHelper.EndOfDayExclusive(request.ToDate);
 
-        // 2. Fetch all accounts
+        var settings = await _context.AccountingSettings.AsNoTracking().FirstOrDefaultAsync(cancellationToken);
+
+        bool isConfigured = settings != null && (
+            !string.IsNullOrWhiteSpace(settings.RevenueExpenseRevenueAccounts) ||
+            !string.IsNullOrWhiteSpace(settings.RevenueExpenseExpenseAccounts));
+
         var accounts = await _context.Accounts.AsNoTracking().ToListAsync(cancellationToken);
         var accountsMap = accounts.ToDictionary(a => a.Id);
+        var leafDescendantsMap = AccountingTreeHelper.BuildLeafDescendantsMap(accounts);
+        var allowedIds = await AccountingTreeHelper.GetAllowedAccountIdsAsync(_context, request.UserId, cancellationToken);
 
-        // 3. Query period transactions
         var entryQuery = _context.JournalEntryLines
             .AsNoTracking()
             .Where(l => l.JournalEntry.Status == JournalEntryStatus.Posted
-                     && l.JournalEntry.EntryDate >= request.FromDate
-                     && l.JournalEntry.EntryDate <= request.ToDate);
+                     && l.JournalEntry.EntryDate >= fromDate
+                     && l.JournalEntry.EntryDate < toDateExclusive);
 
         if (request.CostCenterId.HasValue)
         {
-            var costCenterIds = await GetCostCenterAndDescendants(request.CostCenterId.Value, cancellationToken);
+            var costCenterIds = await AccountingTreeHelper.GetCostCenterAndDescendantsAsync(_context, request.CostCenterId.Value, cancellationToken);
             entryQuery = entryQuery.Where(l => l.CostCenterId.HasValue && costCenterIds.Contains(l.CostCenterId.Value));
         }
 
-        var periodBalances = await entryQuery
+        var balanceLookup = await entryQuery
             .GroupBy(l => l.AccountId)
             .Select(g => new
             {
                 AccountId = g.Key,
-                TotalDebit = g.Sum(l => l.DebitAmount),
-                TotalCredit = g.Sum(l => l.CreditAmount)
+                TotalDebit = g.Sum(l => l.BaseDebitAmount != 0 ? l.BaseDebitAmount : l.DebitAmount),
+                TotalCredit = g.Sum(l => l.BaseCreditAmount != 0 ? l.BaseCreditAmount : l.CreditAmount)
             })
-            .ToListAsync(cancellationToken);
+            .ToDictionaryAsync(b => b.AccountId, b => (TotalDebit: b.TotalDebit, TotalCredit: b.TotalCredit), cancellationToken);
 
-        var balanceLookup = periodBalances.ToDictionary(
-            b => b.AccountId,
-            b => (TotalDebit: b.TotalDebit, TotalCredit: b.TotalCredit)
-        );
-
-        // Parse mapped accounts or fallback
         List<int> revenueAccountIds;
         List<int> expenseAccountIds;
 
@@ -105,24 +93,17 @@ public class GetRevenueExpenseQueryHandler : IRequestHandler<GetRevenueExpenseQu
             expenseAccountIds = accounts.Where(a => a.AccountType == AccountType.Expense && !a.IsSummary).Select(a => a.Id).ToList();
         }
 
-        // Build list for Revenues
-        var revenuesList = BuildItemsList(revenueAccountIds, balanceLookup, accountsMap, isRevenue: true);
+        var revenuesList = BuildItemsList(revenueAccountIds, balanceLookup, accountsMap, leafDescendantsMap, allowedIds, isRevenue: true);
         var totalRevenues = revenuesList.Sum(r => r.Balance);
 
-        // Build list for Expenses
-        var expensesList = BuildItemsList(expenseAccountIds, balanceLookup, accountsMap, isRevenue: false);
+        var expensesList = BuildItemsList(expenseAccountIds, balanceLookup, accountsMap, leafDescendantsMap, allowedIds, isRevenue: false);
         var totalExpenses = expensesList.Sum(e => e.Balance);
 
-        // Calculate Share Percentages
         foreach (var r in revenuesList)
-        {
             r.SharePercentage = totalRevenues > 0 ? (r.Balance / totalRevenues) * 100 : 0;
-        }
 
         foreach (var e in expensesList)
-        {
             e.SharePercentage = totalExpenses > 0 ? (e.Balance / totalExpenses) * 100 : 0;
-        }
 
         return new RevenueExpenseResult
         {
@@ -135,81 +116,61 @@ public class GetRevenueExpenseQueryHandler : IRequestHandler<GetRevenueExpenseQu
         };
     }
 
-    private List<int> ParseIds(string commaSeparated)
+    private static List<int> ParseIds(string? commaSeparated)
     {
         if (string.IsNullOrWhiteSpace(commaSeparated)) return new();
         return commaSeparated.Split(',', StringSplitOptions.RemoveEmptyEntries)
-            .Select(s => int.TryParse(s, out var id) ? id : 0)
+            .Select(s => int.TryParse(s.Trim(), out var id) ? id : 0)
             .Where(id => id > 0)
+            .Distinct()
             .ToList();
     }
 
-    private List<RevenueExpenseItem> BuildItemsList(List<int> accountIds, Dictionary<int, (decimal TotalDebit, decimal TotalCredit)> balanceLookup, 
-        Dictionary<int, Account> accountsMap, bool isRevenue)
+    private static List<RevenueExpenseItem> BuildItemsList(
+        List<int> accountIds,
+        Dictionary<int, (decimal TotalDebit, decimal TotalCredit)> balanceLookup,
+        Dictionary<int, Account> accountsMap,
+        Dictionary<int, List<int>> leafDescendantsMap,
+        HashSet<int>? allowedIds,
+        bool isRevenue)
     {
         var resultList = new List<RevenueExpenseItem>();
 
         foreach (var accId in accountIds)
         {
-            if (accountsMap.TryGetValue(accId, out var acc))
+            if (!accountsMap.TryGetValue(accId, out var acc)) continue;
+
+            var idsToAggregate = acc.IsSummary
+                ? (leafDescendantsMap.TryGetValue(acc.Id, out var desc) ? desc : new List<int>())
+                : new List<int> { accId };
+
+            decimal balanceSum = 0m;
+            bool hasAllowed = false;
+
+            foreach (var id in idsToAggregate.Distinct())
             {
-                var idsToAggregate = new List<int>();
-                if (acc.IsSummary)
-                {
-                    idsToAggregate.AddRange(accountsMap.Values
-                        .Where(a => !a.IsSummary && a.AccountCode.StartsWith(acc.AccountCode))
-                        .Select(a => a.Id));
-                }
-                else
-                {
-                    idsToAggregate.Add(accId);
-                }
+                if (allowedIds != null && !allowedIds.Contains(id)) continue;
+                hasAllowed = true;
 
-                decimal balanceSum = 0;
-                foreach (var id in idsToAggregate)
+                if (balanceLookup.TryGetValue(id, out var bal))
                 {
-                    if (balanceLookup.TryGetValue(id, out var bal))
-                    {
-                        decimal net = isRevenue ? (bal.TotalCredit - bal.TotalDebit) : (bal.TotalDebit - bal.TotalCredit);
-                        balanceSum += net;
-                    }
+                    decimal net = isRevenue ? (bal.TotalCredit - bal.TotalDebit) : (bal.TotalDebit - bal.TotalCredit);
+                    balanceSum += net;
                 }
+            }
 
-                if (balanceSum != 0 || !acc.IsSummary)
+            if (hasAllowed && (balanceSum != 0 || !acc.IsSummary))
+            {
+                resultList.Add(new RevenueExpenseItem
                 {
-                    resultList.Add(new RevenueExpenseItem
-                    {
-                        AccountCode = acc.AccountCode,
-                        AccountNameAr = acc.AccountNameAr,
-                        AccountNameEn = acc.AccountNameEn,
-                        Balance = balanceSum
-                    });
-                }
+                    AccountCode = acc.AccountCode,
+                    AccountNameAr = acc.AccountNameAr,
+                    AccountNameEn = acc.AccountNameEn,
+                    Balance = balanceSum
+                });
             }
         }
 
         return resultList;
-    }
-
-    private async Task<List<int>> GetCostCenterAndDescendants(int parentId, CancellationToken cancellationToken)
-    {
-        var allCostCenters = await _context.CostCenters.AsNoTracking().ToListAsync(cancellationToken);
-        var result = new List<int> { parentId };
-        
-        void AddChildren(int pId)
-        {
-            var children = allCostCenters.Where(c => c.ParentId == pId).Select(c => c.Id).ToList();
-            foreach (var childId in children)
-            {
-                if (!result.Contains(childId))
-                {
-                    result.Add(childId);
-                    AddChildren(childId);
-                }
-            }
-        }
-        
-        AddChildren(parentId);
-        return result;
     }
 }

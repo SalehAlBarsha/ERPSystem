@@ -1,3 +1,4 @@
+using ERPSystem.Application.Accounting.Services;
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Accounting.Enums;
 using MediatR;
@@ -20,14 +21,10 @@ public class VendorTrialBalanceRow
     public string Code { get; set; } = string.Empty;
     public string NameAr { get; set; } = string.Empty;
     public string? CategoryName { get; set; }
-    // رصيد افتتاحي
     public decimal OpeningDebit { get; set; }
     public decimal OpeningCredit { get; set; }
-    // حركة الفترة
     public decimal PeriodDebit { get; set; }
     public decimal PeriodCredit { get; set; }
-    // رصيد ختامي (من منظور الحسابات: طبيعته دائن للالتزامات)
-    // لكن في ميزان المراجعة، نعرض رصيد ختامي مدين/دائن بشكل منفصل
     public decimal ClosingDebit => Math.Max(0, OpeningDebit - OpeningCredit + PeriodDebit - PeriodCredit);
     public decimal ClosingCredit => Math.Max(0, OpeningCredit - OpeningDebit + PeriodCredit - PeriodDebit);
 }
@@ -40,103 +37,76 @@ public class GetVendorTrialBalanceQueryHandler : IRequestHandler<GetVendorTrialB
     public async Task<List<VendorTrialBalanceRow>> Handle(GetVendorTrialBalanceQuery request, CancellationToken cancellationToken)
     {
         var vendorsQuery = _context.Vendors
+            .AsNoTracking()
             .Include(v => v.Category)
             .Include(v => v.Account)
-            .Where(v => v.IsActive);
+            .AsQueryable();
 
         if (request.CategoryId.HasValue)
             vendorsQuery = vendorsQuery.Where(v => v.CategoryId == request.CategoryId);
 
-        if (!string.IsNullOrEmpty(request.UserId))
-            vendorsQuery = vendorsQuery.Where(v => v.CategoryId != null &&
-                _context.UserVendorCategories.Any(uv => uv.VendorCategoryId == v.CategoryId && uv.UserId == request.UserId));
+        vendorsQuery = PartySubledgerHelper.ApplyVendorRls(vendorsQuery, _context, request.UserId);
 
         var vendors = await vendorsQuery.ToListAsync(cancellationToken);
         var vendorIds = vendors.Select(v => v.Id).ToList();
 
-        // Opening lines (before fromDate) grouped by VendorId
+        var fromDate = request.FromDate.Date;
+        var toDateExclusive = AccountingTreeHelper.EndOfDayExclusive(request.ToDate);
+        List<int>? ccIds = request.CostCenterId.HasValue
+            ? await AccountingTreeHelper.GetCostCenterAndDescendantsAsync(_context, request.CostCenterId.Value, cancellationToken)
+            : null;
+
         var openingLinesQuery = _context.JournalEntryLines
-            .Include(l => l.JournalEntry)
+            .AsNoTracking()
             .Where(l => l.VendorId != null && vendorIds.Contains(l.VendorId.Value)
                      && l.JournalEntry.Status == JournalEntryStatus.Posted
-                     && l.JournalEntry.EntryDate < request.FromDate);
+                     && l.JournalEntry.EntryDate < fromDate);
 
-        if (request.CostCenterId.HasValue)
-            openingLinesQuery = openingLinesQuery.Where(l => l.CostCenterId == request.CostCenterId);
+        if (ccIds != null)
+            openingLinesQuery = openingLinesQuery.Where(l => l.CostCenterId.HasValue && ccIds.Contains(l.CostCenterId.Value));
 
-        var openingLines = await openingLinesQuery
+        var openingDict = await openingLinesQuery
             .GroupBy(l => l.VendorId!.Value)
-            .Select(g => new { VendorId = g.Key, Debit = g.Sum(l => l.DebitAmount), Credit = g.Sum(l => l.CreditAmount) })
-            .ToListAsync(cancellationToken);
+            .Select(g => new
+            {
+                VendorId = g.Key,
+                Debit = g.Sum(l => l.BaseDebitAmount != 0 ? l.BaseDebitAmount : l.DebitAmount),
+                Credit = g.Sum(l => l.BaseCreditAmount != 0 ? l.BaseCreditAmount : l.CreditAmount)
+            })
+            .ToDictionaryAsync(x => x.VendorId, cancellationToken);
 
-        // Period lines (fromDate to toDate) grouped by VendorId
         var periodLinesQuery = _context.JournalEntryLines
-            .Include(l => l.JournalEntry)
+            .AsNoTracking()
             .Where(l => l.VendorId != null && vendorIds.Contains(l.VendorId.Value)
                      && l.JournalEntry.Status == JournalEntryStatus.Posted
-                     && l.JournalEntry.EntryDate >= request.FromDate
-                     && l.JournalEntry.EntryDate <= request.ToDate);
+                     && l.JournalEntry.EntryDate >= fromDate
+                     && l.JournalEntry.EntryDate < toDateExclusive);
 
-        if (request.CostCenterId.HasValue)
-            periodLinesQuery = periodLinesQuery.Where(l => l.CostCenterId == request.CostCenterId);
+        if (ccIds != null)
+            periodLinesQuery = periodLinesQuery.Where(l => l.CostCenterId.HasValue && ccIds.Contains(l.CostCenterId.Value));
 
-        var periodLines = await periodLinesQuery
+        var periodDict = await periodLinesQuery
             .GroupBy(l => l.VendorId!.Value)
-            .Select(g => new { VendorId = g.Key, Debit = g.Sum(l => l.DebitAmount), Credit = g.Sum(l => l.CreditAmount) })
-            .ToListAsync(cancellationToken);
+            .Select(g => new
+            {
+                VendorId = g.Key,
+                Debit = g.Sum(l => l.BaseDebitAmount != 0 ? l.BaseDebitAmount : l.DebitAmount),
+                Credit = g.Sum(l => l.BaseCreditAmount != 0 ? l.BaseCreditAmount : l.CreditAmount)
+            })
+            .ToDictionaryAsync(x => x.VendorId, cancellationToken);
 
-        var openingDict = openingLines.ToDictionary(x => x.VendorId, x => x);
-        var periodDict = periodLines.ToDictionary(x => x.VendorId, x => x);
+        var dedicatedOpeningMap = await PartySubledgerHelper.GetDedicatedVendorOpeningBalancesAsync(
+            _context, vendors, fromDate, request.CostCenterId, cancellationToken);
 
-        // Get shared accounts check
-        var defaultVendorAccountSetting = await _context.SystemSettings
-            .FirstOrDefaultAsync(s => s.Key == "DefaultVendorAccountId", cancellationToken);
-        int? defaultVendorAccountId = null;
-        if (defaultVendorAccountSetting != null && int.TryParse(defaultVendorAccountSetting.Value, out var defId))
-        {
-            defaultVendorAccountId = defId;
-        }
-
-        var accountUsageCount = vendors
-            .Where(v => v.AccountId.HasValue)
-            .GroupBy(v => v.AccountId!.Value)
-            .ToDictionary(g => g.Key, g => g.Count());
-
-        var result = vendors
+        return vendors
             .Select(v =>
             {
                 var ob = openingDict.TryGetValue(v.Id, out var o) ? o : null;
                 var pb = periodDict.TryGetValue(v.Id, out var p) ? p : null;
-                
-                decimal openDebit = ob?.Debit ?? 0m;
-                decimal openCredit = ob?.Credit ?? 0m;
 
-                // Check if vendor account is dedicated
-                bool isShared = false;
-                if (v.AccountId.HasValue)
-                {
-                    isShared = (v.AccountId.Value == defaultVendorAccountId) || 
-                               (accountUsageCount.TryGetValue(v.AccountId.Value, out var count) && count > 1);
-                }
-
-                if (!isShared && v.Account != null)
-                {
-                    decimal initBalance = v.Account.OpeningBalance;
-                    if (v.Account.AccountNature == AccountNature.Credit)
-                    {
-                        if (initBalance >= 0)
-                            openCredit += initBalance;
-                        else
-                            openDebit += Math.Abs(initBalance);
-                    }
-                    else
-                    {
-                        if (initBalance >= 0)
-                            openDebit += initBalance;
-                        else
-                            openCredit += Math.Abs(initBalance);
-                    }
-                }
+                decimal netOpen = (ob?.Debit ?? 0m) - (ob?.Credit ?? 0m);
+                if (dedicatedOpeningMap.TryGetValue(v.Id, out var dob))
+                    netOpen += dob.Debit - dob.Credit;
 
                 return new VendorTrialBalanceRow
                 {
@@ -144,8 +114,8 @@ public class GetVendorTrialBalanceQueryHandler : IRequestHandler<GetVendorTrialB
                     Code = v.Code,
                     NameAr = v.NameAr,
                     CategoryName = v.Category?.NameAr,
-                    OpeningDebit = openDebit,
-                    OpeningCredit = openCredit,
+                    OpeningDebit = netOpen > 0 ? netOpen : 0m,
+                    OpeningCredit = netOpen < 0 ? Math.Abs(netOpen) : 0m,
                     PeriodDebit = pb?.Debit ?? 0m,
                     PeriodCredit = pb?.Credit ?? 0m
                 };
@@ -153,7 +123,5 @@ public class GetVendorTrialBalanceQueryHandler : IRequestHandler<GetVendorTrialB
             .Where(r => r.OpeningDebit != 0 || r.OpeningCredit != 0 || r.PeriodDebit != 0 || r.PeriodCredit != 0)
             .OrderBy(r => r.Code)
             .ToList();
-
-        return result;
     }
 }

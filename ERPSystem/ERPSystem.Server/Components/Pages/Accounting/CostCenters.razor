@@ -14,11 +14,11 @@
 else
 {
     <MudPaper Elevation="2" Class="pa-4">
-        <div class="d-flex align-center gap-3 mb-4">
+        <div class="d-flex align-center gap-3 mb-4 flex-wrap">
             <MudText Typo="Typo.h6">قائمة مراكز التكلفة</MudText>
             <MudSpacer />
             <MudTextField @bind-Value="searchString" Placeholder="بحث بالرمز، الاسم..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Style="max-width:300px;" Immediate="true" Clearable="true" />
-            <AuthorizeView Policy="MasterData.Accounts" Context="authContext">
+            <AuthorizeView Policy="CostCenters.Create" Context="authContext">
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
                            OnClick="OpenAddDialog">مركز تكلفة جديد</MudButton>
             </AuthorizeView>
@@ -35,13 +35,16 @@ else
                     <MudTh>الرمز</MudTh>
                     <MudTh>الاسم (عربي)</MudTh>
                     <MudTh>الاسم (إنجليزي)</MudTh>
+                    <MudTh>المركز الأب</MudTh>
                     <MudTh>الحالة</MudTh>
+                    <MudTh Style="width:120px;">إجراءات</MudTh>
                 </HeaderContent>
                 <RowTemplate>
-                    <MudTd>@context.Code</MudTd>
-                    <MudTd>@context.NameAr</MudTd>
-                    <MudTd>@context.NameEn</MudTd>
-                    <MudTd>
+                    <MudTd DataLabel="الرمز">@context.Code</MudTd>
+                    <MudTd DataLabel="الاسم (عربي)">@context.NameAr</MudTd>
+                    <MudTd DataLabel="الاسم (إنجليزي)">@context.NameEn</MudTd>
+                    <MudTd DataLabel="المركز الأب">@GetParentName(context.ParentId)</MudTd>
+                    <MudTd DataLabel="الحالة">
                         @if (context.IsActive)
                         {
                             <MudChip T="string" Size="Size.Small" Color="Color.Success">نشط</MudChip>
@@ -50,6 +53,18 @@ else
                         {
                             <MudChip T="string" Size="Size.Small" Color="Color.Default">غير نشط</MudChip>
                         }
+                    </MudTd>
+                    <MudTd DataLabel="إجراءات">
+                        <div class="d-flex gap-1">
+                            <AuthorizeView Policy="CostCenters.Edit" Context="editAuth">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary"
+                                               OnClick="@(() => OpenEditDialog(context))" title="تعديل" />
+                            </AuthorizeView>
+                            <AuthorizeView Policy="CostCenters.Delete" Context="delAuth">
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
+                                               OnClick="@(() => DeleteCenter(context))" title="حذف" />
+                            </AuthorizeView>
+                        </div>
                     </MudTd>
                 </RowTemplate>
             </MudTable>
@@ -60,6 +75,13 @@ else
 @code {
     private List<CostCenterDto>? centers;
     private string searchString = "";
+
+    private string GetParentName(int? parentId)
+    {
+        if (!parentId.HasValue || centers == null) return "-";
+        var p = centers.FirstOrDefault(c => c.Id == parentId.Value);
+        return p == null ? "-" : $"{p.Code} - {p.NameAr}";
+    }
 
     private bool FilterFunc(CostCenterDto element)
     {
@@ -83,13 +105,56 @@ else
 
     private async Task OpenAddDialog()
     {
+        var parameters = new DialogParameters { ["AllCostCenters"] = centers ?? new() };
         var options = new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small, FullWidth = true };
-        var dialog = await DialogService.ShowAsync<CostCenterDialog>("مركز تكلفة جديد", options);
+        var dialog = await DialogService.ShowAsync<CostCenterDialog>("مركز تكلفة جديد", parameters, options);
         var result = await dialog.Result;
         if (result is not null && !result.Canceled)
         {
             await LoadCenters();
             StateHasChanged();
+        }
+    }
+
+    private async Task OpenEditDialog(CostCenterDto cc)
+    {
+        var parameters = new DialogParameters
+        {
+            ["EditCostCenter"] = cc,
+            ["AllCostCenters"] = centers ?? new()
+        };
+        var options = new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<CostCenterDialog>("تعديل مركز التكلفة", parameters, options);
+        var result = await dialog.Result;
+        if (result is not null && !result.Canceled)
+        {
+            await LoadCenters();
+            StateHasChanged();
+        }
+    }
+
+    private async Task DeleteCenter(CostCenterDto cc)
+    {
+        bool? confirm = await DialogService.ShowMessageBoxAsync("تأكيد الحذف", $"هل أنت متأكد من حذف مركز التكلفة '{cc.NameAr}'؟", yesText: "نعم", cancelText: "لا");
+        if (confirm != true) return;
+
+        try
+        {
+            var resp = await Http.DeleteAsync($"api/CostCenters/{cc.Id}");
+            if (resp.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم حذف مركز التكلفة بنجاح", Severity.Success);
+                await LoadCenters();
+            }
+            else
+            {
+                var err = await resp.Content.ReadAsStringAsync();
+                Snackbar.Add($"تعذر الحذف: {err}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
         }
     }
 }

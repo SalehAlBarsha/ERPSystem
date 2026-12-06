@@ -1,0 +1,176 @@
+@using ERPSystem.Application.Accounting.Accounts.DTOs
+@using ERPSystem.Application.Accounting.CostCenters
+@using ERPSystem.Application.Accounting.FiscalYears.Commands
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <MudText Typo="Typo.subtitle1" Class="mb-3">الأرصدة الافتتاحية للسنة المالية: <strong>@YearName</strong></MudText>
+
+        <div class="d-flex gap-2 mb-3 align-center">
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="AddLine" Disabled="@IsClosed">إضافة حساب</MudButton>
+            <MudCheckBox @bind-Value="requireBalanced" Label="اشتراط التوازن (المدين = الدائن)" Color="Color.Primary" Disabled="@IsClosed" />
+            <MudCheckBox @bind-Value="generateJournalEntry" Label="إنشاء قيد افتتاحي مرحل تلقائياً" Color="Color.Secondary" Disabled="@IsClosed" />
+        </div>
+
+        <MudTable Items="@lines" Dense="true" Hover="true" Elevation="0" Style="max-height: 400px; overflow-y: auto; border: 1px solid #e2e8f0;">
+            <HeaderContent>
+                <MudTh>الحساب</MudTh>
+                <MudTh style="width: 140px;">مدين</MudTh>
+                <MudTh style="width: 140px;">دائن</MudTh>
+                <MudTh style="width: 180px;">مركز التكلفة</MudTh>
+                <MudTh>ملاحظات</MudTh>
+                <MudTh style="width: 50px;"></MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd>
+                    <MudAutocomplete T="AccountDto" @bind-Value="context.Account" SearchFunc="SearchAccounts"
+                                     ToStringFunc='@(a => a == null ? "" : $"{a.AccountCode} - {a.AccountNameAr}")'
+                                     Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="15" Disabled="@IsClosed" />
+                </MudTd>
+                <MudTd>
+                    <MudNumericField @bind-Value="context.Debit" Min="0" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Disabled="@IsClosed"
+                                     OnBlur="@(() => { if (context.Debit > 0) context.Credit = 0; })" />
+                </MudTd>
+                <MudTd>
+                    <MudNumericField @bind-Value="context.Credit" Min="0" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Disabled="@IsClosed"
+                                     OnBlur="@(() => { if (context.Credit > 0) context.Debit = 0; })" />
+                </MudTd>
+                <MudTd>
+                    <MudAutocomplete T="CostCenterDto" @bind-Value="context.CostCenter" SearchFunc="SearchCostCenters"
+                                     ToStringFunc='@(c => c == null ? "" : $"{c.Code} - {c.NameAr}")'
+                                     Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" Clearable="true" Disabled="@IsClosed" />
+                </MudTd>
+                <MudTd>
+                    <MudTextField @bind-Value="context.Notes" Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="@IsClosed" />
+                </MudTd>
+                <MudTd>
+                    @if (!IsClosed)
+                    {
+                        <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline" Size="Size.Small" Color="Color.Error" OnClick="@(() => lines.Remove(context))" />
+                    }
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+
+        <div class="d-flex justify-space-between pa-3 mt-3" style="background: #f8fafc; border-radius: 8px;">
+            <MudText>إجمالي المدين: <strong style="color:#10b981;">@TotalDebit.ToString("N3")</strong></MudText>
+            <MudText>إجمالي الدائن: <strong style="color:#ef4444;">@TotalCredit.ToString("N3")</strong></MudText>
+            <MudText Color="@(TotalDebit == TotalCredit ? Color.Success : Color.Error)">
+                الفرق: <strong>@Math.Abs(TotalDebit - TotalCredit).ToString("N3")</strong>
+            </MudText>
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => MudDialog.Cancel())">إغلاق</MudButton>
+        @if (!IsClosed)
+        {
+            <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Save" Disabled="@_saving">
+                @if (_saving) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" /> }
+                حفظ الأرصدة الافتتاحية
+            </MudButton>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = null!;
+    [Parameter] public int FiscalYearId { get; set; }
+    [Parameter] public string YearName { get; set; } = "";
+    [Parameter] public bool IsClosed { get; set; }
+
+    private List<AccountDto> accounts = new();
+    private List<CostCenterDto> costCenters = new();
+    private List<RowModel> lines = new();
+    private bool requireBalanced = true;
+    private bool generateJournalEntry = false;
+    private bool _saving;
+
+    private decimal TotalDebit => lines.Sum(l => l.Debit);
+    private decimal TotalCredit => lines.Sum(l => l.Credit);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            accounts = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts") ?? new();
+            costCenters = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters") ?? new();
+            var existing = await Http.GetFromJsonAsync<List<FiscalYearOpeningBalanceDto>>($"api/FiscalYears/{FiscalYearId}/opening-balances") ?? new();
+            foreach (var ob in existing)
+            {
+                lines.Add(new RowModel
+                {
+                    Account = accounts.FirstOrDefault(a => a.Id == ob.AccountId),
+                    Debit = ob.DebitBalance,
+                    Credit = ob.CreditBalance,
+                    CostCenter = ob.CostCenterId.HasValue ? costCenters.FirstOrDefault(c => c.Id == ob.CostCenterId.Value) : null,
+                    Notes = ob.Notes
+                });
+            }
+            if (!lines.Any() && !IsClosed) lines.Add(new RowModel());
+        }
+        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
+    }
+
+    private void AddLine() => lines.Add(new RowModel());
+
+    private Task<IEnumerable<AccountDto>> SearchAccounts(string val, CancellationToken token)
+    {
+        var leaf = accounts.Where(a => !a.IsSummary && a.IsActive);
+        if (string.IsNullOrWhiteSpace(val)) return Task.FromResult(leaf.Take(15));
+        return Task.FromResult(leaf.Where(a => a.AccountCode.Contains(val, StringComparison.OrdinalIgnoreCase) || a.AccountNameAr.Contains(val, StringComparison.OrdinalIgnoreCase)).Take(15));
+    }
+
+    private Task<IEnumerable<CostCenterDto>> SearchCostCenters(string val, CancellationToken token)
+    {
+        var leaf = costCenters.Where(c => c.IsActive && !costCenters.Any(ch => ch.ParentId == c.Id));
+        if (string.IsNullOrWhiteSpace(val)) return Task.FromResult(leaf.Take(10));
+        return Task.FromResult(leaf.Where(c => c.Code.Contains(val, StringComparison.OrdinalIgnoreCase) || c.NameAr.Contains(val, StringComparison.OrdinalIgnoreCase)).Take(10));
+    }
+
+    private async Task Save()
+    {
+        var validLines = lines.Where(l => l.Account != null && (l.Debit > 0 || l.Credit > 0)).ToList();
+        _saving = true;
+        try
+        {
+            var cmd = new SaveFiscalYearOpeningBalancesCommand
+            {
+                FiscalYearId = FiscalYearId,
+                RequireBalanced = requireBalanced,
+                GenerateOpeningJournalEntry = generateJournalEntry,
+                Lines = validLines.Select(l => new OpeningBalanceLineInput
+                {
+                    AccountId = l.Account!.Id,
+                    DebitBalance = l.Debit,
+                    CreditBalance = l.Credit,
+                    CostCenterId = l.CostCenter?.Id,
+                    Notes = l.Notes
+                }).ToList()
+            };
+            var resp = await Http.PutAsJsonAsync($"api/FiscalYears/{FiscalYearId}/opening-balances", cmd);
+            if (resp.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم حفظ الأرصدة الافتتاحية بنجاح", Severity.Success);
+                MudDialog.Close(DialogResult.Ok(true));
+            }
+            else
+            {
+                var err = await resp.Content.ReadAsStringAsync();
+                Snackbar.Add($"فشل الحفظ: {err}", Severity.Error);
+            }
+        }
+        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
+        finally { _saving = false; }
+    }
+
+    private class RowModel
+    {
+        public AccountDto? Account { get; set; }
+        public decimal Debit { get; set; }
+        public decimal Credit { get; set; }
+        public CostCenterDto? CostCenter { get; set; }
+        public string? Notes { get; set; }
+    }
+}

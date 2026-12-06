@@ -46,6 +46,8 @@ public class ERPDbContext : DbContext, IERPDbContext
     public DbSet<Bank> Banks => Set<Bank>();
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<Vendor> Vendors => Set<Vendor>();
+    public DbSet<VendorLedger> VendorLedgers => Set<VendorLedger>();
+    public DbSet<FiscalYearOpeningBalance> FiscalYearOpeningBalances => Set<FiscalYearOpeningBalance>();
     public DbSet<Employee> Employees => Set<Employee>();
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<Position> Positions => Set<Position>();
@@ -208,6 +210,62 @@ public class ERPDbContext : DbContext, IERPDbContext
                   .WithMany()
                   .HasForeignKey(e => e.JournalEntryId)
                   .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasOne(e => e.CheckClearingJournalEntry)
+                  .WithMany()
+                  .HasForeignKey(e => e.CheckClearingJournalEntryId)
+                  .OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<VendorLedger>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Debit).HasPrecision(18, 4);
+            entity.Property(e => e.Credit).HasPrecision(18, 4);
+            entity.Property(e => e.RunningBalance).HasPrecision(18, 4);
+            entity.HasOne(e => e.Vendor)
+                  .WithMany()
+                  .HasForeignKey(e => e.VendorId)
+                  .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<FiscalYearOpeningBalance>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.DebitBalance).HasPrecision(18, 4);
+            entity.Property(e => e.CreditBalance).HasPrecision(18, 4);
+            entity.HasOne(e => e.FiscalYear)
+                  .WithMany(y => y.OpeningBalances)
+                  .HasForeignKey(e => e.FiscalYearId)
+                  .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.Account)
+                  .WithMany()
+                  .HasForeignKey(e => e.AccountId)
+                  .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.CostCenter)
+                  .WithMany()
+                  .HasForeignKey(e => e.CostCenterId)
+                  .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.Customer)
+                  .WithMany()
+                  .HasForeignKey(e => e.CustomerId)
+                  .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.Vendor)
+                  .WithMany()
+                  .HasForeignKey(e => e.VendorId)
+                  .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<FiscalYear>(entity =>
+        {
+            entity.HasOne(e => e.ClosingJournalEntry)
+                  .WithMany()
+                  .HasForeignKey(e => e.ClosingJournalEntryId)
+                  .OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne(e => e.OpeningJournalEntry)
+                  .WithMany()
+                  .HasForeignKey(e => e.OpeningJournalEntryId)
+                  .OnDelete(DeleteBehavior.NoAction);
         });
 
         modelBuilder.Entity<UserBank>().HasKey(x => new { x.UserId, x.BankId });

@@ -30,4 +30,7 @@ public class PaymentMethodDto
     public bool RequiresReference { get; set; }
     public bool AllowRefund { get; set; }
     public decimal AdjustmentRate { get; set; }
+    public int? IntermediaryAccountId { get; set; }
+    public string? IntermediaryAccountName { get; set; }
+    public bool UseIntermediaryAccount { get; set; }
 }

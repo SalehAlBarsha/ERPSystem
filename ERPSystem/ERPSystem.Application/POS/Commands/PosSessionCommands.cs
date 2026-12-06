@@ -1,3 +1,4 @@
+using ERPSystem.Application.Accounting.Services;
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Application.POS.DTOs;
 using ERPSystem.Domain.POS.Entities;
@@ -259,8 +260,7 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
         // جلب العملة الأساسية والفترة المالية المفتوحة
         var baseCurr = await _context.Currencies.FirstOrDefaultAsync(c => c.IsBaseCurrency, cancellationToken)
             ?? throw new Exception("العملة الأساسية غير معرفة.");
-        var fiscalPeriod = await _context.FiscalPeriods.FirstOrDefaultAsync(p => !p.IsClosed, cancellationToken)
-            ?? throw new Exception("لا توجد فترة مالية مفتوحة.");
+        var fiscalPeriod = await AccountingTreeHelper.GetOpenFiscalPeriodAsync(_context, DateTime.Today, cancellationToken);
 
         // حساب إجمالي المبيعات، المرتجعات، الضرائب، الخصومات ديناميكياً
         var salesOrders = session.Orders.Where(o => o.Status == PosOrderStatus.Completed && (o.Type == PosOrderType.Sale || o.Type == PosOrderType.CreditSale)).ToList();
@@ -549,6 +549,7 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
         }
 
         _context.JournalEntries.Add(journalEntry);
+        await PartyBalanceService.ApplyJournalEntryToPartiesAsync(_context, journalEntry, isReversal: false, "POS", cancellationToken);
         await _context.SaveChangesAsync(cancellationToken);
 
         session.JournalEntryId = journalEntry.Id;
@@ -685,6 +686,10 @@ public class RevertHardCloseSessionCommandHandler : IRequestHandler<RevertHardCl
                 .FirstOrDefaultAsync(j => j.Id == session.JournalEntryId.Value, cancellationToken);
             if (je != null)
             {
+                if (je.Status == JournalEntryStatus.Posted)
+                {
+                    await PartyBalanceService.ApplyJournalEntryToPartiesAsync(_context, je, isReversal: true, "POS-Revert", cancellationToken);
+                }
                 _context.JournalEntryLines.RemoveRange(je.Lines);
                 _context.JournalEntries.Remove(je);
             }

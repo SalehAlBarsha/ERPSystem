@@ -20,6 +20,8 @@ builder.Services.AddDbContext<ERPDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
 builder.Services.AddScoped<IERPDbContext>(provider => provider.GetRequiredService<ERPDbContext>());
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUserService, ERPSystem.Server.Security.ServerCurrentUserService>();
 builder.Services.AddApplication();
 
 // Register MudBlazor Services

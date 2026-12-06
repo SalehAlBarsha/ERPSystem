@@ -63,4 +63,23 @@ public class PaymentMethodsController : ControllerBase
             return BadRequest(new { Error = ex.Message });
         }
     }
+
+    [HttpDelete("{id}")]
+    [Authorize(Policy = "PaymentMethods.Manage")]
+    public async Task<ActionResult<bool>> Delete(int id)
+    {
+        try
+        {
+            var result = await _mediator.Send(new DeletePaymentMethodCommand { Id = id });
+            return Ok(new { Success = result });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { Error = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
+    }
 }

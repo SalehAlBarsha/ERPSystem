@@ -13,6 +13,7 @@ public class UpdateAccountCommand : IRequest<bool>
     public AccountType AccountType { get; set; }
     public AccountNature AccountNature { get; set; }
     public bool IsSummary { get; set; }
+    public bool IsActive { get; set; } = true;
     public decimal OpeningBalance { get; set; }
 }
 
@@ -27,24 +28,49 @@ public class UpdateAccountCommandHandler : IRequestHandler<UpdateAccountCommand,
 
     public async Task<bool> Handle(UpdateAccountCommand request, CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(request.AccountNameAr))
+            throw new Exception("اسم الحساب بالعربية مطلوب.");
+
+        if (!Enum.IsDefined(typeof(AccountType), request.AccountType))
+            throw new Exception("نوع الحساب غير صالح.");
+
+        if (!Enum.IsDefined(typeof(AccountNature), request.AccountNature))
+            throw new Exception("طبيعة الحساب غير صالحة.");
+
         var account = await _context.Accounts.FindAsync(new object[] { request.Id }, cancellationToken);
         if (account == null)
             throw new Exception("الحساب غير موجود.");
 
-        // Don't allow changing IsSummary to false if it has children
-        if (!request.IsSummary)
+        bool hasChildren = await _context.Accounts.AnyAsync(a => a.ParentAccountId == request.Id, cancellationToken);
+        bool hasEntries = await _context.JournalEntryLines.AnyAsync(l => l.AccountId == request.Id, cancellationToken);
+
+        if (!request.IsSummary && hasChildren)
+            throw new Exception("لا يمكن إلغاء صفة التجميع لأن هذا الحساب لديه حسابات فرعية.");
+
+        if (request.IsSummary && !account.IsSummary && hasEntries)
+            throw new Exception("لا يمكن تحويل الحساب إلى تجميعي لوجود قيود محاسبية مسجلة عليه.");
+
+        if (request.IsSummary && request.OpeningBalance != 0)
+            throw new Exception("لا يمكن تعيين رصيد افتتاحي لحساب تجميعي.");
+
+        if ((account.AccountType != request.AccountType || account.AccountNature != request.AccountNature) && hasEntries)
+            throw new Exception("لا يمكن تغيير نوع أو طبيعة الحساب بعد وجود قيود محاسبية مسجلة عليه.");
+
+        if (!request.IsActive && account.IsActive)
         {
-            var hasChildren = await _context.Accounts.AnyAsync(a => a.ParentAccountId == request.Id, cancellationToken);
-            if (hasChildren)
-                throw new Exception("لا يمكن إلغاء صفة التجميع لأن هذا الحساب لديه حسابات فرعية.");
+            bool hasActiveChildren = await _context.Accounts.AnyAsync(a => a.ParentAccountId == request.Id && a.IsActive, cancellationToken);
+            if (hasActiveChildren)
+                throw new Exception("لا يمكن تعطيل الحساب لوجود حسابات فرعية نشطة تحته.");
         }
 
-        account.AccountNameAr = request.AccountNameAr;
-        account.AccountNameEn = request.AccountNameEn;
+        account.AccountNameAr = request.AccountNameAr.Trim();
+        account.AccountNameEn = request.AccountNameEn?.Trim() ?? string.Empty;
         account.AccountType = request.AccountType;
         account.AccountNature = request.AccountNature;
         account.IsSummary = request.IsSummary;
-        account.OpeningBalance = request.OpeningBalance;
+        account.IsActive = request.IsActive;
+        account.OpeningBalance = request.IsSummary ? 0m : request.OpeningBalance;
+        account.UpdatedAt = DateTime.UtcNow;
 
         await _context.SaveChangesAsync(cancellationToken);
         return true;

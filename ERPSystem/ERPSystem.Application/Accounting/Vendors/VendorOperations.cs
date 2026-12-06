@@ -1,9 +1,9 @@
+using ERPSystem.Application.Accounting.Services;
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Accounting.Entities;
+using ERPSystem.Domain.Accounting.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
-using System.Linq;
-using System.Linq.Expressions;
 
 namespace ERPSystem.Application.Accounting.Vendors;
 
@@ -27,8 +27,8 @@ public class VendorDto
     public string? AccountName { get; set; }
 }
 
-public class GetVendorsQuery : IRequest<List<VendorDto>> 
-{ 
+public class GetVendorsQuery : IRequest<List<VendorDto>>
+{
     public string? UserId { get; set; }
 }
 
@@ -40,30 +40,59 @@ public class GetVendorsQueryHandler : IRequestHandler<GetVendorsQuery, List<Vend
     public async Task<List<VendorDto>> Handle(GetVendorsQuery request, CancellationToken cancellationToken)
     {
         var query = _context.Vendors
+            .AsNoTracking()
             .Include(v => v.Category)
             .Include(v => v.Account)
             .Include(v => v.LinkedCustomer)
             .AsQueryable();
 
-        if (!string.IsNullOrEmpty(request.UserId))
+        query = PartySubledgerHelper.ApplyVendorRls(query, _context, request.UserId);
+
+        var vendors = await query.OrderBy(v => v.Code).ToListAsync(cancellationToken);
+        if (!vendors.Any()) return new List<VendorDto>();
+
+        var balanceSource = await PartyBalanceService.GetBalanceSourceAsync(_context, cancellationToken);
+        Dictionary<int, decimal>? dynamicBalances = null;
+        Dictionary<int, (decimal Debit, decimal Credit)>? openingMap = null;
+
+        if (balanceSource == PartyBalanceSource.DynamicGL)
         {
-            query = query.Where(v => v.CategoryId != null && _context.UserVendorCategories.Any(uv => uv.VendorCategoryId == v.CategoryId && uv.UserId == request.UserId));
+            dynamicBalances = await PartyBalanceService.ComputeDynamicVendorBalancesAsync(
+                _context, vendors.Select(v => v.Id), cancellationToken);
+            openingMap = await PartySubledgerHelper.GetDedicatedVendorOpeningBalancesAsync(
+                _context, vendors, DateTime.Today, null, cancellationToken);
         }
 
-        return await query
-            .OrderBy(v => v.Code)
-            .Select(v => new VendorDto
+        return vendors.Select(v =>
+        {
+            decimal bal = v.Balance;
+            if (balanceSource == PartyBalanceSource.DynamicGL)
             {
-                Id = v.Id, Code = v.Code, NameAr = v.NameAr, NameEn = v.NameEn,
-                Phone = v.Phone, Email = v.Email, Address = v.Address, TaxNumber = v.TaxNumber,
-                AccountId = v.AccountId, CategoryId = v.CategoryId, IsActive = v.IsActive,
-                Balance = v.Balance,
-                LinkedCustomerId = v.LinkedCustomer != null ? v.LinkedCustomer.Id : null,
-                CategoryName = v.Category != null ? v.Category.NameAr : null,
-                AccountCode = v.Account != null ? v.Account.AccountCode : null,
-                AccountName = v.Account != null ? v.Account.AccountNameAr : null
-            })
-            .ToListAsync(cancellationToken);
+                decimal txBal = dynamicBalances != null && dynamicBalances.TryGetValue(v.Id, out var d) ? d : 0m;
+                decimal obBal = openingMap != null && openingMap.TryGetValue(v.Id, out var o) ? (o.Credit - o.Debit) : 0m;
+                bal = txBal + obBal;
+            }
+
+            return new VendorDto
+            {
+                Id = v.Id,
+                Code = v.Code,
+                NameAr = v.NameAr,
+                NameEn = v.NameEn,
+                Phone = v.Phone,
+                Email = v.Email,
+                Address = v.Address,
+                TaxNumber = v.TaxNumber,
+                AccountId = v.AccountId,
+                CategoryId = v.CategoryId,
+                IsActive = v.IsActive,
+                Balance = bal,
+                LinkedCustomerId = v.LinkedCustomer?.Id,
+                CategoryName = v.Category?.NameAr,
+                AccountCode = v.Account?.AccountCode,
+                AccountName = v.Account?.AccountNameAr
+            };
+        }).ToList();
     }
 }
 
@@ -88,26 +117,51 @@ public class CreateVendorCommandHandler : IRequestHandler<CreateVendorCommand, i
 
     public async Task<int> Handle(CreateVendorCommand request, CancellationToken cancellationToken)
     {
-        // If no code provided, generate an automatic sequential code
+        if (string.IsNullOrWhiteSpace(request.NameAr))
+            throw new Exception("اسم المورد بالعربي مطلوب.");
+
+        await VendorValidationHelper.ValidateReferencesAsync(
+            _context, null, request.AccountId, request.CategoryId, request.LinkedCustomerId, cancellationToken);
+
+        string code;
         if (string.IsNullOrWhiteSpace(request.Code))
         {
-            var maxId = await _context.Vendors.MaxAsync(v => (int?)v.Id, cancellationToken) ?? 0;
-            var next = maxId + 1;
-            request.Code = $"V{next:D6}"; // Example: V000001
-        }
+            var existingCodes = await _context.Vendors
+                .AsNoTracking()
+                .Where(v => v.Code.StartsWith("V"))
+                .Select(v => v.Code)
+                .ToListAsync(cancellationToken);
 
-        if (await _context.Vendors.AnyAsync(v => v.Code == request.Code, cancellationToken))
-            throw new Exception($"رمز المورد '{request.Code}' موجود مسبقاً.");
+            int maxNum = 0;
+            foreach (var vCode in existingCodes)
+            {
+                if (vCode.Length > 1 && int.TryParse(vCode[1..], out int parsed) && parsed > maxNum)
+                    maxNum = parsed;
+            }
+            int next = maxNum + 1;
+            code = $"V{next:D6}";
+            while (await _context.Vendors.AsNoTracking().AnyAsync(v => v.Code == code, cancellationToken))
+            {
+                next++;
+                code = $"V{next:D6}";
+            }
+        }
+        else
+        {
+            code = request.Code.Trim();
+            if (await _context.Vendors.AsNoTracking().AnyAsync(v => v.Code == code, cancellationToken))
+                throw new Exception($"رمز المورد '{code}' موجود مسبقاً.");
+        }
 
         var vendor = new Vendor
         {
-            Code = request.Code,
-            NameAr = request.NameAr,
-            NameEn = request.NameEn,
-            Phone = request.Phone,
-            Email = request.Email,
-            Address = request.Address,
-            TaxNumber = request.TaxNumber,
+            Code = code,
+            NameAr = request.NameAr.Trim(),
+            NameEn = request.NameEn?.Trim() ?? string.Empty,
+            Phone = request.Phone?.Trim(),
+            Email = request.Email?.Trim(),
+            Address = request.Address?.Trim(),
+            TaxNumber = request.TaxNumber?.Trim(),
             AccountId = request.AccountId,
             CategoryId = request.CategoryId,
             IsActive = true,
@@ -122,6 +176,7 @@ public class CreateVendorCommandHandler : IRequestHandler<CreateVendorCommand, i
             if (customer != null)
             {
                 customer.LinkedVendorId = vendor.Id;
+                customer.UpdatedAt = DateTime.UtcNow;
                 await _context.SaveChangesAsync(cancellationToken);
             }
         }
@@ -152,28 +207,33 @@ public class UpdateVendorCommandHandler : IRequestHandler<UpdateVendorCommand, b
 
     public async Task<bool> Handle(UpdateVendorCommand request, CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(request.NameAr))
+            throw new Exception("اسم المورد بالعربي مطلوب.");
+
         var vendor = await _context.Vendors.FindAsync(new object[] { request.Id }, cancellationToken);
         if (vendor == null) return false;
 
-        vendor.NameAr = request.NameAr;
-        vendor.NameEn = request.NameEn ?? string.Empty;
-        vendor.Phone = request.Phone;
-        vendor.Email = request.Email;
-        vendor.Address = request.Address;
-        vendor.TaxNumber = request.TaxNumber;
+        await VendorValidationHelper.ValidateReferencesAsync(
+            _context, request.Id, request.AccountId, request.CategoryId, request.LinkedCustomerId, cancellationToken);
+
+        vendor.NameAr = request.NameAr.Trim();
+        vendor.NameEn = request.NameEn?.Trim() ?? string.Empty;
+        vendor.Phone = request.Phone?.Trim();
+        vendor.Email = request.Email?.Trim();
+        vendor.Address = request.Address?.Trim();
+        vendor.TaxNumber = request.TaxNumber?.Trim();
         vendor.AccountId = request.AccountId;
         vendor.CategoryId = request.CategoryId;
         vendor.IsActive = request.IsActive;
         vendor.UpdatedAt = DateTime.UtcNow;
 
-        // Update LinkedCustomer
-        // Clear any old customer linking to this vendor
         var oldCustomers = await _context.Customers
             .Where(c => c.LinkedVendorId == vendor.Id)
             .ToListAsync(cancellationToken);
         foreach (var oldc in oldCustomers)
         {
             oldc.LinkedVendorId = null;
+            oldc.UpdatedAt = DateTime.UtcNow;
         }
 
         if (request.LinkedCustomerId.HasValue)
@@ -182,6 +242,7 @@ public class UpdateVendorCommandHandler : IRequestHandler<UpdateVendorCommand, b
             if (newCustomer != null)
             {
                 newCustomer.LinkedVendorId = vendor.Id;
+                newCustomer.UpdatedAt = DateTime.UtcNow;
             }
         }
 
@@ -208,58 +269,31 @@ public class DeleteVendorCommandHandler : IRequestHandler<DeleteVendorCommand, b
 
         if (request.Permanent)
         {
-            var hasVoucherLines = await _context.VoucherLines.AnyAsync(vl => vl.VendorId == request.Id, cancellationToken);
-            var hasJournalLines = await _context.JournalEntryLines.AnyAsync(jl => jl.VendorId == request.Id, cancellationToken);
-            if (hasVoucherLines || hasJournalLines)
-            {
+            bool hasTransactions =
+                await _context.VoucherLines.AsNoTracking().AnyAsync(vl => vl.VendorId == request.Id, cancellationToken) ||
+                await _context.JournalEntryLines.AsNoTracking().AnyAsync(jl => jl.VendorId == request.Id, cancellationToken) ||
+                await _context.PurchaseOrders.AsNoTracking().AnyAsync(po => po.VendorId == request.Id, cancellationToken) ||
+                await _context.GoodsReceipts.AsNoTracking().AnyAsync(gr => gr.VendorId == request.Id, cancellationToken) ||
+                await _context.SupplierQuotations.AsNoTracking().AnyAsync(sq => sq.VendorId == request.Id, cancellationToken) ||
+                await _context.SupplierFollowUps.AsNoTracking().AnyAsync(sf => sf.VendorId == request.Id, cancellationToken) ||
+                await _context.VendorLedgers.AsNoTracking().AnyAsync(vl => vl.VendorId == request.Id, cancellationToken) ||
+                await _context.ClearingTransactions.AsNoTracking().AnyAsync(ct => ct.VendorId == request.Id, cancellationToken) ||
+                await _context.InventoryMovements.AsNoTracking().AnyAsync(im => im.VendorId == request.Id, cancellationToken) ||
+                await _context.FiscalYearOpeningBalances.AsNoTracking().AnyAsync(ob => ob.VendorId == request.Id, cancellationToken);
+
+            if (hasTransactions)
                 return false;
+
+            var linkedCustomers = await _context.Customers.Where(c => c.LinkedVendorId == request.Id).ToListAsync(cancellationToken);
+            foreach (var c in linkedCustomers)
+            {
+                c.LinkedVendorId = null;
+                c.UpdatedAt = DateTime.UtcNow;
             }
 
-            var dbContextType = _context.GetType();
-            var optionalChecks = new (string DbSetName, string ForeignKey)[]
-            {
-                ("Invoices", "VendorId"),
-                ("Payments", "VendorId"),
-                ("Orders", "VendorId"),
-                ("PurchaseInvoices", "VendorId"),
-                ("SalesInvoices", "CustomerId") // sales invoices may reference customers, keep vendor entry for completeness
-            };
-
-            foreach (var (dbSetName, fk) in optionalChecks)
-            {
-                var prop = dbContextType.GetProperty(dbSetName);
-                if (prop == null) continue;
-
-                var dbSet = prop.GetValue(_context);
-                if (dbSet == null) continue;
-
-                var queryable = dbSet as IQueryable<object>;
-                if (queryable == null) continue;
-
-                var parameter = global::System.Linq.Expressions.Expression.Parameter(queryable.ElementType, "x");
-                var property = global::System.Linq.Expressions.Expression.Call(
-                    typeof(Microsoft.EntityFrameworkCore.EF),
-                    "Property",
-                    new Type[] { typeof(int?) },
-                    parameter,
-                    global::System.Linq.Expressions.Expression.Constant(fk));
-                var idConst = global::System.Linq.Expressions.Expression.Constant(request.Id, typeof(int?));
-                var body = global::System.Linq.Expressions.Expression.Equal(property, idConst);
-                var lambda = global::System.Linq.Expressions.Expression.Lambda(body, parameter);
-
-                var anyMethod = typeof(global::System.Linq.Queryable).GetMethods().FirstOrDefault(m => m.Name == "Any" && m.GetParameters().Length == 2);
-                if (anyMethod == null) continue;
-                var genericAny = anyMethod.MakeGenericMethod(queryable.ElementType);
-                try
-                {
-                    var result = (bool)genericAny.Invoke(null, new object[] { queryable, lambda });
-                    if (result) return false;
-                }
-                catch
-                {
-                    // ignore reflection-based check errors
-                }
-            }
+            var userVendors = await _context.UserVendors.Where(uv => uv.VendorId == request.Id).ToListAsync(cancellationToken);
+            if (userVendors.Any())
+                _context.UserVendors.RemoveRange(userVendors);
 
             _context.Vendors.Remove(vendor);
             await _context.SaveChangesAsync(cancellationToken);
@@ -270,5 +304,42 @@ public class DeleteVendorCommandHandler : IRequestHandler<DeleteVendorCommand, b
         vendor.UpdatedAt = DateTime.UtcNow;
         await _context.SaveChangesAsync(cancellationToken);
         return true;
+    }
+}
+
+internal static class VendorValidationHelper
+{
+    public static async Task ValidateReferencesAsync(
+        IERPDbContext context,
+        int? vendorId,
+        int? accountId,
+        int? categoryId,
+        int? linkedCustomerId,
+        CancellationToken cancellationToken)
+    {
+        if (accountId.HasValue)
+        {
+            var account = await context.Accounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId.Value, cancellationToken)
+                ?? throw new Exception("الحساب المحاسبي المحدد للمورد غير موجود.");
+            if (account.IsSummary || !account.IsActive)
+                throw new Exception("حساب المورد يجب أن يكون حساباً فرعياً نشطاً.");
+        }
+
+        if (categoryId.HasValue)
+        {
+            var cat = await context.VendorCategories.AsNoTracking().FirstOrDefaultAsync(c => c.Id == categoryId.Value, cancellationToken)
+                ?? throw new Exception("تصنيف المورد غير موجود.");
+            if (!cat.IsActive)
+                throw new Exception("تصنيف المورد المحدد غير نشط.");
+        }
+
+        if (linkedCustomerId.HasValue)
+        {
+            var customer = await context.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == linkedCustomerId.Value, cancellationToken)
+                ?? throw new Exception("العميل المرتبط غير موجود.");
+
+            if (customer.LinkedVendorId.HasValue && (!vendorId.HasValue || customer.LinkedVendorId.Value != vendorId.Value))
+                throw new Exception($"العميل '{customer.NameAr}' مرتبط بمورد آخر بالفعل.");
+        }
     }
 }

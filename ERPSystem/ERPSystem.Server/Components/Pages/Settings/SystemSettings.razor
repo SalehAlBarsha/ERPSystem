@@ -1,4 +1,5 @@
 @page "/settings"
+@attribute [Authorize(Policy = "Settings.View")]
 @using ERPSystem.Application.System.Settings.Commands
 @using ERPSystem.Application.System.Settings.Queries
 @using ERPSystem.Domain.System.Entities
@@ -355,7 +356,7 @@
         {
             try
             {
-                var accountsResult = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts?ignoreRls=true");
+                var accountsResult = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts?includeAllForSettings=true");
                 if (accountsResult != null) accounts = accountsResult;
             }
             catch (Exception ex)
@@ -374,7 +375,7 @@
                 settingsModel.CRNumber = dict.GetValueOrDefault("CRNumber", "");
                 settingsModel.EnableTax = dict.GetValueOrDefault("EnableTax", "true") == "true";
                 settingsModel.DefaultCurrency = dict.GetValueOrDefault("DefaultCurrency", "LYD");
-                settingsModel.CurrencyFractionDigits = int.Parse(dict.GetValueOrDefault("CurrencyFractionDigits", "3"));
+                settingsModel.CurrencyFractionDigits = int.TryParse(dict.GetValueOrDefault("CurrencyFractionDigits", "3"), out var fDigits) ? fDigits : 3;
                 settingsModel.ReportHeader = dict.GetValueOrDefault("ReportHeader", "");
                 settingsModel.ReportFooter = dict.GetValueOrDefault("ReportFooter", "");
                 settingsModel.EnableAuditLog = dict.GetValueOrDefault("EnableAuditLog", "false") == "true";

@@ -1,3 +1,4 @@
+using ERPSystem.Application.Common.Extensions;
 using ERPSystem.Application.Accounting.VendorCategories.Queries;
 using ERPSystem.Application.Accounting.VendorCategories.Commands;
 using ERPSystem.Application.Accounting.VendorCategories.DTOs;
@@ -22,10 +23,9 @@ public class VendorCategoriesController : ControllerBase
     [HttpGet]
     public async Task<ActionResult<List<VendorCategoryDto>>> GetCategories()
     {
-        // Admin gets all categories
-        string? userId = (User.IsInRole("Admin") || User.IsInRole("System Admin") || User.IsInRole("مدير النظام") || User.Identity?.Name == "admin") 
-            ? null 
-            : User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        string? userId = User.IsSystemAdmin()
+            ? null
+            : User.GetUserIdString();
 
         var query = new GetVendorCategoriesQuery { UserId = userId };
         var result = await _mediator.Send(query);
@@ -41,7 +41,7 @@ public class VendorCategoriesController : ControllerBase
     }
 
     [HttpPut("{id}")]
-    [Authorize(Policy = "Vendors.Create")]
+    [Authorize(Policy = "Vendors.Edit")]
     public async Task<IActionResult> UpdateCategory(int id, [FromBody] UpdateVendorCategoryCommand command)
     {
         if (id != command.Id) return BadRequest(new { Error = "Id mismatch" });
@@ -55,7 +55,7 @@ public class VendorCategoriesController : ControllerBase
     }
 
     [HttpDelete("{id}")]
-    [Authorize(Policy = "Vendors.Create")]
+    [Authorize(Policy = "Vendors.Delete")]
     public async Task<IActionResult> DeleteCategory(int id)
     {
         try

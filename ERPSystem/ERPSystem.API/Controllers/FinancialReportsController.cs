@@ -1,7 +1,10 @@
 using ClosedXML.Excel;
+using ERPSystem.Application.Accounting.AccountStatements;
 using ERPSystem.Application.Accounting.FinancialReports;
+using ERPSystem.Application.Accounting.Services;
 using ERPSystem.Application.Accounting.Settings.Commands;
 using ERPSystem.Application.Accounting.Settings.Queries;
+using ERPSystem.Application.Common.Extensions;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -25,6 +28,7 @@ public class FinancialReportsController : ControllerBase
     }
 
     [HttpGet("trial-balance")]
+    [Authorize(Policy = "Reports.TrialBalance")]
     public async Task<IActionResult> GetTrialBalance([FromQuery] DateTime fromDate, [FromQuery] DateTime toDate, [FromQuery] int? costCenterId)
     {
         try
@@ -33,7 +37,8 @@ public class FinancialReportsController : ControllerBase
             {
                 FromDate = fromDate,
                 ToDate = toDate,
-                CostCenterId = costCenterId
+                CostCenterId = costCenterId,
+                UserId = User.IsSystemAdmin() ? null : User.GetUserIdString()
             });
             return Ok(result);
         }
@@ -44,6 +49,7 @@ public class FinancialReportsController : ControllerBase
     }
 
     [HttpGet("income-statement")]
+    [Authorize(Policy = "Reports.FinancialStatements")]
     public async Task<IActionResult> GetIncomeStatement([FromQuery] DateTime fromDate, [FromQuery] DateTime toDate, [FromQuery] int? costCenterId)
     {
         try
@@ -52,7 +58,8 @@ public class FinancialReportsController : ControllerBase
             {
                 FromDate = fromDate,
                 ToDate = toDate,
-                CostCenterId = costCenterId
+                CostCenterId = costCenterId,
+                UserId = User.IsSystemAdmin() ? null : User.GetUserIdString()
             });
             return Ok(result);
         }
@@ -63,6 +70,7 @@ public class FinancialReportsController : ControllerBase
     }
 
     [HttpGet("balance-sheet")]
+    [Authorize(Policy = "Reports.FinancialStatements")]
     public async Task<IActionResult> GetBalanceSheet([FromQuery] DateTime toDate, [FromQuery] int? costCenterId)
     {
         try
@@ -70,7 +78,8 @@ public class FinancialReportsController : ControllerBase
             var result = await _mediator.Send(new GetBalanceSheetQuery
             {
                 ToDate = toDate,
-                CostCenterId = costCenterId
+                CostCenterId = costCenterId,
+                UserId = User.IsSystemAdmin() ? null : User.GetUserIdString()
             });
             return Ok(result);
         }
@@ -81,6 +90,7 @@ public class FinancialReportsController : ControllerBase
     }
 
     [HttpGet("revenue-expense")]
+    [Authorize(Policy = "Reports.FinancialStatements")]
     public async Task<IActionResult> GetRevenueExpense([FromQuery] DateTime fromDate, [FromQuery] DateTime toDate, [FromQuery] int? costCenterId)
     {
         try
@@ -89,7 +99,8 @@ public class FinancialReportsController : ControllerBase
             {
                 FromDate = fromDate,
                 ToDate = toDate,
-                CostCenterId = costCenterId
+                CostCenterId = costCenterId,
+                UserId = User.IsSystemAdmin() ? null : User.GetUserIdString()
             });
             return Ok(result);
         }
@@ -100,6 +111,7 @@ public class FinancialReportsController : ControllerBase
     }
 
     [HttpGet("settings")]
+    [Authorize(Policy = "Settings.View")]
     public async Task<IActionResult> GetSettings()
     {
         try
@@ -114,6 +126,7 @@ public class FinancialReportsController : ControllerBase
     }
 
     [HttpPut("settings")]
+    [Authorize(Policy = "Settings.Edit")]
     public async Task<IActionResult> UpdateSettings([FromBody] UpdateAccountingSettingsCommand command)
     {
         try
@@ -128,11 +141,12 @@ public class FinancialReportsController : ControllerBase
     }
 
     [HttpGet("trial-balance/excel")]
+    [Authorize(Policy = "Reports.TrialBalance")]
     public async Task<IActionResult> ExportTrialBalanceExcel([FromQuery] DateTime fromDate, [FromQuery] DateTime toDate, [FromQuery] int? costCenterId)
     {
         try
         {
-            var data = await _mediator.Send(new GetTrialBalanceQuery { FromDate = fromDate, ToDate = toDate, CostCenterId = costCenterId });
+            var data = await _mediator.Send(new GetTrialBalanceQuery { FromDate = fromDate, ToDate = toDate, CostCenterId = costCenterId, UserId = User.IsSystemAdmin() ? null : User.GetUserIdString() });
             
             using var workbook = new XLWorkbook();
             var worksheet = workbook.Worksheets.Add("ميزان المراجعة");
@@ -230,11 +244,12 @@ public class FinancialReportsController : ControllerBase
     }
 
     [HttpGet("income-statement/excel")]
+    [Authorize(Policy = "Reports.FinancialStatements")]
     public async Task<IActionResult> ExportIncomeStatementExcel([FromQuery] DateTime fromDate, [FromQuery] DateTime toDate, [FromQuery] int? costCenterId)
     {
         try
         {
-            var data = await _mediator.Send(new GetIncomeStatementQuery { FromDate = fromDate, ToDate = toDate, CostCenterId = costCenterId });
+            var data = await _mediator.Send(new GetIncomeStatementQuery { FromDate = fromDate, ToDate = toDate, CostCenterId = costCenterId, UserId = User.IsSystemAdmin() ? null : User.GetUserIdString() });
             
             using var workbook = new XLWorkbook();
             var worksheet = workbook.Worksheets.Add("قائمة الدخل");
@@ -316,11 +331,12 @@ public class FinancialReportsController : ControllerBase
     }
 
     [HttpGet("balance-sheet/excel")]
+    [Authorize(Policy = "Reports.FinancialStatements")]
     public async Task<IActionResult> ExportBalanceSheetExcel([FromQuery] DateTime toDate, [FromQuery] int? costCenterId)
     {
         try
         {
-            var data = await _mediator.Send(new GetBalanceSheetQuery { ToDate = toDate, CostCenterId = costCenterId });
+            var data = await _mediator.Send(new GetBalanceSheetQuery { ToDate = toDate, CostCenterId = costCenterId, UserId = User.IsSystemAdmin() ? null : User.GetUserIdString() });
             
             using var workbook = new XLWorkbook();
             var worksheet = workbook.Worksheets.Add("الميزانية العمومية");
@@ -485,5 +501,324 @@ public class FinancialReportsController : ControllerBase
         {
             return BadRequest(new { Error = ex.Message });
         }
+    }
+
+    [HttpPost("recalculate-party-balances")]
+    [Authorize(Policy = "Settings.Edit")]
+    public async Task<IActionResult> RecalculatePartyBalances()
+    {
+        try
+        {
+            var res = await _mediator.Send(new RecalculatePartyBalancesCommand());
+            return Ok(res);
+        }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
+
+    [HttpGet("cash-flow")]
+    [Authorize(Policy = "Reports.FinancialStatements")]
+    public async Task<IActionResult> GetCashFlow([FromQuery] DateTime fromDate, [FromQuery] DateTime toDate, [FromQuery] int? costCenterId)
+    {
+        try
+        {
+            var result = await _mediator.Send(new GetCashFlowStatementQuery
+            {
+                FromDate = fromDate,
+                ToDate = toDate,
+                CostCenterId = costCenterId,
+                UserId = User.IsSystemAdmin() ? null : User.GetUserIdString()
+            });
+            return Ok(result);
+        }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
+
+    [HttpGet("cash-flow/excel")]
+    [Authorize(Policy = "Reports.FinancialStatements")]
+    public async Task<IActionResult> ExportCashFlowExcel([FromQuery] DateTime fromDate, [FromQuery] DateTime toDate, [FromQuery] int? costCenterId)
+    {
+        try
+        {
+            var data = await _mediator.Send(new GetCashFlowStatementQuery
+            {
+                FromDate = fromDate,
+                ToDate = toDate,
+                CostCenterId = costCenterId,
+                UserId = User.IsSystemAdmin() ? null : User.GetUserIdString()
+            });
+
+            using var workbook = new XLWorkbook();
+            var ws = workbook.Worksheets.Add("التدفقات النقدية");
+            ws.RightToLeft = true;
+            ws.Cell(1, 1).Value = "قائمة التدفقات النقدية";
+            ws.Range(1, 1, 1, 3).Merge().Style.Font.Bold = true;
+            ws.Cell(2, 1).Value = $"من {fromDate:yyyy/MM/dd} إلى {toDate:yyyy/MM/dd}";
+
+            int r = 4;
+            void WriteSection(CashFlowSection sec)
+            {
+                ws.Cell(r, 1).Value = sec.TitleAr;
+                ws.Range(r, 1, r, 3).Merge().Style.Font.Bold = true;
+                ws.Range(r, 1, r, 3).Style.Fill.BackgroundColor = XLColor.LightGray;
+                r++;
+                foreach (var item in sec.Items)
+                {
+                    ws.Cell(r, 1).Value = item.AccountCode;
+                    ws.Cell(r, 2).Value = item.Description;
+                    ws.Cell(r, 3).Value = item.Amount;
+                    ws.Cell(r, 3).Style.NumberFormat.Format = "#,##0.00";
+                    r++;
+                }
+                ws.Cell(r, 2).Value = $"صافي {sec.TitleAr}";
+                ws.Cell(r, 2).Style.Font.Bold = true;
+                ws.Cell(r, 3).Value = sec.Total;
+                ws.Cell(r, 3).Style.Font.Bold = true;
+                r += 2;
+            }
+
+            WriteSection(data.OperatingActivities);
+            WriteSection(data.InvestingActivities);
+            WriteSection(data.FinancingActivities);
+
+            ws.Cell(r, 2).Value = "صافي التدفق النقدي للفترة"; ws.Cell(r, 3).Value = data.NetCashFlow; r++;
+            ws.Cell(r, 2).Value = "رصيد النقدية أول الفترة"; ws.Cell(r, 3).Value = data.OpeningCashBalance; r++;
+            ws.Cell(r, 2).Value = "رصيد النقدية آخر الفترة"; ws.Cell(r, 3).Value = data.ClosingCashBalance;
+
+            ws.Columns().AdjustToContents();
+            using var stream = new MemoryStream();
+            workbook.SaveAs(stream);
+            return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"CashFlow_{toDate:yyyyMMdd}.xlsx");
+        }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
+
+    [HttpGet("equity-changes")]
+    [Authorize(Policy = "Reports.FinancialStatements")]
+    public async Task<IActionResult> GetEquityChanges([FromQuery] DateTime fromDate, [FromQuery] DateTime toDate, [FromQuery] int? costCenterId)
+    {
+        try
+        {
+            var result = await _mediator.Send(new GetEquityChangesQuery
+            {
+                FromDate = fromDate,
+                ToDate = toDate,
+                CostCenterId = costCenterId,
+                UserId = User.IsSystemAdmin() ? null : User.GetUserIdString()
+            });
+            return Ok(result);
+        }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
+
+    [HttpGet("equity-changes/excel")]
+    [Authorize(Policy = "Reports.FinancialStatements")]
+    public async Task<IActionResult> ExportEquityChangesExcel([FromQuery] DateTime fromDate, [FromQuery] DateTime toDate, [FromQuery] int? costCenterId)
+    {
+        try
+        {
+            var data = await _mediator.Send(new GetEquityChangesQuery
+            {
+                FromDate = fromDate,
+                ToDate = toDate,
+                CostCenterId = costCenterId,
+                UserId = User.IsSystemAdmin() ? null : User.GetUserIdString()
+            });
+
+            using var workbook = new XLWorkbook();
+            var ws = workbook.Worksheets.Add("التغيرات في حقوق الملكية");
+            ws.RightToLeft = true;
+            ws.Cell(1, 1).Value = "قائمة التغيرات في حقوق الملكية";
+            ws.Range(1, 1, 1, 6).Merge().Style.Font.Bold = true;
+
+            var headers = new[] { "رمز الحساب", "البند / الحساب", "رصيد أول الفترة", "إضافات", "تخفيضات / مسحوبات", "رصيد آخر الفترة" };
+            for (int c = 0; c < headers.Length; c++)
+            {
+                ws.Cell(3, c + 1).Value = headers[c];
+                ws.Cell(3, c + 1).Style.Font.Bold = true;
+            }
+
+            int r = 4;
+            foreach (var row in data.Rows)
+            {
+                ws.Cell(r, 1).Value = row.AccountCode;
+                ws.Cell(r, 2).Value = row.AccountNameAr;
+                ws.Cell(r, 3).Value = row.OpeningBalance;
+                ws.Cell(r, 4).Value = row.Additions;
+                ws.Cell(r, 5).Value = row.Deductions;
+                ws.Cell(r, 6).Value = row.ClosingBalance;
+                r++;
+            }
+            if (data.CurrentPeriodNetIncome != 0)
+            {
+                ws.Cell(r, 2).Value = "صافي ربح / (خسارة) الفترة الحالية (غير مرحّل)";
+                ws.Cell(r, 4).Value = data.CurrentPeriodNetIncome > 0 ? data.CurrentPeriodNetIncome : 0;
+                ws.Cell(r, 5).Value = data.CurrentPeriodNetIncome < 0 ? Math.Abs(data.CurrentPeriodNetIncome) : 0;
+                ws.Cell(r, 6).Value = data.CurrentPeriodNetIncome;
+                r++;
+            }
+            ws.Cell(r, 2).Value = "الإجمالي";
+            ws.Cell(r, 3).Value = data.TotalOpeningBalance;
+            ws.Cell(r, 4).Value = data.TotalAdditions;
+            ws.Cell(r, 5).Value = data.TotalDeductions;
+            ws.Cell(r, 6).Value = data.TotalClosingBalance;
+            ws.Range(r, 1, r, 6).Style.Font.Bold = true;
+
+            ws.Columns().AdjustToContents();
+            using var stream = new MemoryStream();
+            workbook.SaveAs(stream);
+            return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"EquityChanges_{toDate:yyyyMMdd}.xlsx");
+        }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
+
+    [HttpGet("summary-statement")]
+    [Authorize(Policy = "Reports.AccountStatement")]
+    public async Task<IActionResult> GetSummaryStatement(
+        [FromQuery] DateTime fromDate,
+        [FromQuery] DateTime toDate,
+        [FromQuery] int? parentAccountId = null,
+        [FromQuery] int? costCenterId = null,
+        [FromQuery] bool includeZeroBalance = false)
+    {
+        try
+        {
+            var result = await _mediator.Send(new GetSummaryAccountStatementQuery
+            {
+                ParentAccountId = parentAccountId,
+                FromDate = fromDate,
+                ToDate = toDate,
+                CostCenterId = costCenterId,
+                IncludeZeroBalance = includeZeroBalance,
+                CurrentUserId = User.IsSystemAdmin() ? null : User.GetUserIdString()
+            });
+            return Ok(result);
+        }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
+
+    [HttpGet("summary-statement/excel")]
+    [Authorize(Policy = "Reports.AccountStatement")]
+    public async Task<IActionResult> ExportSummaryStatementExcel(
+        [FromQuery] DateTime fromDate,
+        [FromQuery] DateTime toDate,
+        [FromQuery] int? parentAccountId = null,
+        [FromQuery] int? costCenterId = null,
+        [FromQuery] bool includeZeroBalance = false)
+    {
+        try
+        {
+            var data = await _mediator.Send(new GetSummaryAccountStatementQuery
+            {
+                ParentAccountId = parentAccountId,
+                FromDate = fromDate,
+                ToDate = toDate,
+                CostCenterId = costCenterId,
+                IncludeZeroBalance = includeZeroBalance,
+                CurrentUserId = User.IsSystemAdmin() ? null : User.GetUserIdString()
+            });
+
+            using var workbook = new XLWorkbook();
+            var ws = workbook.Worksheets.Add("كشف حساب إجمالي");
+            ws.RightToLeft = true;
+            ws.Cell(1, 1).Value = "كشف حساب إجمالي";
+            ws.Range(1, 1, 1, 7).Merge().Style.Font.Bold = true;
+
+            var headers = new[] { "رمز الحساب", "اسم الحساب", "عدد الحركات", "رصيد افتتاحي", "حركة مدين", "حركة دائن", "رصيد ختامي" };
+            for (int c = 0; c < headers.Length; c++)
+            {
+                ws.Cell(3, c + 1).Value = headers[c];
+                ws.Cell(3, c + 1).Style.Font.Bold = true;
+            }
+
+            int r = 4;
+            foreach (var row in data.Rows)
+            {
+                ws.Cell(r, 1).Value = row.AccountCode;
+                ws.Cell(r, 2).Value = row.AccountNameAr;
+                ws.Cell(r, 3).Value = row.MovementCount;
+                ws.Cell(r, 4).Value = row.OpeningBalance;
+                ws.Cell(r, 5).Value = row.PeriodDebit;
+                ws.Cell(r, 6).Value = row.PeriodCredit;
+                ws.Cell(r, 7).Value = row.ClosingBalance;
+                r++;
+            }
+
+            ws.Columns().AdjustToContents();
+            using var stream = new MemoryStream();
+            workbook.SaveAs(stream);
+            return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"SummaryStatement_{toDate:yyyyMMdd}.xlsx");
+        }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
+
+    [HttpPost("cost-center-statement")]
+    [Authorize(Policy = "Reports.AccountStatement")]
+    public async Task<IActionResult> PostCostCenterStatement([FromBody] GetMultiAccountCostCenterStatementQuery query)
+    {
+        try
+        {
+            query.CurrentUserId = User.IsSystemAdmin() ? null : User.GetUserIdString();
+            var result = await _mediator.Send(query);
+            return Ok(result);
+        }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
+
+    [HttpPost("cost-center-statement/excel")]
+    [Authorize(Policy = "Reports.AccountStatement")]
+    public async Task<IActionResult> ExportCostCenterStatementExcel([FromBody] GetMultiAccountCostCenterStatementQuery query)
+    {
+        try
+        {
+            query.CurrentUserId = User.IsSystemAdmin() ? null : User.GetUserIdString();
+            var data = await _mediator.Send(query);
+
+            using var workbook = new XLWorkbook();
+            var ws1 = workbook.Worksheets.Add("ملخص الحسابات");
+            ws1.RightToLeft = true;
+            ws1.Cell(1, 1).Value = $"كشف مركز تكلفة: {data.CostCenterCode} - {data.CostCenterNameAr}";
+            ws1.Range(1, 1, 1, 7).Merge().Style.Font.Bold = true;
+
+            var h1 = new[] { "رمز الحساب", "اسم الحساب", "الحركات", "افتتاحي", "مدين", "دائن", "ختامي" };
+            for (int c = 0; c < h1.Length; c++) { ws1.Cell(3, c + 1).Value = h1[c]; ws1.Cell(3, c + 1).Style.Font.Bold = true; }
+            int r1 = 4;
+            foreach (var s in data.AccountSummaries)
+            {
+                ws1.Cell(r1, 1).Value = s.AccountCode;
+                ws1.Cell(r1, 2).Value = s.AccountNameAr;
+                ws1.Cell(r1, 3).Value = s.LineCount;
+                ws1.Cell(r1, 4).Value = s.OpeningBalance;
+                ws1.Cell(r1, 5).Value = s.PeriodDebit;
+                ws1.Cell(r1, 6).Value = s.PeriodCredit;
+                ws1.Cell(r1, 7).Value = s.ClosingBalance;
+                r1++;
+            }
+            ws1.Columns().AdjustToContents();
+
+            var ws2 = workbook.Worksheets.Add("الحركات التفصيلية");
+            ws2.RightToLeft = true;
+            var h2 = new[] { "التاريخ", "القيد", "الحساب", "المركز", "المصدر", "البيان", "مدين", "دائن", "الرصيد" };
+            for (int c = 0; c < h2.Length; c++) { ws2.Cell(1, c + 1).Value = h2[c]; ws2.Cell(1, c + 1).Style.Font.Bold = true; }
+            int r2 = 2;
+            foreach (var l in data.Lines)
+            {
+                ws2.Cell(r2, 1).Value = l.Date.ToString("yyyy/MM/dd");
+                ws2.Cell(r2, 2).Value = l.EntryNumber;
+                ws2.Cell(r2, 3).Value = $"{l.AccountCode} - {l.AccountNameAr}";
+                ws2.Cell(r2, 4).Value = l.CostCenterName;
+                ws2.Cell(r2, 5).Value = l.Source;
+                ws2.Cell(r2, 6).Value = l.Description;
+                ws2.Cell(r2, 7).Value = l.Debit;
+                ws2.Cell(r2, 8).Value = l.Credit;
+                ws2.Cell(r2, 9).Value = l.RunningBalance;
+                r2++;
+            }
+            ws2.Columns().AdjustToContents();
+
+            using var stream = new MemoryStream();
+            workbook.SaveAs(stream);
+            return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"CostCenter_{data.CostCenterCode}_{data.ToDate:yyyyMMdd}.xlsx");
+        }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
 }

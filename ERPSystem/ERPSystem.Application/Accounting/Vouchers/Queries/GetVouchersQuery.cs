@@ -12,6 +12,7 @@ public class GetVouchersQuery : IRequest<List<VoucherDto>>
     public VoucherType? VoucherType { get; set; }
     public DateTime? FromDate { get; set; }
     public DateTime? ToDate { get; set; }
+    public string? CurrentUserId { get; set; }
 }
 
 public class GetVouchersQueryHandler : IRequestHandler<GetVouchersQuery, List<VoucherDto>>
@@ -37,10 +38,18 @@ public class GetVouchersQueryHandler : IRequestHandler<GetVouchersQuery, List<Vo
             query = query.Where(v => v.VoucherType == request.VoucherType.Value);
 
         if (request.FromDate.HasValue)
-            query = query.Where(v => v.VoucherDate >= request.FromDate.Value);
+            query = query.Where(v => v.VoucherDate >= request.FromDate.Value.Date);
 
         if (request.ToDate.HasValue)
-            query = query.Where(v => v.VoucherDate <= request.ToDate.Value);
+            query = query.Where(v => v.VoucherDate < request.ToDate.Value.Date.AddDays(1));
+
+        if (!string.IsNullOrEmpty(request.CurrentUserId))
+        {
+            query = query.Where(v =>
+                (!v.SafeId.HasValue || _context.UserSafes.Any(us => us.SafeId == v.SafeId.Value && us.UserId == request.CurrentUserId)) &&
+                (!v.BankId.HasValue || _context.UserBanks.Any(ub => ub.BankId == v.BankId.Value && ub.UserId == request.CurrentUserId)) &&
+                (v.SafeId.HasValue || v.BankId.HasValue || _context.UserAccounts.Any(ua => ua.AccountId == v.AccountId && ua.UserId == request.CurrentUserId)));
+        }
 
         return await query.OrderByDescending(v => v.VoucherDate)
             .Select(v => new VoucherDto
@@ -61,6 +70,10 @@ public class GetVouchersQueryHandler : IRequestHandler<GetVouchersQuery, List<Vo
                 CheckNumber = v.CheckNumber,
                 CheckDate = v.CheckDate,
                 CheckBankName = v.CheckBankName,
+                CheckStatus = v.CheckStatus,
+                CheckClearedDate = v.CheckClearedDate,
+                CheckClearingJournalEntryId = v.CheckClearingJournalEntryId,
+                CheckBounceReason = v.CheckBounceReason,
                 Description = v.Description,
                 Reference = v.Reference,
                 JournalEntryId = v.JournalEntryId,
@@ -73,6 +86,7 @@ public class GetVouchersQueryHandler : IRequestHandler<GetVouchersQuery, List<Vo
 public class GetVoucherByIdQuery : IRequest<VoucherDto>
 {
     public int Id { get; set; }
+    public string? CurrentUserId { get; set; }
 }
 
 public class GetVoucherByIdQueryHandler : IRequestHandler<GetVoucherByIdQuery, VoucherDto>
@@ -103,7 +117,15 @@ public class GetVoucherByIdQueryHandler : IRequestHandler<GetVoucherByIdQuery, V
             .FirstOrDefaultAsync(v => v.Id == request.Id, cancellationToken);
 
         if (voucher == null)
-            throw new Exception("السند غير موجود");
+            throw new KeyNotFoundException("السند غير موجود");
+
+        if (!string.IsNullOrEmpty(request.CurrentUserId))
+        {
+            if (voucher.SafeId.HasValue && !await _context.UserSafes.AsNoTracking().AnyAsync(us => us.SafeId == voucher.SafeId.Value && us.UserId == request.CurrentUserId, cancellationToken))
+                throw new UnauthorizedAccessException("ليس لديك صلاحية على هذه الخزينة.");
+            if (voucher.BankId.HasValue && !await _context.UserBanks.AsNoTracking().AnyAsync(ub => ub.BankId == voucher.BankId.Value && ub.UserId == request.CurrentUserId, cancellationToken))
+                throw new UnauthorizedAccessException("ليس لديك صلاحية على هذا البنك.");
+        }
 
         return new VoucherDto
         {
@@ -123,6 +145,10 @@ public class GetVoucherByIdQueryHandler : IRequestHandler<GetVoucherByIdQuery, V
             CheckNumber = voucher.CheckNumber,
             CheckDate = voucher.CheckDate,
             CheckBankName = voucher.CheckBankName,
+            CheckStatus = voucher.CheckStatus,
+            CheckClearedDate = voucher.CheckClearedDate,
+            CheckClearingJournalEntryId = voucher.CheckClearingJournalEntryId,
+            CheckBounceReason = voucher.CheckBounceReason,
             Description = voucher.Description,
             Reference = voucher.Reference,
             JournalEntryId = voucher.JournalEntryId,
@@ -157,6 +183,7 @@ public class GetVouchersPagedQuery : IRequest<PagedResult<VoucherDto>>
     public int PageSize { get; set; } = 10;
     public string? SortLabel { get; set; }
     public string? SortDirection { get; set; }
+    public string? CurrentUserId { get; set; }
 }
 
 public class GetVouchersPagedQueryHandler : IRequestHandler<GetVouchersPagedQuery, PagedResult<VoucherDto>>
@@ -178,14 +205,28 @@ public class GetVouchersPagedQueryHandler : IRequestHandler<GetVouchersPagedQuer
             query = query.Where(v => v.VoucherType == request.VoucherType.Value);
 
         if (request.FromDate.HasValue)
-            query = query.Where(v => v.VoucherDate >= request.FromDate.Value);
+            query = query.Where(v => v.VoucherDate >= request.FromDate.Value.Date);
 
         if (request.ToDate.HasValue)
-            query = query.Where(v => v.VoucherDate <= request.ToDate.Value);
+            query = query.Where(v => v.VoucherDate < request.ToDate.Value.Date.AddDays(1));
+
+        if (!string.IsNullOrEmpty(request.CurrentUserId))
+        {
+            query = query.Where(v =>
+                (!v.SafeId.HasValue || _context.UserSafes.Any(us => us.SafeId == v.SafeId.Value && us.UserId == request.CurrentUserId)) &&
+                (!v.BankId.HasValue || _context.UserBanks.Any(ub => ub.BankId == v.BankId.Value && ub.UserId == request.CurrentUserId)) &&
+                (v.SafeId.HasValue || v.BankId.HasValue || _context.UserAccounts.Any(ua => ua.AccountId == v.AccountId && ua.UserId == request.CurrentUserId)));
+        }
 
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
-            query = query.Where(v => v.VoucherNumber.Contains(request.Search) || (v.Description != null && v.Description.Contains(request.Search)));
+            query = query.Where(v =>
+                v.VoucherNumber.Contains(request.Search) ||
+                (v.Description != null && v.Description.Contains(request.Search)) ||
+                (v.Reference != null && v.Reference.Contains(request.Search)) ||
+                (v.Safe != null && v.Safe.NameAr.Contains(request.Search)) ||
+                (v.Bank != null && v.Bank.NameAr.Contains(request.Search)) ||
+                v.Account.AccountNameAr.Contains(request.Search));
         }
 
         var totalItems = await query.CountAsync(cancellationToken);
@@ -231,6 +272,10 @@ public class GetVouchersPagedQueryHandler : IRequestHandler<GetVouchersPagedQuer
             CheckNumber = v.CheckNumber,
             CheckDate = v.CheckDate,
             CheckBankName = v.CheckBankName,
+            CheckStatus = v.CheckStatus,
+            CheckClearedDate = v.CheckClearedDate,
+            CheckClearingJournalEntryId = v.CheckClearingJournalEntryId,
+            CheckBounceReason = v.CheckBounceReason,
             Description = v.Description,
             Reference = v.Reference,
             JournalEntryId = v.JournalEntryId,

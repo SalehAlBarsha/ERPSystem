@@ -1,4 +1,5 @@
 @page "/accounting/journal-entries"
+@attribute [Authorize(Policy = "JournalEntries.View")]
 @using ERPSystem.Application.Accounting.JournalEntries.DTOs
 @using ERPSystem.Application.Accounting.JournalEntries.Commands
 @using ERPSystem.Application.Accounting.CostCenters
@@ -143,7 +144,7 @@
                                    OnClick="@(() => NavigationManager.NavigateTo($"/accounting/journal-entries/{context.Item.Id}"))">
                             استعراض
                         </MudButton>
-                        @if (context.Item.Status == JournalEntryStatus.Draft)
+                        @if (context.Item.Status == JournalEntryStatus.Draft && !context.Item.HasDependentTransactions)
                         {
                             <AuthorizeView Policy="JournalEntries.Edit" Context="authContext">
                                 <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Edit"
@@ -415,7 +416,7 @@
         if (confirm != true) return;
 
         var mergedLines = entry.Lines
-            .GroupBy(l => new { l.AccountId, l.Description, l.CustomerId, l.VendorId })
+            .GroupBy(l => new { l.AccountId, l.Description, l.CustomerId, l.VendorId, IsDebit = l.DebitAmount > 0 })
             .Select(g => new JournalEntryLineInput
             {
                 AccountId = g.Key.AccountId,

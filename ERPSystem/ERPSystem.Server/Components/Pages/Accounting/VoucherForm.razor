@@ -1,9 +1,11 @@
 @page "/accounting/receipt-vouchers/new"
 @page "/accounting/payment-vouchers/new"
+@attribute [Authorize]
 @using ERPSystem.Application.Accounting.Vouchers.Commands
 @using ERPSystem.Application.Accounting.Vouchers.DTOs
 @using ERPSystem.Application.Accounting.JournalEntries.DTOs
 @using ERPSystem.Application.Accounting.Accounts.DTOs
+@using ERPSystem.Application.Accounting.Settings.DTOs
 @using ERPSystem.Application.Accounting.CostCenters
 @using ERPSystem.Application.Accounting.Safes
 @using ERPSystem.Application.Accounting.Banks
@@ -84,6 +86,28 @@
 
         @if (paymentMethod == PaymentMethod.Check)
         {
+            @if (accountingSettings != null && accountingSettings.UseCheckLifecycle)
+            {
+                bool hasAccount = isReceipt
+                    ? accountingSettings.ChecksUnderCollectionAccountId.HasValue
+                    : accountingSettings.NotesPayableAccountId.HasValue;
+                if (!hasAccount)
+                {
+                    <MudItem xs="12">
+                        <MudAlert Severity="Severity.Warning" Dense="true">
+                            دورة الشيكات مفعّلة في الإعدادات، ولم يتم تحديد حساب @(isReceipt ? "شيكات تحت التحصيل" : "أوراق الدفع / الشيكات الصادرة") في إعدادات المحاسبة بعد. يرجى تحديده من شاشة الإعدادات أو إيقاف دورة الشيكات.
+                        </MudAlert>
+                    </MudItem>
+                }
+                else
+                {
+                    <MudItem xs="12">
+                        <MudAlert Severity="Severity.Info" Dense="true">
+                            سيتم ترحيل الشيك مبدئياً على حساب @(isReceipt ? "شيكات تحت التحصيل" : "أوراق الدفع") لحين تأكيد التحصيل أو الارتداد.
+                        </MudAlert>
+                    </MudItem>
+                }
+            }
             <MudItem xs="12" md="4">
                 <MudTextField @bind-Value="checkNumber" Label="رقم الشيك" Variant="Variant.Outlined" Required="true" />
             </MudItem>
@@ -203,6 +227,8 @@
     private List<CustomerDto>? customersList;
     private List<VendorDto>? vendorsList;
     private List<PartyUI>? partiesList;
+    private AccountingSettingsDto? accountingSettings;
+    private HashSet<int> parentCostCenterIds = new();
 
     private bool _processing;
 
@@ -210,12 +236,18 @@
     {
         try
         {
-            accountsList = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts");
-            costCentersList = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters");
-            safesList = await Http.GetFromJsonAsync<List<SafeDto>>("api/Safes");
-            banksList = await Http.GetFromJsonAsync<List<BankDto>>("api/Banks");
-            customersList = await Http.GetFromJsonAsync<List<CustomerDto>>("api/Customers");
-            vendorsList = await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors");
+            accountsList = (await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts"))?.Where(a => a.IsActive).ToList();
+            var allCC = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters");
+            if (allCC != null)
+            {
+                parentCostCenterIds = allCC.Where(c => c.ParentId.HasValue).Select(c => c.ParentId!.Value).ToHashSet();
+                costCentersList = allCC.Where(c => c.IsActive && !parentCostCenterIds.Contains(c.Id)).ToList();
+            }
+            safesList = (await Http.GetFromJsonAsync<List<SafeDto>>("api/Safes"))?.Where(s => s.IsActive).ToList();
+            banksList = (await Http.GetFromJsonAsync<List<BankDto>>("api/Banks"))?.Where(b => b.IsActive).ToList();
+            customersList = (await Http.GetFromJsonAsync<List<CustomerDto>>("api/Customers"))?.Where(c => c.IsActive).ToList();
+            vendorsList = (await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors"))?.Where(v => v.IsActive).ToList();
+            try { accountingSettings = await Http.GetFromJsonAsync<AccountingSettingsDto>("api/FinancialReports/settings"); } catch { }
 
             partiesList = new List<PartyUI>();
             if (customersList != null)
@@ -237,6 +269,25 @@
     private void OnPaymentMethodChanged(PaymentMethod method)
     {
         paymentMethod = method;
+        if (method != PaymentMethod.Safe) selectedSafeId = null;
+        if (method != PaymentMethod.Bank && method != PaymentMethod.Check) selectedBankId = null;
+        if (method != PaymentMethod.Account) selectedHeaderAccount = null;
+        if (method != PaymentMethod.Check)
+        {
+            checkNumber = null;
+            checkDate = null;
+            checkBankName = null;
+        }
+        else
+        {
+            checkDate ??= DateTime.Today;
+            if (!selectedBankId.HasValue && banksList != null && banksList.Any())
+                selectedBankId = banksList.First().Id;
+        }
+        if (method == PaymentMethod.Safe && !selectedSafeId.HasValue && safesList != null && safesList.Any())
+            selectedSafeId = safesList.First().Id;
+        if (method == PaymentMethod.Bank && !selectedBankId.HasValue && banksList != null && banksList.Any())
+            selectedBankId = banksList.First().Id;
     }
 
     private Task<IEnumerable<AccountDto>> SearchAccounts(string value, CancellationToken token)

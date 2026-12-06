@@ -1,0 +1,91 @@
+@using ERPSystem.Application.Accounting.Accounts.DTOs
+@using ERPSystem.Application.Accounting.FiscalYears.Commands
+@using ERPSystem.Domain.Accounting.Enums
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <MudAlert Severity="Severity.Warning" Class="mb-4">
+            سيتم إقفال جميع حسابات الإيرادات والمصروفات للسنة المالية <strong>@YearName</strong> وترحيل صافي الربح أو الخسارة إلى حساب الأرباح المحتجزة المختار.
+        </MudAlert>
+        <MudAutocomplete T="AccountDto" @bind-Value="selectedAccount"
+                         SearchFunc="SearchEquityAccounts"
+                         ToStringFunc='@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")'
+                         Label="حساب الأرباح المحتجزة (Retained Earnings)"
+                         Variant="Variant.Outlined" Required="true" MinCharacters="0" MaxItems="20" Class="mb-3" />
+
+        <MudCheckBox @bind-Value="autoCloseOpenPeriods" Label="إقفال الفترات الشهرية المفتوحة تلقائياً" Color="Color.Primary" />
+        <MudCheckBox @bind-Value="carryForwardBalances" Label="ترحيل أرصدة الميزانية للسنة المالية التالية (إن وجدت)" Color="Color.Primary" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => MudDialog.Cancel())">إلغاء</MudButton>
+        <MudButton Color="Color.Error" Variant="Variant.Filled" OnClick="Submit" Disabled="@(_saving || selectedAccount == null)">
+            @if (_saving) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" /> }
+            اعتماد وإقفال السنة المالية
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = null!;
+    [Parameter] public int FiscalYearId { get; set; }
+    [Parameter] public string YearName { get; set; } = "";
+    [Parameter] public int? DefaultRetainedEarningsAccountId { get; set; }
+
+    private List<AccountDto> accounts = new();
+    private AccountDto? selectedAccount;
+    private bool autoCloseOpenPeriods = true;
+    private bool carryForwardBalances = true;
+    private bool _saving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            accounts = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts") ?? new();
+            if (DefaultRetainedEarningsAccountId.HasValue)
+            {
+                selectedAccount = accounts.FirstOrDefault(a => a.Id == DefaultRetainedEarningsAccountId.Value);
+            }
+        }
+        catch { }
+    }
+
+    private Task<IEnumerable<AccountDto>> SearchEquityAccounts(string val, CancellationToken token)
+    {
+        var list = accounts.Where(a => !a.IsSummary && a.IsActive && a.AccountType == AccountType.Equity);
+        if (!list.Any()) list = accounts.Where(a => !a.IsSummary && a.IsActive);
+        if (string.IsNullOrWhiteSpace(val)) return Task.FromResult(list.Take(20));
+        return Task.FromResult(list.Where(a => a.AccountCode.Contains(val, StringComparison.OrdinalIgnoreCase) || a.AccountNameAr.Contains(val, StringComparison.OrdinalIgnoreCase)).Take(20));
+    }
+
+    private async Task Submit()
+    {
+        if (selectedAccount == null) return;
+        _saving = true;
+        try
+        {
+            var cmd = new CloseFiscalYearCommand
+            {
+                FiscalYearId = FiscalYearId,
+                RetainedEarningsAccountId = selectedAccount.Id,
+                AutoCloseOpenPeriods = autoCloseOpenPeriods,
+                CarryForwardBalances = carryForwardBalances
+            };
+            var resp = await Http.PostAsJsonAsync($"api/FiscalYears/{FiscalYearId}/close", cmd);
+            if (resp.IsSuccessStatusCode)
+            {
+                Snackbar.Add($"تم إقفال السنة المالية {YearName} وترحيل الأرباح المحتجزة بنجاح", Severity.Success);
+                MudDialog.Close(DialogResult.Ok(true));
+            }
+            else
+            {
+                var err = await resp.Content.ReadAsStringAsync();
+                Snackbar.Add($"تعذر الإقفال: {err}", Severity.Error);
+            }
+        }
+        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
+        finally { _saving = false; }
+    }
+}

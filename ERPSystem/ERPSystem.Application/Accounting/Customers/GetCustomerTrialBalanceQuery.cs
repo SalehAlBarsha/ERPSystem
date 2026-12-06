@@ -1,3 +1,4 @@
+using ERPSystem.Application.Accounting.Services;
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Accounting.Enums;
 using MediatR;
@@ -20,13 +21,10 @@ public class CustomerTrialBalanceRow
     public string Code { get; set; } = string.Empty;
     public string NameAr { get; set; } = string.Empty;
     public string? CategoryName { get; set; }
-    // رصيد افتتاحي
     public decimal OpeningDebit { get; set; }
     public decimal OpeningCredit { get; set; }
-    // حركة الفترة
     public decimal PeriodDebit { get; set; }
     public decimal PeriodCredit { get; set; }
-    // رصيد ختامي
     public decimal ClosingDebit => Math.Max(0, OpeningDebit - OpeningCredit + PeriodDebit - PeriodCredit);
     public decimal ClosingCredit => Math.Max(0, OpeningCredit - OpeningDebit + PeriodCredit - PeriodDebit);
 }
@@ -39,91 +37,76 @@ public class GetCustomerTrialBalanceQueryHandler : IRequestHandler<GetCustomerTr
     public async Task<List<CustomerTrialBalanceRow>> Handle(GetCustomerTrialBalanceQuery request, CancellationToken cancellationToken)
     {
         var customersQuery = _context.Customers
+            .AsNoTracking()
             .Include(c => c.Category)
             .Include(c => c.Account)
-            .Where(c => c.IsActive);
+            .AsQueryable();
 
         if (request.CategoryId.HasValue)
             customersQuery = customersQuery.Where(c => c.CategoryId == request.CategoryId);
 
-        if (!string.IsNullOrEmpty(request.UserId))
-            customersQuery = customersQuery.Where(c => c.CategoryId != null &&
-                _context.UserCustomerCategories.Any(uc => uc.CustomerCategoryId == c.CategoryId && uc.UserId == request.UserId));
+        customersQuery = PartySubledgerHelper.ApplyCustomerRls(customersQuery, _context, request.UserId);
 
         var customers = await customersQuery.ToListAsync(cancellationToken);
         var customerIds = customers.Select(c => c.Id).ToList();
 
-        // Opening lines (before fromDate) grouped by CustomerId
+        var fromDate = request.FromDate.Date;
+        var toDateExclusive = AccountingTreeHelper.EndOfDayExclusive(request.ToDate);
+        List<int>? ccIds = request.CostCenterId.HasValue
+            ? await AccountingTreeHelper.GetCostCenterAndDescendantsAsync(_context, request.CostCenterId.Value, cancellationToken)
+            : null;
+
         var openingLinesQuery = _context.JournalEntryLines
-            .Include(l => l.JournalEntry)
+            .AsNoTracking()
             .Where(l => l.CustomerId != null && customerIds.Contains(l.CustomerId.Value)
                      && l.JournalEntry.Status == JournalEntryStatus.Posted
-                     && l.JournalEntry.EntryDate < request.FromDate);
+                     && l.JournalEntry.EntryDate < fromDate);
 
-        if (request.CostCenterId.HasValue)
-            openingLinesQuery = openingLinesQuery.Where(l => l.CostCenterId == request.CostCenterId);
+        if (ccIds != null)
+            openingLinesQuery = openingLinesQuery.Where(l => l.CostCenterId.HasValue && ccIds.Contains(l.CostCenterId.Value));
 
-        var openingLines = await openingLinesQuery
+        var openingDict = await openingLinesQuery
             .GroupBy(l => l.CustomerId!.Value)
-            .Select(g => new { CustomerId = g.Key, Debit = g.Sum(l => l.DebitAmount), Credit = g.Sum(l => l.CreditAmount) })
-            .ToListAsync(cancellationToken);
+            .Select(g => new
+            {
+                CustomerId = g.Key,
+                Debit = g.Sum(l => l.BaseDebitAmount != 0 ? l.BaseDebitAmount : l.DebitAmount),
+                Credit = g.Sum(l => l.BaseCreditAmount != 0 ? l.BaseCreditAmount : l.CreditAmount)
+            })
+            .ToDictionaryAsync(x => x.CustomerId, cancellationToken);
 
-        // Period lines (fromDate to toDate) grouped by CustomerId
         var periodLinesQuery = _context.JournalEntryLines
-            .Include(l => l.JournalEntry)
+            .AsNoTracking()
             .Where(l => l.CustomerId != null && customerIds.Contains(l.CustomerId.Value)
                      && l.JournalEntry.Status == JournalEntryStatus.Posted
-                     && l.JournalEntry.EntryDate >= request.FromDate
-                     && l.JournalEntry.EntryDate <= request.ToDate);
+                     && l.JournalEntry.EntryDate >= fromDate
+                     && l.JournalEntry.EntryDate < toDateExclusive);
 
-        if (request.CostCenterId.HasValue)
-            periodLinesQuery = periodLinesQuery.Where(l => l.CostCenterId == request.CostCenterId);
+        if (ccIds != null)
+            periodLinesQuery = periodLinesQuery.Where(l => l.CostCenterId.HasValue && ccIds.Contains(l.CostCenterId.Value));
 
-        var periodLines = await periodLinesQuery
+        var periodDict = await periodLinesQuery
             .GroupBy(l => l.CustomerId!.Value)
-            .Select(g => new { CustomerId = g.Key, Debit = g.Sum(l => l.DebitAmount), Credit = g.Sum(l => l.CreditAmount) })
-            .ToListAsync(cancellationToken);
+            .Select(g => new
+            {
+                CustomerId = g.Key,
+                Debit = g.Sum(l => l.BaseDebitAmount != 0 ? l.BaseDebitAmount : l.DebitAmount),
+                Credit = g.Sum(l => l.BaseCreditAmount != 0 ? l.BaseCreditAmount : l.CreditAmount)
+            })
+            .ToDictionaryAsync(x => x.CustomerId, cancellationToken);
 
-        var openingDict = openingLines.ToDictionary(x => x.CustomerId, x => x);
-        var periodDict = periodLines.ToDictionary(x => x.CustomerId, x => x);
+        var dedicatedOpeningMap = await PartySubledgerHelper.GetDedicatedCustomerOpeningBalancesAsync(
+            _context, customers, fromDate, request.CostCenterId, cancellationToken);
 
-        // Get shared accounts check
-        var defaultCustomerAccountSetting = await _context.SystemSettings
-            .FirstOrDefaultAsync(s => s.Key == "DefaultCustomerAccountId", cancellationToken);
-        int? defaultCustomerAccountId = null;
-        if (defaultCustomerAccountSetting != null && int.TryParse(defaultCustomerAccountSetting.Value, out var defId))
-        {
-            defaultCustomerAccountId = defId;
-        }
-
-        var accountUsageCount = customers
-            .Where(c => c.AccountId.HasValue)
-            .GroupBy(c => c.AccountId!.Value)
-            .ToDictionary(g => g.Key, g => g.Count());
-
-        var result = customers
+        return customers
             .Select(c =>
             {
                 var ob = openingDict.TryGetValue(c.Id, out var o) ? o : null;
                 var pb = periodDict.TryGetValue(c.Id, out var p) ? p : null;
-                
-                decimal openDebit = ob?.Debit ?? 0m;
-                decimal openCredit = ob?.Credit ?? 0m;
 
-                // Check if customer account is dedicated
-                bool isShared = false;
-                if (c.AccountId.HasValue)
-                {
-                    isShared = (c.AccountId.Value == defaultCustomerAccountId) || 
-                               (accountUsageCount.TryGetValue(c.AccountId.Value, out var count) && count > 1);
-                }
-
-                if (!isShared && c.Account != null)
-                {
-                    decimal initBalance = c.Account.OpeningBalance;
-                    openDebit += initBalance > 0 ? initBalance : 0;
-                    openCredit += initBalance < 0 ? -initBalance : 0;
-                }
+                decimal netOpen = (ob?.Debit ?? 0m) - (ob?.Credit ?? 0m);
+                if (dedicatedOpeningMap.TryGetValue(c.Id, out var dob))
+                    netOpen += dob.Debit - dob.Credit;
 
                 return new CustomerTrialBalanceRow
                 {
@@ -131,8 +114,8 @@ public class GetCustomerTrialBalanceQueryHandler : IRequestHandler<GetCustomerTr
                     Code = c.Code,
                     NameAr = c.NameAr,
                     CategoryName = c.Category?.NameAr,
-                    OpeningDebit = openDebit,
-                    OpeningCredit = openCredit,
+                    OpeningDebit = netOpen > 0 ? netOpen : 0m,
+                    OpeningCredit = netOpen < 0 ? Math.Abs(netOpen) : 0m,
                     PeriodDebit = pb?.Debit ?? 0m,
                     PeriodCredit = pb?.Credit ?? 0m
                 };
@@ -140,7 +123,5 @@ public class GetCustomerTrialBalanceQueryHandler : IRequestHandler<GetCustomerTr
             .Where(r => r.OpeningDebit != 0 || r.OpeningCredit != 0 || r.PeriodDebit != 0 || r.PeriodCredit != 0)
             .OrderBy(r => r.Code)
             .ToList();
-
-        return result;
     }
 }

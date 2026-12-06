@@ -1,3 +1,4 @@
+using ERPSystem.Application.Accounting.Services;
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Accounting.Enums;
 using MediatR;
@@ -32,76 +33,66 @@ public class UpdateJournalEntryCommandHandler : IRequestHandler<UpdateJournalEnt
         if (entry == null) throw new Exception("القيد غير موجود.");
         if (entry.Status == JournalEntryStatus.Voided) throw new Exception("لا يمكن تعديل قيد ملغي.");
 
-        var settings = await _context.AccountingSettings.FirstOrDefaultAsync(cancellationToken);
+        var isLinkedToVoucher = await _context.Vouchers.AsNoTracking().AnyAsync(v => v.JournalEntryId == request.Id, cancellationToken);
+        if (isLinkedToVoucher && !request.IsCostCenterDistribution)
+            throw new Exception("لا يمكن تعديل القيد المرتبط بسند مباشرة. يرجى التعديل من شاشة السند الأساسي.");
+
+        var settings = await _context.AccountingSettings.AsNoTracking().FirstOrDefaultAsync(cancellationToken);
         bool allowEdit = settings?.AllowEditPostedEntries ?? false;
 
-        if (entry.Status == JournalEntryStatus.Posted && !allowEdit)
+        if (entry.Status == JournalEntryStatus.Posted && !allowEdit && !request.IsCostCenterDistribution)
             throw new Exception("لا يمكن تعديل قيد مرحّل. يرجى إلغاء الترحيل أولاً أو تفعيل خيار تعديل القيود المرحلة من الإعدادات.");
 
-        // Get fiscal period containing entry date and verify it is open
-        var fiscalPeriod = await _context.FiscalPeriods
-            .Include(p => p.FiscalYear)
-            .FirstOrDefaultAsync(p => p.StartDate <= request.EntryDate && p.EndDate >= request.EntryDate, cancellationToken);
+        if (!request.IsCostCenterDistribution && string.IsNullOrWhiteSpace(request.Description))
+            throw new Exception("البيان العام للقيد مطلوب.");
 
-        if (fiscalPeriod == null)
-            throw new Exception($"لا توجد فترة مالية تغطي التاريخ {request.EntryDate:yyyy/MM/dd}. يرجى إنشاء فترة مالية أولاً.");
+        var fiscalPeriod = await AccountingTreeHelper.GetOpenFiscalPeriodAsync(_context, request.EntryDate, cancellationToken);
+        await JournalEntryValidationHelper.ValidateLinesAsync(_context, request.Lines, cancellationToken);
 
-        if (fiscalPeriod.IsClosed || fiscalPeriod.FiscalYear.IsClosed)
-            throw new Exception("الفترة المالية أو السنة المالية للفترة المحددة مغلقة. لا يمكن حفظ التعديل.");
-
-        // Validate
-        if (request.Lines.Count < 2) throw new Exception("القيد يجب أن يحتوي على سطرين على الأقل.");
-        var totalDebit = request.Lines.Sum(l => l.DebitAmount);
-        var totalCredit = request.Lines.Sum(l => l.CreditAmount);
-        if (totalDebit != totalCredit) throw new Exception($"القيد غير متوازن. المدين ({totalDebit:N2}) ≠ الدائن ({totalCredit:N2}).");
-        if (totalDebit == 0) throw new Exception("إجمالي القيد يجب أن يكون أكبر من صفر.");
-
-        // Validate no summary accounts
-        var accountIds = request.Lines.Select(l => l.AccountId).Distinct().ToList();
-        var summaryAccounts = await _context.Accounts
-            .Where(a => accountIds.Contains(a.Id) && a.IsSummary)
-            .ToListAsync(cancellationToken);
-        if (summaryAccounts.Any())
-            throw new Exception($"لا يمكن الترحيل على حساب تجميعي: {string.Join(", ", summaryAccounts.Select(a => a.AccountNameAr))}");
-
-        var currencyId = request.CurrencyId;
-        var exchangeRate = request.ExchangeRate;
-        if (currencyId == 0)
+        if (request.IsCostCenterDistribution)
         {
-            var baseCurr = await _context.Currencies.FirstOrDefaultAsync(c => c.IsBaseCurrency, cancellationToken);
-            if (baseCurr == null) throw new Exception("لا توجد عملة أساسية. يرجى إضافة عملة من الإعدادات.");
-            currencyId = baseCurr.Id;
-            exchangeRate = baseCurr.ExchangeRate;
+            var oldTotalDebit = entry.Lines.Sum(l => l.DebitAmount);
+            var newTotalDebit = request.Lines.Sum(l => l.DebitAmount);
+            if (oldTotalDebit != newTotalDebit)
+                throw new Exception("توزيع مراكز التكلفة لا يمكن أن يغير إجمالي القيد.");
+
+            var oldAccounts = entry.Lines.Select(l => l.AccountId).Distinct().OrderBy(x => x).ToList();
+            var newAccounts = request.Lines.Select(l => l.AccountId).Distinct().OrderBy(x => x).ToList();
+            if (!oldAccounts.SequenceEqual(newAccounts))
+                throw new Exception("توزيع مراكز التكلفة لا يمكن أن يغير حسابات القيد.");
         }
 
-        // Update header
-        entry.EntryDate = request.EntryDate;
-        entry.Description = request.Description;
-        entry.Reference = request.Reference;
-        entry.CurrencyId = currencyId;
-        entry.ExchangeRate = exchangeRate;
-        entry.FiscalPeriodId = fiscalPeriod.Id;
+        var (currencyId, exchangeRate, fractionDigits) =
+            await JournalEntryValidationHelper.ValidateAndBuildCurrencyAsync(_context, request.CurrencyId, request.ExchangeRate, cancellationToken);
+
+        bool resyncPostedParties = entry.Status == JournalEntryStatus.Posted && !request.IsCostCenterDistribution;
+        if (resyncPostedParties)
+        {
+            await PartyBalanceService.ApplyJournalEntryToPartiesAsync(_context, entry, isReversal: true, "JournalEntry-Edit", cancellationToken);
+        }
+
+        if (!request.IsCostCenterDistribution)
+        {
+            entry.EntryDate = request.EntryDate;
+            entry.Description = request.Description.Trim();
+            entry.Reference = request.Reference;
+            entry.CurrencyId = currencyId;
+            entry.ExchangeRate = exchangeRate;
+            entry.FiscalPeriodId = fiscalPeriod.Id;
+        }
         entry.UpdatedAt = DateTime.UtcNow;
 
-        // Remove old lines and add new ones
         _context.JournalEntryLines.RemoveRange(entry.Lines);
-        
-        foreach (var (line, index) in request.Lines.Select((l, i) => (l, i)))
+        var newLines = JournalEntryValidationHelper.BuildBalancedLines(request.Lines, entry.ExchangeRate, fractionDigits, entry.Id);
+        foreach (var line in newLines)
         {
-            _context.JournalEntryLines.Add(new Domain.Accounting.Entities.JournalEntryLine
-            {
-                JournalEntryId = entry.Id,
-                AccountId = line.AccountId,
-                DebitAmount = line.DebitAmount,
-                CreditAmount = line.CreditAmount,
-                BaseDebitAmount = line.DebitAmount * exchangeRate,
-                BaseCreditAmount = line.CreditAmount * exchangeRate,
-                Description = line.Description,
-                LineOrder = index + 1,
-                CostCenterId = line.CostCenterId,
-                CustomerId = line.CustomerId,
-                VendorId = line.VendorId
-            });
+            _context.JournalEntryLines.Add(line);
+        }
+
+        if (resyncPostedParties)
+        {
+            entry.Lines = newLines;
+            await PartyBalanceService.ApplyJournalEntryToPartiesAsync(_context, entry, isReversal: false, "JournalEntry-Edit", cancellationToken);
         }
 
         await _context.SaveChangesAsync(cancellationToken);
@@ -128,25 +119,39 @@ public class DeleteJournalEntryCommandHandler : IRequestHandler<DeleteJournalEnt
 
         if (entry == null) throw new Exception("القيد غير موجود.");
 
-        var isLinkedToVoucher = await _context.Vouchers.AnyAsync(v => v.JournalEntryId == request.Id, cancellationToken);
+        var isLinkedToVoucher = await _context.Vouchers.AsNoTracking().AnyAsync(v => v.JournalEntryId == request.Id || v.CheckClearingJournalEntryId == request.Id, cancellationToken);
         if (isLinkedToVoucher)
-        {
             throw new Exception("لا يمكن حذف هذا القيد لارتباطه بحركة سند (قبض/صرف). يرجى حذف السند الأساسي أولاً.");
-        }
 
-        var settings = await _context.AccountingSettings.FirstOrDefaultAsync(cancellationToken);
+        bool hasOtherDependent =
+            await _context.SalesInvoices.AsNoTracking().AnyAsync(i => i.JournalEntryId == request.Id, cancellationToken) ||
+            await _context.PosSessions.AsNoTracking().AnyAsync(s => s.JournalEntryId == request.Id || s.CogsJournalEntryId == request.Id, cancellationToken) ||
+            await _context.InventoryMovements.AsNoTracking().AnyAsync(m => m.JournalEntryId == request.Id, cancellationToken) ||
+            await _context.Payrolls.AsNoTracking().AnyAsync(p => p.JournalEntryId == request.Id, cancellationToken) ||
+            await _context.ClearingTransactions.AsNoTracking().AnyAsync(c => c.JournalEntryId == request.Id, cancellationToken) ||
+            await _context.TradeInTransactions.AsNoTracking().AnyAsync(t => t.JournalEntryId == request.Id, cancellationToken) ||
+            await _context.FiscalYears.AsNoTracking().AnyAsync(y => y.ClosingJournalEntryId == request.Id || y.OpeningJournalEntryId == request.Id, cancellationToken);
+
+        if (hasOtherDependent)
+            throw new Exception("لا يمكن حذف هذا القيد لارتباطه بمستند أو حركة في مديول آخر.");
+
+        var settings = await _context.AccountingSettings.AsNoTracking().FirstOrDefaultAsync(cancellationToken);
         bool allowEdit = settings?.AllowEditPostedEntries ?? false;
 
         if (entry.Status == JournalEntryStatus.Posted && !allowEdit)
             throw new Exception("لا يمكن حذف قيد مرحّل. يرجى إلغاء الترحيل أولاً أو تفعيل خيار تعديل القيود المرحلة من الإعدادات.");
 
-        // Check if period is closed
         var fiscalPeriod = await _context.FiscalPeriods
             .Include(p => p.FiscalYear)
             .FirstOrDefaultAsync(p => p.Id == entry.FiscalPeriodId, cancellationToken);
 
         if (fiscalPeriod != null && (fiscalPeriod.IsClosed || fiscalPeriod.FiscalYear.IsClosed))
             throw new Exception("لا يمكن حذف قيد في فترة مالية أو سنة مالية مغلقة.");
+
+        if (entry.Status == JournalEntryStatus.Posted)
+        {
+            await PartyBalanceService.ApplyJournalEntryToPartiesAsync(_context, entry, isReversal: true, "JournalEntry-Delete", cancellationToken);
+        }
 
         _context.JournalEntryLines.RemoveRange(entry.Lines);
         _context.JournalEntries.Remove(entry);

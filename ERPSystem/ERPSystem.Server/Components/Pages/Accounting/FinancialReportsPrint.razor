@@ -1,4 +1,5 @@
 @page "/accounting/reports/financials/print"
+@attribute [Authorize]
 @layout PrintLayout
 @using ERPSystem.Application.Accounting.Accounts.DTOs
 @using ERPSystem.Application.Accounting.FinancialReports
@@ -177,6 +178,16 @@
                 <h1>الميزانية العمومية</h1>
                 <div class="sub">كما في تاريخ: @toDate</div>
             }
+            else if (type == "cf")
+            {
+                <h1>قائمة التدفقات النقدية</h1>
+                <div class="sub">من تاريخ: @fromDate &nbsp;|&nbsp; إلى تاريخ: @toDate</div>
+            }
+            else if (type == "eq")
+            {
+                <h1>قائمة التغيرات في حقوق الملكية</h1>
+                <div class="sub">من تاريخ: @fromDate &nbsp;|&nbsp; إلى تاريخ: @toDate</div>
+            }
         </div>
         <div>
             <strong>نظام ERP المتكامل</strong>
@@ -215,7 +226,7 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach (var line in tbData.Lines)
+                @foreach (var line in tbData.Lines.Where(l => !filterLevel.HasValue || l.Level <= filterLevel.Value))
                 {
                     <tr class="@(line.IsSummary ? "summary-row" : "")">
                         <td>@line.AccountCode</td>
@@ -329,7 +340,7 @@
             <!-- Assets Column -->
             <div style="flex: 1;">
                 <div class="statement-section" style="background-color: #3f51b5; color: white;">الأصول</div>
-                @foreach (var item in bsData.Assets)
+                @foreach (var item in bsData.Assets.Where(l => !filterLevel.HasValue || l.Level <= filterLevel.Value))
                 {
                     <div class="statement-item @(item.IsSummary ? "font-weight-bold" : "")" style="padding-right: @((item.Level * 10) + "px"); background-color: @(item.IsSummary ? "#f5f5f5" : "transparent");">
                         <span>@item.AccountCode - @item.AccountNameAr</span>
@@ -346,7 +357,7 @@
             <div style="flex: 1;">
                 <!-- Liabilities -->
                 <div class="statement-section" style="background-color: #f50057; color: white;">الالتزامات (الخصوم)</div>
-                @foreach (var item in bsData.Liabilities)
+                @foreach (var item in bsData.Liabilities.Where(l => !filterLevel.HasValue || l.Level <= filterLevel.Value))
                 {
                     <div class="statement-item @(item.IsSummary ? "font-weight-bold" : "")" style="padding-right: @((item.Level * 10) + "px"); background-color: @(item.IsSummary ? "#f5f5f5" : "transparent");">
                         <span>@item.AccountCode - @item.AccountNameAr</span>
@@ -360,7 +371,7 @@
 
                 <!-- Equity -->
                 <div class="statement-section" style="background-color: #00b0ff; color: white; margin-top: 20px;">حقوق الملكية</div>
-                @foreach (var item in bsData.Equity)
+                @foreach (var item in bsData.Equity.Where(l => !filterLevel.HasValue || l.Level <= filterLevel.Value))
                 {
                     <div class="statement-item @(item.IsSummary ? "font-weight-bold" : "")" style="padding-right: @((item.Level * 10) + "px"); background-color: @(item.IsSummary ? "#f5f5f5" : "transparent");">
                         <span>@item.AccountCode - @item.AccountNameAr</span>
@@ -371,6 +382,13 @@
                     <span>صافي ربح / (خسارة) الفترة الحالية</span>
                     <span class="num">@bsData.CurrentPeriodNetIncome.ToString("N2")</span>
                 </div>
+                @if (bsData.UnclosedPriorIncome != 0)
+                {
+                    <div class="statement-item italic" style="padding-right: 20px;">
+                        <span>أرباح / (خسائر) سنوات سابقة غير مرحلة</span>
+                        <span class="num">@bsData.UnclosedPriorIncome.ToString("N2")</span>
+                    </div>
+                }
                 <div class="statement-total" style="background-color: #e0e0e0; border-bottom: 1px solid #999;">
                     <span>إجمالي حقوق الملكية</span>
                     <span class="num">@bsData.TotalEquity.ToString("N2")</span>
@@ -383,6 +401,78 @@
                 </div>
             </div>
         </div>
+    }
+    <!-- Render Cash Flow Statement -->
+    @if (type == "cf" && cfData != null)
+    {
+        <div class="statement-box">
+            @foreach (var sec in new[] { cfData.OperatingActivities, cfData.InvestingActivities, cfData.FinancingActivities })
+            {
+                <div class="statement-section">@sec.TitleAr</div>
+                @foreach (var item in sec.Items)
+                {
+                    <div class="statement-item">
+                        <span>@item.AccountCode - @item.Description</span>
+                        <span class="num">@item.Amount.ToString("N2")</span>
+                    </div>
+                }
+                <div class="statement-total">
+                    <span>صافي @sec.TitleAr</span>
+                    <span class="num">@sec.Total.ToString("N2")</span>
+                </div>
+            }
+            <div class="statement-item"><span>صافي التدفق النقدي</span><span class="num">@cfData.NetCashFlow.ToString("N2")</span></div>
+            <div class="statement-item"><span>نقدية أول الفترة</span><span class="num">@cfData.OpeningCashBalance.ToString("N2")</span></div>
+            <div class="statement-final"><span>نقدية آخر الفترة</span><span class="num">@cfData.ClosingCashBalance.ToString("N2")</span></div>
+        </div>
+    }
+
+    <!-- Render Equity Changes -->
+    @if (type == "eq" && eqData != null)
+    {
+        <table class="data-tbl">
+            <thead>
+                <tr>
+                    <th>الرمز</th>
+                    <th>الحساب</th>
+                    <th class="num">أول الفترة</th>
+                    <th class="num">إضافات</th>
+                    <th class="num">تخفيضات</th>
+                    <th class="num">آخر الفترة</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in eqData.Rows)
+                {
+                    <tr>
+                        <td>@row.AccountCode</td>
+                        <td>@row.AccountNameAr</td>
+                        <td class="num">@row.OpeningBalance.ToString("N2")</td>
+                        <td class="num">@row.Additions.ToString("N2")</td>
+                        <td class="num">@row.Deductions.ToString("N2")</td>
+                        <td class="num">@row.ClosingBalance.ToString("N2")</td>
+                    </tr>
+                }
+                @if (eqData.CurrentPeriodNetIncome != 0)
+                {
+                    <tr>
+                        <td>-</td>
+                        <td>صافي ربح / (خسارة) الفترة الحالية (غير مرحّل)</td>
+                        <td class="num">0.00</td>
+                        <td class="num">@(eqData.CurrentPeriodNetIncome > 0 ? eqData.CurrentPeriodNetIncome.ToString("N2") : "0.00")</td>
+                        <td class="num">@(eqData.CurrentPeriodNetIncome < 0 ? Math.Abs(eqData.CurrentPeriodNetIncome).ToString("N2") : "0.00")</td>
+                        <td class="num">@eqData.CurrentPeriodNetIncome.ToString("N2")</td>
+                    </tr>
+                }
+                <tr class="total-row">
+                    <td colspan="2" style="text-align:center;">الإجمالي</td>
+                    <td class="num">@eqData.TotalOpeningBalance.ToString("N2")</td>
+                    <td class="num">@eqData.TotalAdditions.ToString("N2")</td>
+                    <td class="num">@eqData.TotalDeductions.ToString("N2")</td>
+                    <td class="num">@eqData.TotalClosingBalance.ToString("N2")</td>
+                </tr>
+            </tbody>
+        </table>
     }
 </div>
 
@@ -399,10 +489,15 @@
     [SupplyParameterFromQuery]
     private int? costCenterId { get; set; }
 
+    [SupplyParameterFromQuery]
+    private int? filterLevel { get; set; }
+
     private TrialBalanceResult? tbData;
     private IncomeStatementResult? isData;
     private BalanceSheetResult? bsData;
     private RevenueExpenseResult? reData;
+    private CashFlowStatementResult? cfData;
+    private EquityChangesResult? eqData;
     private CostCenterDto? costCenter;
 
     protected override async Task OnInitializedAsync()
@@ -447,6 +542,18 @@
                 string url = $"api/financialreports/balance-sheet?toDate={toDate}";
                 if (costCenterId.HasValue) url += $"&costCenterId={costCenterId}";
                 bsData = await Http.GetFromJsonAsync<BalanceSheetResult>(url);
+            }
+            else if (type == "cf")
+            {
+                string url = $"api/financialreports/cash-flow?fromDate={fromDate}&toDate={toDate}";
+                if (costCenterId.HasValue) url += $"&costCenterId={costCenterId}";
+                cfData = await Http.GetFromJsonAsync<CashFlowStatementResult>(url);
+            }
+            else if (type == "eq")
+            {
+                string url = $"api/financialreports/equity-changes?fromDate={fromDate}&toDate={toDate}";
+                if (costCenterId.HasValue) url += $"&costCenterId={costCenterId}";
+                eqData = await Http.GetFromJsonAsync<EquityChangesResult>(url);
             }
 
             StateHasChanged();

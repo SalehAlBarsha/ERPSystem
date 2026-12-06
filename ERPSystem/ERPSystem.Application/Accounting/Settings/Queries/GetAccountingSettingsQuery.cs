@@ -21,13 +21,9 @@ public class GetAccountingSettingsQueryHandler : IRequestHandler<GetAccountingSe
 
     public async Task<AccountingSettingsDto> Handle(GetAccountingSettingsQuery request, CancellationToken cancellationToken)
     {
-        var settings = await _context.AccountingSettings.FirstOrDefaultAsync(cancellationToken);
-        if (settings == null)
-        {
-            settings = new AccountingSettings();
-            _context.AccountingSettings.Add(settings);
-            await _context.SaveChangesAsync(cancellationToken);
-        }
+        var settings = await _context.AccountingSettings
+            .AsNoTracking()
+            .FirstOrDefaultAsync(cancellationToken) ?? new AccountingSettings();
 
         return new AccountingSettingsDto
         {
@@ -40,7 +36,13 @@ public class GetAccountingSettingsQueryHandler : IRequestHandler<GetAccountingSe
             IncomeStatementOtherExpensesAccounts = settings.IncomeStatementOtherExpensesAccounts,
             RevenueExpenseRevenueAccounts = settings.RevenueExpenseRevenueAccounts,
             RevenueExpenseExpenseAccounts = settings.RevenueExpenseExpenseAccounts,
-            AllowEditPostedEntries = settings.AllowEditPostedEntries
+            AllowEditPostedEntries = settings.AllowEditPostedEntries,
+            RetainedEarningsAccountId = settings.RetainedEarningsAccountId,
+            UseCheckLifecycle = settings.UseCheckLifecycle,
+            ChecksUnderCollectionAccountId = settings.ChecksUnderCollectionAccountId,
+            NotesPayableAccountId = settings.NotesPayableAccountId,
+            OpeningBalanceMode = settings.OpeningBalanceMode,
+            PartyBalanceSource = settings.PartyBalanceSource
         };
     }
 }

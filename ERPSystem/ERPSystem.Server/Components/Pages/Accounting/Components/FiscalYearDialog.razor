@@ -46,6 +46,11 @@
             Snackbar.Add("يرجى إدخال اسم السنة المالية", Severity.Warning);
             return;
         }
+        if (!startDate.HasValue || !endDate.HasValue || startDate.Value.Date >= endDate.Value.Date)
+        {
+            Snackbar.Add("تاريخ البداية يجب أن يكون أقدم من تاريخ النهاية", Severity.Warning);
+            return;
+        }
 
         _saving = true;
         StateHasChanged();

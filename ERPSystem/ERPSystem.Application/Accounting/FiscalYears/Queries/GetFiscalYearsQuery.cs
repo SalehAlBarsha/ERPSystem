@@ -16,6 +16,10 @@ public class FiscalYearDto
     public DateTime StartDate { get; set; }
     public DateTime EndDate { get; set; }
     public bool IsClosed { get; set; }
+    public DateTime? ClosedAt { get; set; }
+    public string? ClosedBy { get; set; }
+    public int? ClosingJournalEntryId { get; set; }
+    public int? OpeningJournalEntryId { get; set; }
     public List<FiscalPeriodDto> Periods { get; set; } = new();
 }
 
@@ -52,6 +56,10 @@ public class GetFiscalYearsQueryHandler : IRequestHandler<GetFiscalYearsQuery, L
             StartDate = y.StartDate,
             EndDate = y.EndDate,
             IsClosed = y.IsClosed,
+            ClosedAt = y.ClosedAt,
+            ClosedBy = y.ClosedBy,
+            ClosingJournalEntryId = y.ClosingJournalEntryId,
+            OpeningJournalEntryId = y.OpeningJournalEntryId,
             Periods = y.Periods.OrderBy(p => p.PeriodNumber).Select(p => new FiscalPeriodDto
             {
                 Id = p.Id,

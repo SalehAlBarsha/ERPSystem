@@ -22,7 +22,9 @@ public class GetPaymentMethodsQueryHandler : IRequestHandler<GetPaymentMethodsQu
     public async Task<List<PaymentMethodDto>> Handle(GetPaymentMethodsQuery request, CancellationToken cancellationToken)
     {
         var query = _context.PaymentMethods
+            .AsNoTracking()
             .Include(p => p.Account)
+            .Include(p => p.IntermediaryAccount)
             .Include(p => p.Bank)
             .Include(p => p.Safe)
             .AsQueryable();
@@ -50,7 +52,10 @@ public class GetPaymentMethodsQueryHandler : IRequestHandler<GetPaymentMethodsQu
             SafeName = p.Safe?.NameAr,
             RequiresReference = p.RequiresReference,
             AllowRefund = p.AllowRefund,
-            AdjustmentRate = p.AdjustmentRate
+            AdjustmentRate = p.AdjustmentRate,
+            IntermediaryAccountId = p.IntermediaryAccountId,
+            IntermediaryAccountName = p.IntermediaryAccount?.AccountNameAr,
+            UseIntermediaryAccount = p.UseIntermediaryAccount
         }).ToList();
     }
 }
@@ -68,7 +73,9 @@ public class GetPaymentMethodByIdQueryHandler : IRequestHandler<GetPaymentMethod
     public async Task<PaymentMethodDto?> Handle(GetPaymentMethodByIdQuery request, CancellationToken cancellationToken)
     {
         var p = await _context.PaymentMethods
+            .AsNoTracking()
             .Include(x => x.Account)
+            .Include(x => x.IntermediaryAccount)
             .Include(x => x.Bank)
             .Include(x => x.Safe)
             .FirstOrDefaultAsync(x => x.Id == request.Id, cancellationToken);
@@ -91,7 +98,10 @@ public class GetPaymentMethodByIdQueryHandler : IRequestHandler<GetPaymentMethod
             SafeName = p.Safe?.NameAr,
             RequiresReference = p.RequiresReference,
             AllowRefund = p.AllowRefund,
-            AdjustmentRate = p.AdjustmentRate
+            AdjustmentRate = p.AdjustmentRate,
+            IntermediaryAccountId = p.IntermediaryAccountId,
+            IntermediaryAccountName = p.IntermediaryAccount?.AccountNameAr,
+            UseIntermediaryAccount = p.UseIntermediaryAccount
         };
     }
 }

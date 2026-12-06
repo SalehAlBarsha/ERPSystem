@@ -29,6 +29,11 @@ public class Voucher : AuditableEntity
     public string? CheckNumber { get; set; }
     public DateTime? CheckDate { get; set; }
     public string? CheckBankName { get; set; }
+    public CheckStatus CheckStatus { get; set; } = CheckStatus.None;
+    public DateTime? CheckClearedDate { get; set; }
+    public int? CheckClearingJournalEntryId { get; set; }
+    public JournalEntry? CheckClearingJournalEntry { get; set; }
+    public string? CheckBounceReason { get; set; }
 
     // Multiple lines for multiple customers/vendors
     public ICollection<VoucherLine> Lines { get; set; } = new List<VoucherLine>();

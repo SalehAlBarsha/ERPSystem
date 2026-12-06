@@ -41,8 +41,10 @@
         <MudTd DataLabel="الوصف">@context.Description</MudTd>
         <MudTd DataLabel="خيارات" Style="text-align: center;">
             <div class="d-flex justify-center gap-1">
-                <AuthorizeView Policy="Customers.Create" Context="editContext">
+                <AuthorizeView Policy="Customers.Edit" Context="editContext">
                     <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="() => OpenEditDialog(context)" Title="تعديل" />
+                </AuthorizeView>
+                <AuthorizeView Policy="Customers.Delete" Context="deleteContext">
                     <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="() => DeleteCategory(context)" Title="حذف" />
                 </AuthorizeView>
                 <AuthorizeView Policy="Settings.Users" Context="usersContext">

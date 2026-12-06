@@ -37,6 +37,7 @@ else
             <MudTh>الاسم (عربي)</MudTh>
             <MudTh>رقم الحساب</MudTh>
             <MudTh>الحساب المرتبط بالدليل</MudTh>
+            <MudTh Style="text-align:left;">الرصيد الحالي</MudTh>
             <MudTh>الحالة</MudTh>
             <MudTh>الإجراءات</MudTh>
         </HeaderContent>
@@ -44,6 +45,7 @@ else
             <MudTd DataLabel="الاسم (عربي)">@context.NameAr</MudTd>
             <MudTd DataLabel="رقم الحساب">@context.AccountNumber</MudTd>
             <MudTd DataLabel="الحساب المرتبط">@context.AccountCode - @context.AccountNameAr</MudTd>
+            <MudTd DataLabel="الرصيد الحالي" Style="text-align:left; font-weight:bold;">@context.Balance.ToString("N2")</MudTd>
             <MudTd DataLabel="الحالة">
                 <MudChip T="string" Color="@(context.IsActive ? Color.Success : Color.Error)" Size="Size.Small">
                     @(context.IsActive ? "نشط" : "غير نشط")
@@ -53,6 +55,11 @@ else
                 <AuthorizeView Policy="Banks.Edit" Context="authContext">
                     <MudTooltip Text="تعديل البنك">
                         <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEditDialog(context))" />
+                    </MudTooltip>
+                </AuthorizeView>
+                <AuthorizeView Policy="Banks.Delete" Context="authContext">
+                    <MudTooltip Text="حذف البنك">
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteBank(context))" />
                     </MudTooltip>
                 </AuthorizeView>
                 <AuthorizeView Policy="Settings.Users" Context="authContext">
@@ -129,7 +136,7 @@ else
             }
             else
             {
-                Snackbar.Add("فشل في إضافة البنك", Severity.Error);
+                Snackbar.Add($"فشل في إضافة البنك: {await response.Content.ReadAsStringAsync()}", Severity.Error);
             }
         }
     }
@@ -161,8 +168,25 @@ else
             }
             else
             {
-                Snackbar.Add("فشل في تعديل البنك", Severity.Error);
+                Snackbar.Add($"فشل في تعديل البنك: {await response.Content.ReadAsStringAsync()}", Severity.Error);
             }
+        }
+    }
+
+    private async Task DeleteBank(BankDto bank)
+    {
+        bool? confirm = await DialogService.ShowMessageBoxAsync("تأكيد الحذف", $"هل أنت متأكد من حذف البنك '{bank.NameAr}'؟", yesText: "حذف", cancelText: "إلغاء");
+        if (confirm != true) return;
+
+        var response = await Http.DeleteAsync($"api/Banks/{bank.Id}");
+        if (response.IsSuccessStatusCode)
+        {
+            Snackbar.Add("تم حذف البنك بنجاح", Severity.Success);
+            await LoadData();
+        }
+        else
+        {
+            Snackbar.Add($"فشل الحذف: {await response.Content.ReadAsStringAsync()}", Severity.Error);
         }
     }
 

@@ -1,11 +1,11 @@
 @using ERPSystem.Application.Accounting.Accounts.DTOs
 @using ERPSystem.Application.Accounting.Accounts.Commands
+@using ERPSystem.Application.Common.Excel
 @using System.IO
+@using System.Net.Http.Headers
 @inject HttpClient Http
-@inject IMediator Mediator
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
-@inject AuthenticationStateProvider AuthStateProvider
 
 <MudDialog MaxWidth="MaxWidth.Large" FullWidth="true">
     <TitleContent>
@@ -305,25 +305,33 @@
         }
     }
 
+    private string _uploadedFileName = "excel-import-accounts.xlsx";
+
     private async Task OnFileUploaded(IBrowserFile file)
     {
         if (file == null) return;
         _isUploading = true;
         _parsedAccounts = null;
         _importResult = null;
+        _uploadedFileName = file.Name;
 
         try
         {
             using var ms = new MemoryStream();
-            await file.OpenReadStream(maxAllowedSize: 20 * 1024 * 1024).CopyToAsync(ms); // 20MB limit
-            
-            var command = new ParseAccountsExcelCommand
-            {
-                FileContent = ms.ToArray(),
-                FileName = file.Name
-            };
+            await file.OpenReadStream(maxAllowedSize: 20 * 1024 * 1024).CopyToAsync(ms);
+            using var content = new MultipartFormDataContent();
+            var fileContent = new ByteArrayContent(ms.ToArray());
+            fileContent.Headers.ContentType = new MediaTypeHeaderValue("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            content.Add(fileContent, "file", file.Name);
 
-            _parsedAccounts = await Mediator.Send(command);
+            var response = await Http.PostAsync("api/Accounts/parse-excel", content);
+            if (!response.IsSuccessStatusCode)
+            {
+                var err = await response.Content.ReadAsStringAsync();
+                throw new Exception(err);
+            }
+
+            _parsedAccounts = await response.Content.ReadFromJsonAsync<List<ParsedAccountDto>>();
             Snackbar.Add("تم تحليل ملف شجرة الحسابات بنجاح، يرجى مراجعة الجدول.", Severity.Success);
         }
         catch (Exception ex)
@@ -342,41 +350,31 @@
         _isImporting = true;
         _processedCount = 0;
         _totalCount = _parsedAccounts.Count(a => a.IsValid);
-        _importProgress = 0;
+        _importProgress = 50;
         _importResult = null;
 
         try
         {
-            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
-            var username = authState.User.Identity?.Name ?? "user";
+            var response = await Http.PostAsJsonAsync($"api/Accounts/import-bulk?fileName={Uri.EscapeDataString(_uploadedFileName)}", _parsedAccounts);
+            _importProgress = 100;
+            _processedCount = _totalCount;
 
-            var command = new ImportAccountsBulkCommand
-            {
-                Accounts = _parsedAccounts,
-                FileName = "excel-import-accounts",
-                ImportedBy = username,
-                OnProgress = async (processed, total, currentCode) =>
-                {
-                    _processedCount = processed;
-                    _importProgress = (double)processed / total * 100;
-                    _currentItemCode = currentCode;
-                    await InvokeAsync(StateHasChanged);
-                }
-            };
-
-            _importResult = await Mediator.Send(command);
-
-            if (_importResult.Success)
+            _importResult = await response.Content.ReadFromJsonAsync<ExcelImportResult>();
+            if (response.IsSuccessStatusCode && _importResult != null && _importResult.Success)
             {
                 Snackbar.Add($"تم استيراد {_importResult.ImportedCount} حساب بنجاح، وتحديث {_importResult.UpdatedCount}.", Severity.Success);
                 MudDialog.Close(DialogResult.Ok(true));
             }
-            else
+            else if (_importResult != null)
             {
                 foreach (var err in _importResult.Errors.Take(10))
                 {
                     Snackbar.Add(err, Severity.Error);
                 }
+            }
+            else
+            {
+                Snackbar.Add("فشل استيراد الحسابات.", Severity.Error);
             }
         }
         catch (Exception ex)

@@ -1,9 +1,9 @@
+using ERPSystem.Application.Accounting.Services;
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Accounting.Entities;
+using ERPSystem.Domain.Accounting.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
-using System.Linq;
-using System.Linq.Expressions;
 
 namespace ERPSystem.Application.Accounting.Customers;
 
@@ -31,8 +31,8 @@ public class CustomerDto
     public string? AccountName { get; set; }
 }
 
-public class GetCustomersQuery : IRequest<List<CustomerDto>> 
-{ 
+public class GetCustomersQuery : IRequest<List<CustomerDto>>
+{
     public string? UserId { get; set; }
 }
 
@@ -44,29 +44,62 @@ public class GetCustomersQueryHandler : IRequestHandler<GetCustomersQuery, List<
     public async Task<List<CustomerDto>> Handle(GetCustomersQuery request, CancellationToken cancellationToken)
     {
         var query = _context.Customers
+            .AsNoTracking()
             .Include(c => c.Category)
             .Include(c => c.Account)
             .AsQueryable();
 
-        if (!string.IsNullOrEmpty(request.UserId))
+        query = PartySubledgerHelper.ApplyCustomerRls(query, _context, request.UserId);
+
+        var customers = await query.OrderBy(c => c.Code).ToListAsync(cancellationToken);
+        if (!customers.Any()) return new List<CustomerDto>();
+
+        var balanceSource = await PartyBalanceService.GetBalanceSourceAsync(_context, cancellationToken);
+        Dictionary<int, decimal>? dynamicBalances = null;
+        Dictionary<int, (decimal Debit, decimal Credit)>? openingMap = null;
+
+        if (balanceSource == PartyBalanceSource.DynamicGL)
         {
-            query = query.Where(c => c.CategoryId != null && _context.UserCustomerCategories.Any(uc => uc.CustomerCategoryId == c.CategoryId && uc.UserId == request.UserId));
+            dynamicBalances = await PartyBalanceService.ComputeDynamicCustomerBalancesAsync(
+                _context, customers.Select(c => c.Id), cancellationToken);
+            openingMap = await PartySubledgerHelper.GetDedicatedCustomerOpeningBalancesAsync(
+                _context, customers, DateTime.Today, null, cancellationToken);
         }
 
-        return await query
-            .OrderBy(c => c.Code)
-            .Select(c => new CustomerDto
+        return customers.Select(c =>
+        {
+            decimal bal = c.Balance;
+            if (balanceSource == PartyBalanceSource.DynamicGL)
             {
-                Id = c.Id, Code = c.Code, NameAr = c.NameAr, NameEn = c.NameEn,
-                Phone = c.Phone, Email = c.Email, Address = c.Address, TaxNumber = c.TaxNumber,
-                AccountId = c.AccountId, CategoryId = c.CategoryId, IsActive = c.IsActive,
-                Balance = c.Balance, CreditLimit = c.CreditLimit, Points = c.Points,
-                SecondaryPhone = c.SecondaryPhone, IdNumber = c.IdNumber, LinkedVendorId = c.LinkedVendorId,
-                CategoryName = c.Category != null ? c.Category.NameAr : null,
-                AccountCode = c.Account != null ? c.Account.AccountCode : null,
-                AccountName = c.Account != null ? c.Account.AccountNameAr : null
-            })
-            .ToListAsync(cancellationToken);
+                decimal txBal = dynamicBalances != null && dynamicBalances.TryGetValue(c.Id, out var d) ? d : 0m;
+                decimal obBal = openingMap != null && openingMap.TryGetValue(c.Id, out var o) ? (o.Debit - o.Credit) : 0m;
+                bal = txBal + obBal;
+            }
+
+            return new CustomerDto
+            {
+                Id = c.Id,
+                Code = c.Code,
+                NameAr = c.NameAr,
+                NameEn = c.NameEn,
+                Phone = c.Phone,
+                Email = c.Email,
+                Address = c.Address,
+                TaxNumber = c.TaxNumber,
+                AccountId = c.AccountId,
+                CategoryId = c.CategoryId,
+                IsActive = c.IsActive,
+                Balance = bal,
+                CreditLimit = c.CreditLimit,
+                Points = c.Points,
+                SecondaryPhone = c.SecondaryPhone,
+                IdNumber = c.IdNumber,
+                LinkedVendorId = c.LinkedVendorId,
+                CategoryName = c.Category?.NameAr,
+                AccountCode = c.Account?.AccountCode,
+                AccountName = c.Account?.AccountNameAr
+            };
+        }).ToList();
     }
 }
 
@@ -96,32 +129,60 @@ public class CreateCustomerCommandHandler : IRequestHandler<CreateCustomerComman
 
     public async Task<int> Handle(CreateCustomerCommand request, CancellationToken cancellationToken)
     {
-        // If no code provided, generate an automatic sequential code
+        if (string.IsNullOrWhiteSpace(request.NameAr))
+            throw new Exception("اسم العميل بالعربي مطلوب.");
+
+        if (request.CreditLimit < 0)
+            throw new Exception("الحد الائتماني لا يمكن أن يكون سالباً.");
+
+        await CustomerValidationHelper.ValidateReferencesAsync(
+            _context, null, request.AccountId, request.CategoryId, request.LinkedVendorId, cancellationToken);
+
+        string code;
         if (string.IsNullOrWhiteSpace(request.Code))
         {
-            var maxId = await _context.Customers.MaxAsync(c => (int?)c.Id, cancellationToken) ?? 0;
-            var next = maxId + 1;
-            request.Code = $"C{next:D6}"; // Example: C000001
-        }
+            var existingCodes = await _context.Customers
+                .AsNoTracking()
+                .Where(c => c.Code.StartsWith("C"))
+                .Select(c => c.Code)
+                .ToListAsync(cancellationToken);
 
-        if (await _context.Customers.AnyAsync(c => c.Code == request.Code, cancellationToken))
-            throw new Exception($"رمز العميل '{request.Code}' موجود مسبقاً.");
+            int maxNum = 0;
+            foreach (var c in existingCodes)
+            {
+                if (c.Length > 1 && int.TryParse(c[1..], out int parsed) && parsed > maxNum)
+                    maxNum = parsed;
+            }
+            int next = maxNum + 1;
+            code = $"C{next:D6}";
+            while (await _context.Customers.AsNoTracking().AnyAsync(c => c.Code == code, cancellationToken))
+            {
+                next++;
+                code = $"C{next:D6}";
+            }
+        }
+        else
+        {
+            code = request.Code.Trim();
+            if (await _context.Customers.AsNoTracking().AnyAsync(c => c.Code == code, cancellationToken))
+                throw new Exception($"رمز العميل '{code}' موجود مسبقاً.");
+        }
 
         var customer = new Customer
         {
-            Code = request.Code,
-            NameAr = request.NameAr,
-            NameEn = request.NameEn,
-            Phone = request.Phone,
-            Email = request.Email,
-            Address = request.Address,
-            TaxNumber = request.TaxNumber,
+            Code = code,
+            NameAr = request.NameAr.Trim(),
+            NameEn = request.NameEn?.Trim() ?? string.Empty,
+            Phone = request.Phone?.Trim(),
+            Email = request.Email?.Trim(),
+            Address = request.Address?.Trim(),
+            TaxNumber = request.TaxNumber?.Trim(),
             AccountId = request.AccountId,
             CategoryId = request.CategoryId,
             CreditLimit = request.CreditLimit,
             Points = request.Points,
-            SecondaryPhone = request.SecondaryPhone,
-            IdNumber = request.IdNumber,
+            SecondaryPhone = request.SecondaryPhone?.Trim(),
+            IdNumber = request.IdNumber?.Trim(),
             LinkedVendorId = request.LinkedVendorId,
             IsActive = true,
             CreatedAt = DateTime.UtcNow
@@ -158,22 +219,31 @@ public class UpdateCustomerCommandHandler : IRequestHandler<UpdateCustomerComman
 
     public async Task<bool> Handle(UpdateCustomerCommand request, CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(request.NameAr))
+            throw new Exception("اسم العميل بالعربي مطلوب.");
+
+        if (request.CreditLimit < 0)
+            throw new Exception("الحد الائتماني لا يمكن أن يكون سالباً.");
+
         var customer = await _context.Customers.FindAsync(new object[] { request.Id }, cancellationToken);
         if (customer == null) return false;
 
-        customer.NameAr = request.NameAr;
-        customer.NameEn = request.NameEn ?? string.Empty;
-        customer.Phone = request.Phone;
-        customer.Email = request.Email;
-        customer.Address = request.Address;
-        customer.TaxNumber = request.TaxNumber;
+        await CustomerValidationHelper.ValidateReferencesAsync(
+            _context, request.Id, request.AccountId, request.CategoryId, request.LinkedVendorId, cancellationToken);
+
+        customer.NameAr = request.NameAr.Trim();
+        customer.NameEn = request.NameEn?.Trim() ?? string.Empty;
+        customer.Phone = request.Phone?.Trim();
+        customer.Email = request.Email?.Trim();
+        customer.Address = request.Address?.Trim();
+        customer.TaxNumber = request.TaxNumber?.Trim();
         customer.AccountId = request.AccountId;
         customer.CategoryId = request.CategoryId;
         customer.IsActive = request.IsActive;
         customer.CreditLimit = request.CreditLimit;
         customer.Points = request.Points;
-        customer.SecondaryPhone = request.SecondaryPhone;
-        customer.IdNumber = request.IdNumber;
+        customer.SecondaryPhone = request.SecondaryPhone?.Trim();
+        customer.IdNumber = request.IdNumber?.Trim();
         customer.LinkedVendorId = request.LinkedVendorId;
         customer.UpdatedAt = DateTime.UtcNow;
 
@@ -185,7 +255,7 @@ public class UpdateCustomerCommandHandler : IRequestHandler<UpdateCustomerComman
 public class DeleteCustomerCommand : IRequest<bool>
 {
     public int Id { get; set; }
-    public bool Permanent { get; set; } = false; // if true, attempt permanent delete; otherwise archive (soft-delete)
+    public bool Permanent { get; set; } = false;
 }
 
 public class DeleteCustomerCommandHandler : IRequestHandler<DeleteCustomerCommand, bool>
@@ -200,73 +270,73 @@ public class DeleteCustomerCommandHandler : IRequestHandler<DeleteCustomerComman
 
         if (request.Permanent)
         {
-            // Prevent permanent delete if there are related transactions in known tables
-            var hasVoucherLines = await _context.VoucherLines.AnyAsync(vl => vl.CustomerId == request.Id, cancellationToken);
-            var hasJournalLines = await _context.JournalEntryLines.AnyAsync(jl => jl.CustomerId == request.Id, cancellationToken);
-            if (hasVoucherLines || hasJournalLines)
-            {
+            bool hasTransactions =
+                await _context.VoucherLines.AsNoTracking().AnyAsync(vl => vl.CustomerId == request.Id, cancellationToken) ||
+                await _context.JournalEntryLines.AsNoTracking().AnyAsync(jl => jl.CustomerId == request.Id, cancellationToken) ||
+                await _context.SalesInvoices.AsNoTracking().AnyAsync(si => si.CustomerId == request.Id, cancellationToken) ||
+                await _context.SalesQuotes.AsNoTracking().AnyAsync(sq => sq.CustomerId == request.Id, cancellationToken) ||
+                await _context.PosOrders.AsNoTracking().AnyAsync(po => po.CustomerId == request.Id, cancellationToken) ||
+                await _context.CustomerLedgers.AsNoTracking().AnyAsync(cl => cl.CustomerId == request.Id, cancellationToken) ||
+                await _context.ClearingTransactions.AsNoTracking().AnyAsync(ct => ct.CustomerId == request.Id, cancellationToken) ||
+                await _context.TradeInTransactions.AsNoTracking().AnyAsync(ti => ti.CustomerId == request.Id, cancellationToken) ||
+                await _context.InventoryMovements.AsNoTracking().AnyAsync(im => im.CustomerId == request.Id, cancellationToken) ||
+                await _context.FiscalYearOpeningBalances.AsNoTracking().AnyAsync(ob => ob.CustomerId == request.Id, cancellationToken);
+
+            if (hasTransactions)
                 return false;
-            }
 
-            // Additionally check for common optional entities (Invoices, Payments, Orders) by reflection if they exist in the context
-            var dbContextType = _context.GetType();
-            var optionalChecks = new (string DbSetName, string ForeignKey)[ ]
-            {
-                ("Invoices", "CustomerId"),
-                ("Payments", "CustomerId"),
-                ("Orders", "CustomerId"),
-                ("SalesInvoices", "CustomerId"),
-                ("PurchaseInvoices", "VendorId") // vendor-side invoice check is useful for vendors
-            };
+            var userCustomers = await _context.UserCustomers.Where(uc => uc.CustomerId == request.Id).ToListAsync(cancellationToken);
+            if (userCustomers.Any())
+                _context.UserCustomers.RemoveRange(userCustomers);
 
-            foreach (var (dbSetName, fk) in optionalChecks)
-            {
-                var prop = dbContextType.GetProperty(dbSetName);
-                if (prop == null) continue;
-
-                var dbSet = prop.GetValue(_context);
-                if (dbSet == null) continue;
-
-                // Build EF query: ((IQueryable)dbSet).AnyAsync(x => EF.Property<int?>(x, fk) == request.Id)
-                var queryable = dbSet as IQueryable<object>;
-                if (queryable == null) continue;
-
-                // Use LINQ Any via provider
-                var parameter = global::System.Linq.Expressions.Expression.Parameter(queryable.ElementType, "x");
-                var property = global::System.Linq.Expressions.Expression.Call(
-                    typeof(Microsoft.EntityFrameworkCore.EF),
-                    "Property",
-                    new Type[] { typeof(int?) },
-                    parameter,
-                    global::System.Linq.Expressions.Expression.Constant(fk));
-                var idConst = global::System.Linq.Expressions.Expression.Constant(request.Id, typeof(int?));
-                var body = global::System.Linq.Expressions.Expression.Equal(property, idConst);
-                var lambda = global::System.Linq.Expressions.Expression.Lambda(body, parameter);
-
-                var anyMethod = typeof(global::System.Linq.Queryable).GetMethods().FirstOrDefault(m => m.Name == "Any" && m.GetParameters().Length == 2);
-                if (anyMethod == null) continue;
-                var genericAny = anyMethod.MakeGenericMethod(queryable.ElementType);
-                try
-                {
-                    var result = (bool)genericAny.Invoke(null, new object[] { queryable, lambda });
-                    if (result) return false;
-                }
-                catch
-                {
-                    // ignore reflection-based check errors
-                }
-            }
-
-            // Safe to permanently remove
             _context.Customers.Remove(customer);
             await _context.SaveChangesAsync(cancellationToken);
             return true;
         }
 
-        // Archive (soft-delete)
         customer.IsActive = false;
         customer.UpdatedAt = DateTime.UtcNow;
         await _context.SaveChangesAsync(cancellationToken);
         return true;
+    }
+}
+
+internal static class CustomerValidationHelper
+{
+    public static async Task ValidateReferencesAsync(
+        IERPDbContext context,
+        int? customerId,
+        int? accountId,
+        int? categoryId,
+        int? linkedVendorId,
+        CancellationToken cancellationToken)
+    {
+        if (accountId.HasValue)
+        {
+            var account = await context.Accounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId.Value, cancellationToken)
+                ?? throw new Exception("الحساب المحاسبي المحدد للعميل غير موجود.");
+            if (account.IsSummary || !account.IsActive)
+                throw new Exception("حساب العميل يجب أن يكون حساباً فرعياً نشطاً.");
+        }
+
+        if (categoryId.HasValue)
+        {
+            var cat = await context.CustomerCategories.AsNoTracking().FirstOrDefaultAsync(c => c.Id == categoryId.Value, cancellationToken)
+                ?? throw new Exception("تصنيف العميل غير موجود.");
+            if (!cat.IsActive)
+                throw new Exception("تصنيف العميل المحدد غير نشط.");
+        }
+
+        if (linkedVendorId.HasValue)
+        {
+            var vendor = await context.Vendors.AsNoTracking().FirstOrDefaultAsync(v => v.Id == linkedVendorId.Value, cancellationToken)
+                ?? throw new Exception("المورد المرتبط غير موجود.");
+
+            bool alreadyLinked = await context.Customers
+                .AsNoTracking()
+                .AnyAsync(c => c.LinkedVendorId == linkedVendorId.Value && (!customerId.HasValue || c.Id != customerId.Value), cancellationToken);
+            if (alreadyLinked)
+                throw new Exception($"المورد '{vendor.NameAr}' مرتبط بعميل آخر بالفعل.");
+        }
     }
 }

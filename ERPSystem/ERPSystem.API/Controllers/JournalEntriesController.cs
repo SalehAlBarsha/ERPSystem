@@ -1,7 +1,10 @@
+using ClosedXML.Excel;
 using ERPSystem.Application.Accounting.AccountStatements;
+using ERPSystem.Application.Common.Extensions;
 using ERPSystem.Application.Accounting.JournalEntries.Commands;
 using ERPSystem.Application.Accounting.JournalEntries.DTOs;
 using ERPSystem.Application.Accounting.JournalEntries.Queries;
+using ERPSystem.Application.Common.Extensions;
 using ERPSystem.Domain.Accounting.Enums;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
@@ -25,7 +28,8 @@ public class JournalEntriesController : ControllerBase
         {
             FromDate = fromDate, ToDate = toDate,
             Status = status.HasValue ? (JournalEntryStatus)status.Value : null,
-            IsDistributed = isDistributed
+            IsDistributed = isDistributed,
+            CurrentUserId = User.IsSystemAdmin() ? null : User.GetUserIdString()
         };
         return Ok(await _mediator.Send(query));
     }
@@ -47,7 +51,8 @@ public class JournalEntriesController : ControllerBase
             PageNumber = pageNumber,
             PageSize = pageSize,
             SortLabel = sortLabel,
-            SortDirection = sortDirection
+            SortDirection = sortDirection,
+            CurrentUserId = User.IsSystemAdmin() ? null : User.GetUserIdString()
         };
         return Ok(await _mediator.Send(query));
     }
@@ -56,9 +61,20 @@ public class JournalEntriesController : ControllerBase
     [Microsoft.AspNetCore.Authorization.Authorize(Policy = "JournalEntries.View")]
     public async Task<IActionResult> GetById(int id)
     {
-        var entry = await _mediator.Send(new GetJournalEntryByIdQuery { Id = id });
-        if (entry == null) return NotFound(new { Error = "القيد غير موجود" });
-        return Ok(entry);
+        try
+        {
+            var entry = await _mediator.Send(new GetJournalEntryByIdQuery
+            {
+                Id = id,
+                CurrentUserId = User.IsSystemAdmin() ? null : User.GetUserIdString()
+            });
+            if (entry == null) return NotFound(new { Error = "القيد غير موجود" });
+            return Ok(entry);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
     }
 
     [HttpPost]
@@ -128,7 +144,13 @@ public class AccountStatementController : ControllerBase
     public AccountStatementController(IMediator mediator) => _mediator = mediator;
 
     [HttpGet]
-    public async Task<IActionResult> Get([FromQuery] int accountId, [FromQuery] DateTime fromDate, [FromQuery] DateTime toDate)
+    public async Task<IActionResult> Get(
+        [FromQuery] int accountId,
+        [FromQuery] DateTime fromDate,
+        [FromQuery] DateTime toDate,
+        [FromQuery] int? costCenterId = null,
+        [FromQuery] int? customerId = null,
+        [FromQuery] int? vendorId = null)
     {
         try
         {
@@ -136,18 +158,84 @@ public class AccountStatementController : ControllerBase
             {
                 AccountId = accountId,
                 FromDate = fromDate,
-                ToDate = toDate
+                ToDate = toDate,
+                CostCenterId = costCenterId,
+                CustomerId = customerId,
+                VendorId = vendorId,
+                CurrentUserId = User.IsSystemAdmin() ? null : User.GetUserIdString()
             };
-
-            bool isAdmin = User.IsInRole("Admin") || User.IsInRole("System Admin") || User.IsInRole("مدير النظام");
-            if (!isAdmin)
-            {
-                query.CurrentUserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-            }
 
             var result = await _mediator.Send(query);
             return Ok(result);
         }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
+
+    [HttpGet("excel")]
+    public async Task<IActionResult> ExportExcel(
+        [FromQuery] int accountId,
+        [FromQuery] DateTime fromDate,
+        [FromQuery] DateTime toDate,
+        [FromQuery] int? costCenterId = null,
+        [FromQuery] int? customerId = null,
+        [FromQuery] int? vendorId = null)
+    {
+        try
+        {
+            var data = await _mediator.Send(new GetAccountStatementQuery
+            {
+                AccountId = accountId,
+                FromDate = fromDate,
+                ToDate = toDate,
+                CostCenterId = costCenterId,
+                CustomerId = customerId,
+                VendorId = vendorId,
+                CurrentUserId = User.IsSystemAdmin() ? null : User.GetUserIdString()
+            });
+
+            using var workbook = new XLWorkbook();
+            var ws = workbook.Worksheets.Add("كشف الحساب");
+            ws.RightToLeft = true;
+
+            ws.Cell(1, 1).Value = $"كشف حساب: {data.AccountCode} - {data.AccountNameAr}";
+            ws.Range(1, 1, 1, 8).Merge().Style.Font.Bold = true;
+            ws.Cell(2, 1).Value = $"الفترة من {fromDate:yyyy/MM/dd} إلى {toDate:yyyy/MM/dd}";
+            ws.Cell(3, 1).Value = $"الرصيد الافتتاحي: {data.OpeningBalance:N2}";
+            ws.Cell(3, 4).Value = $"إجمالي مدين: {data.TotalDebit:N2}";
+            ws.Cell(3, 6).Value = $"إجمالي دائن: {data.TotalCredit:N2}";
+            ws.Cell(3, 8).Value = $"الرصيد الختامي: {data.ClosingBalance:N2}";
+
+            var headers = new[] { "التاريخ", "رقم القيد", "المصدر", "البيان", "مركز التكلفة", "مدين", "دائن", "الرصيد" };
+            for (int c = 0; c < headers.Length; c++)
+            {
+                ws.Cell(5, c + 1).Value = headers[c];
+                ws.Cell(5, c + 1).Style.Font.Bold = true;
+                ws.Cell(5, c + 1).Style.Fill.BackgroundColor = XLColor.LightGray;
+            }
+
+            int r = 6;
+            foreach (var line in data.Lines)
+            {
+                ws.Cell(r, 1).Value = line.Date.ToString("yyyy/MM/dd");
+                ws.Cell(r, 2).Value = line.EntryNumber;
+                ws.Cell(r, 3).Value = line.Source;
+                ws.Cell(r, 4).Value = line.Description;
+                ws.Cell(r, 5).Value = line.CostCenterName ?? "-";
+                ws.Cell(r, 6).Value = line.Debit;
+                ws.Cell(r, 7).Value = line.Credit;
+                ws.Cell(r, 8).Value = line.RunningBalance;
+                r++;
+            }
+
+            ws.Columns().AdjustToContents();
+            using var stream = new MemoryStream();
+            workbook.SaveAs(stream);
+            return File(stream.ToArray(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                $"AccountStatement_{data.AccountCode}_{fromDate:yyyyMMdd}_{toDate:yyyyMMdd}.xlsx");
+        }
+        catch (UnauthorizedAccessException) { return Forbid(); }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
 }

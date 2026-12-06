@@ -7,23 +7,27 @@
 
 <MudText Typo="Typo.h5" Class="mb-4">إدارة العملات</MudText>
 
-<AuthorizeView Policy="MasterData.Currencies" Context="authContext">
+<AuthorizeView Policy="@(isEditing ? "Currencies.Edit" : "Currencies.Create")" Context="authContext">
     <MudPaper Class="pa-4 mb-4" Elevation="2">
         <MudGrid>
             <MudItem xs="12" md="2">
-                <MudTextField @bind-Value="newCmd.Code" Label="الرمز (مثال LYD)" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField @bind-Value="newCmd.Code" Label="الرمز (مثال LYD)" MaxLength="3" Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudItem>
             <MudItem xs="12" md="2">
                 <MudTextField @bind-Value="newCmd.NameAr" Label="الاسم (عربي)" Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudItem>
             <MudItem xs="12" md="2">
-                <MudTextField @bind-Value="newCmd.ExchangeRate" Label="سعر الصرف" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField @bind-Value="newCmd.NameEn" Label="الاسم (إنجليزي)" Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudItem>
-            <MudItem xs="12" md="2" Class="d-flex align-center">
-                <MudCheckBox @bind-Value="newCmd.IsBaseCurrency" Label="عملة أساسية" Color="Color.Primary" />
+            <MudItem xs="12" md="2">
+                <MudNumericField @bind-Value="newCmd.ExchangeRate" Label="سعر الصرف" Min="0.0001m" Disabled="@newCmd.IsBaseCurrency" Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudItem>
-            <MudItem xs="12" md="2" Class="d-flex align-center">
-                <MudCheckBox @bind-Value="newCmd.IsActive" Label="نشط" Color="Color.Success" />
+            <MudItem xs="12" md="2" Class="d-flex align-center gap-2">
+                <MudCheckBox T="bool" Value="newCmd.IsBaseCurrency" ValueChanged="OnBaseCurrencyChanged" Label="أساسية" Color="Color.Primary" />
+                @if (isEditing)
+                {
+                    <MudCheckBox @bind-Value="newCmd.IsActive" Label="نشط" Color="Color.Success" />
+                }
             </MudItem>
             <MudItem xs="12" md="2" Class="d-flex align-center">
                 @if(isEditing)
@@ -48,7 +52,8 @@
     </ToolBarContent>
     <HeaderContent>
         <MudTh>الرمز</MudTh>
-        <MudTh>الاسم</MudTh>
+        <MudTh>الاسم (عربي)</MudTh>
+        <MudTh>الاسم (إنجليزي)</MudTh>
         <MudTh>سعر الصرف</MudTh>
         <MudTh>عملة أساسية</MudTh>
         <MudTh>الحالة</MudTh>
@@ -56,7 +61,8 @@
     </HeaderContent>
     <RowTemplate>
         <MudTd DataLabel="الرمز">@context.Code</MudTd>
-        <MudTd DataLabel="الاسم">@context.NameAr</MudTd>
+        <MudTd DataLabel="الاسم (عربي)">@context.NameAr</MudTd>
+        <MudTd DataLabel="الاسم (إنجليزي)">@context.NameEn</MudTd>
         <MudTd DataLabel="سعر الصرف">@context.ExchangeRate.ToString("N4")</MudTd>
         <MudTd DataLabel="عملة أساسية">
             @if(context.IsBaseCurrency) { <MudChip T="string" Color="Color.Success" Size="Size.Small">نعم</MudChip> } else { <span>-</span> }
@@ -65,8 +71,10 @@
             @if(context.IsActive) { <MudChip T="string" Color="Color.Success" Size="Size.Small">نشط</MudChip> } else { <MudChip T="string" Color="Color.Error" Size="Size.Small">موقوف</MudChip> }
         </MudTd>
         <MudTd DataLabel="إجراءات">
-            <AuthorizeView Policy="MasterData.Currencies" Context="authContext">
+            <AuthorizeView Policy="Currencies.Edit" Context="editAuth">
                 <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Info" OnClick="@(() => BeginEdit(context))" />
+            </AuthorizeView>
+            <AuthorizeView Policy="Currencies.Delete" Context="delAuth">
                 <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => Delete(context.Id))" />
             </AuthorizeView>
         </MudTd>
@@ -80,11 +88,18 @@
     private bool isEditing = false;
     private string searchString = "";
 
+    private void OnBaseCurrencyChanged(bool isBase)
+    {
+        newCmd.IsBaseCurrency = isBase;
+        if (isBase) newCmd.ExchangeRate = 1m;
+    }
+
     private bool FilterFunc(CurrencyDto element)
     {
         if (string.IsNullOrWhiteSpace(searchString)) return true;
         if (element.Code.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
         if (element.NameAr.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
+        if (!string.IsNullOrEmpty(element.NameEn) && element.NameEn.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
         return false;
     }
 

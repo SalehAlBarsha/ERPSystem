@@ -52,8 +52,16 @@ public class CreateCurrencyCommandHandler : IRequestHandler<CreateCurrencyComman
 
     public async Task<int> Handle(CreateCurrencyCommand request, CancellationToken cancellationToken)
     {
-        if (await _context.Currencies.AnyAsync(c => c.Code == request.Code, cancellationToken))
-            throw new Exception($"رمز العملة '{request.Code}' موجود مسبقاً.");
+        var code = request.Code?.Trim().ToUpperInvariant() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(code) || code.Length > 3)
+            throw new Exception("رمز العملة مطلوب ويجب ألا يتجاوز 3 أحرف (مثال: LYD).");
+        if (string.IsNullOrWhiteSpace(request.NameAr))
+            throw new Exception("اسم العملة بالعربية مطلوب.");
+        if (request.ExchangeRate <= 0)
+            throw new Exception("سعر الصرف يجب أن يكون أكبر من صفر.");
+
+        if (await _context.Currencies.AnyAsync(c => c.Code == code, cancellationToken))
+            throw new Exception($"رمز العملة '{code}' موجود مسبقاً.");
 
         if (request.IsBaseCurrency)
         {
@@ -63,10 +71,10 @@ public class CreateCurrencyCommandHandler : IRequestHandler<CreateCurrencyComman
 
         var curr = new Currency
         {
-            Code = request.Code,
-            NameAr = request.NameAr,
-            NameEn = request.NameEn,
-            ExchangeRate = request.ExchangeRate,
+            Code = code,
+            NameAr = request.NameAr.Trim(),
+            NameEn = request.NameEn?.Trim() ?? string.Empty,
+            ExchangeRate = request.IsBaseCurrency ? 1m : request.ExchangeRate,
             IsBaseCurrency = request.IsBaseCurrency,
             IsActive = true,
             CreatedAt = DateTime.UtcNow
@@ -95,11 +103,29 @@ public class UpdateCurrencyCommandHandler : IRequestHandler<UpdateCurrencyComman
 
     public async Task<bool> Handle(UpdateCurrencyCommand request, CancellationToken cancellationToken)
     {
+        var code = request.Code?.Trim().ToUpperInvariant() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(code) || code.Length > 3)
+            throw new Exception("رمز العملة مطلوب ويجب ألا يتجاوز 3 أحرف.");
+        if (string.IsNullOrWhiteSpace(request.NameAr))
+            throw new Exception("اسم العملة بالعربية مطلوب.");
+        if (request.ExchangeRate <= 0)
+            throw new Exception("سعر الصرف يجب أن يكون أكبر من صفر.");
+
         var curr = await _context.Currencies.FindAsync(new object[] { request.Id }, cancellationToken);
         if (curr == null) throw new Exception("العملة غير موجودة");
 
-        if (await _context.Currencies.AnyAsync(c => c.Code == request.Code && c.Id != request.Id, cancellationToken))
-            throw new Exception($"رمز العملة '{request.Code}' موجود مسبقاً.");
+        if (await _context.Currencies.AnyAsync(c => c.Code == code && c.Id != request.Id, cancellationToken))
+            throw new Exception($"رمز العملة '{code}' موجود مسبقاً.");
+
+        if (curr.IsBaseCurrency && !request.IsBaseCurrency)
+        {
+            bool hasAnotherBase = await _context.Currencies.AnyAsync(c => c.IsBaseCurrency && c.Id != request.Id, cancellationToken);
+            if (!hasAnotherBase)
+                throw new Exception("لا يمكن إلغاء العملة الأساسية الوحيدة. قم بتعيين عملة أخرى كعملة أساسية أولاً.");
+        }
+
+        if (request.IsBaseCurrency && !request.IsActive)
+            throw new Exception("لا يمكن تعطيل العملة الأساسية للنظام.");
 
         if (request.IsBaseCurrency && !curr.IsBaseCurrency)
         {
@@ -107,10 +133,10 @@ public class UpdateCurrencyCommandHandler : IRequestHandler<UpdateCurrencyComman
             if (baseCurr != null) baseCurr.IsBaseCurrency = false;
         }
 
-        curr.Code = request.Code;
-        curr.NameAr = request.NameAr;
-        curr.NameEn = request.NameEn;
-        curr.ExchangeRate = request.ExchangeRate;
+        curr.Code = code;
+        curr.NameAr = request.NameAr.Trim();
+        curr.NameEn = request.NameEn?.Trim() ?? string.Empty;
+        curr.ExchangeRate = request.IsBaseCurrency ? 1m : request.ExchangeRate;
         curr.IsBaseCurrency = request.IsBaseCurrency;
         curr.IsActive = request.IsActive;
         curr.UpdatedAt = DateTime.UtcNow;
@@ -136,6 +162,9 @@ public class DeleteCurrencyCommandHandler : IRequestHandler<DeleteCurrencyComman
         if (curr == null) throw new Exception("العملة غير موجودة");
 
         if (curr.IsBaseCurrency) throw new Exception("لا يمكن حذف العملة الأساسية للنظام");
+
+        if (await _context.JournalEntries.AnyAsync(j => j.CurrencyId == request.Id, cancellationToken))
+            throw new Exception("لا يمكن حذف هذه العملة لارتباطها بقيود يومية.");
 
         _context.Currencies.Remove(curr);
         await _context.SaveChangesAsync(cancellationToken);

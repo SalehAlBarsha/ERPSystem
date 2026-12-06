@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using ERPSystem.Application.Accounting.Services;
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Sales.Entities;
 using ERPSystem.Domain.Inventory.Entities;
@@ -164,15 +165,8 @@ public class CreateTradeInCommandHandler : IRequestHandler<CreateTradeInCommand,
         };
 
         // 5. Generate Accounting Entry (Draft)
-        var maxNumQuery = await _context.JournalEntries
-            .Select(e => e.EntryNumber.Replace("JE-", ""))
-            .ToListAsync(cancellationToken);
-        int maxNum = maxNumQuery.Select(s => int.TryParse(s, out var n) ? n : 0).Max();
-        var jeNumber = $"JE-{(maxNum + 1):D6}";
-
-        var fiscalPeriod = await _context.FiscalPeriods
-            .FirstOrDefaultAsync(p => p.StartDate <= DateTime.Today && p.EndDate >= DateTime.Today && !p.IsClosed, cancellationToken)
-            ?? throw new Exception("الفترة المالية الحالية مغلقة أو غير معرفة.");
+        var jeNumber = await AccountingTreeHelper.GetNextJournalEntryNumberAsync(_context, cancellationToken);
+        var fiscalPeriod = await AccountingTreeHelper.GetOpenFiscalPeriodAsync(_context, DateTime.Today, cancellationToken);
 
         var baseCurrency = await _context.Currencies.FirstOrDefaultAsync(c => c.IsBaseCurrency, cancellationToken)
             ?? throw new Exception("العملة الأساسية للنظام غير محددة.");
@@ -262,6 +256,7 @@ public class CreateTradeInCommandHandler : IRequestHandler<CreateTradeInCommand,
             journalEntry.Lines.Add(new JournalEntryLine
             {
                 AccountId = (int)customerAccountId,
+                CustomerId = request.CustomerId,
                 DebitAmount = 0m,
                 CreditAmount = request.PurchasePrice,
                 BaseDebitAmount = 0m,

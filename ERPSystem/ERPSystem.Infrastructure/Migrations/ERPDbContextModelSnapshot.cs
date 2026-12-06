@@ -115,6 +115,9 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Property<bool>("AllowEditPostedEntries")
                         .HasColumnType("bit");
 
+                    b.Property<int?>("ChecksUnderCollectionAccountId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -145,6 +148,18 @@ namespace ERPSystem.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int?>("NotesPayableAccountId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OpeningBalanceMode")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PartyBalanceSource")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("RetainedEarningsAccountId")
+                        .HasColumnType("int");
+
                     b.Property<string>("RevenueExpenseExpenseAccounts")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -158,6 +173,9 @@ namespace ERPSystem.Infrastructure.Migrations
 
                     b.Property<string>("UpdatedBy")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("UseCheckLifecycle")
+                        .HasColumnType("bit");
 
                     b.HasKey("Id");
 
@@ -489,6 +507,15 @@ namespace ERPSystem.Infrastructure.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ClosedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("ClosingJournalEntryId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -500,6 +527,9 @@ namespace ERPSystem.Infrastructure.Migrations
 
                     b.Property<bool>("IsClosed")
                         .HasColumnType("bit");
+
+                    b.Property<int?>("OpeningJournalEntryId")
+                        .HasColumnType("int");
 
                     b.Property<DateTime>("StartDate")
                         .HasColumnType("datetime2");
@@ -517,10 +547,75 @@ namespace ERPSystem.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ClosingJournalEntryId");
+
+                    b.HasIndex("OpeningJournalEntryId");
+
                     b.HasIndex("YearName")
                         .IsUnique();
 
                     b.ToTable("FiscalYears");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.FiscalYearOpeningBalance", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AccountId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CostCenterId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("CreditBalance")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<int?>("CustomerId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("DebitBalance")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<int>("FiscalYearId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("VendorId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.HasIndex("CostCenterId");
+
+                    b.HasIndex("CustomerId");
+
+                    b.HasIndex("FiscalYearId");
+
+                    b.HasIndex("VendorId");
+
+                    b.ToTable("FiscalYearOpeningBalances");
                 });
 
             modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.JournalEntry", b =>
@@ -930,6 +1025,65 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.ToTable("VendorCategories");
                 });
 
+            modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.VendorLedger", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("Credit")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal>("Debit")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("ReferenceId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ReferenceNumber")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("RunningBalance")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<DateTime>("TransactionDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("TransactionType")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("VendorId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VendorId");
+
+                    b.ToTable("VendorLedgers");
+                });
+
             modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.Voucher", b =>
                 {
                     b.Property<int>("Id")
@@ -947,11 +1101,23 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Property<string>("CheckBankName")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("CheckBounceReason")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("CheckClearedDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CheckClearingJournalEntryId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime?>("CheckDate")
                         .HasColumnType("datetime2");
 
                     b.Property<string>("CheckNumber")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("CheckStatus")
+                        .HasColumnType("int");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -1003,6 +1169,8 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.HasIndex("AccountId");
 
                     b.HasIndex("BankId");
+
+                    b.HasIndex("CheckClearingJournalEntryId");
 
                     b.HasIndex("JournalEntryId");
 
@@ -2345,6 +2513,9 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Property<int>("InventoryMovementId")
                         .HasColumnType("int");
 
+                    b.Property<bool>("IsShortage")
+                        .HasColumnType("bit");
+
                     b.Property<int?>("ItemBatchId")
                         .HasColumnType("int");
 
@@ -2415,6 +2586,9 @@ namespace ERPSystem.Infrastructure.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("decimal(18,4)");
 
+                    b.Property<int>("CostingMethod")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -2451,6 +2625,10 @@ namespace ERPSystem.Infrastructure.Migrations
                         .HasColumnType("decimal(18,4)");
 
                     b.Property<decimal>("MaxStock")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal>("MinStock")
                         .HasPrecision(18, 4)
                         .HasColumnType("decimal(18,4)");
 
@@ -2815,6 +2993,116 @@ namespace ERPSystem.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("ItemWarehouseBalances");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.PhysicalCount", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("AdjustmentMovementId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ApprovedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ApprovedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("CountDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CountNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("WarehouseId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AdjustmentMovementId");
+
+                    b.HasIndex("CountNumber")
+                        .IsUnique();
+
+                    b.HasIndex("WarehouseId");
+
+                    b.ToTable("PhysicalCounts");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.PhysicalCountLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("CountedQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<int?>("ItemBatchId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("PhysicalCountId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("SystemQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal>("UnitCost")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemBatchId");
+
+                    b.HasIndex("ItemId");
+
+                    b.HasIndex("PhysicalCountId");
+
+                    b.ToTable("PhysicalCountLines");
                 });
 
             modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.PriceList", b =>
@@ -5248,6 +5536,63 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Navigation("FiscalYear");
                 });
 
+            modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.FiscalYear", b =>
+                {
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.JournalEntry", "ClosingJournalEntry")
+                        .WithMany()
+                        .HasForeignKey("ClosingJournalEntryId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.JournalEntry", "OpeningJournalEntry")
+                        .WithMany()
+                        .HasForeignKey("OpeningJournalEntryId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.Navigation("ClosingJournalEntry");
+
+                    b.Navigation("OpeningJournalEntry");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.FiscalYearOpeningBalance", b =>
+                {
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.Account", "Account")
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.CostCenter", "CostCenter")
+                        .WithMany()
+                        .HasForeignKey("CostCenterId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.Customer", "Customer")
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.FiscalYear", "FiscalYear")
+                        .WithMany("OpeningBalances")
+                        .HasForeignKey("FiscalYearId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.Vendor", "Vendor")
+                        .WithMany()
+                        .HasForeignKey("VendorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Account");
+
+                    b.Navigation("CostCenter");
+
+                    b.Navigation("Customer");
+
+                    b.Navigation("FiscalYear");
+
+                    b.Navigation("Vendor");
+                });
+
             modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.JournalEntry", b =>
                 {
                     b.HasOne("ERPSystem.Domain.Accounting.Entities.Currency", "Currency")
@@ -5419,6 +5764,17 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Navigation("Category");
                 });
 
+            modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.VendorLedger", b =>
+                {
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.Vendor", "Vendor")
+                        .WithMany()
+                        .HasForeignKey("VendorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Vendor");
+                });
+
             modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.Voucher", b =>
                 {
                     b.HasOne("ERPSystem.Domain.Accounting.Entities.Account", "Account")
@@ -5430,6 +5786,11 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.HasOne("ERPSystem.Domain.Accounting.Entities.Bank", "Bank")
                         .WithMany()
                         .HasForeignKey("BankId");
+
+                    b.HasOne("ERPSystem.Domain.Accounting.Entities.JournalEntry", "CheckClearingJournalEntry")
+                        .WithMany()
+                        .HasForeignKey("CheckClearingJournalEntryId")
+                        .OnDelete(DeleteBehavior.NoAction);
 
                     b.HasOne("ERPSystem.Domain.Accounting.Entities.JournalEntry", "JournalEntry")
                         .WithMany()
@@ -5443,6 +5804,8 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Navigation("Account");
 
                     b.Navigation("Bank");
+
+                    b.Navigation("CheckClearingJournalEntry");
 
                     b.Navigation("JournalEntry");
 
@@ -5881,7 +6244,7 @@ namespace ERPSystem.Infrastructure.Migrations
             modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.ItemBatch", b =>
                 {
                     b.HasOne("ERPSystem.Domain.Inventory.Entities.Item", "Item")
-                        .WithMany()
+                        .WithMany("Batches")
                         .HasForeignKey("ItemId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
@@ -5945,7 +6308,7 @@ namespace ERPSystem.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("ERPSystem.Domain.Inventory.Entities.Item", "Item")
-                        .WithMany()
+                        .WithMany("Serials")
                         .HasForeignKey("ItemId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
@@ -5977,7 +6340,7 @@ namespace ERPSystem.Infrastructure.Migrations
             modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.ItemWarehouseBalance", b =>
                 {
                     b.HasOne("ERPSystem.Domain.Inventory.Entities.Item", "Item")
-                        .WithMany()
+                        .WithMany("WarehouseBalances")
                         .HasForeignKey("ItemId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
@@ -5991,6 +6354,50 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Navigation("Item");
 
                     b.Navigation("Warehouse");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.PhysicalCount", b =>
+                {
+                    b.HasOne("ERPSystem.Domain.Inventory.Entities.InventoryMovement", "AdjustmentMovement")
+                        .WithMany()
+                        .HasForeignKey("AdjustmentMovementId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("ERPSystem.Domain.Inventory.Entities.Warehouse", "Warehouse")
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("AdjustmentMovement");
+
+                    b.Navigation("Warehouse");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.PhysicalCountLine", b =>
+                {
+                    b.HasOne("ERPSystem.Domain.Inventory.Entities.ItemBatch", "ItemBatch")
+                        .WithMany()
+                        .HasForeignKey("ItemBatchId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERPSystem.Domain.Inventory.Entities.Item", "Item")
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERPSystem.Domain.Inventory.Entities.PhysicalCount", "PhysicalCount")
+                        .WithMany("Lines")
+                        .HasForeignKey("PhysicalCountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Item");
+
+                    b.Navigation("ItemBatch");
+
+                    b.Navigation("PhysicalCount");
                 });
 
             modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.PriceList", b =>
@@ -6991,6 +7398,8 @@ namespace ERPSystem.Infrastructure.Migrations
 
             modelBuilder.Entity("ERPSystem.Domain.Accounting.Entities.FiscalYear", b =>
                 {
+                    b.Navigation("OpeningBalances");
+
                     b.Navigation("Periods");
                 });
 
@@ -7050,7 +7459,13 @@ namespace ERPSystem.Infrastructure.Migrations
                 {
                     b.Navigation("Barcodes");
 
+                    b.Navigation("Batches");
+
                     b.Navigation("Components");
+
+                    b.Navigation("Serials");
+
+                    b.Navigation("WarehouseBalances");
                 });
 
             modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.ItemBatch", b =>
@@ -7061,6 +7476,11 @@ namespace ERPSystem.Infrastructure.Migrations
             modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.ItemCategory", b =>
                 {
                     b.Navigation("SubCategories");
+                });
+
+            modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.PhysicalCount", b =>
+                {
+                    b.Navigation("Lines");
                 });
 
             modelBuilder.Entity("ERPSystem.Domain.Inventory.Entities.PriceList", b =>

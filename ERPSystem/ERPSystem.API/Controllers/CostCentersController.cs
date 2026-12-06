@@ -30,54 +30,28 @@ public class CostCentersController : ControllerBase
         catch (Exception ex) { return BadRequest(new { Error = ex.Message, Inner = ex.InnerException?.Message }); }
     }
 
-    [HttpGet("setup")]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Settings.Edit")]
-    public async Task<IActionResult> SetupDatabase([FromServices] IERPDbContext context, [FromServices] ERPSystem.Infrastructure.Data.ERPDbContext dbContext, [FromServices] IWebHostEnvironment env)
+    [HttpPut("{id}")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "CostCenters.Edit")]
+    public async Task<IActionResult> Update(int id, [FromBody] UpdateCostCenterCommand command)
     {
-        if (!env.IsDevelopment())
-        {
-            return BadRequest(new { Error = "This endpoint is only available in Development environment." });
-        }
-
         try
         {
-            dbContext.Database.ExecuteSqlRaw(@"
-                IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'CostCenters')
-                BEGIN
-                    CREATE TABLE CostCenters (
-                        Id INT IDENTITY(1,1) PRIMARY KEY,
-                        Code NVARCHAR(MAX) NOT NULL,
-                        NameAr NVARCHAR(MAX) NOT NULL,
-                        NameEn NVARCHAR(MAX) NOT NULL DEFAULT '',
-                        ParentId INT NULL,
-                        IsActive BIT NOT NULL DEFAULT 1,
-                        CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
-                        CreatedBy NVARCHAR(MAX) NULL,
-                        UpdatedAt DATETIME2 NULL,
-                        UpdatedBy NVARCHAR(MAX) NULL,
-                        CONSTRAINT FK_CostCenters_Parent FOREIGN KEY (ParentId) REFERENCES CostCenters(Id)
-                    )
-                END
-                ELSE
-                BEGIN
-                    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('CostCenters') AND name = 'CreatedBy')
-                    BEGIN
-                        ALTER TABLE CostCenters ADD CreatedBy NVARCHAR(MAX) NULL
-                        ALTER TABLE CostCenters ADD UpdatedBy NVARCHAR(MAX) NULL
-                    END
-                END
-            ");
-            dbContext.Database.ExecuteSqlRaw(@"
-                IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('JournalEntryLines') AND name = 'CostCenterId')
-                BEGIN
-                    ALTER TABLE JournalEntryLines ADD CostCenterId INT NULL
-                END
-            ");
-            return Ok(new { Message = "Tables created successfully!" });
+            command.Id = id;
+            await _mediator.Send(command);
+            return Ok(new { Success = true });
         }
-        catch (Exception ex)
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
+
+    [HttpDelete("{id}")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "CostCenters.Delete")]
+    public async Task<IActionResult> Delete(int id)
+    {
+        try
         {
-            return Ok(new { Error = ex.Message, Inner = ex.InnerException?.Message });
+            await _mediator.Send(new DeleteCostCenterCommand { Id = id });
+            return Ok(new { Success = true });
         }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
 }

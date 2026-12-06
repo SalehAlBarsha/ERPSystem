@@ -551,6 +551,7 @@ else
         {
             _cachedVisibleAccounts = source.Where(a =>
                 a.AccountNameAr.Contains(searchString, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrEmpty(a.AccountNameEn) && a.AccountNameEn.Contains(searchString, StringComparison.OrdinalIgnoreCase)) ||
                 a.AccountCode.Contains(searchString, StringComparison.OrdinalIgnoreCase)).ToList();
             return;
         }
@@ -562,9 +563,21 @@ else
         }
         else
         {
-            _cachedVisibleAccounts = source.Where(a =>
-                a.ParentAccountId == null ||
-                expandedAccounts.Contains(a.ParentAccountId.Value)).ToList();
+            var byId = accounts.ToDictionary(a => a.Id);
+            bool AreAllAncestorsExpanded(AccountDto node)
+            {
+                var curParentId = node.ParentAccountId;
+                var guard = new HashSet<int>();
+                while (curParentId.HasValue)
+                {
+                    if (!guard.Add(curParentId.Value)) return false;
+                    if (!expandedAccounts.Contains(curParentId.Value)) return false;
+                    if (!byId.TryGetValue(curParentId.Value, out var parent)) break;
+                    curParentId = parent.ParentAccountId;
+                }
+                return true;
+            }
+            _cachedVisibleAccounts = source.Where(AreAllAncestorsExpanded).ToList();
         }
     }
 
@@ -660,7 +673,7 @@ else
     {
         try
         {
-            var response = await Http.GetAsync("api/Accounts/download-template");
+            var response = await Http.GetAsync("api/Accounts/export-excel");
             if (response.IsSuccessStatusCode)
             {
                 var bytes = await response.Content.ReadAsByteArrayAsync();

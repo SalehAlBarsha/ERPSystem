@@ -1,6 +1,7 @@
 using ERPSystem.Application.Accounting.Accounts.Commands;
 using ERPSystem.Application.Accounting.Accounts.Queries;
 using ERPSystem.Application.Accounting.Accounts.DTOs;
+using ERPSystem.Application.Common.Extensions;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -21,13 +22,15 @@ public class AccountsController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetAccounts([FromQuery] bool ignoreRls = false)
+    [Authorize]
+    public async Task<IActionResult> GetAccounts([FromQuery] bool includeAllForSettings = false)
     {
         var query = new GetAccountsQuery();
-        bool isAdmin = User.IsInRole("Admin") || User.IsInRole("System Admin") || User.IsInRole("مدير النظام") || ignoreRls;
-        if (!isAdmin)
+        bool canBypassRls = User.IsSystemAdmin()
+            || (includeAllForSettings && (User.HasPermission("Settings.View") || User.HasPermission("Settings.Edit") || User.HasPermission("Settings.Users")));
+        if (!canBypassRls)
         {
-            query.UserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            query.UserId = User.GetUserIdString();
         }
         var accounts = await _mediator.Send(query);
         return Ok(accounts);
@@ -52,20 +55,27 @@ public class AccountsController : ControllerBase
     [Authorize(Policy = "Accounts.View")]
     public async Task<IActionResult> GetNextAccountCode(int parentId)
     {
-        var accounts = (await _mediator.Send(new GetAccountsQuery())).ToList();
+        var query = new GetAccountsQuery();
+        if (!User.IsSystemAdmin())
+        {
+            query.UserId = User.GetUserIdString();
+        }
+        var accounts = (await _mediator.Send(query)).ToList();
         var parent = accounts.FirstOrDefault(a => a.Id == parentId);
         if (parent == null)
             return NotFound("الحساب الأب غير موجود");
 
         var children = accounts
-            .Where(a => a.AccountCode.StartsWith(parent.AccountCode) && a.AccountCode.Length == parent.AccountCode.Length + 2)
+            .Where(a => a.ParentAccountId == parentId)
             .ToList();
 
         int nextNumber = 1;
         if (children.Any())
         {
             var maxSuffix = children
-                .Select(c => c.AccountCode.Substring(parent.AccountCode.Length))
+                .Select(c => c.AccountCode.StartsWith(parent.AccountCode)
+                    ? c.AccountCode.Substring(parent.AccountCode.Length)
+                    : c.AccountCode)
                 .Where(s => int.TryParse(s, out _))
                 .Select(s => int.Parse(s))
                 .DefaultIfEmpty(0)
@@ -133,12 +143,17 @@ public class AccountsController : ControllerBase
 
     [HttpPost("import-bulk")]
     [Authorize(Policy = "Accounts.Create")]
-    public async Task<IActionResult> ImportBulk([FromBody] System.Collections.Generic.List<ParsedAccountDto> accounts)
+    public async Task<IActionResult> ImportBulk([FromBody] System.Collections.Generic.List<ParsedAccountDto> accounts, [FromQuery] string? fileName = null)
     {
         if (accounts == null || !accounts.Any())
             return BadRequest("قائمة الحسابات فارغة.");
 
-        var command = new ImportAccountsBulkCommand { Accounts = accounts };
+        var command = new ImportAccountsBulkCommand
+        {
+            Accounts = accounts,
+            FileName = fileName ?? "AccountsImport.xlsx",
+            ImportedBy = User.GetUsername() ?? "System"
+        };
         var result = await _mediator.Send(command);
         
         if (!result.Success)
@@ -148,7 +163,7 @@ public class AccountsController : ControllerBase
     }
 
     [HttpGet("download-template")]
-    [Authorize]
+    [Authorize(Policy = "Accounts.View")]
     public async Task<IActionResult> DownloadTemplate()
     {
         using var workbook = new ClosedXML.Excel.XLWorkbook();
@@ -221,8 +236,10 @@ public class AccountsController : ControllerBase
         lookupSheet.Cell(2, 3).Value = "نعم";
         lookupSheet.Cell(3, 3).Value = "لا";
 
-        // Get existing accounts to populate parent code dropdown
-        var accounts = await _mediator.Send(new GetAccountsQuery());
+        // Get existing accounts to populate parent code dropdown (respecting RLS)
+        var accQuery = new GetAccountsQuery();
+        if (!User.IsSystemAdmin()) accQuery.UserId = User.GetUserIdString();
+        var accounts = await _mediator.Send(accQuery);
         lookupSheet.Cell(1, 4).Value = "الحسابات الحالية";
         int index = 2;
         foreach (var acc in accounts)
@@ -252,5 +269,66 @@ public class AccountsController : ControllerBase
         var content = stream.ToArray();
         
         return File(content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "ChartOfAccountsTemplate.xlsx");
+    }
+
+    [HttpGet("export-excel")]
+    [Authorize(Policy = "Accounts.View")]
+    public async Task<IActionResult> ExportExcel()
+    {
+        var accQuery = new GetAccountsQuery();
+        if (!User.IsSystemAdmin()) accQuery.UserId = User.GetUserIdString();
+        var accounts = (await _mediator.Send(accQuery)).ToList();
+        var byId = accounts.ToDictionary(a => a.Id);
+
+        using var workbook = new ClosedXML.Excel.XLWorkbook();
+        var worksheet = workbook.Worksheets.Add("دليل الحسابات");
+        worksheet.RightToLeft = true;
+
+        worksheet.Cell(1, 1).Value = "رمز الحساب";
+        worksheet.Cell(1, 2).Value = "اسم الحساب (عربي)";
+        worksheet.Cell(1, 3).Value = "اسم الحساب (إنجليزي)";
+        worksheet.Cell(1, 4).Value = "نوع الحساب";
+        worksheet.Cell(1, 5).Value = "طبيعة الحساب";
+        worksheet.Cell(1, 6).Value = "رمز الحساب الأب";
+        worksheet.Cell(1, 7).Value = "تجميعي؟";
+        worksheet.Cell(1, 8).Value = "الرصيد الافتتاحي";
+        worksheet.Cell(1, 9).Value = "الحالة";
+
+        var headerRange = worksheet.Range("A1:I1");
+        headerRange.Style.Font.Bold = true;
+        headerRange.Style.Fill.BackgroundColor = ClosedXML.Excel.XLColor.FromHtml("#3f51b5");
+        headerRange.Style.Font.FontColor = ClosedXML.Excel.XLColor.White;
+
+        int row = 2;
+        foreach (var acc in accounts)
+        {
+            worksheet.Cell(row, 1).Value = acc.AccountCode;
+            worksheet.Cell(row, 2).Value = acc.AccountNameAr;
+            worksheet.Cell(row, 3).Value = acc.AccountNameEn;
+            worksheet.Cell(row, 4).Value = acc.AccountType switch
+            {
+                ERPSystem.Domain.Accounting.Enums.AccountType.Asset => "أصول",
+                ERPSystem.Domain.Accounting.Enums.AccountType.Liability => "خصوم",
+                ERPSystem.Domain.Accounting.Enums.AccountType.Equity => "حقوق ملكية",
+                ERPSystem.Domain.Accounting.Enums.AccountType.Revenue => "إيرادات",
+                ERPSystem.Domain.Accounting.Enums.AccountType.Expense => "مصروفات",
+                _ => ""
+            };
+            worksheet.Cell(row, 5).Value = acc.AccountNature == ERPSystem.Domain.Accounting.Enums.AccountNature.Debit ? "مدين" : "دائن";
+            worksheet.Cell(row, 6).Value = acc.ParentAccountId.HasValue && byId.TryGetValue(acc.ParentAccountId.Value, out var parent)
+                ? parent.AccountCode
+                : "";
+            worksheet.Cell(row, 7).Value = acc.IsSummary ? "نعم" : "لا";
+            worksheet.Cell(row, 8).Value = acc.OpeningBalance;
+            worksheet.Cell(row, 8).Style.NumberFormat.Format = "#,##0.000";
+            worksheet.Cell(row, 9).Value = acc.IsActive ? "نشط" : "موقوف";
+            if (acc.IsSummary) worksheet.Range($"A{row}:I{row}").Style.Font.Bold = true;
+            row++;
+        }
+
+        worksheet.Columns().AdjustToContents();
+        using var stream = new System.IO.MemoryStream();
+        workbook.SaveAs(stream);
+        return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"ChartOfAccounts_{DateTime.Now:yyyyMMdd}.xlsx");
     }
 }

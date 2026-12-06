@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -104,9 +105,17 @@ public class AccountsExcelParser : ExcelParserBase<ParsedAccountDto>
                         isSummaryStr.Equals("true", StringComparison.OrdinalIgnoreCase) ||
                         isSummaryStr.Equals("1");
 
-        if (decimal.TryParse(openingBalStr, out var balance))
+        if (!string.IsNullOrWhiteSpace(openingBalStr))
         {
-            dto.OpeningBalance = balance;
+            if (decimal.TryParse(openingBalStr, NumberStyles.Any, CultureInfo.InvariantCulture, out var balance) ||
+                decimal.TryParse(openingBalStr, NumberStyles.Any, CultureInfo.CurrentCulture, out balance))
+            {
+                dto.OpeningBalance = balance;
+            }
+            else
+            {
+                dto.AddError($"قيمة الرصيد الافتتاحي '{openingBalStr}' غير صالحة.");
+            }
         }
 
         return dto;

@@ -1,12 +1,8 @@
+using ERPSystem.Application.Accounting.Services;
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Accounting.Enums;
-using ERPSystem.Domain.Accounting.Entities;
-using ERPSystem.Domain.Inventory.Entities;
-using ERPSystem.Domain.Inventory.Enums;
-using ERPSystem.Domain.HR.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
-using System.Linq;
 
 namespace ERPSystem.Application.Accounting.AccountStatements;
 
@@ -15,6 +11,9 @@ public class GetAccountStatementQuery : IRequest<AccountStatementResult>
     public int AccountId { get; set; }
     public DateTime FromDate { get; set; }
     public DateTime ToDate { get; set; }
+    public int? CostCenterId { get; set; }
+    public int? CustomerId { get; set; }
+    public int? VendorId { get; set; }
     public string? CurrentUserId { get; set; }
 }
 
@@ -36,6 +35,8 @@ public class AccountStatementLine
     public DateTime Date { get; set; }
     public string EntryNumber { get; set; } = string.Empty;
     public int EntryId { get; set; }
+    public string AccountCode { get; set; } = string.Empty;
+    public string AccountNameAr { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public decimal Debit { get; set; }
     public decimal Credit { get; set; }
@@ -55,134 +56,121 @@ public class GetAccountStatementQueryHandler : IRequestHandler<GetAccountStateme
 
     public async Task<AccountStatementResult> Handle(GetAccountStatementQuery request, CancellationToken cancellationToken)
     {
-        var account = await _context.Accounts.FindAsync(new object[] { request.AccountId }, cancellationToken);
-        if (account == null) throw new Exception("الحساب غير موجود.");
+        var allAccounts = await _context.Accounts.AsNoTracking().ToListAsync(cancellationToken);
+        var account = allAccounts.FirstOrDefault(a => a.Id == request.AccountId)
+            ?? throw new Exception("الحساب غير موجود.");
 
-        // RLS Authorization check
-        if (!string.IsNullOrEmpty(request.CurrentUserId))
+        var allowedIds = await AccountingTreeHelper.GetAllowedAccountIdsAsync(_context, request.CurrentUserId, cancellationToken);
+
+        List<int> targetAccountIds;
+        if (account.IsSummary)
         {
-            var hasAccess = await _context.UserAccounts.AnyAsync(ua => ua.AccountId == request.AccountId && ua.UserId == request.CurrentUserId, cancellationToken);
-            if (!hasAccess)
-                throw new Exception("غير مصرح لك بالوصول لكشف حساب هذا الحساب.");
+            var leafMap = AccountingTreeHelper.BuildLeafDescendantsMap(allAccounts);
+            targetAccountIds = leafMap.TryGetValue(account.Id, out var desc) ? desc : new List<int>();
+            if (allowedIds != null)
+                targetAccountIds = targetAccountIds.Where(id => allowedIds.Contains(id)).ToList();
+
+            if (!targetAccountIds.Any() && allowedIds != null)
+                throw new UnauthorizedAccessException("غير مصرح لك بالوصول لكشف حساب هذا الحساب.");
+        }
+        else
+        {
+            if (allowedIds != null && !allowedIds.Contains(request.AccountId))
+                throw new UnauthorizedAccessException("غير مصرح لك بالوصول لكشف حساب هذا الحساب.");
+
+            targetAccountIds = new List<int> { request.AccountId };
         }
 
-        // Determine balance sign based on account nature
-        // Debit nature: balance = Debit - Credit (positive = debit balance)
-        // Credit nature: balance = Credit - Debit (positive = credit balance)
-        bool isDebitNature = account.AccountNature == AccountNature.Debit;
+        var fromDate = request.FromDate.Date;
+        var toDateExclusive = AccountingTreeHelper.EndOfDayExclusive(request.ToDate);
 
-        // Get opening balance: account's initial opening balance + sum of all posted entries BEFORE fromDate
-        var openingLines = await _context.JournalEntryLines
-            .Include(l => l.JournalEntry)
-            .Where(l => l.AccountId == request.AccountId
-                     && l.JournalEntry.Status == JournalEntryStatus.Posted
-                     && l.JournalEntry.EntryDate < request.FromDate)
+        List<int>? costCenterIds = request.CostCenterId.HasValue
+            ? await AccountingTreeHelper.GetCostCenterAndDescendantsAsync(_context, request.CostCenterId.Value, cancellationToken)
+            : null;
+
+        // Compute Opening Balance (unless filtered to specific customer/vendor subledger where global account OB doesn't apply)
+        decimal openingBalance = 0m;
+        if (!request.CustomerId.HasValue && !request.VendorId.HasValue)
+        {
+            var targetAccounts = allAccounts.Where(a => targetAccountIds.Contains(a.Id)).ToList();
+            var obMap = await AccountingTreeHelper.GetOpeningBalancesByAccountAsync(
+                _context, targetAccounts, fromDate, costCenterIds, cancellationToken);
+            foreach (var kv in obMap)
+                openingBalance += kv.Value.Debit - kv.Value.Credit;
+        }
+
+        var baselineStart = await AccountingTreeHelper.GetOpeningBaselineStartDateAsync(_context, fromDate, cancellationToken);
+
+        var baseLinesQuery = _context.JournalEntryLines
+            .AsNoTracking()
+            .Where(l => targetAccountIds.Contains(l.AccountId) && l.JournalEntry.Status == JournalEntryStatus.Posted);
+
+        if (costCenterIds != null)
+            baseLinesQuery = baseLinesQuery.Where(l => l.CostCenterId.HasValue && costCenterIds.Contains(l.CostCenterId.Value));
+
+        if (request.CustomerId.HasValue)
+            baseLinesQuery = baseLinesQuery.Where(l => l.CustomerId == request.CustomerId.Value);
+
+        if (request.VendorId.HasValue)
+            baseLinesQuery = baseLinesQuery.Where(l => l.VendorId == request.VendorId.Value);
+
+        var priorQuery = baseLinesQuery.Where(l => l.JournalEntry.EntryDate < fromDate);
+        if (baselineStart.HasValue)
+            priorQuery = priorQuery.Where(l => l.JournalEntry.EntryDate >= baselineStart.Value);
+
+        var priorAgg = await priorQuery
+            .Select(l => new
+            {
+                Debit = l.BaseDebitAmount != 0 ? l.BaseDebitAmount : l.DebitAmount,
+                Credit = l.BaseCreditAmount != 0 ? l.BaseCreditAmount : l.CreditAmount
+            })
             .ToListAsync(cancellationToken);
 
-        var openingDebit = openingLines.Sum(l => l.DebitAmount);
-        var openingCredit = openingLines.Sum(l => l.CreditAmount);
-        // Include account's OpeningBalance + movements before period (accounting for account nature)
-        decimal openingBalance = (account.AccountNature == AccountNature.Debit ? account.OpeningBalance : -account.OpeningBalance) 
-                                 + (openingDebit - openingCredit);
+        openingBalance += priorAgg.Sum(x => x.Debit - x.Credit);
 
-        // Get period entries
-        var periodLines = await _context.JournalEntryLines
+        var periodLines = await baseLinesQuery
             .Include(l => l.JournalEntry)
                 .ThenInclude(j => j.Currency)
+            .Include(l => l.Account)
             .Include(l => l.CostCenter)
             .Include(l => l.Customer)
             .Include(l => l.Vendor)
-            .Where(l => l.AccountId == request.AccountId
-                     && l.JournalEntry.Status == JournalEntryStatus.Posted
-                     && l.JournalEntry.EntryDate >= request.FromDate
-                     && l.JournalEntry.EntryDate <= request.ToDate)
+            .Where(l => l.JournalEntry.EntryDate >= fromDate && l.JournalEntry.EntryDate < toDateExclusive)
             .OrderBy(l => l.JournalEntry.EntryDate)
             .ThenBy(l => l.JournalEntry.EntryNumber)
+            .ThenBy(l => l.LineOrder)
             .ToListAsync(cancellationToken);
 
-        // Fetch distinct journal entry IDs to map sources in bulk
-        var entryIds = periodLines
-            .Select(l => l.JournalEntry.Id)
-            .Distinct()
-            .ToList();
-
-        // 1. Fetch Vouchers
-        var vouchers = await _context.Vouchers
-            .Where(v => v.JournalEntryId.HasValue && entryIds.Contains(v.JournalEntryId.Value))
-            .ToListAsync(cancellationToken);
-
-        // 2. Fetch InventoryMovements
-        var inventoryMovements = await _context.InventoryMovements
-            .Where(im => im.JournalEntryId.HasValue && entryIds.Contains(im.JournalEntryId.Value))
-            .ToListAsync(cancellationToken);
-
-        // 3. Fetch Payrolls
-        var payrolls = await _context.Payrolls
-            .Where(p => p.JournalEntryId.HasValue && entryIds.Contains(p.JournalEntryId.Value))
-            .ToListAsync(cancellationToken);
-
-        // Create lookups to map JournalEntryId safely to the specific source document
-        var voucherLookup = vouchers
-            .GroupBy(v => v.JournalEntryId!.Value)
-            .ToDictionary(g => g.Key, g => g.First());
-
-        var movementLookup = inventoryMovements
-            .GroupBy(im => im.JournalEntryId!.Value)
-            .ToDictionary(g => g.Key, g => g.First());
-
-        var payrollLookup = payrolls
-            .GroupBy(p => p.JournalEntryId!.Value)
-            .ToDictionary(g => g.Key, g => g.First());
+        var sourceLookup = await AccountingTreeHelper.BuildEntrySourceLookupAsync(
+            _context, periodLines.Select(l => l.JournalEntry.Id), cancellationToken);
 
         decimal runningBalance = openingBalance;
+        decimal totalDebit = 0m;
+        decimal totalCredit = 0m;
         var resultLines = new List<AccountStatementLine>();
 
         foreach (var line in periodLines)
         {
-            runningBalance += line.DebitAmount - line.CreditAmount;
-            
-            int entryId = line.JournalEntry.Id;
-            string source = "";
+            decimal debit = line.BaseDebitAmount != 0 ? line.BaseDebitAmount : line.DebitAmount;
+            decimal credit = line.BaseCreditAmount != 0 ? line.BaseCreditAmount : line.CreditAmount;
+            totalDebit += debit;
+            totalCredit += credit;
+            runningBalance += debit - credit;
 
-            if (voucherLookup.TryGetValue(entryId, out var voucher))
-            {
-                string voucherTypeName = voucher.VoucherType == VoucherType.Receipt ? "سند قبض" : "سند صرف";
-                source = $"{voucherTypeName} ({voucher.VoucherNumber})";
-            }
-            else if (movementLookup.TryGetValue(entryId, out var im))
-            {
-                string movementTypeName = im.MovementType switch
-                {
-                    MovementType.GoodsReceipt => "إذن استلام",
-                    MovementType.StockAddition => "إذن إضافة",
-                    MovementType.GoodsIssue => "إذن صرف",
-                    MovementType.StockTransfer => "تحويل مخزني",
-                    MovementType.PurchaseReturn => "مرتد مشتريات",
-                    MovementType.SalesReturn => "مرتد مبيعات",
-                    MovementType.ShortageAdjustment => "تسوية عجز",
-                    MovementType.OverageAdjustment => "تسوية فائض",
-                    MovementType.OpeningBalance => "رصيد افتتاحي",
-                    _ => "حركة مخزنية"
-                };
-                source = $"{movementTypeName} ({im.MovementNumber})";
-            }
-            else if (payrollLookup.TryGetValue(entryId, out var payroll))
-            {
-                source = $"مسير رواتب ({payroll.PeriodName})";
-            }
-            else
-            {
-                source = $"قيد يومية ({line.JournalEntry.EntryNumber})";
-            }
+            string source = sourceLookup.TryGetValue(line.JournalEntry.Id, out var src)
+                ? src
+                : $"قيد يومية ({line.JournalEntry.EntryNumber})";
 
             resultLines.Add(new AccountStatementLine
             {
                 Date = line.JournalEntry.EntryDate,
                 EntryNumber = line.JournalEntry.EntryNumber,
                 EntryId = line.JournalEntry.Id,
-                Description = line.Description ?? line.JournalEntry.Description,
-                Debit = line.DebitAmount,
-                Credit = line.CreditAmount,
+                AccountCode = line.Account.AccountCode,
+                AccountNameAr = line.Account.AccountNameAr,
+                Description = string.IsNullOrWhiteSpace(line.Description) ? line.JournalEntry.Description : line.Description,
+                Debit = debit,
+                Credit = credit,
                 RunningBalance = runningBalance,
                 CostCenterName = line.CostCenter?.NameAr,
                 CurrencyName = line.JournalEntry.Currency?.Code,
@@ -200,8 +188,8 @@ public class GetAccountStatementQueryHandler : IRequestHandler<GetAccountStateme
             AccountNameAr = account.AccountNameAr,
             AccountNature = (int)account.AccountNature,
             OpeningBalance = openingBalance,
-            TotalDebit = periodLines.Sum(l => l.DebitAmount),
-            TotalCredit = periodLines.Sum(l => l.CreditAmount),
+            TotalDebit = totalDebit,
+            TotalCredit = totalCredit,
             ClosingBalance = runningBalance,
             Lines = resultLines
         };

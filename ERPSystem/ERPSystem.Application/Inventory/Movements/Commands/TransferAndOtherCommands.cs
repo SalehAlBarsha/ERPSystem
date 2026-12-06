@@ -1,3 +1,4 @@
+using ERPSystem.Application.Accounting.Services;
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Accounting.Entities;
 using ERPSystem.Domain.Accounting.Enums;
@@ -655,6 +656,10 @@ public class RecallInventoryMovementCommandHandler : IRequestHandler<RecallInven
                 .FirstOrDefaultAsync(j => j.Id == movement.JournalEntryId.Value, cancellationToken);
             if (je != null)
             {
+                if (je.Status == JournalEntryStatus.Posted)
+                {
+                    await PartyBalanceService.ApplyJournalEntryToPartiesAsync(_context, je, isReversal: true, "Inventory-Recall", cancellationToken);
+                }
                 _context.JournalEntryLines.RemoveRange(je.Lines);
                 _context.JournalEntries.Remove(je);
             }

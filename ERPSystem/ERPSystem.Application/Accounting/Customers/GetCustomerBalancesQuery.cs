@@ -1,3 +1,4 @@
+using ERPSystem.Application.Accounting.Services;
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Accounting.Enums;
 using MediatR;
@@ -22,7 +23,6 @@ public class CustomerBalanceDto
     public int? AccountId { get; set; }
     public decimal TotalDebit { get; set; }
     public decimal TotalCredit { get; set; }
-    // الرصيد = إجمالي مدين - إجمالي دائن (موجب = مدين, سالب = دائن)
     public decimal Balance => TotalDebit - TotalCredit;
     public bool IsDebit => Balance >= 0;
 }
@@ -35,68 +35,53 @@ public class GetCustomerBalancesQueryHandler : IRequestHandler<GetCustomerBalanc
     public async Task<List<CustomerBalanceDto>> Handle(GetCustomerBalancesQuery request, CancellationToken cancellationToken)
     {
         var customersQuery = _context.Customers
+            .AsNoTracking()
             .Include(c => c.Category)
             .Include(c => c.Account)
-            .Where(c => c.IsActive);
+            .AsQueryable();
 
         if (request.CategoryId.HasValue)
             customersQuery = customersQuery.Where(c => c.CategoryId == request.CategoryId);
 
-        if (!string.IsNullOrEmpty(request.UserId))
-            customersQuery = customersQuery.Where(c => c.CategoryId != null &&
-                _context.UserCustomerCategories.Any(uc => uc.CustomerCategoryId == c.CategoryId && uc.UserId == request.UserId));
+        customersQuery = PartySubledgerHelper.ApplyCustomerRls(customersQuery, _context, request.UserId);
 
         var customers = await customersQuery.ToListAsync(cancellationToken);
         var customerIds = customers.Select(c => c.Id).ToList();
 
-        // Get all posted journal lines for these customers (sub-ledger)
         var linesQuery = _context.JournalEntryLines
-            .Include(l => l.JournalEntry)
-            .Where(l => l.CustomerId != null && customerIds.Contains(l.CustomerId.Value) && l.JournalEntry.Status == JournalEntryStatus.Posted);
+            .AsNoTracking()
+            .Where(l => l.CustomerId != null && customerIds.Contains(l.CustomerId.Value)
+                     && l.JournalEntry.Status == JournalEntryStatus.Posted);
 
         if (request.CostCenterId.HasValue)
-            linesQuery = linesQuery.Where(l => l.CostCenterId == request.CostCenterId);
-
-        var lines = await linesQuery
-            .GroupBy(l => l.CustomerId!.Value)
-            .Select(g => new { CustomerId = g.Key, Debit = g.Sum(l => l.DebitAmount), Credit = g.Sum(l => l.CreditAmount) })
-            .ToListAsync(cancellationToken);
-
-        var lineDict = lines.ToDictionary(x => x.CustomerId, x => x);
-
-        // Get shared accounts check
-        var defaultCustomerAccountSetting = await _context.SystemSettings
-            .FirstOrDefaultAsync(s => s.Key == "DefaultCustomerAccountId", cancellationToken);
-        int? defaultCustomerAccountId = null;
-        if (defaultCustomerAccountSetting != null && int.TryParse(defaultCustomerAccountSetting.Value, out var defId))
         {
-            defaultCustomerAccountId = defId;
+            var ccIds = await AccountingTreeHelper.GetCostCenterAndDescendantsAsync(_context, request.CostCenterId.Value, cancellationToken);
+            linesQuery = linesQuery.Where(l => l.CostCenterId.HasValue && ccIds.Contains(l.CostCenterId.Value));
         }
 
-        var accountUsageCount = customers
-            .Where(c => c.AccountId.HasValue)
-            .GroupBy(c => c.AccountId!.Value)
-            .ToDictionary(g => g.Key, g => g.Count());
+        var lineDict = await linesQuery
+            .GroupBy(l => l.CustomerId!.Value)
+            .Select(g => new
+            {
+                CustomerId = g.Key,
+                Debit = g.Sum(l => l.BaseDebitAmount != 0 ? l.BaseDebitAmount : l.DebitAmount),
+                Credit = g.Sum(l => l.BaseCreditAmount != 0 ? l.BaseCreditAmount : l.CreditAmount)
+            })
+            .ToDictionaryAsync(x => x.CustomerId, cancellationToken);
+
+        var openingMap = await PartySubledgerHelper.GetDedicatedCustomerOpeningBalancesAsync(
+            _context, customers, DateTime.Today, request.CostCenterId, cancellationToken);
 
         var result = customers.Select(c =>
         {
-            var customerData = lineDict.ContainsKey(c.Id) ? lineDict[c.Id] : null;
+            var customerData = lineDict.TryGetValue(c.Id, out var ld) ? ld : null;
             decimal debit = customerData?.Debit ?? 0m;
             decimal credit = customerData?.Credit ?? 0m;
 
-            // Check if customer account is dedicated
-            bool isShared = false;
-            if (c.AccountId.HasValue)
+            if (openingMap.TryGetValue(c.Id, out var ob))
             {
-                isShared = (c.AccountId.Value == defaultCustomerAccountId) || 
-                           (accountUsageCount.TryGetValue(c.AccountId.Value, out var count) && count > 1);
-            }
-
-            if (!isShared && c.Account != null)
-            {
-                decimal openingBalance = c.Account.OpeningBalance;
-                debit += openingBalance > 0 ? openingBalance : 0;
-                credit += openingBalance < 0 ? -openingBalance : 0;
+                debit += ob.Debit;
+                credit += ob.Credit;
             }
 
             return new CustomerBalanceDto
@@ -109,11 +94,16 @@ public class GetCustomerBalancesQueryHandler : IRequestHandler<GetCustomerBalanc
                 TotalDebit = debit,
                 TotalCredit = credit
             };
-        }).ToList();
+        })
+        .Where(dto =>
+        {
+            var cust = customers.First(c => c.Id == dto.CustomerId);
+            if (!cust.IsActive && dto.Balance == 0) return false;
+            return !request.OnlyWithBalance || dto.Balance != 0;
+        })
+        .OrderBy(r => r.Code)
+        .ToList();
 
-        if (request.OnlyWithBalance)
-            result = result.Where(r => r.Balance != 0).ToList();
-
-        return result.OrderBy(r => r.Code).ToList();
+        return result;
     }
 }

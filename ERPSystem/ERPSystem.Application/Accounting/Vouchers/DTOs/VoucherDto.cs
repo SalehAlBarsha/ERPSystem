@@ -43,6 +43,10 @@ public class VoucherDto
     public string? CheckNumber { get; set; }
     public DateTime? CheckDate { get; set; }
     public string? CheckBankName { get; set; }
+    public CheckStatus CheckStatus { get; set; }
+    public DateTime? CheckClearedDate { get; set; }
+    public int? CheckClearingJournalEntryId { get; set; }
+    public string? CheckBounceReason { get; set; }
 
     public int? JournalEntryId { get; set; }
     public string? JournalEntryNumber { get; set; }

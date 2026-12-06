@@ -15,6 +15,7 @@ public class GetJournalEntriesQuery : IRequest<List<JournalEntryDto>>
     public DateTime? ToDate { get; set; }
     public JournalEntryStatus? Status { get; set; }
     public bool? IsDistributed { get; set; }
+    public string? CurrentUserId { get; set; }
 }
 
 public class GetJournalEntriesQueryHandler : IRequestHandler<GetJournalEntriesQuery, List<JournalEntryDto>>
@@ -42,13 +43,21 @@ public class GetJournalEntriesQueryHandler : IRequestHandler<GetJournalEntriesQu
 
         // Date filters
         if (request.FromDate.HasValue)
-            query = query.Where(j => j.EntryDate >= request.FromDate.Value);
+            query = query.Where(j => j.EntryDate >= request.FromDate.Value.Date);
         if (request.ToDate.HasValue)
-            query = query.Where(j => j.EntryDate <= request.ToDate.Value);
+            query = query.Where(j => j.EntryDate < request.ToDate.Value.Date.AddDays(1));
 
         // Status filter
         if (request.Status.HasValue)
             query = query.Where(j => j.Status == request.Status.Value);
+
+        if (request.IsDistributed.HasValue)
+            query = query.Where(j => j.Lines.Any(l => l.CostCenterId.HasValue) == request.IsDistributed.Value);
+
+        if (!string.IsNullOrEmpty(request.CurrentUserId))
+        {
+            query = query.Where(j => j.Lines.All(l => _context.UserAccounts.Any(ua => ua.AccountId == l.AccountId && ua.UserId == request.CurrentUserId)));
+        }
 
         var entries = await query
             .OrderByDescending(j => j.EntryDate)
@@ -194,6 +203,7 @@ public class GetJournalEntriesQueryHandler : IRequestHandler<GetJournalEntriesQu
 public class GetJournalEntryByIdQuery : IRequest<JournalEntryDto?>
 {
     public int Id { get; set; }
+    public string? CurrentUserId { get; set; }
 }
 
 public class GetJournalEntryByIdQueryHandler : IRequestHandler<GetJournalEntryByIdQuery, JournalEntryDto?>
@@ -213,6 +223,16 @@ public class GetJournalEntryByIdQueryHandler : IRequestHandler<GetJournalEntryBy
             .FirstOrDefaultAsync(j => j.Id == request.Id, cancellationToken);
 
         if (e == null) return null;
+
+        if (!string.IsNullOrEmpty(request.CurrentUserId))
+        {
+            var lineAccountIds = e.Lines.Select(l => l.AccountId).Distinct().ToList();
+            var allowedCount = await _context.UserAccounts
+                .AsNoTracking()
+                .CountAsync(ua => ua.UserId == request.CurrentUserId && lineAccountIds.Contains(ua.AccountId), cancellationToken);
+            if (allowedCount != lineAccountIds.Count)
+                throw new UnauthorizedAccessException("ليس لديك صلاحية للاطلاع على أحد حسابات هذا القيد.");
+        }
 
         var voucher = await _context.Vouchers
             .AsNoTracking()
@@ -336,6 +356,7 @@ public class GetJournalEntriesPagedQuery : IRequest<PagedResult<JournalEntryDto>
     public int PageSize { get; set; } = 10;
     public string? SortLabel { get; set; }
     public string? SortDirection { get; set; }
+    public string? CurrentUserId { get; set; }
 }
 
 public class GetJournalEntriesPagedQueryHandler : IRequestHandler<GetJournalEntriesPagedQuery, PagedResult<JournalEntryDto>>
@@ -351,20 +372,32 @@ public class GetJournalEntriesPagedQueryHandler : IRequestHandler<GetJournalEntr
             .Include(j => j.Lines).ThenInclude(l => l.Account)
             .AsQueryable();
 
-        // Date filters
+        // Date filters (inclusive ToDate)
         if (request.FromDate.HasValue)
-            query = query.Where(j => j.EntryDate >= request.FromDate.Value);
+            query = query.Where(j => j.EntryDate >= request.FromDate.Value.Date);
         if (request.ToDate.HasValue)
-            query = query.Where(j => j.EntryDate <= request.ToDate.Value);
+            query = query.Where(j => j.EntryDate < request.ToDate.Value.Date.AddDays(1));
 
         // Status filter
         if (request.Status.HasValue)
             query = query.Where(j => j.Status == request.Status.Value);
 
-        // Search filter
+        // Distribution filter BEFORE Count and Skip/Take
+        if (request.IsDistributed.HasValue)
+            query = query.Where(j => j.Lines.Any(l => l.CostCenterId.HasValue) == request.IsDistributed.Value);
+
+        // RLS filter
+        if (!string.IsNullOrEmpty(request.CurrentUserId))
+        {
+            query = query.Where(j => j.Lines.All(l => _context.UserAccounts.Any(ua => ua.AccountId == l.AccountId && ua.UserId == request.CurrentUserId)));
+        }
+
+        // Search filter (EntryNumber, Description, Reference)
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
-            query = query.Where(j => j.EntryNumber.Contains(request.Search) || (j.Description != null && j.Description.Contains(request.Search)));
+            query = query.Where(j => j.EntryNumber.Contains(request.Search)
+                || (j.Description != null && j.Description.Contains(request.Search))
+                || (j.Reference != null && j.Reference.Contains(request.Search)));
         }
 
         var totalItems = await query.CountAsync(cancellationToken);

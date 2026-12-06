@@ -52,16 +52,33 @@
                     <span style="color: #ef4444; font-weight: bold;">@context.Item.TotalAmount.ToString("N")</span>
                 </CellTemplate>
             </PropertyColumn>
-            <PropertyColumn Property="x => x.JournalEntryStatus" Title="حالة القيد" Sortable="false">
+            <PropertyColumn Property="x => x.JournalEntryStatus" Title="حالة القيد / الشيك" Sortable="false">
                 <CellTemplate>
-                    @if (context.Item.JournalEntryStatus == JournalEntryStatus.Posted)
-                    {
-                        <MudChip T="string" Color="Color.Success" Size="Size.Small">مرحّل</MudChip>
-                    }
-                    else
-                    {
-                        <MudChip T="string" Color="Color.Warning" Size="Size.Small">مسودة</MudChip>
-                    }
+                    <div class="d-flex flex-wrap gap-1">
+                        @if (context.Item.JournalEntryStatus == JournalEntryStatus.Posted)
+                        {
+                            <MudChip T="string" Color="Color.Success" Size="Size.Small">مرحّل</MudChip>
+                        }
+                        else
+                        {
+                            <MudChip T="string" Color="Color.Warning" Size="Size.Small">مسودة</MudChip>
+                        }
+                        @if (context.Item.PaymentMethod == PaymentMethod.Check)
+                        {
+                            if (context.Item.CheckStatus == CheckStatus.UnderCollection)
+                            {
+                                <MudChip T="string" Color="Color.Warning" Size="Size.Small" Variant="Variant.Outlined">شيك قيد الصرف</MudChip>
+                            }
+                            else if (context.Item.CheckStatus == CheckStatus.Collected)
+                            {
+                                <MudChip T="string" Color="Color.Success" Size="Size.Small" Variant="Variant.Outlined">شيك منصرف</MudChip>
+                            }
+                            else if (context.Item.CheckStatus == CheckStatus.Bounced)
+                            {
+                                <MudChip T="string" Color="Color.Error" Size="Size.Small" Variant="Variant.Outlined">شيك مرتد</MudChip>
+                            }
+                        }
+                    </div>
                 </CellTemplate>
             </PropertyColumn>
             <TemplateColumn Title="الإجراءات" Sortable="false">

@@ -1,3 +1,5 @@
+using ERPSystem.Domain.Accounting.Enums;
+
 namespace ERPSystem.Application.Accounting.Settings.DTOs;
 
 public class AccountingSettingsDto
@@ -14,4 +16,11 @@ public class AccountingSettingsDto
     public string RevenueExpenseExpenseAccounts { get; set; } = string.Empty;
 
     public bool AllowEditPostedEntries { get; set; }
+
+    public int? RetainedEarningsAccountId { get; set; }
+    public bool UseCheckLifecycle { get; set; } = true;
+    public int? ChecksUnderCollectionAccountId { get; set; }
+    public int? NotesPayableAccountId { get; set; }
+    public OpeningBalanceMode OpeningBalanceMode { get; set; } = OpeningBalanceMode.AccountField;
+    public PartyBalanceSource PartyBalanceSource { get; set; } = PartyBalanceSource.StoredLedger;
 }

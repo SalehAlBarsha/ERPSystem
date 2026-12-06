@@ -1,3 +1,4 @@
+using ERPSystem.Application.Accounting.Services;
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Accounting.Enums;
 using MediatR;
@@ -35,80 +36,53 @@ public class GetVendorBalancesQueryHandler : IRequestHandler<GetVendorBalancesQu
     public async Task<List<VendorBalanceDto>> Handle(GetVendorBalancesQuery request, CancellationToken cancellationToken)
     {
         var vendorsQuery = _context.Vendors
+            .AsNoTracking()
             .Include(v => v.Category)
             .Include(v => v.Account)
-            .Where(v => v.IsActive);
+            .AsQueryable();
 
         if (request.CategoryId.HasValue)
             vendorsQuery = vendorsQuery.Where(v => v.CategoryId == request.CategoryId);
 
-        if (!string.IsNullOrEmpty(request.UserId))
-            vendorsQuery = vendorsQuery.Where(v => v.CategoryId != null &&
-                _context.UserVendorCategories.Any(uv => uv.VendorCategoryId == v.CategoryId && uv.UserId == request.UserId));
+        vendorsQuery = PartySubledgerHelper.ApplyVendorRls(vendorsQuery, _context, request.UserId);
 
         var vendors = await vendorsQuery.ToListAsync(cancellationToken);
         var vendorIds = vendors.Select(v => v.Id).ToList();
 
-        // Get all posted journal lines for these vendors (sub-ledger)
         var linesQuery = _context.JournalEntryLines
-            .Include(l => l.JournalEntry)
-            .Where(l => l.VendorId != null && vendorIds.Contains(l.VendorId.Value) && l.JournalEntry.Status == JournalEntryStatus.Posted);
+            .AsNoTracking()
+            .Where(l => l.VendorId != null && vendorIds.Contains(l.VendorId.Value)
+                     && l.JournalEntry.Status == JournalEntryStatus.Posted);
 
         if (request.CostCenterId.HasValue)
-            linesQuery = linesQuery.Where(l => l.CostCenterId == request.CostCenterId);
-
-        var lines = await linesQuery
-            .GroupBy(l => l.VendorId!.Value)
-            .Select(g => new { VendorId = g.Key, Debit = g.Sum(l => l.DebitAmount), Credit = g.Sum(l => l.CreditAmount) })
-            .ToListAsync(cancellationToken);
-
-        var lineDict = lines.ToDictionary(x => x.VendorId, x => x);
-
-        // Get shared accounts check
-        var defaultVendorAccountSetting = await _context.SystemSettings
-            .FirstOrDefaultAsync(s => s.Key == "DefaultVendorAccountId", cancellationToken);
-        int? defaultVendorAccountId = null;
-        if (defaultVendorAccountSetting != null && int.TryParse(defaultVendorAccountSetting.Value, out var defId))
         {
-            defaultVendorAccountId = defId;
+            var ccIds = await AccountingTreeHelper.GetCostCenterAndDescendantsAsync(_context, request.CostCenterId.Value, cancellationToken);
+            linesQuery = linesQuery.Where(l => l.CostCenterId.HasValue && ccIds.Contains(l.CostCenterId.Value));
         }
 
-        var accountUsageCount = vendors
-            .Where(v => v.AccountId.HasValue)
-            .GroupBy(v => v.AccountId!.Value)
-            .ToDictionary(g => g.Key, g => g.Count());
+        var lineDict = await linesQuery
+            .GroupBy(l => l.VendorId!.Value)
+            .Select(g => new
+            {
+                VendorId = g.Key,
+                Debit = g.Sum(l => l.BaseDebitAmount != 0 ? l.BaseDebitAmount : l.DebitAmount),
+                Credit = g.Sum(l => l.BaseCreditAmount != 0 ? l.BaseCreditAmount : l.CreditAmount)
+            })
+            .ToDictionaryAsync(x => x.VendorId, cancellationToken);
+
+        var openingMap = await PartySubledgerHelper.GetDedicatedVendorOpeningBalancesAsync(
+            _context, vendors, DateTime.Today, request.CostCenterId, cancellationToken);
 
         var result = vendors.Select(v =>
         {
-            var vendorData = lineDict.ContainsKey(v.Id) ? lineDict[v.Id] : null;
+            var vendorData = lineDict.TryGetValue(v.Id, out var ld) ? ld : null;
             decimal debit = vendorData?.Debit ?? 0m;
             decimal credit = vendorData?.Credit ?? 0m;
 
-            // Check if vendor account is dedicated
-            bool isShared = false;
-            if (v.AccountId.HasValue)
+            if (openingMap.TryGetValue(v.Id, out var ob))
             {
-                isShared = (v.AccountId.Value == defaultVendorAccountId) || 
-                           (accountUsageCount.TryGetValue(v.AccountId.Value, out var count) && count > 1);
-            }
-
-            if (!isShared && v.Account != null)
-            {
-                decimal openingBalance = v.Account.OpeningBalance;
-                if (v.Account.AccountNature == AccountNature.Credit)
-                {
-                    if (openingBalance >= 0)
-                        credit += openingBalance;
-                    else
-                        debit += Math.Abs(openingBalance);
-                }
-                else
-                {
-                    if (openingBalance >= 0)
-                        debit += openingBalance;
-                    else
-                        credit += Math.Abs(openingBalance);
-                }
+                debit += ob.Debit;
+                credit += ob.Credit;
             }
 
             return new VendorBalanceDto
@@ -121,11 +95,16 @@ public class GetVendorBalancesQueryHandler : IRequestHandler<GetVendorBalancesQu
                 TotalDebit = debit,
                 TotalCredit = credit
             };
-        }).ToList();
+        })
+        .Where(dto =>
+        {
+            var vend = vendors.First(v => v.Id == dto.VendorId);
+            if (!vend.IsActive && dto.Balance == 0) return false;
+            return !request.OnlyWithBalance || dto.Balance != 0;
+        })
+        .OrderBy(r => r.Code)
+        .ToList();
 
-        if (request.OnlyWithBalance)
-            result = result.Where(r => r.Balance != 0).ToList();
-
-        return result.OrderBy(r => r.Code).ToList();
+        return result;
     }
 }

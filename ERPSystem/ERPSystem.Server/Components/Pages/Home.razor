@@ -1,12 +1,23 @@
 @page "/"
 @attribute [Authorize]
 @using ERPSystem.Application.Accounting.Dashboard.DTOs
+@using Microsoft.AspNetCore.Authorization
 @inject HttpClient Http
 @inject NavigationManager Nav
+@inject AuthenticationStateProvider AuthStateProvider
+@inject IAuthorizationService AuthorizationService
 
 <PageTitle>لوحة التحكم | ERP System</PageTitle>
 
-@if (loading)
+@if (!hasDashboardPermission)
+{
+    <MudPaper Elevation="2" Class="pa-6 text-center mt-6">
+        <MudIcon Icon="@Icons.Material.Filled.Business" Color="Color.Primary" Size="Size.Large" Class="mb-3" />
+        <MudText Typo="Typo.h5" Class="mb-2">مرحباً بك في نظام إدارة الموارد المؤسسية (ERP)</MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary">يرجى استخدام القائمة الجانبية للوصول إلى الوحدات المصرح لك بها.</MudText>
+    </MudPaper>
+}
+else if (loading)
 {
     <div class="d-flex justify-center align-center" style="height: 60vh;">
         <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Large" />
@@ -153,6 +164,7 @@ else if (!string.IsNullOrEmpty(errorMessage))
 
 @code {
     private bool loading = true;
+    private bool hasDashboardPermission = true;
     private DashboardStatsDto? stats;
     
     private string? errorMessage;
@@ -167,6 +179,14 @@ else if (!string.IsNullOrEmpty(errorMessage))
 
     protected override async Task OnInitializedAsync()
     {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var authResult = await AuthorizationService.AuthorizeAsync(authState.User, "Dashboard.View");
+        hasDashboardPermission = authResult.Succeeded;
+        if (!hasDashboardPermission)
+        {
+            loading = false;
+            return;
+        }
         await LoadDashboardWithRetry();
     }
 

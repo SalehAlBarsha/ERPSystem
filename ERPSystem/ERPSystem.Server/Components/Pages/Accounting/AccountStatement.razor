@@ -8,6 +8,7 @@
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 
 <MudText Typo="Typo.h4" Class="mb-4">كشف حساب</MudText>
 
@@ -77,6 +78,8 @@ else if (showResults && result != null)
             }
         </div>
         <MudSpacer />
+        <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Material.Filled.Download"
+                   OnClick="ExportExcel">تصدير Excel</MudButton>
         <MudButton Variant="Variant.Outlined" Color="Color.Default" StartIcon="@Icons.Material.Filled.Print"
                    OnClick="PrintStatement">طباعة</MudButton>
     </div>
@@ -88,8 +91,8 @@ else if (showResults && result != null)
                 <MudText Typo="Typo.subtitle2">رصيد افتتاحي</MudText>
                 @if (balanceDisplayStyle == "signed")
                 {
-                    <MudText Typo="Typo.h6" Style="@(result.OpeningBalance >= 0 ? "color: #10b981;" : "color: #ef4444;")"> 
-                        @result.OpeningBalance.ToString("N")
+                    <MudText Typo="Typo.h6" Style="@(FormatSignedValue(result.OpeningBalance) >= 0 ? "color: #10b981;" : "color: #ef4444;")"> 
+                        @FormatSignedValue(result.OpeningBalance).ToString("N")
                     </MudText>
                 }
                 else
@@ -101,31 +104,31 @@ else if (showResults && result != null)
             </MudItem>
             <MudItem xs="3">
                 <MudText Typo="Typo.subtitle2">إجمالي الحركات (مدين)</MudText>
-                <MudText Typo="Typo.h6" Style="color: #10b981;">@GetFilteredLines().Sum(l => l.Debit).ToString("N")</MudText>
+                <MudText Typo="Typo.h6" Style="color: #10b981;">@result.TotalDebit.ToString("N")</MudText>
             </MudItem>
             <MudItem xs="3">
                 <MudText Typo="Typo.subtitle2">إجمالي الحركات (دائن)</MudText>
-                <MudText Typo="Typo.h6" Style="color: #ef4444;">@GetFilteredLines().Sum(l => l.Credit).ToString("N")</MudText>
+                <MudText Typo="Typo.h6" Style="color: #ef4444;">@result.TotalCredit.ToString("N")</MudText>
             </MudItem>
             <MudItem xs="3">
                 <MudText Typo="Typo.subtitle2">رصيد ختامي</MudText>
                 @if (balanceDisplayStyle == "signed")
                 {
-                    <MudText Typo="Typo.h6" Style="@(GetClosingBalance() >= 0 ? "color: #10b981;" : "color: #ef4444;")"> 
-                        @GetClosingBalance().ToString("N")
+                    <MudText Typo="Typo.h6" Style="@(FormatSignedValue(result.ClosingBalance) >= 0 ? "color: #10b981;" : "color: #ef4444;")"> 
+                        @FormatSignedValue(result.ClosingBalance).ToString("N")
                     </MudText>
                 }
                 else
                 {
-                    <MudText Typo="Typo.h6" Style="@(GetClosingBalance() >= 0 ? "color: #10b981;" : "color: #ef4444;")"> 
-                        @Math.Abs(GetClosingBalance()).ToString("N") @(GetClosingBalance() >= 0 ? "مدين" : "دائن")
+                    <MudText Typo="Typo.h6" Style="@(result.ClosingBalance >= 0 ? "color: #10b981;" : "color: #ef4444;")"> 
+                        @Math.Abs(result.ClosingBalance).ToString("N") @(result.ClosingBalance >= 0 ? "مدين" : "دائن")
                     </MudText>
                 }
             </MudItem>
         </MudGrid>
     </MudPaper>
 
-    <MudTable Items="@GetFilteredLines()" Hover="true" Striped="true" Elevation="2" Dense="true">
+    <MudTable Items="@result.Lines" Hover="true" Striped="true" Elevation="2" Dense="true">
         <HeaderContent>
             <MudTh>التاريخ</MudTh>
             <MudTh>القيد</MudTh>
@@ -177,10 +180,10 @@ else if (showResults && result != null)
             }
             <MudTd DataLabel="مدين" Style="color: #10b981; font-weight:500;">@(context.Debit > 0 ? context.Debit.ToString("N") : "-")</MudTd>
             <MudTd DataLabel="دائن" Style="color: #ef4444; font-weight:500;">@(context.Credit > 0 ? context.Credit.ToString("N") : "-")</MudTd>
-            <MudTd DataLabel="الرصيد" Style="@($"font-weight: bold; color: {(context.RunningBalance >= 0 ? "#10b981" : "#ef4444")};")">
+            <MudTd DataLabel="الرصيد" Style="@($"font-weight: bold; color: {((balanceDisplayStyle == "signed" ? FormatSignedValue(context.RunningBalance) : context.RunningBalance) >= 0 ? "#10b981" : "#ef4444")};")">
                 @if (balanceDisplayStyle == "signed")
                 {
-                    <span>@context.RunningBalance.ToString("N")</span>
+                    <span>@FormatSignedValue(context.RunningBalance).ToString("N")</span>
                 }
                 else
                 {
@@ -212,39 +215,12 @@ else if (showResults && result != null)
     private string balanceDisplayStyle = "text"; // "text" or "signed"
     private bool showCurrency = true;
 
-    private List<AccountStatementLine> GetFilteredLines()
-    {
-        if (result == null) return new();
-        var lines = result.Lines.AsEnumerable();
+    private decimal FormatSignedValue(decimal rawDebitMinusCredit)
+        => result != null && result.AccountNature == 2 ? -rawDebitMinusCredit : rawDebitMinusCredit;
 
-        if (selectedCostCenter != null)
-            lines = lines.Where(l => l.CostCenterName == selectedCostCenter.NameAr);
+    private List<AccountStatementLine> GetFilteredLines() => result?.Lines ?? new();
 
-        if (selectedParty != null)
-        {
-            if (selectedParty.IsCustomer)
-                lines = lines.Where(l => l.CustomerName == selectedParty.NameAr);
-            else
-                lines = lines.Where(l => l.VendorName == selectedParty.NameAr);
-        }
-
-        // Recalculate running balances after filter
-        decimal running = result.OpeningBalance;
-        var list = lines.ToList();
-        foreach (var l in list)
-        {
-            running += l.Debit - l.Credit;
-            l.RunningBalance = running;
-        }
-        return list;
-    }
-
-    private decimal GetClosingBalance()
-    {
-        if (result == null) return 0;
-        var lines = GetFilteredLines();
-        return result.OpeningBalance + lines.Sum(l => l.Debit - l.Credit);
-    }
+    private decimal GetClosingBalance() => result?.ClosingBalance ?? 0m;
 
     protected override async Task OnInitializedAsync()
     {
@@ -336,8 +312,8 @@ else if (showResults && result != null)
     private Task<IEnumerable<AccountDto>> SearchAccount(string val, CancellationToken token)
     {
         if (accounts == null) return Task.FromResult(Enumerable.Empty<AccountDto>());
-        if (string.IsNullOrEmpty(val)) return Task.FromResult(accounts.Where(a => !a.IsSummary).Take(20));
-        return Task.FromResult(accounts.Where(a => !a.IsSummary && (a.AccountCode.Contains(val) || a.AccountNameAr.Contains(val))).Take(20));
+        if (string.IsNullOrEmpty(val)) return Task.FromResult(accounts.Take(25));
+        return Task.FromResult(accounts.Where(a => a.AccountCode.Contains(val, StringComparison.OrdinalIgnoreCase) || a.AccountNameAr.Contains(val, StringComparison.OrdinalIgnoreCase)).Take(25));
     }
 
     private Task<IEnumerable<CostCenterDto>> SearchCostCenter(string val, CancellationToken token)
@@ -354,6 +330,18 @@ else if (showResults && result != null)
         return Task.FromResult(allParties.Where(p =>
             p.Code.Contains(val, StringComparison.OrdinalIgnoreCase) ||
             p.NameAr.Contains(val, StringComparison.OrdinalIgnoreCase)).Take(10));
+    }
+
+    private string BuildQueryParams()
+    {
+        var qp = $"accountId={selectedAccount!.Id}&fromDate={fromDate!.Value:yyyy-MM-dd}&toDate={toDate!.Value:yyyy-MM-dd}";
+        if (selectedCostCenter != null) qp += $"&costCenterId={selectedCostCenter.Id}";
+        if (selectedParty != null)
+        {
+            if (selectedParty.IsCustomer) qp += $"&customerId={selectedParty.Id}";
+            else qp += $"&vendorId={selectedParty.Id}";
+        }
+        return qp;
     }
 
     private async Task Search()
@@ -374,7 +362,7 @@ else if (showResults && result != null)
 
         try
         {
-            var url = $"api/AccountStatement?accountId={selectedAccount.Id}&fromDate={fromDate.Value:yyyy-MM-dd}&toDate={toDate.Value:yyyy-MM-dd}";
+            var url = $"api/AccountStatement?{BuildQueryParams()}";
             result = await Http.GetFromJsonAsync<AccountStatementResult>(url);
             showResults = true;
         }
@@ -385,6 +373,29 @@ else if (showResults && result != null)
         finally
         {
             isSearching = false;
+        }
+    }
+
+    private async Task ExportExcel()
+    {
+        if (selectedAccount == null || fromDate == null || toDate == null) return;
+        try
+        {
+            var response = await Http.GetAsync($"api/AccountStatement/excel?{BuildQueryParams()}");
+            if (response.IsSuccessStatusCode)
+            {
+                var bytes = await response.Content.ReadAsByteArrayAsync();
+                await JS.InvokeVoidAsync("downloadFileFromByteArray",
+                    $"AccountStatement_{selectedAccount.AccountCode}_{fromDate.Value:yyyyMMdd}.xlsx", bytes);
+            }
+            else
+            {
+                Snackbar.Add($"فشل تصدير Excel: {await response.Content.ReadAsStringAsync()}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
         }
     }
 

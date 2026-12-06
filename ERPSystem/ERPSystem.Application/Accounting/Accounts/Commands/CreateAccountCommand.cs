@@ -29,8 +29,20 @@ public class CreateAccountCommandHandler : IRequestHandler<CreateAccountCommand,
 
     public async Task<int> Handle(CreateAccountCommand request, CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(request.AccountNameAr))
+            throw new Exception("اسم الحساب بالعربية مطلوب.");
+
+        if (!Enum.IsDefined(typeof(AccountType), request.AccountType))
+            throw new Exception("نوع الحساب غير صالح.");
+
+        if (!Enum.IsDefined(typeof(AccountNature), request.AccountNature))
+            throw new Exception("طبيعة الحساب غير صالحة.");
+
+        if (request.IsSummary && request.OpeningBalance != 0)
+            throw new Exception("لا يمكن إدخال رصيد افتتاحي لحساب تجميعي.");
+
         int level = 1;
-        string accountCode = request.AccountCode;
+        string accountCode = request.AccountCode?.Trim() ?? string.Empty;
 
         if (request.ParentAccountId.HasValue)
         {
@@ -38,13 +50,35 @@ public class CreateAccountCommandHandler : IRequestHandler<CreateAccountCommand,
             if (parent == null)
                 throw new Exception("الحساب الأب غير موجود.");
 
+            if (!parent.IsActive)
+                throw new Exception("لا يمكن إضافة حساب فرعي لحساب أب غير نشط.");
+
+            if (parent.AccountType != request.AccountType)
+                throw new Exception("نوع الحساب الفرعي يجب أن يطابق نوع الحساب الأب.");
+
+            if (!parent.IsSummary)
+            {
+                bool parentHasEntries = await _context.JournalEntryLines.AnyAsync(l => l.AccountId == parent.Id, cancellationToken);
+                if (parentHasEntries)
+                    throw new Exception($"لا يمكن تحويل الحساب الأب ({parent.AccountNameAr}) إلى حساب تجميعي لوجود قيود محاسبية مسجلة عليه.");
+
+                if (parent.OpeningBalance != 0)
+                    throw new Exception($"لا يمكن تحويل الحساب الأب ({parent.AccountNameAr}) إلى حساب تجميعي لوجود رصيد افتتاحي مسجل عليه.");
+
+                parent.IsSummary = true;
+                parent.UpdatedAt = DateTime.UtcNow;
+            }
+
             level = parent.Level + 1;
 
-            // Auto-generate child code: parentCode + next two-digit sequence
-            accountCode = await GenerateNextChildCode(parent.AccountCode, cancellationToken);
-
-            // Mark parent as summary
-            parent.IsSummary = true;
+            if (string.IsNullOrWhiteSpace(accountCode))
+            {
+                accountCode = await GenerateNextChildCode(parent.Id, parent.AccountCode, cancellationToken);
+            }
+        }
+        else if (string.IsNullOrWhiteSpace(accountCode))
+        {
+            throw new Exception("رمز الحساب مطلوب للحسابات الرئيسية.");
         }
 
         // Final uniqueness check
@@ -56,14 +90,14 @@ public class CreateAccountCommandHandler : IRequestHandler<CreateAccountCommand,
         var account = new Account
         {
             AccountCode = accountCode,
-            AccountNameAr = request.AccountNameAr,
-            AccountNameEn = request.AccountNameEn,
+            AccountNameAr = request.AccountNameAr.Trim(),
+            AccountNameEn = request.AccountNameEn?.Trim() ?? string.Empty,
             AccountType = request.AccountType,
             AccountNature = request.AccountNature,
             ParentAccountId = request.ParentAccountId,
             Level = level,
             IsSummary = request.IsSummary,
-            OpeningBalance = request.OpeningBalance,
+            OpeningBalance = request.IsSummary ? 0m : request.OpeningBalance,
             IsActive = true,
             CreatedAt = DateTime.UtcNow
         };
@@ -74,23 +108,19 @@ public class CreateAccountCommandHandler : IRequestHandler<CreateAccountCommand,
         return account.Id;
     }
 
-    /// <summary>
-    /// Generates the next child account code based on parent code.
-    /// Example: Parent "1" → children "101", "102", "103"...
-    /// Example: Parent "101" → children "10101", "10102"...
-    /// </summary>
-    private async Task<string> GenerateNextChildCode(string parentCode, CancellationToken cancellationToken)
+    private async Task<string> GenerateNextChildCode(int parentId, string parentCode, CancellationToken cancellationToken)
     {
-        var existingChildren = await _context.Accounts
-            .Where(a => a.AccountCode.StartsWith(parentCode) && a.AccountCode.Length == parentCode.Length + 2)
+        var existingCodes = await _context.Accounts
+            .AsNoTracking()
+            .Where(a => a.ParentAccountId == parentId)
             .Select(a => a.AccountCode)
             .ToListAsync(cancellationToken);
 
         int nextNumber = 1;
-        if (existingChildren.Any())
+        if (existingCodes.Any())
         {
-            var maxSuffix = existingChildren
-                .Select(code => code.Substring(parentCode.Length))
+            var maxSuffix = existingCodes
+                .Select(code => code.StartsWith(parentCode) ? code.Substring(parentCode.Length) : code)
                 .Where(suffix => int.TryParse(suffix, out _))
                 .Select(suffix => int.Parse(suffix))
                 .DefaultIfEmpty(0)
@@ -98,6 +128,12 @@ public class CreateAccountCommandHandler : IRequestHandler<CreateAccountCommand,
             nextNumber = maxSuffix + 1;
         }
 
-        return parentCode + nextNumber.ToString("D2");
+        var candidate = parentCode + nextNumber.ToString("D2");
+        while (await _context.Accounts.AnyAsync(a => a.AccountCode == candidate, cancellationToken))
+        {
+            nextNumber++;
+            candidate = parentCode + nextNumber.ToString("D2");
+        }
+        return candidate;
     }
 }

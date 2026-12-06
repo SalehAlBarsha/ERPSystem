@@ -1,5 +1,6 @@
 @using ERPSystem.Application.Accounting.CostCenters
 @using ERPSystem.Application.Accounting.JournalEntries.DTOs
+@using System.Globalization
 @inject ISnackbar Snackbar
 
 <MudDialog>
@@ -8,74 +9,74 @@
             @if (Entry != null)
             {
                 <MudText Typo="Typo.subtitle1" Color="Color.Primary" Class="mb-2">
-                    ÊæÒíÚ ãÑÇßÒ ÇáÊßáİÉ Úáì ÃÓØÑ ÇáŞíÏ ÑŞã (<strong>@Entry.EntryNumber</strong>)
+                    ØªÙˆØ²ÙŠØ¹ Ù…Ø±Ø§ÙƒØ² Ø§Ù„ØªÙƒÙ„ÙØ© Ø¹Ù„Ù‰ Ø£Ø³Ø·Ø± Ø§Ù„Ù‚ÙŠØ¯ Ø±Ù‚Ù… (<strong>@Entry.EntryNumber</strong>)
                 </MudText>
                 <MudTable Items="@entryLines" Dense="true" Hover="true" Elevation="0" Class="mb-3" Style="border: 1px solid #e2e8f0; border-radius: 8px;">
                     <HeaderContent>
-                        <MudTh>ÇáÍÓÇÈ</MudTh>
-                        <MudTh>ÇáÈíÇä</MudTh>
-                        <MudTh Style="width: 140px;">ÇáãÏíä</MudTh>
-                        <MudTh Style="width: 140px;">ÇáÏÇÆä</MudTh>
-                        <MudTh Style="width: 220px;">ãÑßÒ ÇáÊßáİÉ</MudTh>
-                        <MudTh Style="width: 90px;">ÅÌÑÇÁÇÊ</MudTh>
+                        <MudTh>Ø§Ù„Ø­Ø³Ø§Ø¨</MudTh>
+                        <MudTh>Ø§Ù„Ø¨ÙŠØ§Ù†</MudTh>
+                        <MudTh Style="width: 140px;">Ù…Ø¯ÙŠÙ†</MudTh>
+                        <MudTh Style="width: 140px;">Ø¯Ø§Ø¦Ù†</MudTh>
+                        <MudTh Style="width: 220px;">Ù…Ø±ÙƒØ² Ø§Ù„ØªÙƒÙ„ÙØ©</MudTh>
+                        <MudTh Style="width: 90px;">Ø¥Ø¬Ø±Ø§Ø¡Ø§Øª</MudTh>
                     </HeaderContent>
                     <RowTemplate>
-                        <MudTd DataLabel="ÇáÍÓÇÈ">
+                        <MudTd DataLabel="Ø§Ù„Ø­Ø³Ø§Ø¨">
                             <MudText Typo="Typo.body2">@context.AccountCode - @context.AccountNameAr</MudText>
                         </MudTd>
-                        <MudTd DataLabel="ÇáÈíÇä">
+                        <MudTd DataLabel="Ø§Ù„Ø¨ÙŠØ§Ù†">
                             <MudTextField @bind-Value="context.Description" Variant="Variant.Outlined" Margin="Margin.Dense" />
                         </MudTd>
-                        <MudTd DataLabel="ÇáãÏíä">
+                        <MudTd DataLabel="Ù…Ø¯ÙŠÙ†">
                             <MudNumericField @bind-Value="context.DebitAmount" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" HideSpinButtons="true" />
                         </MudTd>
-                        <MudTd DataLabel="ÇáÏÇÆä">
+                        <MudTd DataLabel="Ø¯Ø§Ø¦Ù†">
                             <MudNumericField @bind-Value="context.CreditAmount" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" HideSpinButtons="true" />
                         </MudTd>
-                        <MudTd DataLabel="ãÑßÒ ÇáÊßáİÉ">
+                        <MudTd DataLabel="Ù…Ø±ÙƒØ² Ø§Ù„ØªÙƒÙ„ÙØ©">
                             <MudAutocomplete T="CostCenterDto" @bind-Value="context.CostCenter"
                                              SearchFunc="@SearchCC" ToStringFunc='@(c => c == null ? string.Empty : $"{c.Code} - {c.NameAr}")'
-                                             Placeholder="ÇÎÊÑ ãÑßÒ ÇáÊßáİÉ..." Variant="Variant.Outlined" Margin="Margin.Dense"
-                                             MinCharacters="0" ResetValueOnEmptyText="true" MaxItems="10" />
+                                             Placeholder="Ø§Ø®ØªØ± Ù…Ø±ÙƒØ² Ø§Ù„ØªÙƒÙ„ÙØ©..." Variant="Variant.Outlined" Margin="Margin.Dense"
+                                             MinCharacters="0" ResetValueOnEmptyText="true" MaxItems="15" Clearable="true" />
                         </MudTd>
-                        <MudTd DataLabel="ÅÌÑÇÁÇÊ">
+                        <MudTd DataLabel="Ø¥Ø¬Ø±Ø§Ø¡Ø§Øª">
                             <div class="d-flex gap-1">
                                 <MudIconButton Icon="@Icons.Material.Filled.CallSplit" Size="Size.Small" Color="Color.Primary"
-                                               OnClick="@(() => SplitLine(context))" title="ÊŞÓíã ÇáÓØÑ" />
+                                               OnClick="@(() => SplitLine(context))" title="ØªÙ‚Ø³ÙŠÙ… Ø§Ù„Ø³Ø·Ø±" />
                                 <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline" Size="Size.Small" Color="Color.Error"
-                                               OnClick="@(() => RemoveLine(context))" title="ÍĞİ ÇáÓØÑ" />
+                                               OnClick="@(() => RemoveLine(context))" title="Ø­Ø°Ù Ø§Ù„Ø³Ø·Ø±" />
                             </div>
                         </MudTd>
                     </RowTemplate>
                 </MudTable>
                 <div class="d-flex align-center gap-3 pa-2" style="background-color: #f8fafc; border-radius: 8px;">
-                    <MudText Typo="Typo.body2">ÅÌãÇáí ÇáãÏíä: <strong style="color: #10b981;">@entryLines.Sum(l => l.DebitAmount).ToString("N")</strong></MudText>
-                    <MudText Typo="Typo.body2">ÅÌãÇáí ÇáÏÇÆä: <strong style="color: #ef4444;">@entryLines.Sum(l => l.CreditAmount).ToString("N")</strong></MudText>
+                    <MudText Typo="Typo.body2">Ø¥Ø¬Ù…Ø§Ù„ÙŠ Ø§Ù„Ù…Ø¯ÙŠÙ†: <strong style="color: #10b981;">@entryLines.Sum(l => l.DebitAmount).ToString("N")</strong></MudText>
+                    <MudText Typo="Typo.body2">Ø¥Ø¬Ù…Ø§Ù„ÙŠ Ø§Ù„Ø¯Ø§Ø¦Ù†: <strong style="color: #ef4444;">@entryLines.Sum(l => l.CreditAmount).ToString("N")</strong></MudText>
                     <MudSpacer />
                     <MudText Typo="Typo.body2" Color="@(IsBalanced && MatchesOriginal ? Color.Success : Color.Error)">
-                        ÇáÍÇáÉ: <strong>@(IsBalanced ? (MatchesOriginal ? "ãÊæÇÒä æãØÇÈŞ ááÃÕá" : "ãÊæÇÒä áßä áÇ íØÇÈŞ ÇáÅÌãÇáí ÇáÃÕáí") : "ÛíÑ ãÊæÇÒä")</strong>
+                        Ø§Ù„Ø­Ø§Ù„Ø©: <strong>@(IsBalanced ? (MatchesOriginal ? "Ù…ØªÙˆØ§Ø²Ù† ÙˆÙ…Ø·Ø§Ø¨Ù‚ Ù„Ù„Ø£ØµÙ„" : "Ø§Ù„Ø¥Ø¬Ù…Ø§Ù„ÙŠ Ù„Ø§ ÙŠØ·Ø§Ø¨Ù‚ Ø¥Ø¬Ù…Ø§Ù„ÙŠ Ø§Ù„Ù‚ÙŠØ¯ Ø§Ù„Ø£ØµÙ„ÙŠ") : "ØºÙŠØ± Ù…ØªÙˆØ§Ø²Ù†")</strong>
                     </MudText>
                 </div>
             }
             else
             {
                 <MudText Typo="Typo.subtitle1" Color="Color.Primary">
-                    ÊæÒíÚ ÇáãÈáÛ (<strong>@LineAmount.ToString("N")</strong>) Úáì ãÑÇßÒ ÇáÊßáİÉ
+                    ØªÙˆØ²ÙŠØ¹ Ø§Ù„Ù…Ø¨Ù„Øº (<strong>@LineAmount.ToString("N")</strong>) Ø¹Ù„Ù‰ Ù…Ø±Ø§ÙƒØ² Ø§Ù„ØªÙƒÙ„ÙØ©
                 </MudText>
-                
+
                 <MudTable Items="@items" Dense="true" Hover="true" Elevation="0" Class="mb-3" Style="border: 1px solid #e2e8f0; border-radius: 8px;">
                     <HeaderContent>
-                        <MudTh>ãÑßÒ ÇáÊßáİÉ</MudTh>
-                        <MudTh Style="width: 120px;">ÇáäÓÈÉ (%)</MudTh>
-                        <MudTh Style="width: 150px;">ÇáãÈáÛ</MudTh>
+                        <MudTh>Ù…Ø±ÙƒØ² Ø§Ù„ØªÙƒÙ„ÙØ©</MudTh>
+                        <MudTh Style="width: 120px;">Ø§Ù„Ù†Ø³Ø¨Ø© (%)</MudTh>
+                        <MudTh Style="width: 150px;">Ø§Ù„Ù…Ø¨Ù„Øº</MudTh>
                         <MudTh Style="width: 50px;"></MudTh>
                     </HeaderContent>
                     <RowTemplate>
                         <MudTd>
                             <MudAutocomplete T="CostCenterDto" @bind-Value="context.CostCenter"
                                              SearchFunc="@SearchCC" ToStringFunc='@(c => c == null ? string.Empty : $"{c.Code} - {c.NameAr}")'
-                                             Placeholder="ÇÎÊÑ ãÑßÒ ÇáÊßáİÉ..." Variant="Variant.Outlined" Margin="Margin.Dense"
-                                             MinCharacters="0" ResetValueOnEmptyText="true" MaxItems="10" />
+                                             Placeholder="Ø§Ø®ØªØ± Ù…Ø±ÙƒØ² Ø§Ù„ØªÙƒÙ„ÙØ©..." Variant="Variant.Outlined" Margin="Margin.Dense"
+                                             MinCharacters="0" ResetValueOnEmptyText="true" MaxItems="15" Clearable="true" />
                         </MudTd>
                         <MudTd>
                             <MudTextField @bind-Value="context.Percentage" Variant="Variant.Outlined" Margin="Margin.Dense"
@@ -91,35 +92,35 @@
                         </MudTd>
                     </RowTemplate>
                 </MudTable>
-                
+
                 <div class="d-flex align-center gap-3">
                     <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="AddItem">
-                        ÅÖÇİÉ ãÑßÒ ÊßáİÉ
+                        Ø¥Ø¶Ø§ÙØ© Ù…Ø±ÙƒØ² ØªÙƒÙ„ÙØ©
                     </MudButton>
                     <MudSpacer />
-                    <MudText Typo="Typo.body2">ÇáÅÌãÇáí: <strong>@TotalDistributed.ToString("N")</strong></MudText>
+                    <MudText Typo="Typo.body2">Ø§Ù„Ù…ÙˆØ²Ø¹: <strong>@TotalDistributed.ToString("N")</strong></MudText>
                     <MudText Typo="Typo.body2" Color="@(Remaining == 0 ? Color.Success : Color.Error)">
-                        ÇáãÊÈŞí: <strong>@Remaining.ToString("N")</strong>
+                        Ø§Ù„Ù…ØªØ¨Ù‚ÙŠ: <strong>@Remaining.ToString("N")</strong>
                     </MudText>
                 </div>
             }
         </div>
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Cancel" Variant="Variant.Text">ÅáÛÇÁ</MudButton>
+        <MudButton OnClick="Cancel" Variant="Variant.Text">Ø¥Ù„ØºØ§Ø¡</MudButton>
         @if (Entry != null)
         {
             <MudButton Color="Color.Error" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.ClearAll" OnClick="ClearAllDistributions">
-                ÅáÛÇÁ ÇáÊæÒíÚ ÈÇáßÇãá
+                Ø¥Ù„ØºØ§Ø¡ Ø§Ù„ØªÙˆØ²ÙŠØ¹ ÙˆØªØ¬Ù…ÙŠØ¹ Ø§Ù„Ø£Ø³Ø·Ø±
             </MudButton>
             <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Apply" Disabled="@(!IsBalanced || !MatchesOriginal)">
-                ÊØÈíŞ ÇáÊæÒíÚ
+                ØªØ·Ø¨ÙŠÙ‚ Ø§Ù„ØªÙˆØ²ÙŠØ¹
             </MudButton>
         }
         else
         {
-            <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Apply" Disabled="@(Remaining != 0 || !items.Any(i => i.CostCenter != null))">
-                ÊØÈíŞ ÇáÊæÒíÚ
+            <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Apply" Disabled="@(Remaining != 0 || !items.Any(i => i.CostCenter != null) || HasUnassignedAmounts)">
+                ØªØ·Ø¨ÙŠÙ‚ Ø§Ù„ØªÙˆØ²ÙŠØ¹
             </MudButton>
         }
     </DialogActions>
@@ -166,8 +167,10 @@
             }
             else
             {
-                items.Add(new DistRow { Percentage = "50", AmountText = (LineAmount * 0.5m).ToString("G") });
-                items.Add(new DistRow { Percentage = "50", AmountText = (LineAmount * 0.5m).ToString("G") });
+                var half = Math.Round(LineAmount * 0.5m, 4, MidpointRounding.AwayFromZero);
+                var secondHalf = LineAmount - half;
+                items.Add(new DistRow { Percentage = "50", AmountText = half.ToString("G", CultureInfo.InvariantCulture) });
+                items.Add(new DistRow { Percentage = "50", AmountText = secondHalf.ToString("G", CultureInfo.InvariantCulture) });
             }
         }
     }
@@ -175,36 +178,60 @@
     private bool IsBalanced => entryLines.Sum(l => l.DebitAmount) == entryLines.Sum(l => l.CreditAmount);
     private bool MatchesOriginal => Entry == null || entryLines.Sum(l => l.DebitAmount) == Entry.TotalDebit;
 
+    private IEnumerable<CostCenterDto> LeafActiveCostCenters =>
+        AllCostCenters.Where(c => c.IsActive && !AllCostCenters.Any(child => child.ParentId == c.Id));
+
     private Task<IEnumerable<CostCenterDto>> SearchCC(string val, CancellationToken token)
     {
         if (AllCostCenters == null) return Task.FromResult(Enumerable.Empty<CostCenterDto>());
-        if (string.IsNullOrWhiteSpace(val)) return Task.FromResult(AllCostCenters.Take(10));
-        return Task.FromResult(AllCostCenters.Where(c => c.Code.Contains(val, StringComparison.OrdinalIgnoreCase) || c.NameAr.Contains(val, StringComparison.OrdinalIgnoreCase)).Take(10));
+        var leaf = LeafActiveCostCenters;
+        if (string.IsNullOrWhiteSpace(val)) return Task.FromResult(leaf.OrderBy(c => c.Code).Take(15));
+        return Task.FromResult(leaf
+            .Where(c => c.Code.Contains(val, StringComparison.OrdinalIgnoreCase) || c.NameAr.Contains(val, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(c => c.Code)
+            .Take(15));
+    }
+
+    private static bool TryParseAmount(string? text, out decimal value)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            value = 0;
+            return false;
+        }
+        return decimal.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out value)
+            || decimal.TryParse(text, NumberStyles.Any, CultureInfo.CurrentCulture, out value);
     }
 
     private void OnPercentageChanged(DistRow row, string val)
     {
         row.Percentage = val;
-        if (decimal.TryParse(val, out var p))
+        if (TryParseAmount(val, out var p))
         {
-            var amt = LineAmount * (p / 100m);
-            row.AmountText = amt.ToString("0.00");
+            var amt = Math.Round(LineAmount * (p / 100m), 4, MidpointRounding.AwayFromZero);
+            row.AmountText = amt.ToString("0.####", CultureInfo.InvariantCulture);
         }
     }
 
     private void OnAmountChanged(DistRow row, string val)
     {
         row.AmountText = val;
-        if (decimal.TryParse(val, out var a) && LineAmount > 0)
+        if (TryParseAmount(val, out var a) && LineAmount > 0)
         {
             var pct = (a / LineAmount) * 100m;
-            row.Percentage = pct.ToString("0.00");
+            row.Percentage = pct.ToString("0.##", CultureInfo.InvariantCulture);
         }
     }
 
     private void AddItem() => items.Add(new DistRow());
 
-    private decimal TotalDistributed => items.Sum(i => decimal.TryParse(i.AmountText, out var a) ? a : 0);
+    private decimal TotalDistributed => items
+        .Where(i => i.CostCenter != null)
+        .Sum(i => TryParseAmount(i.AmountText, out var a) && a > 0 ? a : 0);
+
+    private bool HasUnassignedAmounts => items
+        .Any(i => i.CostCenter == null && TryParseAmount(i.AmountText, out var a) && a > 0);
+
     private decimal Remaining => LineAmount - TotalDistributed;
 
     private void SplitLine(EntryLineItem currentLine)
@@ -212,8 +239,10 @@
         var index = entryLines.IndexOf(currentLine);
         if (index >= 0)
         {
-            var halfDebit = currentLine.DebitAmount / 2m;
-            var halfCredit = currentLine.CreditAmount / 2m;
+            var halfDebit = Math.Round(currentLine.DebitAmount / 2m, 4, MidpointRounding.AwayFromZero);
+            var remDebit = currentLine.DebitAmount - halfDebit;
+            var halfCredit = Math.Round(currentLine.CreditAmount / 2m, 4, MidpointRounding.AwayFromZero);
+            var remCredit = currentLine.CreditAmount - halfCredit;
 
             currentLine.DebitAmount = halfDebit;
             currentLine.CreditAmount = halfCredit;
@@ -223,8 +252,8 @@
                 AccountId = currentLine.AccountId,
                 AccountCode = currentLine.AccountCode,
                 AccountNameAr = currentLine.AccountNameAr,
-                DebitAmount = halfDebit,
-                CreditAmount = halfCredit,
+                DebitAmount = remDebit,
+                CreditAmount = remCredit,
                 Description = currentLine.Description,
                 CustomerId = currentLine.CustomerId,
                 VendorId = currentLine.VendorId,
@@ -237,13 +266,13 @@
 
     private void RemoveLine(EntryLineItem currentLine)
     {
-        if (entryLines.Count(l => l.AccountId == currentLine.AccountId) > 1)
+        if (entryLines.Count(l => l.AccountId == currentLine.AccountId && (l.DebitAmount > 0) == (currentLine.DebitAmount > 0)) > 1)
         {
             entryLines.Remove(currentLine);
         }
         else
         {
-            Snackbar.Add("áÇ íãßä ÍĞİ ÇáÓØÑ ÇáæÍíÏ ÇáÎÇÕ ÈåĞÇ ÇáÍÓÇÈ", Severity.Warning);
+            Snackbar.Add("Ù„Ø§ ÙŠÙ…ÙƒÙ† Ø­Ø°Ù Ø§Ù„Ø³Ø·Ø± Ø§Ù„ÙˆØ­ÙŠØ¯ Ù„Ù‡Ø°Ø§ Ø§Ù„Ø­Ø³Ø§Ø¨ ÙÙŠ Ù†ÙØ³ Ø§Ù„Ø¬Ø§Ù†Ø¨", Severity.Warning);
         }
     }
 
@@ -252,8 +281,8 @@
         if (Entry != null && Entry.Lines != null)
         {
             var merged = entryLines
-                .GroupBy(l => new { l.AccountId, l.AccountCode, l.AccountNameAr, l.Description, l.CustomerId, l.VendorId })
-                .Select((g, i) => new EntryLineItem
+                .GroupBy(l => new { l.AccountId, l.AccountCode, l.AccountNameAr, l.Description, l.CustomerId, l.VendorId, IsDebit = l.DebitAmount > 0 })
+                .Select(g => new EntryLineItem
                 {
                     Id = g.First().Id,
                     AccountId = g.Key.AccountId,
@@ -268,7 +297,7 @@
                 }).ToList();
 
             entryLines = merged;
-            Snackbar.Add("Êã ÊÌãíÚ ÇáÃÓØÑ æÅáÛÇÁ ãÑÇßÒ ÇáÊßáİÉ", Severity.Info);
+            Snackbar.Add("ØªÙ… Ø¥Ù„ØºØ§Ø¡ ØªÙˆØ²ÙŠØ¹ Ù…Ø±Ø§ÙƒØ² Ø§Ù„ØªÙƒÙ„ÙØ© ÙˆØ¥Ø¹Ø§Ø¯Ø© ØªØ¬Ù…ÙŠØ¹ Ø§Ù„Ø£Ø³Ø·Ø±", Severity.Info);
         }
     }
 
@@ -281,13 +310,25 @@
 
             if (totalDebit != totalCredit)
             {
-                Snackbar.Add($"ÇáŞíÏ ÛíÑ ãÊæÇÒä: ÇáãÏíä ({totalDebit:N2}) áÇ íÓÇæí ÇáÏÇÆä ({totalCredit:N2})", Severity.Warning);
+                Snackbar.Add($"Ø§Ù„Ù‚ÙŠØ¯ ØºÙŠØ± Ù…ØªÙˆØ§Ø²Ù†: Ø§Ù„Ù…Ø¯ÙŠÙ† ({totalDebit:N}) Ù„Ø§ ÙŠØ³Ø§ÙˆÙŠ Ø§Ù„Ø¯Ø§Ø¦Ù† ({totalCredit:N})", Severity.Warning);
                 return;
             }
 
             if (totalDebit != Entry.TotalDebit)
             {
-                Snackbar.Add($"ÅÌãÇáí ÇáŞíÏ ÈÚÏ ÇáÊæÒíÚ ({totalDebit:N2}) íÌÈ Ãä íØÇÈŞ ÇáÅÌãÇáí ÇáÃÕáí ({Entry.TotalDebit:N2})", Severity.Warning);
+                Snackbar.Add($"Ø¥Ø¬Ù…Ø§Ù„ÙŠ Ø§Ù„ØªÙˆØ²ÙŠØ¹ ({totalDebit:N}) ÙŠØ¬Ø¨ Ø£Ù† ÙŠØ·Ø§Ø¨Ù‚ Ø§Ù„Ø¥Ø¬Ù…Ø§Ù„ÙŠ Ø§Ù„Ø£ØµÙ„ÙŠ ({Entry.TotalDebit:N})", Severity.Warning);
+                return;
+            }
+
+            if (entryLines.Any(l => l.DebitAmount > 0 && l.CreditAmount > 0))
+            {
+                Snackbar.Add("Ù„Ø§ ÙŠÙ…ÙƒÙ† Ø£Ù† ÙŠØ­ØªÙˆÙŠ Ø§Ù„Ø³Ø·Ø± Ø¹Ù„Ù‰ Ù…Ø¨Ù„Øº Ù…Ø¯ÙŠÙ† ÙˆØ¯Ø§Ø¦Ù† ÙÙŠ Ù†ÙØ³ Ø§Ù„ÙˆÙ‚Øª", Severity.Warning);
+                return;
+            }
+
+            if (entryLines.Any(l => l.DebitAmount <= 0 && l.CreditAmount <= 0))
+            {
+                Snackbar.Add("ÙƒÙ„ Ø³Ø·Ø± ÙŠØ¬Ø¨ Ø£Ù† ÙŠØ­ØªÙˆÙŠ Ø¹Ù„Ù‰ Ù…Ø¨Ù„Øº Ù…Ø¯ÙŠÙ† Ø£Ùˆ Ø¯Ø§Ø¦Ù† Ø£ÙƒØ¨Ø± Ù…Ù† ØµÙØ±", Severity.Warning);
                 return;
             }
 
@@ -295,15 +336,20 @@
         }
         else
         {
-            var validItems = items.Where(i => i.CostCenter != null && decimal.TryParse(i.AmountText, out var a) && a > 0).ToList();
+            if (HasUnassignedAmounts)
+            {
+                Snackbar.Add("ÙŠØ±Ø¬Ù‰ Ø§Ø®ØªÙŠØ§Ø± Ù…Ø±ÙƒØ² ØªÙƒÙ„ÙØ© Ù„Ø¬Ù…ÙŠØ¹ Ø§Ù„Ø£Ø³Ø·Ø± Ø§Ù„ØªÙŠ ØªØ­ØªÙˆÙŠ Ø¹Ù„Ù‰ Ù…Ø¨Ø§Ù„Øº", Severity.Warning);
+                return;
+            }
+            var validItems = items.Where(i => i.CostCenter != null && TryParseAmount(i.AmountText, out var a) && a > 0).ToList();
             if (!validItems.Any())
             {
-                Snackbar.Add("íÑÌì ÇÎÊíÇÑ ãÑÇßÒ ÇáÊßáİÉ æÅÏÎÇá ãÈÇáÛ ÕÍíÍÉ", Severity.Warning);
+                Snackbar.Add("ÙŠØ±Ø¬Ù‰ ØªØ­Ø¯ÙŠØ¯ Ù…Ø±ÙƒØ² ØªÙƒÙ„ÙØ© ÙˆÙ…Ø¨Ù„Øº ØµØ­ÙŠØ­ Ù„Ù„ØªÙˆØ²ÙŠØ¹", Severity.Warning);
                 return;
             }
             if (Remaining != 0)
             {
-                Snackbar.Add("íÌÈ Ãä íßæä ÇáãÈáÛ ÇáãÊÈŞí ÕİÑÇğ", Severity.Warning);
+                Snackbar.Add("ÙŠØ¬Ø¨ Ø£Ù† ÙŠØ³Ø§ÙˆÙŠ Ù…Ø¬Ù…ÙˆØ¹ Ø§Ù„ØªÙˆØ²ÙŠØ¹ Ø§Ù„Ù…Ø¨Ù„Øº Ø§Ù„Ø£ØµÙ„ÙŠ Ø¨Ø§Ù„ÙƒØ§Ù…Ù„", Severity.Warning);
                 return;
             }
             MudDialog.Close(DialogResult.Ok(validItems));
@@ -333,4 +379,3 @@
         public CostCenterDto? CostCenter { get; set; }
     }
 }
-

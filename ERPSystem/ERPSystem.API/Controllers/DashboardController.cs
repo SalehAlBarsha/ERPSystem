@@ -9,7 +9,7 @@ namespace ERPSystem.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize]
+[Authorize(Policy = "Dashboard.View")]
 public class DashboardController : ControllerBase
 {
     private readonly IMediator _mediator;

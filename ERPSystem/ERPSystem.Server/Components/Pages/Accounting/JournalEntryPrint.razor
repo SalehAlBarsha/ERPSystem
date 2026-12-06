@@ -1,4 +1,5 @@
 @page "/accounting/journal-entries/{Id:int}/print"
+@attribute [Authorize(Policy = "JournalEntries.View")]
 @layout PrintLayout
 @using ERPSystem.Application.Accounting.JournalEntries.DTOs
 @using ERPSystem.Domain.Accounting.Enums
@@ -224,8 +225,7 @@ else
     {
         try
         {
-            var entries = await Http.GetFromJsonAsync<List<JournalEntryDto>>("api/JournalEntries");
-            entry = entries?.FirstOrDefault(e => e.Id == Id);
+            entry = await Http.GetFromJsonAsync<JournalEntryDto>($"api/JournalEntries/{Id}");
         }
         catch { }
 

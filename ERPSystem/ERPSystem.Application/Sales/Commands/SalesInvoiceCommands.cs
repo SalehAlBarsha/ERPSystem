@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using ERPSystem.Application.Accounting.Services;
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Sales.Entities;
 using ERPSystem.Domain.Sales.Enums;
@@ -462,9 +463,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
             .ToListAsync(cancellationToken);
         int maxNum = maxNumQuery.Select(s => int.TryParse(s, out var n) ? n : 0).DefaultIfEmpty(0).Max();
 
-        var fiscalPeriod = await _context.FiscalPeriods
-            .FirstOrDefaultAsync(p => p.StartDate <= invoice.InvoiceDate && p.EndDate >= invoice.InvoiceDate && !p.IsClosed, cancellationToken)
-            ?? throw new Exception("الفترة المالية المقابلة لتاريخ الفاتورة مغلقة أو غير معرفة.");
+        var fiscalPeriod = await AccountingTreeHelper.GetOpenFiscalPeriodAsync(_context, invoice.InvoiceDate, cancellationToken);
 
         var baseCurrency = await _context.Currencies.FirstOrDefaultAsync(c => c.IsBaseCurrency, cancellationToken)
             ?? throw new Exception("العملة الأساسية للنظام غير محددة.");
@@ -908,7 +907,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
             Debit = isReturn ? invoice.PaidAmount : invoice.TotalAmount,
             Credit = isReturn ? invoice.TotalAmount : invoice.PaidAmount,
             RunningBalance = isReturn ? invoice.Customer.Balance - invoice.RemainingAmount : invoice.Customer.Balance + invoice.RemainingAmount,
-            Notes = isReturn ? $"ظ…ط±طھط¬ط¹ مبيعات طھط¬ط§ط±ظٹط© {invoice.InvoiceNumber}" : $"فاتورة مبيعات {invoice.InvoiceNumber}",
+            Notes = isReturn ? $"مرتجع مبيعات تجارية {invoice.InvoiceNumber}" : $"فاتورة مبيعات {invoice.InvoiceNumber}",
             CreatedAt = DateTime.UtcNow
         });
 
@@ -1072,24 +1071,25 @@ public class CancelSalesInvoiceCommandHandler : IRequestHandler<CancelSalesInvoi
         }
 
         // 2. Generate reverse journal entry (Storno)
+        bool isCancelledReturn = invoice.InvoiceType == SalesInvoiceType.Return;
         if (invoice.JournalEntry != null)
         {
-            var maxNumQuery = await _context.JournalEntries
-                .Select(e => e.EntryNumber.Replace("JE-", ""))
-                .ToListAsync(cancellationToken);
-            int maxNum = maxNumQuery.Select(s => int.TryParse(s, out var n) ? n : 0).Max();
-            var jeNumber = $"JE-{(maxNum + 1):D6}";
+            var jeNumber = await AccountingTreeHelper.GetNextJournalEntryNumberAsync(_context, cancellationToken);
+            var cancelPeriod = await AccountingTreeHelper.GetOpenFiscalPeriodAsync(_context, DateTime.Today, cancellationToken);
+            bool postReversal = invoice.JournalEntry.Status == JournalEntryStatus.Posted;
 
             var reverseEntry = new JournalEntry
             {
                 EntryNumber = jeNumber,
                 EntryDate = DateTime.Today,
                 Description = $"قيد عكسي لإلغاء الفاتورة رقم {invoice.InvoiceNumber}",
-                Reference = invoice.InvoiceNumber,
-                Status = JournalEntryStatus.Draft,
-                FiscalPeriodId = invoice.JournalEntry.FiscalPeriodId,
+                Reference = $"{invoice.InvoiceNumber}-CANCEL",
+                Status = postReversal ? JournalEntryStatus.Posted : JournalEntryStatus.Draft,
+                PostedAt = postReversal ? DateTime.UtcNow : null,
+                PostedBy = postReversal ? "Auto-Reversal (Sales)" : null,
+                FiscalPeriodId = cancelPeriod.Id,
                 CurrencyId = invoice.JournalEntry.CurrencyId,
-                ExchangeRate = 1m,
+                ExchangeRate = invoice.JournalEntry.ExchangeRate,
                 CreatedAt = DateTime.UtcNow
             };
 
@@ -1099,13 +1099,14 @@ public class CancelSalesInvoiceCommandHandler : IRequestHandler<CancelSalesInvoi
                 reverseEntry.Lines.Add(new JournalEntryLine
                 {
                     AccountId = line.AccountId,
-                    // Reversing by swapping Debit and Credit
                     DebitAmount = line.CreditAmount,
                     CreditAmount = line.DebitAmount,
                     BaseDebitAmount = line.BaseCreditAmount,
                     BaseCreditAmount = line.BaseDebitAmount,
                     Description = $"إلغاء أثر قيد {invoice.JournalEntry.EntryNumber}",
                     CostCenterId = line.CostCenterId,
+                    CustomerId = line.CustomerId,
+                    VendorId = line.VendorId,
                     LineOrder = order++
                 });
             }
@@ -1113,8 +1114,11 @@ public class CancelSalesInvoiceCommandHandler : IRequestHandler<CancelSalesInvoi
             _context.JournalEntries.Add(reverseEntry);
         }
 
-        // Revert Customer balance
-        invoice.Customer.Balance -= invoice.RemainingAmount;
+        // Revert Customer balance respecting normal vs return invoice
+        if (isCancelledReturn)
+            invoice.Customer.Balance += invoice.RemainingAmount;
+        else
+            invoice.Customer.Balance -= invoice.RemainingAmount;
 
         // Add ledger entry
         _context.CustomerLedgers.Add(new CustomerLedger
@@ -1122,10 +1126,10 @@ public class CancelSalesInvoiceCommandHandler : IRequestHandler<CancelSalesInvoi
             CustomerId = invoice.CustomerId,
             TransactionDate = DateTime.Today,
             TransactionType = "Refund",
-            ReferenceNumber = invoice.InvoiceNumber,
+            ReferenceNumber = $"{invoice.InvoiceNumber}-CANCEL",
             ReferenceId = invoice.Id,
-            Debit = invoice.PaidAmount,
-            Credit = invoice.TotalAmount,
+            Debit = isCancelledReturn ? invoice.TotalAmount : invoice.PaidAmount,
+            Credit = isCancelledReturn ? invoice.PaidAmount : invoice.TotalAmount,
             RunningBalance = invoice.Customer.Balance,
             Notes = $"إلغاء فاتورة المبيعات {invoice.InvoiceNumber}",
             CreatedAt = DateTime.UtcNow

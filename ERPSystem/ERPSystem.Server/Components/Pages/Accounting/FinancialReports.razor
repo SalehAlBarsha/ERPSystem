@@ -1,11 +1,13 @@
 @page "/accounting/reports/financials"
-@attribute [Authorize(Policy = "JournalEntries.View")]
+@attribute [Authorize]
 @using ERPSystem.Application.Accounting.Accounts.DTOs
 @using ERPSystem.Application.Accounting.FinancialReports
+@using ERPSystem.Application.Accounting.Services
 @using ERPSystem.Application.Accounting.Settings.DTOs
 @using ERPSystem.Application.Accounting.Settings.Commands
 @using ERPSystem.Application.Accounting.Settings.Queries
 @using ERPSystem.Application.Accounting.CostCenters
+@using ERPSystem.Domain.Accounting.Enums
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject NavigationManager Nav
@@ -125,6 +127,13 @@
                 <MudItem xs="12" md="8" Class="mx-auto">
                     <MudPaper Class="pa-6 mb-6" Elevation="3">
                         <MudText Typo="Typo.h5" Align="Align.Center" Class="mb-6 font-weight-bold">قائمة الدخل للفترة</MudText>
+                        @if (incomeStatementResult.UnmappedActiveAccounts.Any())
+                        {
+                            <MudAlert Severity="Severity.Warning" Class="mb-4" Dense="true">
+                                تنبيه: توجد حسابات إيرادات/مصروفات لها حركات خلال الفترة وليست ضمن إعدادات توجيه قائمة الدخل:
+                                @string.Join("، ", incomeStatementResult.UnmappedActiveAccounts)
+                            </MudAlert>
+                        }
                         
                         @foreach (var section in incomeStatementResult.Sections)
                         {
@@ -348,6 +357,13 @@
                                         <MudText>صافي ربح / (خسارة) الفترة الحالية</MudText>
                                         <MudText Class="font-weight-bold">@balanceSheetResult.CurrentPeriodNetIncome.ToString("N2")</MudText>
                                     </div>
+                                    @if (balanceSheetResult.UnclosedPriorIncome != 0)
+                                    {
+                                        <div class="d-flex justify-between py-2 px-4 border-bottom italic" style="padding-right: 24px !important;">
+                                            <MudText>أرباح / (خسائر) سنوات سابقة غير مرحلة</MudText>
+                                            <MudText Class="font-weight-bold">@balanceSheetResult.UnclosedPriorIncome.ToString("N2")</MudText>
+                                        </div>
+                                    }
                                 </div>
 
                                 <div class="d-flex justify-between py-3 px-4 mt-2 font-weight-bold" style="background-color: var(--mud-palette-background-grey); border-top: 1px solid #ccc;">
@@ -369,8 +385,121 @@
         }
     </MudTabPanel>
 
-    <!-- Tab 5: Report Settings -->
-    <MudTabPanel Text="إعدادات التقارير" Icon="@Icons.Material.Filled.Settings">
+    <!-- Tab 5: Cash Flow Statement -->
+    <MudTabPanel Text="التدفقات النقدية" Icon="@Icons.Material.Filled.WaterfallChart">
+        <div class="d-flex align-center pa-4 gap-4">
+            <MudSpacer />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="LoadCashFlow">عرض</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Material.Filled.Download" OnClick="ExportCashFlowExcel" Disabled="cashFlowResult == null">تصدير Excel</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => OpenPrintPage("cf"))" Disabled="cashFlowResult == null">طباعة PDF</MudButton>
+        </div>
+
+        @if (loadingCf)
+        {
+            <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-4" />
+        }
+        else if (cashFlowResult != null)
+        {
+            <MudGrid Class="px-4">
+                <MudItem xs="12" md="8" Class="mx-auto">
+                    <MudPaper Class="pa-6 mb-6" Elevation="3">
+                        <MudText Typo="Typo.h5" Align="Align.Center" Class="mb-4 font-weight-bold">قائمة التدفقات النقدية (الطريقة غير المباشرة)</MudText>
+                        @foreach (var sec in new[] { cashFlowResult.OperatingActivities, cashFlowResult.InvestingActivities, cashFlowResult.FinancingActivities })
+                        {
+                            <div class="mt-4 mb-2 pa-2" style="background-color: var(--mud-palette-background-grey); border-radius: 4px;">
+                                <MudText Typo="Typo.subtitle1" Class="font-weight-bold">@sec.TitleAr</MudText>
+                            </div>
+                            @foreach (var item in sec.Items)
+                            {
+                                <div class="d-flex justify-between py-2 px-4 border-bottom">
+                                    <MudText>@item.AccountCode - @item.Description</MudText>
+                                    <MudText Class="font-weight-bold">@item.Amount.ToString("N2")</MudText>
+                                </div>
+                            }
+                            <div class="d-flex justify-between py-2 px-4 mt-2 font-weight-bold" style="border-top: 1px solid #ccc;">
+                                <MudText>صافي @sec.TitleAr</MudText>
+                                <MudText Color="Color.Primary">@sec.Total.ToString("N2")</MudText>
+                            </div>
+                        }
+                        <hr class="my-4" />
+                        <div class="d-flex justify-between py-2 px-4 font-weight-bold">
+                            <MudText>صافي الزيادة / (النقص) في النقدية</MudText>
+                            <MudText>@cashFlowResult.NetCashFlow.ToString("N2")</MudText>
+                        </div>
+                        <div class="d-flex justify-between py-2 px-4">
+                            <MudText>رصيد النقدية أول الفترة</MudText>
+                            <MudText>@cashFlowResult.OpeningCashBalance.ToString("N2")</MudText>
+                        </div>
+                        <div class="d-flex justify-between pa-4 mt-2 font-weight-bold" style="border-radius: 6px; background-color: #e8f5e9; color: #2e7d32;">
+                            <MudText Typo="Typo.h6">رصيد النقدية آخر الفترة</MudText>
+                            <MudText Typo="Typo.h6">@cashFlowResult.ClosingCashBalance.ToString("N2")</MudText>
+                        </div>
+                    </MudPaper>
+                </MudItem>
+            </MudGrid>
+        }
+    </MudTabPanel>
+
+    <!-- Tab 6: Equity Changes -->
+    <MudTabPanel Text="التغيرات في حقوق الملكية" Icon="@Icons.Material.Filled.ShowChart">
+        <div class="d-flex align-center pa-4 gap-4">
+            <MudSpacer />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="LoadEquityChanges">عرض</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Material.Filled.Download" OnClick="ExportEquityChangesExcel" Disabled="equityChangesResult == null">تصدير Excel</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => OpenPrintPage("eq"))" Disabled="equityChangesResult == null">طباعة PDF</MudButton>
+        </div>
+
+        @if (loadingEq)
+        {
+            <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-4" />
+        }
+        else if (equityChangesResult != null)
+        {
+            <div class="px-4 pb-6">
+                <MudTable Items="equityChangesResult.Rows" Dense="true" Hover="true" Elevation="2">
+                    <HeaderContent>
+                        <MudTh>الرمز</MudTh>
+                        <MudTh>البند / الحساب</MudTh>
+                        <MudTh Style="text-align:left;">رصيد أول الفترة</MudTh>
+                        <MudTh Style="text-align:left;">إضافات</MudTh>
+                        <MudTh Style="text-align:left;">تخفيضات / مسحوبات</MudTh>
+                        <MudTh Style="text-align:left;">رصيد آخر الفترة</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd>@context.AccountCode</MudTd>
+                        <MudTd>@context.AccountNameAr</MudTd>
+                        <MudTd Style="text-align:left;">@context.OpeningBalance.ToString("N2")</MudTd>
+                        <MudTd Style="text-align:left; color:#10b981;">@context.Additions.ToString("N2")</MudTd>
+                        <MudTd Style="text-align:left; color:#ef4444;">@context.Deductions.ToString("N2")</MudTd>
+                        <MudTd Style="text-align:left; font-weight:bold;">@context.ClosingBalance.ToString("N2")</MudTd>
+                    </RowTemplate>
+                    <FooterContent>
+                        @if (equityChangesResult.CurrentPeriodNetIncome != 0)
+                        {
+                            <MudTFootRow>
+                                <MudTd>-</MudTd>
+                                <MudTd>صافي ربح / (خسارة) الفترة الحالية (غير مرحّل)</MudTd>
+                                <MudTd Style="text-align:left;">0.00</MudTd>
+                                <MudTd Style="text-align:left; color:#10b981;">@(equityChangesResult.CurrentPeriodNetIncome > 0 ? equityChangesResult.CurrentPeriodNetIncome.ToString("N2") : "0.00")</MudTd>
+                                <MudTd Style="text-align:left; color:#ef4444;">@(equityChangesResult.CurrentPeriodNetIncome < 0 ? Math.Abs(equityChangesResult.CurrentPeriodNetIncome).ToString("N2") : "0.00")</MudTd>
+                                <MudTd Style="text-align:left; font-weight:bold;">@equityChangesResult.CurrentPeriodNetIncome.ToString("N2")</MudTd>
+                            </MudTFootRow>
+                        }
+                        <MudTFootRow Style="font-weight:bold; background:#eceff1;">
+                            <MudTd colspan="2">الإجمالي</MudTd>
+                            <MudTd Style="text-align:left;">@equityChangesResult.TotalOpeningBalance.ToString("N2")</MudTd>
+                            <MudTd Style="text-align:left; color:#10b981;">@equityChangesResult.TotalAdditions.ToString("N2")</MudTd>
+                            <MudTd Style="text-align:left; color:#ef4444;">@equityChangesResult.TotalDeductions.ToString("N2")</MudTd>
+                            <MudTd Style="text-align:left;">@equityChangesResult.TotalClosingBalance.ToString("N2")</MudTd>
+                        </MudTFootRow>
+                    </FooterContent>
+                </MudTable>
+            </div>
+        }
+    </MudTabPanel>
+
+    <!-- Tab 7: Report & Accounting Settings -->
+    <MudTabPanel Text="إعدادات التقارير والمحاسبة" Icon="@Icons.Material.Filled.Settings">
         @if (loadingSettings)
         {
             <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-4" />
@@ -472,20 +601,79 @@
                     </MudPaper>
                 </MudItem>
 
-                <!-- General Accounting Settings -->
+                <!-- General Accounting & Policy Settings -->
                 <MudItem xs="12">
                     <MudPaper Class="pa-6" Elevation="3" Style="border-top: 4px solid var(--mud-palette-warning);">
-                        <MudText Typo="Typo.h6" Class="mb-4 font-weight-bold" Color="Color.Warning">إعدادات الرقابة والمطابقة المحاسبية</MudText>
-                        <MudSwitch T="bool" @bind-Value="allowEditPostedEntries" Color="Color.Primary" Label="السماح بتعديل وحذف القيود والسندات بعد ترحيلها مباشرة (تفعيل المرونة المحاسبية)" />
-                        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-2">
-                            * افتراضياً، يمنع النظام تعديل أو حذف القيود والسندات بعد ترحيلها بشكل نهائي توافقاً مع معايير التدقيق والرقابة المحاسبية (Audit Trail). عند تفعيل هذا الخيار، سيتمكن المستخدمون من تعديل القيود دون الحاجة لإلغاء الترحيل أولاً.
-                        </MudText>
+                        <MudText Typo="Typo.h6" Class="mb-4 font-weight-bold" Color="Color.Warning">إعدادات الرقابة والمحاسبة المتقدمة</MudText>
+                        <MudGrid>
+                            <MudItem xs="12">
+                                <MudSwitch T="bool" @bind-Value="allowEditPostedEntries" Color="Color.Primary" Label="السماح بتعديل وحذف القيود والسندات بعد ترحيلها مباشرة (تفعيل المرونة المحاسبية)" />
+                            </MudItem>
+
+                            <MudItem xs="12" md="4">
+                                <MudSelect T="int?" @bind-Value="retainedEarningsAccountId" Label="حساب الأرباح المحتجزة (للإقفال السنوي)" Variant="Variant.Outlined" Clearable="true">
+                                    @foreach (var acc in leafAccounts.Where(a => a.AccountType == AccountType.Equity || a.AccountCode.StartsWith("3")))
+                                    {
+                                        <MudSelectItem T="int?" Value="@((int?)acc.Id)">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            </MudItem>
+
+                            <MudItem xs="12" md="4">
+                                <MudSelect T="OpeningBalanceMode" @bind-Value="openingBalanceMode" Label="آلية الأرصدة الافتتاحية" Variant="Variant.Outlined">
+                                    <MudSelectItem Value="OpeningBalanceMode.AccountField">من حقل الرصيد الافتتاحي للحساب</MudSelectItem>
+                                    <MudSelectItem Value="OpeningBalanceMode.FiscalYearTable">من جدول الأرصدة الافتتاحية لكل سنة مالية</MudSelectItem>
+                                </MudSelect>
+                            </MudItem>
+
+                            <MudItem xs="12" md="4">
+                                <MudSelect T="PartyBalanceSource" @bind-Value="partyBalanceSource" Label="مصدر أرصدة العملاء والموردين" Variant="Variant.Outlined">
+                                    <MudSelectItem Value="PartyBalanceSource.StoredLedger">الأرصدة المخزنة وكشوف الأستاذ (Stored Ledger)</MudSelectItem>
+                                    <MudSelectItem Value="PartyBalanceSource.DynamicGL">احتساب ديناميكي مباشر من قيود الأستاذ (Dynamic GL)</MudSelectItem>
+                                </MudSelect>
+                            </MudItem>
+
+                            <MudItem xs="12">
+                                <MudSwitch T="bool" @bind-Value="useCheckLifecycle" Color="Color.Primary" Label="تفعيل دورة الشيكات الكاملة (تحت التحصيل / أوراق الدفع) بدلاً من الترحيل المباشر للبنك" />
+                            </MudItem>
+
+                            @if (useCheckLifecycle)
+                            {
+                                <MudItem xs="12" md="6">
+                                    <MudSelect T="int?" @bind-Value="checksUnderCollectionAccountId" Label="حساب شيكات تحت التحصيل (لسندات القبض)" Variant="Variant.Outlined" Clearable="true">
+                                        @foreach (var acc in leafAccounts.Where(a => a.AccountType == AccountType.Asset))
+                                        {
+                                            <MudSelectItem T="int?" Value="@((int?)acc.Id)">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                </MudItem>
+                                <MudItem xs="12" md="6">
+                                    <MudSelect T="int?" @bind-Value="notesPayableAccountId" Label="حساب أوراق الدفع / الشيكات الصادرة (لسندات الصرف)" Variant="Variant.Outlined" Clearable="true">
+                                        @foreach (var acc in leafAccounts.Where(a => a.AccountType == AccountType.Liability))
+                                        {
+                                            <MudSelectItem T="int?" Value="@((int?)acc.Id)">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                </MudItem>
+                            }
+
+                            <MudItem xs="12" Class="d-flex align-center gap-3 flex-wrap pt-2">
+                                <AuthorizeView Policy="Settings.Edit">
+                                    <MudButton Variant="Variant.Outlined" Color="Color.Warning" StartIcon="@Icons.Material.Filled.Sync"
+                                               OnClick="RecalculatePartyBalances" Disabled="recalculatingParties">
+                                        @(recalculatingParties ? "جاري إعادة الاحتساب..." : "إعادة احتساب أرصدة العملاء والموردين من القيود")
+                                    </MudButton>
+                                </AuthorizeView>
+                            </MudItem>
+                        </MudGrid>
                     </MudPaper>
                 </MudItem>
 
                 <!-- Action Button -->
                 <MudItem xs="12" Class="d-flex justify-end">
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveSettings">حفظ الإعدادات</MudButton>
+                    <AuthorizeView Policy="Settings.Edit">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveSettings">حفظ الإعدادات</MudButton>
+                    </AuthorizeView>
                 </MudItem>
             </MudGrid>
         }
@@ -551,7 +739,10 @@
     private bool loadingIs = false;
     private bool loadingBs = false;
     private bool loadingRe = false;
+    private bool loadingCf = false;
+    private bool loadingEq = false;
     private bool loadingSettings = false;
+    private bool recalculatingParties = false;
 
     private int? filterLevel;
     private int? balanceSheetFilterLevel;
@@ -561,6 +752,8 @@
     private IncomeStatementResult? incomeStatementResult;
     private BalanceSheetResult? balanceSheetResult;
     private RevenueExpenseResult? revenueExpenseResult;
+    private CashFlowStatementResult? cashFlowResult;
+    private EquityChangesResult? equityChangesResult;
 
     // Accounts Lists for Settings
     private List<AccountDto> allAccounts = new();
@@ -577,10 +770,15 @@
     private IReadOnlyCollection<int> selectedReRevenueIds = new List<int>();
     private IReadOnlyCollection<int> selectedReExpenseIds = new List<int>();
     private bool allowEditPostedEntries = false;
+    private int? retainedEarningsAccountId;
+    private bool useCheckLifecycle = true;
+    private int? checksUnderCollectionAccountId;
+    private int? notesPayableAccountId;
+    private OpeningBalanceMode openingBalanceMode = OpeningBalanceMode.AccountField;
+    private PartyBalanceSource partyBalanceSource = PartyBalanceSource.StoredLedger;
 
     protected override async Task OnInitializedAsync()
     {
-        // Set date range for the current year
         int year = DateTime.Today.Year;
         fromDate = new DateTime(year, 1, 1);
         toDate = new DateTime(year, 12, 31);
@@ -593,9 +791,11 @@
     {
         if (index == 0) await LoadTrialBalance();
         else if (index == 1) await LoadIncomeStatement();
-        else if (index == 2) await LoadBalanceSheet();
-        else if (index == 3) await LoadRevenueExpense();
-        else if (index == 4) await LoadReportSettings();
+        else if (index == 2) await LoadRevenueExpense();
+        else if (index == 3) await LoadBalanceSheet();
+        else if (index == 4) await LoadCashFlow();
+        else if (index == 5) await LoadEquityChanges();
+        else if (index == 6) await LoadReportSettings();
     }
 
     private async Task LoadAccounts()
@@ -685,13 +885,56 @@
         return balanceSheetResult.Equity.Where(l => l.Level <= balanceSheetFilterLevel.Value);
     }
 
-    private void ExportBalanceSheetExcel()
+    private async Task ExportBalanceSheetExcel()
     {
         if (!toDate.HasValue) return;
         string url = $"api/financialreports/balance-sheet/excel?toDate={toDate.Value:yyyy-MM-dd}";
         if (selectedCostCenter != null) url += $"&costCenterId={selectedCostCenter.Id}";
-        
-        Nav.NavigateTo(url, forceLoad: true);
+        await DownloadExcelAsync(url, $"BalanceSheet_{toDate.Value:yyyyMMdd}.xlsx");
+    }
+
+    private async Task LoadCashFlow()
+    {
+        if (!fromDate.HasValue || !toDate.HasValue) return;
+        loadingCf = true;
+        try
+        {
+            string url = $"api/financialreports/cash-flow?fromDate={fromDate.Value:yyyy-MM-dd}&toDate={toDate.Value:yyyy-MM-dd}";
+            if (selectedCostCenter != null) url += $"&costCenterId={selectedCostCenter.Id}";
+            cashFlowResult = await Http.GetFromJsonAsync<CashFlowStatementResult>(url);
+        }
+        catch (Exception ex) { Snackbar.Add($"خطأ في جلب قائمة التدفقات النقدية: {ex.Message}", Severity.Error); }
+        finally { loadingCf = false; }
+    }
+
+    private async Task ExportCashFlowExcel()
+    {
+        if (!fromDate.HasValue || !toDate.HasValue) return;
+        string url = $"api/financialreports/cash-flow/excel?fromDate={fromDate.Value:yyyy-MM-dd}&toDate={toDate.Value:yyyy-MM-dd}";
+        if (selectedCostCenter != null) url += $"&costCenterId={selectedCostCenter.Id}";
+        await DownloadExcelAsync(url, $"CashFlow_{toDate.Value:yyyyMMdd}.xlsx");
+    }
+
+    private async Task LoadEquityChanges()
+    {
+        if (!fromDate.HasValue || !toDate.HasValue) return;
+        loadingEq = true;
+        try
+        {
+            string url = $"api/financialreports/equity-changes?fromDate={fromDate.Value:yyyy-MM-dd}&toDate={toDate.Value:yyyy-MM-dd}";
+            if (selectedCostCenter != null) url += $"&costCenterId={selectedCostCenter.Id}";
+            equityChangesResult = await Http.GetFromJsonAsync<EquityChangesResult>(url);
+        }
+        catch (Exception ex) { Snackbar.Add($"خطأ في جلب قائمة التغيرات في حقوق الملكية: {ex.Message}", Severity.Error); }
+        finally { loadingEq = false; }
+    }
+
+    private async Task ExportEquityChangesExcel()
+    {
+        if (!fromDate.HasValue || !toDate.HasValue) return;
+        string url = $"api/financialreports/equity-changes/excel?fromDate={fromDate.Value:yyyy-MM-dd}&toDate={toDate.Value:yyyy-MM-dd}";
+        if (selectedCostCenter != null) url += $"&costCenterId={selectedCostCenter.Id}";
+        await DownloadExcelAsync(url, $"EquityChanges_{toDate.Value:yyyyMMdd}.xlsx");
     }
 
     private async Task LoadIncomeStatement()
@@ -754,6 +997,12 @@
                 selectedReRevenueIds = ParseStringIds(s.RevenueExpenseRevenueAccounts);
                 selectedReExpenseIds = ParseStringIds(s.RevenueExpenseExpenseAccounts);
                 allowEditPostedEntries = s.AllowEditPostedEntries;
+                retainedEarningsAccountId = s.RetainedEarningsAccountId;
+                useCheckLifecycle = s.UseCheckLifecycle;
+                checksUnderCollectionAccountId = s.ChecksUnderCollectionAccountId;
+                notesPayableAccountId = s.NotesPayableAccountId;
+                openingBalanceMode = s.OpeningBalanceMode;
+                partyBalanceSource = s.PartyBalanceSource;
             }
         }
         catch (Exception ex)
@@ -770,7 +1019,8 @@
     {
         if (string.IsNullOrEmpty(commaSeparated)) return new();
         return commaSeparated.Split(',', StringSplitOptions.RemoveEmptyEntries)
-            .Select(int.Parse)
+            .Select(s => int.TryParse(s.Trim(), out var id) ? id : 0)
+            .Where(id => id > 0)
             .ToList();
     }
 
@@ -788,17 +1038,23 @@
                 IncomeStatementOtherExpensesAccounts = string.Join(",", selectedIsOtherExpIds),
                 RevenueExpenseRevenueAccounts = string.Join(",", selectedReRevenueIds),
                 RevenueExpenseExpenseAccounts = string.Join(",", selectedReExpenseIds),
-                AllowEditPostedEntries = allowEditPostedEntries
+                AllowEditPostedEntries = allowEditPostedEntries,
+                RetainedEarningsAccountId = retainedEarningsAccountId,
+                UseCheckLifecycle = useCheckLifecycle,
+                ChecksUnderCollectionAccountId = checksUnderCollectionAccountId,
+                NotesPayableAccountId = notesPayableAccountId,
+                OpeningBalanceMode = openingBalanceMode,
+                PartyBalanceSource = partyBalanceSource
             };
 
             var res = await Http.PutAsJsonAsync("api/financialreports/settings", cmd);
             if (res.IsSuccessStatusCode)
             {
-                Snackbar.Add("تم حفظ إعدادات التقارير بنجاح", Severity.Success);
+                Snackbar.Add("تم حفظ الإعدادات المحاسبية بنجاح", Severity.Success);
             }
             else
             {
-                Snackbar.Add("فشل حفظ الإعدادات", Severity.Error);
+                Snackbar.Add($"فشل حفظ الإعدادات: {await res.Content.ReadAsStringAsync()}", Severity.Error);
             }
         }
         catch (Exception ex)
@@ -807,13 +1063,50 @@
         }
     }
 
+    private async Task RecalculatePartyBalances()
+    {
+        recalculatingParties = true;
+        try
+        {
+            var res = await Http.PostAsync("api/financialreports/recalculate-party-balances", null);
+            if (res.IsSuccessStatusCode)
+            {
+                var summary = await res.Content.ReadFromJsonAsync<RecalculatePartyBalancesResult>();
+                Snackbar.Add($"تمت إعادة الاحتساب بنجاح (العملاء المحدثون: {summary?.CustomersUpdated ?? 0}، الموردون المحدثون: {summary?.VendorsUpdated ?? 0})", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add($"فشل إعادة الاحتساب: {await res.Content.ReadAsStringAsync()}", Severity.Error);
+            }
+        }
+        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
+        finally { recalculatingParties = false; }
+    }
+
+    private async Task DownloadExcelAsync(string url, string fileName)
+    {
+        try
+        {
+            var response = await Http.GetAsync(url);
+            if (response.IsSuccessStatusCode)
+            {
+                var bytes = await response.Content.ReadAsByteArrayAsync();
+                await JS.InvokeVoidAsync("downloadFileFromByteArray", fileName, bytes);
+            }
+            else
+            {
+                Snackbar.Add($"فشل تصدير Excel: {await response.Content.ReadAsStringAsync()}", Severity.Error);
+            }
+        }
+        catch (Exception ex) { Snackbar.Add($"خطأ أثناء التصدير: {ex.Message}", Severity.Error); }
+    }
+
     private async Task ExportTrialBalanceExcel()
     {
         if (!fromDate.HasValue || !toDate.HasValue) return;
         string url = $"api/financialreports/trial-balance/excel?fromDate={fromDate.Value:yyyy-MM-dd}&toDate={toDate.Value:yyyy-MM-dd}";
         if (selectedCostCenter != null) url += $"&costCenterId={selectedCostCenter.Id}";
-        
-        Nav.NavigateTo(url, forceLoad: true);
+        await DownloadExcelAsync(url, $"TrialBalance_{toDate.Value:yyyyMMdd}.xlsx");
     }
 
     private async Task ExportIncomeStatementExcel()
@@ -821,8 +1114,7 @@
         if (!fromDate.HasValue || !toDate.HasValue) return;
         string url = $"api/financialreports/income-statement/excel?fromDate={fromDate.Value:yyyy-MM-dd}&toDate={toDate.Value:yyyy-MM-dd}";
         if (selectedCostCenter != null) url += $"&costCenterId={selectedCostCenter.Id}";
-        
-        Nav.NavigateTo(url, forceLoad: true);
+        await DownloadExcelAsync(url, $"IncomeStatement_{toDate.Value:yyyyMMdd}.xlsx");
     }
 
     private void OpenPrintPage(string reportType)
@@ -830,7 +1122,9 @@
         if (!fromDate.HasValue || !toDate.HasValue) return;
         string url = $"/accounting/reports/financials/print?type={reportType}&fromDate={fromDate.Value:yyyy-MM-dd}&toDate={toDate.Value:yyyy-MM-dd}";
         if (selectedCostCenter != null) url += $"&costCenterId={selectedCostCenter.Id}";
-        
+        int? level = reportType == "tb" ? filterLevel : reportType == "bs" ? balanceSheetFilterLevel : null;
+        if (level.HasValue) url += $"&filterLevel={level.Value}";
+
         Nav.NavigateTo(url);
     }
 

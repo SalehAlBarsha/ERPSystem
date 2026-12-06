@@ -71,7 +71,7 @@ public class CustomersController : ControllerBase
             FromDate = fromDate,
             ToDate = toDate,
             CostCenterId = costCenterId,
-            CurrentUserId = User.GetUserIdString()
+            CurrentUserId = User.IsSystemAdmin() ? null : User.GetUserIdString()
         };
         try { return Ok(await _mediator.Send(query)); }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }

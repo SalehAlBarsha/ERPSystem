@@ -40,4 +40,13 @@ public class SafesController : ControllerBase
         try { command.Id = id; await _mediator.Send(command); return Ok(new { Success = true }); }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
+
+    [HttpDelete("{id}")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Safes.Delete")]
+    public async Task<IActionResult> Delete(int id)
+    {
+        try { await _mediator.Send(new DeleteSafeCommand { Id = id }); return Ok(new { Success = true }); }
+        catch (KeyNotFoundException ex) { return NotFound(new { Error = ex.Message }); }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
 }

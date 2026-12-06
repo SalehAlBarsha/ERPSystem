@@ -1,4 +1,5 @@
 @page "/settings/audit-log"
+@attribute [Authorize(Policy = "Settings.View")]
 @using ERPSystem.Application.Identity.AuditLogs.Queries
 @using System.Net.Http.Json
 @inject HttpClient Http

@@ -37,6 +37,7 @@ else
             <MudTh>الاسم (عربي)</MudTh>
             <MudTh>الاسم (إنجليزي)</MudTh>
             <MudTh>الحساب المرتبط</MudTh>
+            <MudTh Style="text-align:left;">الرصيد الحالي</MudTh>
             <MudTh>الحالة</MudTh>
             <MudTh>الإجراءات</MudTh>
         </HeaderContent>
@@ -44,6 +45,7 @@ else
             <MudTd DataLabel="الاسم (عربي)">@context.NameAr</MudTd>
             <MudTd DataLabel="الاسم (إنجليزي)">@context.NameEn</MudTd>
             <MudTd DataLabel="الحساب المرتبط">@context.AccountCode - @context.AccountNameAr</MudTd>
+            <MudTd DataLabel="الرصيد الحالي" Style="text-align:left; font-weight:bold;">@context.Balance.ToString("N2")</MudTd>
             <MudTd DataLabel="الحالة">
                 <MudChip T="string" Color="@(context.IsActive ? Color.Success : Color.Error)" Size="Size.Small">
                     @(context.IsActive ? "نشط" : "غير نشط")
@@ -53,6 +55,11 @@ else
                 <AuthorizeView Policy="Safes.Edit" Context="authContext">
                     <MudTooltip Text="تعديل الخزينة">
                         <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEditDialog(context))" />
+                    </MudTooltip>
+                </AuthorizeView>
+                <AuthorizeView Policy="Safes.Delete" Context="authContext">
+                    <MudTooltip Text="حذف الخزينة">
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteSafe(context))" />
                     </MudTooltip>
                 </AuthorizeView>
                 <AuthorizeView Policy="Settings.Users" Context="authContext">
@@ -127,7 +134,7 @@ else
             }
             else
             {
-                Snackbar.Add("فشل في إضافة الخزينة", Severity.Error);
+                Snackbar.Add($"فشل في إضافة الخزينة: {await response.Content.ReadAsStringAsync()}", Severity.Error);
             }
         }
     }
@@ -158,8 +165,25 @@ else
             }
             else
             {
-                Snackbar.Add("فشل في تعديل الخزينة", Severity.Error);
+                Snackbar.Add($"فشل في تعديل الخزينة: {await response.Content.ReadAsStringAsync()}", Severity.Error);
             }
+        }
+    }
+
+    private async Task DeleteSafe(SafeDto safe)
+    {
+        bool? confirm = await DialogService.ShowMessageBoxAsync("تأكيد الحذف", $"هل أنت متأكد من حذف الخزينة '{safe.NameAr}'؟", yesText: "حذف", cancelText: "إلغاء");
+        if (confirm != true) return;
+
+        var response = await Http.DeleteAsync($"api/Safes/{safe.Id}");
+        if (response.IsSuccessStatusCode)
+        {
+            Snackbar.Add("تم حذف الخزينة بنجاح", Severity.Success);
+            await LoadData();
+        }
+        else
+        {
+            Snackbar.Add($"فشل الحذف: {await response.Content.ReadAsStringAsync()}", Severity.Error);
         }
     }
 

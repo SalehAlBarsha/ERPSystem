@@ -13,6 +13,7 @@ public class CurrenciesController : ControllerBase
     public CurrenciesController(IMediator mediator) => _mediator = mediator;
 
     [HttpGet]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Currencies.View")]
     public async Task<IActionResult> GetAll() => Ok(await _mediator.Send(new GetCurrenciesQuery()));
 
     [HttpPost]

@@ -1,3 +1,4 @@
+using ERPSystem.Application.Accounting.Services;
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Accounting.Entities;
 using ERPSystem.Domain.Accounting.Enums;
@@ -40,10 +41,12 @@ public class UpdateVoucherCommand : IRequest<bool>
 public class UpdateVoucherCommandHandler : IRequestHandler<UpdateVoucherCommand, bool>
 {
     private readonly IERPDbContext _context;
+    private readonly ICurrentUserService? _currentUserService;
 
-    public UpdateVoucherCommandHandler(IERPDbContext context)
+    public UpdateVoucherCommandHandler(IERPDbContext context, ICurrentUserService? currentUserService = null)
     {
         _context = context;
+        _currentUserService = currentUserService;
     }
 
     public async Task<bool> Handle(UpdateVoucherCommand request, CancellationToken cancellationToken)
@@ -51,90 +54,72 @@ public class UpdateVoucherCommandHandler : IRequestHandler<UpdateVoucherCommand,
         var voucher = await _context.Vouchers
             .Include(v => v.Lines)
             .Include(v => v.JournalEntry)
-                .ThenInclude(je => je.Lines)
+                .ThenInclude(je => je!.Lines)
             .FirstOrDefaultAsync(v => v.Id == request.Id, cancellationToken);
 
         if (voucher == null)
             throw new Exception("السند غير موجود");
 
-        var settings = await _context.AccountingSettings.FirstOrDefaultAsync(cancellationToken);
+        if (voucher.CheckClearingJournalEntryId.HasValue)
+            throw new Exception("لا يمكن تعديل سند شيك تم تحصيله أو ارتداده بالفعل.");
+
+        var settings = await _context.AccountingSettings.AsNoTracking().FirstOrDefaultAsync(cancellationToken);
         bool allowEdit = settings?.AllowEditPostedEntries ?? false;
 
         if (voucher.JournalEntry?.Status == JournalEntryStatus.Posted && !allowEdit)
             throw new Exception("لا يمكن تعديل السند لأن القيد المحاسبي المرتبط به مرحّل. الرجاء إلغاء ترحيل القيد أولاً أو تفعيل خيار تعديل القيود المرحلة من الإعدادات.");
 
-        if (request.Lines == null || !request.Lines.Any())
-            throw new Exception("يجب إضافة سطر واحد على الأقل للسند.");
-            
-        var sumLines = request.Lines.Sum(l => l.Amount);
-        if (sumLines != request.TotalAmount)
-            throw new Exception("مجموع المبالغ في الأسطر لا يساوي إجمالي مبلغ السند.");
+        if (string.IsNullOrWhiteSpace(request.Description))
+            throw new Exception("البيان العام للسند مطلوب.");
 
-        // Validate accounts: not summary, active
-        var accountIds = request.Lines.Select(l => l.AccountId).ToList();
-        accountIds.Add(request.AccountId);
-        var accounts = await _context.Accounts
-            .Where(a => accountIds.Contains(a.Id))
-            .ToListAsync(cancellationToken);
+        var lineInputs = request.Lines
+            .Select(l => new VoucherLineInput(l.AccountId, l.CustomerId, l.VendorId, l.CostCenterId, l.Amount, l.Description))
+            .ToList();
 
-        var summaryAccounts = accounts.Where(a => a.IsSummary).ToList();
-        if (summaryAccounts.Any())
-            throw new Exception($"لا يمكن الترحيل على حساب تجميعي: {string.Join(", ", summaryAccounts.Select(a => a.AccountNameAr))}");
+        var (effectiveJeAccountId, checkStatus) = await VoucherValidationHelper.ValidateVoucherAndResolveAccountAsync(
+            _context,
+            _currentUserService,
+            voucher.VoucherType,
+            request.PaymentMethod,
+            request.AccountId,
+            request.SafeId,
+            request.BankId,
+            request.CheckNumber,
+            request.CheckDate,
+            request.CheckBankName,
+            request.TotalAmount,
+            lineInputs,
+            cancellationToken);
 
-        var inactiveAccounts = accounts.Where(a => !a.IsActive).ToList();
-        if (inactiveAccounts.Any())
-            throw new Exception($"لا يمكن الترحيل على حساب غير نشط: {string.Join(", ", inactiveAccounts.Select(a => a.AccountNameAr))}");
+        int voucherAccountId = request.AccountId;
+        if (request.PaymentMethod == PaymentMethod.Safe && request.SafeId.HasValue)
+            voucherAccountId = (await _context.Safes.AsNoTracking().FirstAsync(s => s.Id == request.SafeId.Value, cancellationToken)).AccountId;
+        else if ((request.PaymentMethod == PaymentMethod.Bank || request.PaymentMethod == PaymentMethod.Check) && request.BankId.HasValue)
+            voucherAccountId = (await _context.Banks.AsNoTracking().FirstAsync(b => b.Id == request.BankId.Value, cancellationToken)).AccountId;
 
-        // Validate cost centers (must be active and not parent/summary cost centers)
-        var costCenterIds = request.Lines.Where(l => l.CostCenterId.HasValue).Select(l => l.CostCenterId!.Value).Distinct().ToList();
-        if (costCenterIds.Any())
+        var activeFiscalPeriod = await AccountingTreeHelper.GetOpenFiscalPeriodAsync(_context, request.VoucherDate, cancellationToken);
+
+        bool wasPosted = voucher.JournalEntry?.Status == JournalEntryStatus.Posted;
+        if (wasPosted && voucher.JournalEntry != null)
         {
-            var costCenters = await _context.CostCenters
-                .Where(c => costCenterIds.Contains(c.Id))
-                .ToListAsync(cancellationToken);
-
-            var inactiveCC = costCenters.Where(c => !c.IsActive).ToList();
-            if (inactiveCC.Any())
-                throw new Exception($"مركز التكلفة غير نشط: {string.Join(", ", inactiveCC.Select(c => c.NameAr))}");
-
-            var parentCCIds = await _context.CostCenters
-                .Where(c => c.ParentId.HasValue && costCenterIds.Contains(c.ParentId.Value))
-                .Select(c => c.ParentId!.Value)
-                .Distinct()
-                .ToListAsync(cancellationToken);
-
-            if (parentCCIds.Any())
-            {
-                var parents = costCenters.Where(c => parentCCIds.Contains(c.Id)).ToList();
-                throw new Exception($"لا يمكن الترحيل على مركز تكلفة رئيسي: {string.Join(", ", parents.Select(c => c.NameAr))}");
-            }
+            await PartyBalanceService.ApplyJournalEntryToPartiesAsync(_context, voucher.JournalEntry, isReversal: true, "Voucher-Edit", cancellationToken);
         }
-
-        // Get fiscal period containing voucher date and verify it is open
-        var activeFiscalPeriod = await _context.FiscalPeriods
-            .Include(p => p.FiscalYear)
-            .FirstOrDefaultAsync(p => p.StartDate <= request.VoucherDate && p.EndDate >= request.VoucherDate, cancellationToken);
-        if (activeFiscalPeriod == null)
-            throw new Exception($"لا توجد فترة مالية تغطي التاريخ {request.VoucherDate:yyyy/MM/dd}.");
-
-        if (activeFiscalPeriod.IsClosed || activeFiscalPeriod.FiscalYear.IsClosed)
-            throw new Exception("الفترة المالية أو السنة المالية للفترة المحددة مغلقة. لا يمكن حفظ التعديلات.");
 
         // 1. Update Voucher
         voucher.VoucherDate = request.VoucherDate;
         voucher.TotalAmount = request.TotalAmount;
-        voucher.Description = request.Description;
-        voucher.Reference = request.Reference;
+        voucher.Description = request.Description.Trim();
+        voucher.Reference = request.Reference?.Trim() ?? string.Empty;
         voucher.PaymentMethod = request.PaymentMethod;
-        voucher.AccountId = request.AccountId;
-        voucher.SafeId = request.SafeId;
-        voucher.BankId = request.BankId;
-        voucher.CheckNumber = request.CheckNumber;
-        voucher.CheckDate = request.CheckDate;
-        voucher.CheckBankName = request.CheckBankName;
+        voucher.AccountId = voucherAccountId;
+        voucher.SafeId = request.PaymentMethod == PaymentMethod.Safe ? request.SafeId : null;
+        voucher.BankId = (request.PaymentMethod == PaymentMethod.Bank || request.PaymentMethod == PaymentMethod.Check) ? request.BankId : null;
+        voucher.CheckNumber = request.PaymentMethod == PaymentMethod.Check ? request.CheckNumber : null;
+        voucher.CheckDate = request.PaymentMethod == PaymentMethod.Check ? request.CheckDate : null;
+        voucher.CheckBankName = request.PaymentMethod == PaymentMethod.Check ? request.CheckBankName : null;
+        voucher.CheckStatus = checkStatus;
         voucher.UpdatedAt = DateTime.UtcNow;
 
-        // Replace Voucher Lines
         _context.VoucherLines.RemoveRange(voucher.Lines);
         voucher.Lines = request.Lines.Select(l => new VoucherLine
         {
@@ -143,67 +128,115 @@ public class UpdateVoucherCommandHandler : IRequestHandler<UpdateVoucherCommand,
             VendorId = l.VendorId,
             CostCenterId = l.CostCenterId,
             Amount = l.Amount,
-            Description = string.IsNullOrWhiteSpace(l.Description) ? request.Description : l.Description
+            Description = string.IsNullOrWhiteSpace(l.Description) ? request.Description.Trim() : l.Description.Trim(),
+            UpdatedAt = DateTime.UtcNow
         }).ToList();
 
-        // 2. Update Journal Entry if exists
-        if (voucher.JournalEntry != null)
+        // 2. Recreate or update Journal Entry
+        if (voucher.JournalEntry == null)
         {
-            voucher.JournalEntry.EntryDate = request.VoucherDate;
-            voucher.JournalEntry.Description = request.Description;
-            voucher.JournalEntry.FiscalPeriodId = activeFiscalPeriod.Id;
-            voucher.JournalEntry.UpdatedAt = DateTime.UtcNow;
-            if (request.PostEntry)
+            var baseCurr = await _context.Currencies.AsNoTracking().FirstOrDefaultAsync(c => c.IsBaseCurrency, cancellationToken)
+                ?? throw new Exception("لا توجد عملة أساسية في النظام.");
+            voucher.JournalEntry = new JournalEntry
             {
-                voucher.JournalEntry.Status = JournalEntryStatus.Posted;
-                voucher.JournalEntry.PostedAt = DateTime.UtcNow;
-                voucher.JournalEntry.PostedBy = "Admin";
-            }
-
-            // Remove existing lines and recreate them
+                EntryNumber = await AccountingTreeHelper.GetNextJournalEntryNumberAsync(_context, cancellationToken),
+                CurrencyId = baseCurr.Id,
+                ExchangeRate = 1m,
+                CreatedAt = DateTime.UtcNow,
+                Lines = new List<JournalEntryLine>()
+            };
+            _context.JournalEntries.Add(voucher.JournalEntry);
+        }
+        else
+        {
             _context.JournalEntryLines.RemoveRange(voucher.JournalEntry.Lines);
+            voucher.JournalEntry.Lines.Clear();
+        }
 
-            int lineOrder = 1;
-            if (voucher.VoucherType == VoucherType.Receipt)
+        voucher.JournalEntry.EntryDate = request.VoucherDate;
+        voucher.JournalEntry.Description = request.Description.Trim();
+        voucher.JournalEntry.Reference = string.IsNullOrWhiteSpace(request.Reference) ? voucher.VoucherNumber : request.Reference.Trim();
+        voucher.JournalEntry.FiscalPeriodId = activeFiscalPeriod.Id;
+        voucher.JournalEntry.UpdatedAt = DateTime.UtcNow;
+
+        if (request.PostEntry)
+        {
+            voucher.JournalEntry.Status = JournalEntryStatus.Posted;
+            voucher.JournalEntry.PostedAt = DateTime.UtcNow;
+            voucher.JournalEntry.PostedBy = _currentUserService?.Username ?? "System";
+        }
+        else
+        {
+            voucher.JournalEntry.Status = JournalEntryStatus.Draft;
+            voucher.JournalEntry.PostedAt = null;
+            voucher.JournalEntry.PostedBy = null;
+        }
+
+        int lineOrder = 1;
+        if (voucher.VoucherType == VoucherType.Receipt)
+        {
+            voucher.JournalEntry.Lines.Add(new JournalEntryLine
             {
-                voucher.JournalEntry.Lines.Add(new JournalEntryLine { 
-                    JournalEntryId = voucher.JournalEntry.Id, AccountId = request.AccountId, 
-                    DebitAmount = request.TotalAmount, CreditAmount = 0, 
-                    BaseDebitAmount = request.TotalAmount, BaseCreditAmount = 0, 
-                    Description = request.Description, LineOrder = lineOrder++ 
-                });
-                
-                foreach(var line in request.Lines)
-                {
-                    voucher.JournalEntry.Lines.Add(new JournalEntryLine { 
-                        JournalEntryId = voucher.JournalEntry.Id, AccountId = line.AccountId, 
-                        DebitAmount = 0, CreditAmount = line.Amount, 
-                        BaseDebitAmount = 0, BaseCreditAmount = line.Amount, 
-                        Description = line.Description, CostCenterId = line.CostCenterId,
-                        CustomerId = line.CustomerId, VendorId = line.VendorId, LineOrder = lineOrder++ 
-                    });
-                }
-            }
-            else
+                AccountId = effectiveJeAccountId,
+                DebitAmount = request.TotalAmount,
+                CreditAmount = 0,
+                BaseDebitAmount = request.TotalAmount,
+                BaseCreditAmount = 0,
+                Description = request.Description.Trim(),
+                LineOrder = lineOrder++
+            });
+
+            foreach (var line in request.Lines)
             {
-                voucher.JournalEntry.Lines.Add(new JournalEntryLine { 
-                    JournalEntryId = voucher.JournalEntry.Id, AccountId = request.AccountId, 
-                    DebitAmount = 0, CreditAmount = request.TotalAmount, 
-                    BaseDebitAmount = 0, BaseCreditAmount = request.TotalAmount, 
-                    Description = request.Description, LineOrder = lineOrder++ 
-                });
-                
-                foreach(var line in request.Lines)
+                voucher.JournalEntry.Lines.Add(new JournalEntryLine
                 {
-                    voucher.JournalEntry.Lines.Add(new JournalEntryLine { 
-                        JournalEntryId = voucher.JournalEntry.Id, AccountId = line.AccountId, 
-                        DebitAmount = line.Amount, CreditAmount = 0, 
-                        BaseDebitAmount = line.Amount, BaseCreditAmount = 0, 
-                        Description = line.Description, CostCenterId = line.CostCenterId,
-                        CustomerId = line.CustomerId, VendorId = line.VendorId, LineOrder = lineOrder++ 
-                    });
-                }
+                    AccountId = line.AccountId,
+                    DebitAmount = 0,
+                    CreditAmount = line.Amount,
+                    BaseDebitAmount = 0,
+                    BaseCreditAmount = line.Amount,
+                    Description = string.IsNullOrWhiteSpace(line.Description) ? request.Description.Trim() : line.Description.Trim(),
+                    CostCenterId = line.CostCenterId,
+                    CustomerId = line.CustomerId,
+                    VendorId = line.VendorId,
+                    LineOrder = lineOrder++
+                });
             }
+        }
+        else
+        {
+            voucher.JournalEntry.Lines.Add(new JournalEntryLine
+            {
+                AccountId = effectiveJeAccountId,
+                DebitAmount = 0,
+                CreditAmount = request.TotalAmount,
+                BaseDebitAmount = 0,
+                BaseCreditAmount = request.TotalAmount,
+                Description = request.Description.Trim(),
+                LineOrder = lineOrder++
+            });
+
+            foreach (var line in request.Lines)
+            {
+                voucher.JournalEntry.Lines.Add(new JournalEntryLine
+                {
+                    AccountId = line.AccountId,
+                    DebitAmount = line.Amount,
+                    CreditAmount = 0,
+                    BaseDebitAmount = line.Amount,
+                    BaseCreditAmount = 0,
+                    Description = string.IsNullOrWhiteSpace(line.Description) ? request.Description.Trim() : line.Description.Trim(),
+                    CostCenterId = line.CostCenterId,
+                    CustomerId = line.CustomerId,
+                    VendorId = line.VendorId,
+                    LineOrder = lineOrder++
+                });
+            }
+        }
+
+        if (request.PostEntry)
+        {
+            await PartyBalanceService.ApplyJournalEntryToPartiesAsync(_context, voucher.JournalEntry, isReversal: false, "Voucher", cancellationToken);
         }
 
         await _context.SaveChangesAsync(cancellationToken);
@@ -231,19 +264,21 @@ public class DeleteVoucherCommandHandler : IRequestHandler<DeleteVoucherCommand,
         var voucher = await _context.Vouchers
             .Include(v => v.Lines)
             .Include(v => v.JournalEntry)
-                .ThenInclude(je => je.Lines)
+                .ThenInclude(je => je!.Lines)
             .FirstOrDefaultAsync(v => v.Id == request.Id, cancellationToken);
 
         if (voucher == null)
             throw new Exception("السند غير موجود");
 
-        var settings = await _context.AccountingSettings.FirstOrDefaultAsync(cancellationToken);
+        if (voucher.CheckClearingJournalEntryId.HasValue)
+            throw new Exception("لا يمكن حذف سند شيك مرتبط بقيد تحصيل أو ارتداد.");
+
+        var settings = await _context.AccountingSettings.AsNoTracking().FirstOrDefaultAsync(cancellationToken);
         bool allowEdit = settings?.AllowEditPostedEntries ?? false;
 
         if (voucher.JournalEntry?.Status == JournalEntryStatus.Posted && !allowEdit)
             throw new Exception("لا يمكن حذف السند لأن القيد المحاسبي المرتبط به مرحّل. الرجاء إلغاء ترحيل القيد أولاً أو تفعيل خيار تعديل القيود المرحلة من الإعدادات.");
 
-        // Check if period is closed
         if (voucher.JournalEntry != null)
         {
             var fiscalPeriod = await _context.FiscalPeriods
@@ -251,17 +286,19 @@ public class DeleteVoucherCommandHandler : IRequestHandler<DeleteVoucherCommand,
                 .FirstOrDefaultAsync(p => p.Id == voucher.JournalEntry.FiscalPeriodId, cancellationToken);
             if (fiscalPeriod != null && (fiscalPeriod.IsClosed || fiscalPeriod.FiscalYear.IsClosed))
                 throw new Exception("لا يمكن حذف السند في فترة مالية أو سنة مالية مغلقة.");
-        }
 
-        if (voucher.JournalEntry != null)
-        {
+            if (voucher.JournalEntry.Status == JournalEntryStatus.Posted)
+            {
+                await PartyBalanceService.ApplyJournalEntryToPartiesAsync(_context, voucher.JournalEntry, isReversal: true, "Voucher-Delete", cancellationToken);
+            }
+
             _context.JournalEntryLines.RemoveRange(voucher.JournalEntry.Lines);
             _context.JournalEntries.Remove(voucher.JournalEntry);
         }
 
         _context.VoucherLines.RemoveRange(voucher.Lines);
         _context.Vouchers.Remove(voucher);
-        
+
         await _context.SaveChangesAsync(cancellationToken);
         return true;
     }

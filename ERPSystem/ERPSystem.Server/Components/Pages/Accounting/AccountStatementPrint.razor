@@ -1,4 +1,5 @@
 @page "/accounting/reports/account-statement/print"
+@attribute [Authorize(Policy = "Reports.AccountStatement")]
 @layout PrintLayout
 @using ERPSystem.Application.Accounting.Accounts.DTOs
 @using ERPSystem.Application.Accounting.AccountStatements
@@ -182,10 +183,10 @@ else
             <tr>
                 <td>
                     <div>رصيد افتتاحي</div>
-                    <div class="value" style="@(result.OpeningBalance >= 0 ? "color: #0a7c42;" : "color: #c62828;")">
+                    <div class="value" style="@(FormatSignedValue(result.OpeningBalance) >= 0 ? "color: #0a7c42;" : "color: #c62828;")">
                         @if (balanceDisplayStyle == "signed")
                         {
-                            <span>@result.OpeningBalance.ToString("N")</span>
+                            <span>@FormatSignedValue(result.OpeningBalance).ToString("N")</span>
                         }
                         else
                         {
@@ -196,25 +197,25 @@ else
                 <td>
                     <div>إجمالي الحركات (مدين)</div>
                     <div class="value" style="color: #0a7c42;">
-                        @GetFilteredLines().Sum(l => l.Debit).ToString("N")
+                        @result.TotalDebit.ToString("N")
                     </div>
                 </td>
                 <td>
                     <div>إجمالي الحركات (دائن)</div>
                     <div class="value" style="color: #c62828;">
-                        @GetFilteredLines().Sum(l => l.Credit).ToString("N")
+                        @result.TotalCredit.ToString("N")
                     </div>
                 </td>
                 <td>
                     <div>رصيد ختامي</div>
-                    <div class="value" style="@(GetClosingBalance() >= 0 ? "color: #0a7c42;" : "color: #c62828;")">
+                    <div class="value" style="@(FormatSignedValue(result.ClosingBalance) >= 0 ? "color: #0a7c42;" : "color: #c62828;")">
                         @if (balanceDisplayStyle == "signed")
                         {
-                            <span>@GetClosingBalance().ToString("N")</span>
+                            <span>@FormatSignedValue(result.ClosingBalance).ToString("N")</span>
                         }
                         else
                         {
-                            <span>@Math.Abs(GetClosingBalance()).ToString("N") @(GetClosingBalance() >= 0 ? "مدين" : "دائن")</span>
+                            <span>@Math.Abs(result.ClosingBalance).ToString("N") @(result.ClosingBalance >= 0 ? "مدين" : "دائن")</span>
                         }
                     </div>
                 </td>
@@ -255,7 +256,7 @@ else
             <tbody>
                 @{
                     int idx = 1;
-                    var lines = GetFilteredLines();
+                    var lines = result.Lines;
                 }
                 @foreach (var line in lines)
                 {
@@ -274,10 +275,10 @@ else
                         }
                         <td class="num debit">@(line.Debit > 0 ? line.Debit.ToString("N") : "-")</td>
                         <td class="num credit">@(line.Credit > 0 ? line.Credit.ToString("N") : "-")</td>
-                        <td class="num" style="font-weight: bold; color: @(line.RunningBalance >= 0 ? "#0a7c42" : "#c62828");">
+                        <td class="num" style="font-weight: bold; color: @((balanceDisplayStyle == "signed" ? FormatSignedValue(line.RunningBalance) : line.RunningBalance) >= 0 ? "#0a7c42" : "#c62828");">
                             @if (balanceDisplayStyle == "signed")
                             {
-                                <span>@line.RunningBalance.ToString("N")</span>
+                                <span>@FormatSignedValue(line.RunningBalance).ToString("N")</span>
                             }
                             else
                             {
@@ -351,6 +352,9 @@ else
         try
         {
             var url = $"api/AccountStatement?accountId={accountId}&fromDate={fromDateValue:yyyy-MM-dd}&toDate={toDateValue:yyyy-MM-dd}";
+            if (costCenterId.HasValue) url += $"&costCenterId={costCenterId.Value}";
+            if (partyId.HasValue && isCustomer.HasValue)
+                url += isCustomer.Value ? $"&customerId={partyId.Value}" : $"&vendorId={partyId.Value}";
             result = await Http.GetFromJsonAsync<AccountStatementResult>(url);
 
             if (costCenterId.HasValue)
@@ -377,39 +381,12 @@ else
         catch { }
     }
 
-    private List<AccountStatementLine> GetFilteredLines()
-    {
-        if (result == null) return new();
-        var lines = result.Lines.AsEnumerable();
+    private decimal FormatSignedValue(decimal rawDebitMinusCredit)
+        => result != null && result.AccountNature == 2 ? -rawDebitMinusCredit : rawDebitMinusCredit;
 
-        if (selectedCostCenter != null)
-            lines = lines.Where(l => l.CostCenterName == selectedCostCenter.NameAr);
+    private List<AccountStatementLine> GetFilteredLines() => result?.Lines ?? new();
 
-        if (!string.IsNullOrEmpty(selectedPartyName))
-        {
-            if (isCustomer == true)
-                lines = lines.Where(l => l.CustomerName == selectedPartyName);
-            else
-                lines = lines.Where(l => l.VendorName == selectedPartyName);
-        }
-
-        // Recalculate running balances after filter
-        decimal running = result.OpeningBalance;
-        var list = lines.ToList();
-        foreach (var l in list)
-        {
-            running += l.Debit - l.Credit;
-            l.RunningBalance = running;
-        }
-        return list;
-    }
-
-    private decimal GetClosingBalance()
-    {
-        if (result == null) return 0;
-        var lines = GetFilteredLines();
-        return result.OpeningBalance + lines.Sum(l => l.Debit - l.Credit);
-    }
+    private decimal GetClosingBalance() => result?.ClosingBalance ?? 0m;
 
     private async Task Print()
     {

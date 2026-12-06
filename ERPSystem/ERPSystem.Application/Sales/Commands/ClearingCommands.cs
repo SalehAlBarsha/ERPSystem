@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using ERPSystem.Application.Accounting.Services;
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Sales.Entities;
 using ERPSystem.Domain.Accounting.Entities;
@@ -59,15 +60,8 @@ public class CreateClearingCommandHandler : IRequestHandler<CreateClearingComman
         };
 
         // Generate journal entry (Draft)
-        var maxNumQuery = await _context.JournalEntries
-            .Select(e => e.EntryNumber.Replace("JE-", ""))
-            .ToListAsync(cancellationToken);
-        int maxNum = maxNumQuery.Select(s => int.TryParse(s, out var n) ? n : 0).Max();
-        var jeNumber = $"JE-{(maxNum + 1):D6}";
-
-        var fiscalPeriod = await _context.FiscalPeriods
-            .FirstOrDefaultAsync(p => p.StartDate <= DateTime.Today && p.EndDate >= DateTime.Today && !p.IsClosed, cancellationToken)
-            ?? throw new Exception("الفترة المالية الحالية مغلقة أو غير معرفة.");
+        var jeNumber = await AccountingTreeHelper.GetNextJournalEntryNumberAsync(_context, cancellationToken);
+        var fiscalPeriod = await AccountingTreeHelper.GetOpenFiscalPeriodAsync(_context, DateTime.Today, cancellationToken);
 
         var baseCurrency = await _context.Currencies.FirstOrDefaultAsync(c => c.IsBaseCurrency, cancellationToken)
             ?? throw new Exception("العملة الأساسية للنظام غير محددة.");
@@ -98,10 +92,11 @@ public class CreateClearingCommandHandler : IRequestHandler<CreateClearingComman
         journalEntry.Lines.Add(new JournalEntryLine
         {
             AccountId = (int)vendorAccountId,
+            VendorId = request.VendorId,
             DebitAmount = request.Amount,
             CreditAmount = 0m,
             BaseDebitAmount = request.Amount,
-            BaseCreditAmount = request.Amount,
+            BaseCreditAmount = 0m,
             Description = $"تسوية مقاصة متبادلة - مستند رقم {clearingNumber}",
             LineOrder = 1
         });
@@ -119,6 +114,7 @@ public class CreateClearingCommandHandler : IRequestHandler<CreateClearingComman
         journalEntry.Lines.Add(new JournalEntryLine
         {
             AccountId = (int)customerAccountId,
+            CustomerId = request.CustomerId,
             DebitAmount = 0m,
             CreditAmount = request.Amount,
             BaseDebitAmount = 0m,
@@ -132,7 +128,7 @@ public class CreateClearingCommandHandler : IRequestHandler<CreateClearingComman
 
         // Update balances
         customer.Balance -= request.Amount;
-        vendor.Balance -= request.Amount; // crediting vendor balance decreases it in credit accounts
+        vendor.Balance -= request.Amount;
 
         // Ledger logs
         _context.CustomerLedgers.Add(new CustomerLedger
@@ -146,6 +142,20 @@ public class CreateClearingCommandHandler : IRequestHandler<CreateClearingComman
             Credit = request.Amount,
             RunningBalance = customer.Balance,
             Notes = $"مقاصة متبادلة مع المورد {vendor.NameAr}",
+            CreatedAt = DateTime.UtcNow
+        });
+
+        _context.VendorLedgers.Add(new VendorLedger
+        {
+            VendorId = request.VendorId,
+            TransactionDate = DateTime.Today,
+            TransactionType = "Clearing",
+            ReferenceNumber = clearingNumber,
+            ReferenceId = transaction.Id,
+            Debit = request.Amount,
+            Credit = 0m,
+            RunningBalance = vendor.Balance,
+            Notes = $"مقاصة متبادلة مع العميل {customer.NameAr}",
             CreatedAt = DateTime.UtcNow
         });
 

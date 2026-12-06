@@ -2,9 +2,11 @@
 @attribute [Authorize(Policy = "Settings.View")]
 @using ERPSystem.Application.Accounting.FiscalYears.Queries
 @using ERPSystem.Application.Accounting.FiscalYears.Commands
+@using ERPSystem.Application.Accounting.Settings.DTOs
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
+@inject NavigationManager Nav
 
 <MudText Typo="Typo.h4" Class="mb-4">السنوات المالية</MudText>
 
@@ -16,7 +18,7 @@ else
 {
     <MudPaper Elevation="2" Class="pa-4 mb-4">
         <div class="d-flex align-center mb-4">
-            <MudText Typo="Typo.h6">إدارة السنوات والفترات المالية</MudText>
+            <MudText Typo="Typo.h6">إدارة السنوات والفترات المالية والإقفال السنوي</MudText>
             <MudSpacer />
             <AuthorizeView Policy="Settings.Edit" Context="authContext">
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
@@ -35,10 +37,9 @@ else
         {
             <MudCard Class="mb-4" Elevation="1">
                 <MudCardContent>
-                    <div class="d-flex align-center mb-3">
+                    <div class="d-flex align-center mb-3 flex-wrap gap-2">
                         <MudIcon Icon="@Icons.Material.Filled.DateRange" Color="Color.Primary" Class="me-2" />
                         <MudText Typo="Typo.h6">@year.YearName</MudText>
-                        <MudSpacer />
                         @if (year.IsClosed)
                         {
                             <MudChip T="string" Size="Size.Small" Color="Color.Error">مغلقة</MudChip>
@@ -47,9 +48,33 @@ else
                         {
                             <MudChip T="string" Size="Size.Small" Color="Color.Success">مفتوحة</MudChip>
                         }
+                        <MudSpacer />
+                        <MudButton Variant="Variant.Outlined" Color="Color.Info" Size="Size.Small" StartIcon="@Icons.Material.Filled.AccountBalanceWallet"
+                                   OnClick="@(() => OpenOpeningBalancesDialog(year))">الأرصدة الافتتاحية</MudButton>
+                        @if (year.ClosingJournalEntryId.HasValue)
+                        {
+                            <MudButton Variant="Variant.Outlined" Color="Color.Secondary" Size="Size.Small" StartIcon="@Icons.Material.Filled.Receipt"
+                                       OnClick="@(() => Nav.NavigateTo($"/accounting/journal-entries/{year.ClosingJournalEntryId.Value}"))">قيد الإقفال</MudButton>
+                        }
+                        <AuthorizeView Policy="Settings.Edit" Context="yearActionAuth">
+                            @if (!year.IsClosed)
+                            {
+                                <MudButton Variant="Variant.Filled" Color="Color.Error" Size="Size.Small" StartIcon="@Icons.Material.Filled.Lock"
+                                           OnClick="@(() => OpenCloseYearDialog(year))">إقفال السنة المالية</MudButton>
+                            }
+                            else
+                            {
+                                <MudButton Variant="Variant.Outlined" Color="Color.Warning" Size="Size.Small" StartIcon="@Icons.Material.Filled.LockOpen"
+                                           OnClick="@(() => ReopenYear(year))">إعادة فتح السنة</MudButton>
+                            }
+                        </AuthorizeView>
                     </div>
                     <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
                         من @year.StartDate.ToString("yyyy/MM/dd") إلى @year.EndDate.ToString("yyyy/MM/dd")
+                        @if (year.IsClosed && year.ClosedAt.HasValue)
+                        {
+                            <span class="ms-3">(أُقفلت في @year.ClosedAt.Value.ToString("yyyy/MM/dd") بواسطة @year.ClosedBy)</span>
+                        }
                     </MudText>
 
                     @if (expandedYearId == year.Id)
@@ -62,6 +87,7 @@ else
                                     <th>من</th>
                                     <th>إلى</th>
                                     <th>الحالة</th>
+                                    <th>إجراءات</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -82,6 +108,20 @@ else
                                                 <MudChip T="string" Size="Size.Small" Color="Color.Success">مفتوحة</MudChip>
                                             }
                                         </td>
+                                        <td>
+                                            <AuthorizeView Policy="Settings.Edit" Context="periodAuth">
+                                                @if (!period.IsClosed)
+                                                {
+                                                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning"
+                                                               OnClick="@(() => ClosePeriod(period))">إقفال الفترة</MudButton>
+                                                }
+                                                else if (!year.IsClosed)
+                                                {
+                                                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Success"
+                                                               OnClick="@(() => ReopenPeriod(period))">إعادة فتح</MudButton>
+                                                }
+                                            </AuthorizeView>
+                                        </td>
                                     </tr>
                                 }
                             </tbody>
@@ -101,10 +141,17 @@ else
 @code {
     private List<FiscalYearDto>? years;
     private int? expandedYearId;
+    private int? defaultRetainedEarningsAccountId;
 
     protected override async Task OnInitializedAsync()
     {
         await LoadYears();
+        try
+        {
+            var settings = await Http.GetFromJsonAsync<AccountingSettingsDto>("api/financialreports/settings");
+            defaultRetainedEarningsAccountId = settings?.RetainedEarningsAccountId;
+        }
+        catch { }
     }
 
     private async Task LoadYears()
@@ -112,6 +159,10 @@ else
         try
         {
             years = await Http.GetFromJsonAsync<List<FiscalYearDto>>("api/FiscalYears");
+            if (years != null && years.Any() && !expandedYearId.HasValue)
+            {
+                expandedYearId = years.FirstOrDefault(y => !y.IsClosed)?.Id ?? years.First().Id;
+            }
         }
         catch (Exception ex)
         {
@@ -130,11 +181,93 @@ else
         var options = new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small, FullWidth = true };
         var dialog = await DialogService.ShowAsync<FiscalYearDialog>("سنة مالية جديدة", options);
         var result = await dialog.Result;
-
-        if (result is not null && !result.Canceled)
+        if (result != null && !result.Canceled)
         {
             await LoadYears();
-            StateHasChanged();
         }
+    }
+
+    private async Task ClosePeriod(FiscalPeriodDto period)
+    {
+        bool? confirm = await DialogService.ShowMessageBoxAsync("إقفال الفترة المالية", $"هل أنت متأكد من إقفال الفترة '{period.PeriodName}'؟ لن يُسمح بإنشاء أو ترحيل قيود بها بعد الإقفال.", yesText: "إقفال", cancelText: "إلغاء");
+        if (confirm != true) return;
+
+        var resp = await Http.PostAsync($"api/FiscalYears/periods/{period.Id}/close", null);
+        if (resp.IsSuccessStatusCode)
+        {
+            Snackbar.Add($"تم إقفال الفترة '{period.PeriodName}'", Severity.Success);
+            await LoadYears();
+        }
+        else
+        {
+            var err = await resp.Content.ReadAsStringAsync();
+            Snackbar.Add($"تعذر الإقفال: {err}", Severity.Error);
+        }
+    }
+
+    private async Task ReopenPeriod(FiscalPeriodDto period)
+    {
+        bool? confirm = await DialogService.ShowMessageBoxAsync("إعادة فتح الفترة المالية", $"هل تريد إعادة فتح الفترة '{period.PeriodName}'؟", yesText: "نعم", cancelText: "إلغاء");
+        if (confirm != true) return;
+
+        var resp = await Http.PostAsync($"api/FiscalYears/periods/{period.Id}/reopen", null);
+        if (resp.IsSuccessStatusCode)
+        {
+            Snackbar.Add($"تم إعادة فتح الفترة '{period.PeriodName}'", Severity.Success);
+            await LoadYears();
+        }
+        else
+        {
+            var err = await resp.Content.ReadAsStringAsync();
+            Snackbar.Add($"تعذر الفتح: {err}", Severity.Error);
+        }
+    }
+
+    private async Task OpenCloseYearDialog(FiscalYearDto year)
+    {
+        var parameters = new DialogParameters
+        {
+            ["FiscalYearId"] = year.Id,
+            ["YearName"] = year.YearName,
+            ["DefaultRetainedEarningsAccountId"] = defaultRetainedEarningsAccountId
+        };
+        var options = new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<CloseFiscalYearDialog>("إقفال السنة المالية", parameters, options);
+        var result = await dialog.Result;
+        if (result != null && !result.Canceled)
+        {
+            await LoadYears();
+        }
+    }
+
+    private async Task ReopenYear(FiscalYearDto year)
+    {
+        bool? confirm = await DialogService.ShowMessageBoxAsync("إعادة فتح السنة المالية", $"سيتم حذف قيد الإقفال السنوي وإعادة فتح السنة المالية '{year.YearName}' وفتراتها. هل أنت متأكد؟", yesText: "نعم، إعادة الفتح", cancelText: "إلغاء");
+        if (confirm != true) return;
+
+        var resp = await Http.PostAsync($"api/FiscalYears/{year.Id}/reopen", null);
+        if (resp.IsSuccessStatusCode)
+        {
+            Snackbar.Add($"تم إعادة فتح السنة المالية '{year.YearName}'", Severity.Success);
+            await LoadYears();
+        }
+        else
+        {
+            var err = await resp.Content.ReadAsStringAsync();
+            Snackbar.Add($"تعذر إعادة الفتح: {err}", Severity.Error);
+        }
+    }
+
+    private async Task OpenOpeningBalancesDialog(FiscalYearDto year)
+    {
+        var parameters = new DialogParameters
+        {
+            ["FiscalYearId"] = year.Id,
+            ["YearName"] = year.YearName,
+            ["IsClosed"] = year.IsClosed
+        };
+        var options = new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Large, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<FiscalYearOpeningBalancesDialog>("الأرصدة الافتتاحية", parameters, options);
+        await dialog.Result;
     }
 }

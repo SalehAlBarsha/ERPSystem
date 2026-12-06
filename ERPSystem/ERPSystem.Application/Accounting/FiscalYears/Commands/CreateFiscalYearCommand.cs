@@ -23,14 +23,35 @@ public class CreateFiscalYearCommandHandler : IRequestHandler<CreateFiscalYearCo
 
     public async Task<int> Handle(CreateFiscalYearCommand request, CancellationToken cancellationToken)
     {
-        if (await _context.FiscalYears.AnyAsync(y => y.YearName == request.YearName, cancellationToken))
-            throw new Exception($"السنة المالية '{request.YearName}' موجودة مسبقاً.");
+        var yearName = request.YearName?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(yearName))
+            throw new Exception("اسم السنة المالية مطلوب.");
+
+        var startDate = request.StartDate.Date;
+        var endDate = request.EndDate.Date;
+        if (startDate >= endDate)
+            throw new Exception("تاريخ البداية يجب أن يكون أقدم من تاريخ النهاية.");
+
+        if (await _context.FiscalYears.AnyAsync(y => y.YearName == yearName, cancellationToken))
+            throw new Exception($"السنة المالية '{yearName}' موجودة مسبقاً.");
+
+        bool overlaps = await _context.FiscalYears.AnyAsync(
+            y => y.StartDate.Date <= endDate && y.EndDate.Date >= startDate,
+            cancellationToken);
+        if (overlaps)
+            throw new Exception("تواريخ السنة المالية تتداخل مع سنة مالية موجودة مسبقاً.");
+
+        var normalizedEndDate = endDate.AddDays(1).AddSeconds(-1);
+
+        using var tx = _context.Database.ProviderName != "Microsoft.EntityFrameworkCore.InMemory"
+            ? await _context.Database.BeginTransactionAsync(cancellationToken)
+            : null;
 
         var year = new FiscalYear
         {
-            YearName = request.YearName,
-            StartDate = request.StartDate,
-            EndDate = request.EndDate,
+            YearName = yearName,
+            StartDate = startDate,
+            EndDate = normalizedEndDate,
             IsClosed = false,
             CreatedAt = DateTime.UtcNow
         };
@@ -38,29 +59,33 @@ public class CreateFiscalYearCommandHandler : IRequestHandler<CreateFiscalYearCo
         _context.FiscalYears.Add(year);
         await _context.SaveChangesAsync(cancellationToken);
 
-        // Auto-generate 12 monthly periods
+        // Auto-generate monthly periods covering StartDate..EndDate
         var monthNames = new[] { "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر" };
-        int startMonth = request.StartDate.Month;
-        int startYear = request.StartDate.Year;
-
-        for (int i = 0; i < 12; i++)
+        var cursor = new DateTime(startDate.Year, startDate.Month, 1);
+        int periodNum = 1;
+        while (cursor <= endDate)
         {
-            int m = ((startMonth - 1 + i) % 12) + 1;
-            int y = startYear + ((startMonth - 1 + i) / 12);
+            var monthStart = cursor < startDate ? startDate : cursor;
+            var monthEndDay = new DateTime(cursor.Year, cursor.Month, DateTime.DaysInMonth(cursor.Year, cursor.Month));
+            var monthEnd = monthEndDay > endDate ? endDate : monthEndDay;
 
             _context.FiscalPeriods.Add(new FiscalPeriod
             {
                 FiscalYearId = year.Id,
-                PeriodName = $"{monthNames[m - 1]} {y}",
-                PeriodNumber = i + 1,
-                StartDate = new DateTime(y, m, 1),
-                EndDate = new DateTime(y, m, DateTime.DaysInMonth(y, m)),
+                PeriodName = $"{monthNames[cursor.Month - 1]} {cursor.Year}",
+                PeriodNumber = periodNum++,
+                StartDate = monthStart,
+                EndDate = monthEnd.AddDays(1).AddSeconds(-1),
                 IsClosed = false,
                 CreatedAt = DateTime.UtcNow
             });
+
+            cursor = cursor.AddMonths(1);
         }
 
         await _context.SaveChangesAsync(cancellationToken);
+        if (tx != null) await tx.CommitAsync(cancellationToken);
+
         return year.Id;
     }
 }

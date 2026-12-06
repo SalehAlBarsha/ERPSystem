@@ -5,30 +5,63 @@
 <MudDialog>
     <DialogContent>
         <MudGrid>
-            <MudItem xs="12" md="4">
-                <MudTextField @bind-Value="code" Label="الرمز" Required="true" Placeholder="CC01" />
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="code" Label="الرمز" Required="true" Placeholder="CC01" Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudItem>
-            <MudItem xs="12" md="4">
-                <MudTextField @bind-Value="nameAr" Label="الاسم (عربي)" Required="true" />
+            <MudItem xs="12" md="6">
+                <MudSelect T="int?" @bind-Value="parentId" Label="المركز الأب (اختياري)" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense">
+                    <MudSelectItem T="int?" Value="@((int?)null)">لا يوجد (مركز رئيسي)</MudSelectItem>
+                    @foreach (var cc in AllCostCenters.Where(c => EditCostCenter == null || c.Id != EditCostCenter.Id))
+                    {
+                        <MudSelectItem T="int?" Value="@((int?)cc.Id)">@cc.Code - @cc.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
             </MudItem>
-            <MudItem xs="12" md="4">
-                <MudTextField @bind-Value="nameEn" Label="الاسم (إنجليزي)" />
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="nameAr" Label="الاسم (عربي)" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudItem>
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="nameEn" Label="الاسم (إنجليزي)" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+            @if (IsEditMode)
+            {
+                <MudItem xs="12">
+                    <MudSwitch @bind-Value="isActive" Label="نشط" Color="Color.Success" />
+                </MudItem>
+            }
         </MudGrid>
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel">إلغاء</MudButton>
         <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Submit" Disabled="@_saving">
             @if (_saving) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" /> }
-            إنشاء
+            @(IsEditMode ? "تحديث" : "إنشاء")
         </MudButton>
     </DialogActions>
 </MudDialog>
 
 @code {
     [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = null!;
+    [Parameter] public CostCenterDto? EditCostCenter { get; set; }
+    [Parameter] public List<CostCenterDto> AllCostCenters { get; set; } = new();
+
+    private bool IsEditMode => EditCostCenter != null;
     private string code = "", nameAr = "", nameEn = "";
+    private int? parentId;
+    private bool isActive = true;
     private bool _saving;
+
+    protected override void OnInitialized()
+    {
+        if (EditCostCenter != null)
+        {
+            code = EditCostCenter.Code;
+            nameAr = EditCostCenter.NameAr;
+            nameEn = EditCostCenter.NameEn;
+            parentId = EditCostCenter.ParentId;
+            isActive = EditCostCenter.IsActive;
+        }
+    }
 
     private async Task Submit()
     {
@@ -38,12 +71,36 @@
         _saving = true; StateHasChanged();
         try
         {
-            var cmd = new CreateCostCenterCommand { Code = code, NameAr = nameAr, NameEn = nameEn };
-            var resp = await Http.PostAsJsonAsync("api/CostCenters", cmd);
-            if (resp.IsSuccessStatusCode)
-            { Snackbar.Add("تم إنشاء مركز التكلفة بنجاح", Severity.Success); MudDialog.Close(DialogResult.Ok(true)); }
+            HttpResponseMessage resp;
+            if (IsEditMode)
+            {
+                var cmd = new UpdateCostCenterCommand
+                {
+                    Id = EditCostCenter!.Id,
+                    Code = code,
+                    NameAr = nameAr,
+                    NameEn = nameEn,
+                    ParentId = parentId,
+                    IsActive = isActive
+                };
+                resp = await Http.PutAsJsonAsync($"api/CostCenters/{EditCostCenter.Id}", cmd);
+            }
             else
-            { var e = await resp.Content.ReadAsStringAsync(); Snackbar.Add($"فشل: {e}", Severity.Error); }
+            {
+                var cmd = new CreateCostCenterCommand { Code = code, NameAr = nameAr, NameEn = nameEn, ParentId = parentId };
+                resp = await Http.PostAsJsonAsync("api/CostCenters", cmd);
+            }
+
+            if (resp.IsSuccessStatusCode)
+            {
+                Snackbar.Add(IsEditMode ? "تم تحديث مركز التكلفة بنجاح" : "تم إنشاء مركز التكلفة بنجاح", Severity.Success);
+                MudDialog.Close(DialogResult.Ok(true));
+            }
+            else
+            {
+                var e = await resp.Content.ReadAsStringAsync();
+                Snackbar.Add($"فشل: {e}", Severity.Error);
+            }
         }
         catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
         _saving = false;

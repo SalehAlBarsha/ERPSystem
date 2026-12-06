@@ -30,6 +30,8 @@ public interface IERPDbContext
     DbSet<Bank> Banks { get; }
     DbSet<Customer> Customers { get; }
     DbSet<Vendor> Vendors { get; }
+    DbSet<VendorLedger> VendorLedgers { get; }
+    DbSet<FiscalYearOpeningBalance> FiscalYearOpeningBalances { get; }
     DbSet<Employee> Employees { get; }
     DbSet<Department> Departments { get; }
     DbSet<Position> Positions { get; }

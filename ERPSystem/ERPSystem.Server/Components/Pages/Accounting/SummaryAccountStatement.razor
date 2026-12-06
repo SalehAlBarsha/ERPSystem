@@ -1,0 +1,170 @@
+@page "/accounting/reports/summary-account-statement"
+@attribute [Authorize(Policy = "Reports.AccountStatement")]
+@using ERPSystem.Application.Accounting.Accounts.DTOs
+@using ERPSystem.Application.Accounting.AccountStatements
+@using ERPSystem.Application.Accounting.CostCenters
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<MudText Typo="Typo.h4" Class="mb-4 font-weight-bold" Color="Color.Primary">كشف حساب إجمالي</MudText>
+
+<MudCard Elevation="2" Class="pa-4 mb-4">
+    <MudGrid>
+        <MudItem xs="12" md="3">
+            <MudAutocomplete T="AccountDto" @bind-Value="selectedParentAccount"
+                             SearchFunc="SearchParentAccounts"
+                             ToStringFunc='@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")'
+                             Label="الحساب الرئيسي / التجميعي (اختياري - الكل)" Variant="Variant.Outlined" Margin="Margin.Dense"
+                             MinCharacters="0" MaxItems="20" Clearable="true" />
+        </MudItem>
+        <MudItem xs="12" md="2">
+            <MudDatePicker @bind-Date="fromDate" Label="من تاريخ" DateFormat="yyyy/MM/dd" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="12" md="2">
+            <MudDatePicker @bind-Date="toDate" Label="إلى تاريخ" DateFormat="yyyy/MM/dd" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="12" md="2">
+            <MudAutocomplete T="CostCenterDto" @bind-Value="selectedCostCenter"
+                             SearchFunc="SearchCostCenters"
+                             ToStringFunc='@(c => c == null ? string.Empty : $"{c.Code} - {c.NameAr}")'
+                             Label="مركز التكلفة (اختياري)" Variant="Variant.Outlined" Margin="Margin.Dense"
+                             MinCharacters="0" MaxItems="15" Clearable="true" />
+        </MudItem>
+        <MudItem xs="12" md="3" Class="d-flex align-center gap-2">
+            <MudCheckBox T="bool" @bind-Value="includeZero" Label="إظهار الأرصدة الصفرية" Color="Color.Primary" />
+            <MudSpacer />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="LoadReport">عرض</MudButton>
+        </MudItem>
+    </MudGrid>
+</MudCard>
+
+@if (loading)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-4" />
+}
+else if (result != null)
+{
+    <MudPaper Elevation="2" Class="pa-4">
+        <div class="d-flex align-center justify-between mb-3 flex-wrap gap-2">
+            <MudText Typo="Typo.h6">
+                @(!string.IsNullOrEmpty(result.ParentAccountNameAr) ? $"الحسابات الفرعية تحت: {result.ParentAccountCode} - {result.ParentAccountNameAr}" : "ملخص جميع الحسابات الفرعية")
+                (@result.Rows.Count)
+            </MudText>
+            <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Material.Filled.Download" OnClick="ExportExcel">تصدير Excel</MudButton>
+        </div>
+
+        <MudTable Items="result.Rows" Hover="true" Striped="true" Dense="true" Elevation="0">
+            <HeaderContent>
+                <MudTh>رمز الحساب</MudTh>
+                <MudTh>اسم الحساب</MudTh>
+                <MudTh Style="text-align:center;">الحركات</MudTh>
+                <MudTh Style="text-align:left;">رصيد افتتاحي</MudTh>
+                <MudTh Style="text-align:left;">مدين الفترة</MudTh>
+                <MudTh Style="text-align:left;">دائن الفترة</MudTh>
+                <MudTh Style="text-align:left;">الرصيد الختامي</MudTh>
+                <MudTh Style="text-align:center;">تفصيلي</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd>@context.AccountCode</MudTd>
+                <MudTd>@context.AccountNameAr</MudTd>
+                <MudTd Style="text-align:center;">@context.MovementCount</MudTd>
+                <MudTd Style="text-align:left;">
+                    @Math.Abs(context.OpeningBalance).ToString("N2") @(context.OpeningBalance >= 0 ? (context.OpeningBalance == 0 ? "" : "مدين") : "دائن")
+                </MudTd>
+                <MudTd Style="text-align:left; color:#10b981;">@context.PeriodDebit.ToString("N2")</MudTd>
+                <MudTd Style="text-align:left; color:#ef4444;">@context.PeriodCredit.ToString("N2")</MudTd>
+                <MudTd Style="@($"text-align:left; font-weight:bold; color:{(context.ClosingBalance >= 0 ? "#10b981" : "#ef4444")};")">
+                    @Math.Abs(context.ClosingBalance).ToString("N2") @(context.ClosingBalance >= 0 ? (context.ClosingBalance == 0 ? "" : "مدين") : "دائن")
+                </MudTd>
+                <MudTd Style="text-align:center;">
+                    <MudIconButton Icon="@Icons.Material.Filled.OpenInNew" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenDetailStatement(context.AccountId))" Title="فتح الكشف التفصيلي" />
+                </MudTd>
+            </RowTemplate>
+            <FooterContent>
+                <MudTFootRow Style="font-weight:bold; background:#f5f5f5;">
+                    <MudTd colspan="3">الإجمالي</MudTd>
+                    <MudTd Style="text-align:left;">مدين: @result.TotalOpeningDebit.ToString("N2") | دائن: @result.TotalOpeningCredit.ToString("N2")</MudTd>
+                    <MudTd Style="text-align:left; color:#10b981;">@result.TotalPeriodDebit.ToString("N2")</MudTd>
+                    <MudTd Style="text-align:left; color:#ef4444;">@result.TotalPeriodCredit.ToString("N2")</MudTd>
+                    <MudTd Style="text-align:left;" colspan="2">مدين: @result.TotalClosingDebit.ToString("N2") | دائن: @result.TotalClosingCredit.ToString("N2")</MudTd>
+                </MudTFootRow>
+            </FooterContent>
+        </MudTable>
+    </MudPaper>
+}
+
+@code {
+    private List<AccountDto> accounts = new();
+    private List<CostCenterDto> costCenters = new();
+    private AccountDto? selectedParentAccount;
+    private CostCenterDto? selectedCostCenter;
+    private DateTime? fromDate = new DateTime(DateTime.Today.Year, 1, 1);
+    private DateTime? toDate = DateTime.Today;
+    private bool includeZero;
+    private bool loading;
+    private SummaryAccountStatementResult? result;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            accounts = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts") ?? new();
+            costCenters = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters") ?? new();
+        }
+        catch { }
+    }
+
+    private Task<IEnumerable<AccountDto>> SearchParentAccounts(string value, CancellationToken token)
+    {
+        var summary = accounts.Where(a => a.IsSummary);
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(summary.Take(25));
+        return Task.FromResult(summary.Where(a => a.AccountCode.Contains(value, StringComparison.OrdinalIgnoreCase) || a.AccountNameAr.Contains(value, StringComparison.OrdinalIgnoreCase)).Take(25));
+    }
+
+    private Task<IEnumerable<CostCenterDto>> SearchCostCenters(string value, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(costCenters.Take(15));
+        return Task.FromResult(costCenters.Where(c => c.Code.Contains(value, StringComparison.OrdinalIgnoreCase) || c.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase)).Take(15));
+    }
+
+    private string BuildQueryParams()
+    {
+        var qp = $"fromDate={fromDate!.Value:yyyy-MM-dd}&toDate={toDate!.Value:yyyy-MM-dd}&includeZeroBalance={includeZero.ToString().ToLower()}";
+        if (selectedParentAccount != null) qp += $"&parentAccountId={selectedParentAccount.Id}";
+        if (selectedCostCenter != null) qp += $"&costCenterId={selectedCostCenter.Id}";
+        return qp;
+    }
+
+    private async Task LoadReport()
+    {
+        if (!fromDate.HasValue || !toDate.HasValue) return;
+        loading = true;
+        try
+        {
+            result = await Http.GetFromJsonAsync<SummaryAccountStatementResult>($"api/FinancialReports/summary-statement?{BuildQueryParams()}");
+        }
+        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
+        finally { loading = false; }
+    }
+
+    private async Task ExportExcel()
+    {
+        if (!fromDate.HasValue || !toDate.HasValue) return;
+        var resp = await Http.GetAsync($"api/FinancialReports/summary-statement/excel?{BuildQueryParams()}");
+        if (resp.IsSuccessStatusCode)
+        {
+            var bytes = await resp.Content.ReadAsByteArrayAsync();
+            await JS.InvokeVoidAsync("downloadFileFromByteArray", $"SummaryStatement_{toDate.Value:yyyyMMdd}.xlsx", bytes);
+        }
+        else Snackbar.Add("فشل تصدير Excel", Severity.Error);
+    }
+
+    private void OpenDetailStatement(int accountId)
+    {
+        var url = $"/accounting/reports/account-statement?accountId={accountId}&fromDate={fromDate!.Value:yyyy-MM-dd}&toDate={toDate!.Value:yyyy-MM-dd}";
+        if (selectedCostCenter != null) url += $"&costCenterId={selectedCostCenter.Id}";
+        Nav.NavigateTo(url);
+    }
+}

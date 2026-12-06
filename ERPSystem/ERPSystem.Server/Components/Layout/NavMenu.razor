@@ -31,11 +31,21 @@
 
     <div class="erp-nav-divider"></div>
     <div class="erp-nav-label">التقارير</div>
-    <AuthorizeView Policy="JournalEntries.View">
+    <AuthorizeView Policy="Reports.AccountStatement">
         <a href="/accounting/reports/account-statement" class="erp-nav-item @IsActive("/accounting/reports/account-statement")">
             <MudIcon Icon="@Icons.Material.Filled.ListAlt" class="nav-icon" Size="Size.Small" />
-            <span>كشف حساب</span>
+            <span>كشف حساب تفصيلي</span>
         </a>
+        <a href="/accounting/reports/summary-account-statement" class="erp-nav-item @IsActive("/accounting/reports/summary-account-statement")">
+            <MudIcon Icon="@Icons.Material.Filled.Summarize" class="nav-icon" Size="Size.Small" />
+            <span>كشف حساب إجمالي</span>
+        </a>
+        <a href="/accounting/reports/cost-center-statement" class="erp-nav-item @IsActive("/accounting/reports/cost-center-statement")">
+            <MudIcon Icon="@Icons.Material.Filled.AccountBalanceWallet" class="nav-icon" Size="Size.Small" />
+            <span>كشف مركز تكلفة (متعدد)</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="Reports.TrialBalance">
         <a href="/accounting/reports/financials" class="erp-nav-item @IsActive("/accounting/reports/financials")">
             <MudIcon Icon="@Icons.Material.Filled.PieChart" class="nav-icon" Size="Size.Small" />
             <span>التقارير المالية</span>
@@ -102,7 +112,7 @@
             <span>البنوك</span>
         </a>
     </AuthorizeView>
-    <AuthorizeView Policy="Banks.View">
+    <AuthorizeView Policy="PaymentMethods.View">
         <a href="/accounting/payment-methods" class="erp-nav-item @IsActive("/accounting/payment-methods")">
             <MudIcon Icon="@Icons.Material.Filled.Payments" class="nav-icon" Size="Size.Small" />
             <span>طرق الدفع</span>

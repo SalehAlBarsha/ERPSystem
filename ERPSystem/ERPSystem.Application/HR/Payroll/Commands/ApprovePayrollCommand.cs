@@ -1,3 +1,4 @@
+using ERPSystem.Application.Accounting.Services;
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Accounting.Entities;
 using ERPSystem.Domain.Accounting.Enums;
@@ -84,6 +85,19 @@ public class ApprovePayrollCommandHandler : IRequestHandler<ApprovePayrollComman
         {
             throw new InvalidOperationException("لا يمكن ترحيل الرواتب إلى حساب تجميعي. يرجى تحديد حسابات فرعية من شاشة الإعدادات.");
         }
+        if (!expAccount.IsActive || !payAccount.IsActive)
+        {
+            throw new InvalidOperationException("الحسابات المرتبطة بالرواتب غير نشطة.");
+        }
+
+        var payrollPeriod = await _context.FiscalPeriods
+            .Include(p => p.FiscalYear)
+            .FirstOrDefaultAsync(p => p.Id == payroll.FiscalPeriodId, cancellationToken)
+            ?? throw new InvalidOperationException("الفترة المالية لمسير الرواتب غير موجودة.");
+        if (payrollPeriod.IsClosed || payrollPeriod.FiscalYear.IsClosed)
+        {
+            throw new InvalidOperationException("الفترة المالية أو السنة المالية لمسير الرواتب مغلقة. لا يمكن اعتماد وترحيل المسير.");
+        }
 
         // Get Base Currency
         var baseCurr = await _context.Currencies
@@ -93,27 +107,11 @@ public class ApprovePayrollCommandHandler : IRequestHandler<ApprovePayrollComman
             throw new InvalidOperationException("لم يتم تحديد عملة أساسية للنظام. يرجى تكوين العملات أولاً.");
         }
 
-        // Generate Journal Entry
-        var entries = await _context.JournalEntries
-            .AsNoTracking()
-            .Where(j => j.EntryNumber.StartsWith("JE-"))
-            .Select(j => j.EntryNumber)
-            .ToListAsync(cancellationToken);
-
-        int maxNum = 0;
-        foreach (var entryNum in entries)
-        {
-            var parts = entryNum.Split('-');
-            if (parts.Length > 0 && int.TryParse(parts[^1], out int parsed))
-            {
-                if (parsed > maxNum) maxNum = parsed;
-            }
-        }
-        int nextNum = maxNum + 1;
+        var jeNumber = await AccountingTreeHelper.GetNextJournalEntryNumberAsync(_context, cancellationToken);
 
         var entry = new JournalEntry
         {
-            EntryNumber = $"JE-{nextNum:D6}",
+            EntryNumber = jeNumber,
             EntryDate = DateTime.Today,
             Description = $"قيد استحقاق رواتب الموظفين لشهر: {payroll.PeriodName}",
             Reference = $"PR-{payroll.Id}",

@@ -38,11 +38,15 @@ public class VouchersController : ControllerBase
         var policy = type == VoucherType.Receipt ? "ReceiptVouchers.View" : "PaymentVouchers.View";
         if (!await CheckPermission(policy)) return Forbid();
 
+        var isAdmin = ERPSystem.Application.Common.Extensions.ClaimsPrincipalExtensions.IsSystemAdmin(User);
+        var currentUserId = isAdmin ? null : ERPSystem.Application.Common.Extensions.ClaimsPrincipalExtensions.GetUserIdString(User);
+
         var query = new GetVouchersQuery
         {
             VoucherType = type,
             FromDate = fromDate,
-            ToDate = toDate
+            ToDate = toDate,
+            CurrentUserId = currentUserId
         };
         var vouchers = await _mediator.Send(query);
         return Ok(vouchers);
@@ -64,6 +68,9 @@ public class VouchersController : ControllerBase
         var policy = type == VoucherType.Receipt ? "ReceiptVouchers.View" : "PaymentVouchers.View";
         if (!await CheckPermission(policy)) return Forbid();
 
+        var isAdmin = ERPSystem.Application.Common.Extensions.ClaimsPrincipalExtensions.IsSystemAdmin(User);
+        var currentUserId = isAdmin ? null : ERPSystem.Application.Common.Extensions.ClaimsPrincipalExtensions.GetUserIdString(User);
+
         var query = new GetVouchersPagedQuery
         {
             VoucherType = type,
@@ -73,7 +80,8 @@ public class VouchersController : ControllerBase
             PageNumber = pageNumber,
             PageSize = pageSize,
             SortLabel = sortLabel,
-            SortDirection = sortDirection
+            SortDirection = sortDirection,
+            CurrentUserId = currentUserId
         };
         var vouchers = await _mediator.Send(query);
         return Ok(vouchers);
@@ -84,13 +92,24 @@ public class VouchersController : ControllerBase
     {
         try
         {
-            var voucher = await _mediator.Send(new GetVoucherByIdQuery { Id = id });
+            var isAdmin = ERPSystem.Application.Common.Extensions.ClaimsPrincipalExtensions.IsSystemAdmin(User);
+            var currentUserId = isAdmin ? null : ERPSystem.Application.Common.Extensions.ClaimsPrincipalExtensions.GetUserIdString(User);
+
+            var voucher = await _mediator.Send(new GetVoucherByIdQuery { Id = id, CurrentUserId = currentUserId });
             if (voucher == null) return NotFound();
 
             var policy = voucher.VoucherType == VoucherType.Receipt ? "ReceiptVouchers.View" : "PaymentVouchers.View";
             if (!await CheckPermission(policy)) return Forbid();
 
             return Ok(voucher);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { Error = ex.Message });
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
         }
         catch (Exception ex)
         {
@@ -106,8 +125,15 @@ public class VouchersController : ControllerBase
             var policy = command.VoucherType == VoucherType.Receipt ? "ReceiptVouchers.Create" : "PaymentVouchers.Create";
             if (!await CheckPermission(policy)) return Forbid();
 
+            if (command.PostEntry && !await CheckPermission("JournalEntries.Post"))
+                return Forbid();
+
             var voucherId = await _mediator.Send(command);
             return Ok(new { Id = voucherId });
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
         }
         catch (Exception ex)
         {
@@ -120,15 +146,28 @@ public class VouchersController : ControllerBase
     {
         try
         {
-            var voucher = await _mediator.Send(new GetVoucherByIdQuery { Id = id });
-            if (voucher == null) return NotFound();
+            var voucher = await _mediator.Send(new GetVoucherByIdQuery
+            {
+                Id = id,
+                CurrentUserId = ERPSystem.Application.Common.Extensions.ClaimsPrincipalExtensions.IsSystemAdmin(User)
+                    ? null
+                    : ERPSystem.Application.Common.Extensions.ClaimsPrincipalExtensions.GetUserIdString(User)
+            });
+            if (voucher == null) return NotFound(new { Error = "السند غير موجود" });
 
             var policy = voucher.VoucherType == VoucherType.Receipt ? "ReceiptVouchers.Edit" : "PaymentVouchers.Edit";
             if (!await CheckPermission(policy)) return Forbid();
 
+            if (command.PostEntry && !await CheckPermission("JournalEntries.Post"))
+                return Forbid();
+
             command.Id = id;
             await _mediator.Send(command);
             return Ok(new { Success = true });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { Error = ex.Message });
         }
         catch (Exception ex)
         {
@@ -141,8 +180,14 @@ public class VouchersController : ControllerBase
     {
         try
         {
-            var voucher = await _mediator.Send(new GetVoucherByIdQuery { Id = id });
-            if (voucher == null) return NotFound();
+            var voucher = await _mediator.Send(new GetVoucherByIdQuery
+            {
+                Id = id,
+                CurrentUserId = ERPSystem.Application.Common.Extensions.ClaimsPrincipalExtensions.IsSystemAdmin(User)
+                    ? null
+                    : ERPSystem.Application.Common.Extensions.ClaimsPrincipalExtensions.GetUserIdString(User)
+            });
+            if (voucher == null) return NotFound(new { Error = "السند غير موجود" });
 
             var policy = voucher.VoucherType == VoucherType.Receipt ? "ReceiptVouchers.Delete" : "PaymentVouchers.Delete";
             if (!await CheckPermission(policy)) return Forbid();
@@ -150,9 +195,57 @@ public class VouchersController : ControllerBase
             await _mediator.Send(new DeleteVoucherCommand { Id = id });
             return Ok(new { Success = true });
         }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { Error = ex.Message });
+        }
         catch (Exception ex)
         {
             return BadRequest(new { Error = ex.InnerException?.Message ?? ex.Message });
         }
+    }
+
+    [HttpPost("{id}/collect-check")]
+    public async Task<IActionResult> CollectCheck(int id, [FromBody] CollectCheckVoucherCommand? command = null)
+    {
+        try
+        {
+            var isAdmin = ERPSystem.Application.Common.Extensions.ClaimsPrincipalExtensions.IsSystemAdmin(User);
+            var currentUserId = isAdmin ? null : ERPSystem.Application.Common.Extensions.ClaimsPrincipalExtensions.GetUserIdString(User);
+            var voucher = await _mediator.Send(new GetVoucherByIdQuery { Id = id, CurrentUserId = currentUserId });
+
+            var policy = voucher.VoucherType == VoucherType.Receipt ? "ReceiptVouchers.Edit" : "PaymentVouchers.Edit";
+            if (!await CheckPermission(policy) || !await CheckPermission("JournalEntries.Post")) return Forbid();
+
+            command ??= new CollectCheckVoucherCommand();
+            command.VoucherId = id;
+            var jeId = await _mediator.Send(command);
+            return Ok(new { Success = true, JournalEntryId = jeId });
+        }
+        catch (KeyNotFoundException ex) { return NotFound(new { Error = ex.Message }); }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
+
+    [HttpPost("{id}/bounce-check")]
+    public async Task<IActionResult> BounceCheck(int id, [FromBody] BounceCheckVoucherCommand? command = null)
+    {
+        try
+        {
+            var isAdmin = ERPSystem.Application.Common.Extensions.ClaimsPrincipalExtensions.IsSystemAdmin(User);
+            var currentUserId = isAdmin ? null : ERPSystem.Application.Common.Extensions.ClaimsPrincipalExtensions.GetUserIdString(User);
+            var voucher = await _mediator.Send(new GetVoucherByIdQuery { Id = id, CurrentUserId = currentUserId });
+
+            var policy = voucher.VoucherType == VoucherType.Receipt ? "ReceiptVouchers.Edit" : "PaymentVouchers.Edit";
+            if (!await CheckPermission(policy) || !await CheckPermission("JournalEntries.Post")) return Forbid();
+
+            command ??= new BounceCheckVoucherCommand();
+            command.VoucherId = id;
+            var jeId = await _mediator.Send(command);
+            return Ok(new { Success = true, JournalEntryId = jeId });
+        }
+        catch (KeyNotFoundException ex) { return NotFound(new { Error = ex.Message }); }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
 }

@@ -1,0 +1,148 @@
+@page "/accounting"
+@attribute [Authorize]
+@using ERPSystem.Application.Accounting.Dashboard.DTOs
+@inject HttpClient Http
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+
+<PageTitle>لوحة التحكم المحاسبية</PageTitle>
+
+<div class="d-flex align-center justify-between mb-4 flex-wrap gap-2">
+    <div>
+        <MudText Typo="Typo.h4" Class="font-weight-bold" Color="Color.Primary">لوحة التحكم المحاسبية</MudText>
+        @if (!string.IsNullOrEmpty(stats?.ActiveFiscalYearName))
+        {
+            <MudText Typo="Typo.caption" Color="Color.Secondary">السنة المالية النشطة: @stats.ActiveFiscalYearName</MudText>
+        }
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <AuthorizeView Policy="JournalEntries.Create">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Href="/accounting/journal-entries/new">قيد جديد</MudButton>
+        </AuthorizeView>
+        <AuthorizeView Policy="ReceiptVouchers.Create">
+            <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Material.Filled.CallReceived" Href="/accounting/receipt-vouchers/new">سند قبض</MudButton>
+        </AuthorizeView>
+        <AuthorizeView Policy="PaymentVouchers.Create">
+            <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Filled.CallMade" Href="/accounting/payment-vouchers/new">سند صرف</MudButton>
+        </AuthorizeView>
+    </div>
+</div>
+
+@if (loading)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-4" />
+}
+else if (stats != null)
+{
+    @if (stats.Alerts.Any())
+    {
+        <MudAlert Severity="Severity.Warning" Class="mb-4" Variant="Variant.Outlined">
+            @foreach (var alert in stats.Alerts)
+            {
+                <div>• @alert</div>
+            }
+        </MudAlert>
+    }
+
+    <MudGrid Class="mb-4">
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4" Elevation="2" Style="border-right: 4px solid #10b981;">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">السيولة النقدية والبنكية</MudText>
+                <MudText Typo="Typo.h5" Style="font-weight:bold; color:#10b981;">@stats.CashAndBankBalance.ToString("N2")</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4" Elevation="2" Style="border-right: 4px solid #3b82f6;">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">صافي الربح / (الخسارة)</MudText>
+                <MudText Typo="Typo.h5" Style="@($"font-weight:bold; color:{(stats.NetProfit >= 0 ? "#10b981" : "#ef4444")};")">@stats.NetProfit.ToString("N2")</MudText>
+                <MudText Typo="Typo.caption">إيرادات: @stats.TotalRevenues.ToString("N2") | مصروفات: @stats.TotalExpenses.ToString("N2")</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4" Elevation="2" Style="border-right: 4px solid #f59e0b;">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">ذمم العملاء (المدينون)</MudText>
+                <MudText Typo="Typo.h5" Style="font-weight:bold; color:#f59e0b;">@stats.TotalReceivables.ToString("N2")</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4" Elevation="2" Style="border-right: 4px solid #ef4444;">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">ذمم الموردين (الدائنون)</MudText>
+                <MudText Typo="Typo.h5" Style="font-weight:bold; color:#ef4444;">@stats.TotalPayables.ToString("N2")</MudText>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudGrid>
+        <MudItem xs="12" md="7">
+            <MudPaper Class="pa-4" Elevation="2">
+                <MudText Typo="Typo.h6" Class="mb-3">النشاط الشهري (الإيرادات مقابل المصروفات)</MudText>
+                @if (stats.MonthlyActivities.Any())
+                {
+                    <MudChart T="double" ChartType="ChartType.Bar" ChartSeries="@chartSeries" XAxisLabels="@xAxisLabels" Width="100%" Height="300px" />
+                }
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="5">
+            <MudPaper Class="pa-4 mb-4" Elevation="2">
+                <MudText Typo="Typo.h6" Class="mb-3">اختصارات التقارير والحسابات</MudText>
+                <div class="d-flex flex-column gap-2">
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" FullWidth="true" Style="justify-content:flex-start;" Href="/accounting/reports/account-statement" StartIcon="@Icons.Material.Filled.Receipt">كشف حساب تفصيلي</MudButton>
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" FullWidth="true" Style="justify-content:flex-start;" Href="/accounting/reports/summary-account-statement" StartIcon="@Icons.Material.Filled.Summarize">كشف حساب إجمالي</MudButton>
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" FullWidth="true" Style="justify-content:flex-start;" Href="/accounting/reports/cost-center-statement" StartIcon="@Icons.Material.Filled.AccountBalanceWallet">كشف حساب مركز تكلفة (متعدد)</MudButton>
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" FullWidth="true" Style="justify-content:flex-start;" Href="/accounting/reports/financials" StartIcon="@Icons.Material.Filled.Assessment">القوائم والتقارير المالية</MudButton>
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" FullWidth="true" Style="justify-content:flex-start;" Href="/accounting/fiscal-years" StartIcon="@Icons.Material.Filled.CalendarMonth">السنوات والفترات المالية</MudButton>
+                </div>
+            </MudPaper>
+
+            <MudPaper Class="pa-4" Elevation="2">
+                <MudText Typo="Typo.h6" Class="mb-3">أحدث القيود المحاسبية</MudText>
+                <MudTable Items="@stats.RecentTransactions" Dense="true" Hover="true" Elevation="0">
+                    <HeaderContent>
+                        <MudTh>الرقم</MudTh>
+                        <MudTh>التاريخ</MudTh>
+                        <MudTh>المبلغ</MudTh>
+                        <MudTh>الحالة</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd><MudLink Href="@context.Route">@context.Number</MudLink></MudTd>
+                        <MudTd>@context.Date.ToString("yyyy/MM/dd")</MudTd>
+                        <MudTd>@context.Amount.ToString("N2")</MudTd>
+                        <MudTd><MudChip T="string" Size="Size.Small" Color="@(context.Status == "مرحّل" ? Color.Success : context.Status == "مسودة" ? Color.Warning : Color.Default)">@context.Status</MudChip></MudTd>
+                    </RowTemplate>
+                </MudTable>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    private DashboardStatsDto? stats;
+    private bool loading = true;
+    private List<ChartSeries<double>> chartSeries = new();
+    private string[] xAxisLabels = Array.Empty<string>();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            stats = await Http.GetFromJsonAsync<DashboardStatsDto>("api/Dashboard/stats");
+            if (stats != null && stats.MonthlyActivities.Any())
+            {
+                chartSeries = new List<ChartSeries<double>>
+                {
+                    new() { Name = "الإيرادات", Data = stats.MonthlyActivities.Select(m => (double)m.Revenue).ToArray() },
+                    new() { Name = "المصروفات", Data = stats.MonthlyActivities.Select(m => (double)m.Expense).ToArray() }
+                };
+                xAxisLabels = stats.MonthlyActivities.Select(m => m.Month).ToArray();
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"تعذر تحميل لوحة التحكم المحاسبية: {ex.Message}", Severity.Warning);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+}

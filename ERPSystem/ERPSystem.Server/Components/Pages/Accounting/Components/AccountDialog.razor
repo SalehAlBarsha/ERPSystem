@@ -40,10 +40,14 @@
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudNumericField @bind-Value="openingBalance" Label="الرصيد الافتتاحي" Min="0" />
+                    <MudNumericField @bind-Value="openingBalance" Label="الرصيد الافتتاحي" Disabled="@isSummary" />
                 </MudItem>
-                <MudItem xs="12" md="6" Class="d-flex align-center">
+                <MudItem xs="12" md="6" Class="d-flex align-center gap-4">
                     <MudCheckBox @bind-Value="isSummary" Label="حساب تجميعي (أب)؟" Color="Color.Primary" />
+                    @if (IsEditMode)
+                    {
+                        <MudSwitch @bind-Value="isActive" Label="نشط" Color="Color.Success" />
+                    }
                 </MudItem>
             </MudGrid>
         </MudForm>
@@ -76,10 +80,11 @@
     private string accountCode = string.Empty;
     private string accountNameAr = string.Empty;
     private string accountNameEn = string.Empty;
-    private AccountType accountType;
-    private AccountNature accountNature;
+    private AccountType accountType = AccountType.Asset;
+    private AccountNature accountNature = AccountNature.Debit;
     private decimal openingBalance;
     private bool isSummary;
+    private bool isActive = true;
 
     protected override async Task OnInitializedAsync()
     {
@@ -92,6 +97,7 @@
             accountNature = EditAccount.AccountNature;
             openingBalance = EditAccount.OpeningBalance;
             isSummary = EditAccount.IsSummary;
+            isActive = EditAccount.IsActive;
             selectedParentId = EditAccount.ParentAccountId;
             if (selectedParentId.HasValue)
             {
@@ -179,8 +185,9 @@
                         AccountNameEn = accountNameEn,
                         AccountType = accountType,
                         AccountNature = accountNature,
-                        OpeningBalance = openingBalance,
-                        IsSummary = isSummary
+                        OpeningBalance = isSummary ? 0m : openingBalance,
+                        IsSummary = isSummary,
+                        IsActive = isActive
                     };
                     var response = await Http.PutAsJsonAsync($"api/Accounts/{EditAccount.Id}", updateCmd);
                     if (response.IsSuccessStatusCode)

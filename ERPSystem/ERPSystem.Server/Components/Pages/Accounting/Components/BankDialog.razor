@@ -58,7 +58,7 @@
     private Task<IEnumerable<AccountDto>> SearchAccounts(string value, CancellationToken token)
     {
         if (accounts == null) return Task.FromResult(Enumerable.Empty<AccountDto>());
-        var leaf = accounts.Where(a => !a.IsSummary);
+        var leaf = accounts.Where(a => !a.IsSummary && a.IsActive);
         if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(leaf);
         return Task.FromResult(leaf.Where(a => a.AccountCode.Contains(value, StringComparison.OrdinalIgnoreCase) || a.AccountNameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
     }

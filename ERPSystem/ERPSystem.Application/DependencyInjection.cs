@@ -5,6 +5,8 @@ using ERPSystem.Application.Accounting.Accounts.Commands;
 using ERPSystem.Application.HR.Employees.Commands;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
+using ERPSystem.Application.Common.Interfaces;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using System.Reflection;
 
 namespace ERPSystem.Application;
@@ -17,6 +19,7 @@ public static class DependencyInjection
 
         services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(assembly));
         services.AddValidatorsFromAssembly(assembly);
+        services.TryAddScoped<ICurrentUserService, DefaultCurrentUserService>();
         
         // Register Auth Services
         services.AddScoped<IJwtTokenService, JwtTokenService>();

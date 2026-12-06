@@ -1,3 +1,4 @@
+using ERPSystem.Application.Common.Extensions;
 using ERPSystem.Application.Accounting.CustomerCategories.Queries;
 using ERPSystem.Application.Accounting.CustomerCategories.Commands;
 using ERPSystem.Application.Accounting.CustomerCategories.DTOs;
@@ -22,10 +23,9 @@ public class CustomerCategoriesController : ControllerBase
     [HttpGet]
     public async Task<ActionResult<List<CustomerCategoryDto>>> GetCategories()
     {
-        // Admin gets all categories
-        string? userId = (User.IsInRole("Admin") || User.IsInRole("System Admin") || User.IsInRole("مدير النظام") || User.Identity?.Name == "admin") 
-            ? null 
-            : User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        string? userId = User.IsSystemAdmin()
+            ? null
+            : User.GetUserIdString();
 
         var query = new GetCustomerCategoriesQuery { UserId = userId };
         var result = await _mediator.Send(query);
@@ -41,7 +41,7 @@ public class CustomerCategoriesController : ControllerBase
     }
 
     [HttpPut("{id}")]
-    [Authorize(Policy = "Customers.Create")]
+    [Authorize(Policy = "Customers.Edit")]
     public async Task<IActionResult> UpdateCategory(int id, [FromBody] UpdateCustomerCategoryCommand command)
     {
         if (id != command.Id) return BadRequest(new { Error = "Id mismatch" });
@@ -55,7 +55,7 @@ public class CustomerCategoriesController : ControllerBase
     }
 
     [HttpDelete("{id}")]
-    [Authorize(Policy = "Customers.Create")]
+    [Authorize(Policy = "Customers.Delete")]
     public async Task<IActionResult> DeleteCategory(int id)
     {
         try

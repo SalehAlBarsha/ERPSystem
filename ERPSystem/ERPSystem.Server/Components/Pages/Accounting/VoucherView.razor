@@ -1,8 +1,10 @@
 @page "/accounting/vouchers/{Id:int}"
+@attribute [Authorize]
 @using ERPSystem.Application.Accounting.Vouchers.DTOs
 @using ERPSystem.Application.Accounting.Vouchers.Commands
 @using ERPSystem.Application.Accounting.JournalEntries.DTOs
 @using ERPSystem.Application.Accounting.Accounts.DTOs
+@using ERPSystem.Application.Accounting.Settings.DTOs
 @using ERPSystem.Application.Accounting.CostCenters
 @using ERPSystem.Application.Accounting.Safes
 @using ERPSystem.Application.Accounting.Banks
@@ -68,6 +70,31 @@ else if (!_edit)
                 <MudItem xs="4"><MudText Typo="Typo.caption">رقم الشيك</MudText><MudText>@(voucher.CheckNumber)</MudText></MudItem>
                 <MudItem xs="4"><MudText Typo="Typo.caption">تاريخ الشيك</MudText><MudText>@(voucher.CheckDate?.ToString("yyyy/MM/dd"))</MudText></MudItem>
                 <MudItem xs="4"><MudText Typo="Typo.caption">البنك المسحوب عليه</MudText><MudText>@(voucher.CheckBankName)</MudText></MudItem>
+                <MudItem xs="4">
+                    <MudText Typo="Typo.caption">حالة الشيك</MudText>
+                    <div>
+                        @if (voucher.CheckStatus == CheckStatus.UnderCollection)
+                        {
+                            <MudChip T="string" Color="Color.Warning" Size="Size.Small">تحت التحصيل / قيد الصرف</MudChip>
+                        }
+                        else if (voucher.CheckStatus == CheckStatus.Collected)
+                        {
+                            <MudChip T="string" Color="Color.Success" Size="Size.Small">محصّل / منصرف</MudChip>
+                        }
+                        else if (voucher.CheckStatus == CheckStatus.Bounced)
+                        {
+                            <MudChip T="string" Color="Color.Error" Size="Size.Small">مرتد / مرفوض</MudChip>
+                        }
+                    </div>
+                </MudItem>
+                @if (voucher.CheckClearedDate.HasValue)
+                {
+                    <MudItem xs="4"><MudText Typo="Typo.caption">تاريخ التسوية</MudText><MudText>@voucher.CheckClearedDate.Value.ToString("yyyy/MM/dd")</MudText></MudItem>
+                }
+                @if (!string.IsNullOrWhiteSpace(voucher.CheckBounceReason))
+                {
+                    <MudItem xs="4"><MudText Typo="Typo.caption">سبب الارتداد</MudText><MudText Color="Color.Error">@voucher.CheckBounceReason</MudText></MudItem>
+                }
             }
 
             <MudItem xs="4"><MudText Typo="Typo.caption">المرجع</MudText><MudText>@(voucher.Reference ?? "-")</MudText></MudItem>
@@ -114,11 +141,32 @@ else if (!_edit)
                 <MudButton Variant="Variant.Filled" Color="Color.Warning" StartIcon="@Icons.Material.Filled.Undo" OnClick="UnpostVoucherEntry" Disabled="_busy">استرجاع القيد</MudButton>
             </AuthorizeView>
         }
+        @if (voucher.PaymentMethod == PaymentMethod.Check && voucher.CheckStatus == CheckStatus.UnderCollection && voucher.JournalEntryStatus == JournalEntryStatus.Posted)
+        {
+            <AuthorizeView Policy="@(voucher.VoucherType == VoucherType.Receipt ? "ReceiptVouchers.Edit" : "PaymentVouchers.Edit")" Context="authContext">
+                <AuthorizeView Policy="JournalEntries.Post" Context="postAuth">
+                    <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.AccountBalance" OnClick="OpenCollectCheckDialog" Disabled="_busy">
+                        @(voucher.VoucherType == VoucherType.Receipt ? "تحصيل الشيك في البنك" : "تأكيد صرف الشيك")
+                    </MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Error" StartIcon="@Icons.Material.Filled.MoneyOff" OnClick="OpenBounceCheckDialog" Disabled="_busy">
+                        ارتداد الشيك
+                    </MudButton>
+                </AuthorizeView>
+            </AuthorizeView>
+        }
+        @if (voucher.CheckClearingJournalEntryId.HasValue)
+        {
+            <AuthorizeView Policy="JournalEntries.View" Context="authContext">
+                <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.ReceiptLong" OnClick="@(() => Nav.NavigateTo($"/accounting/journal-entries/{voucher.CheckClearingJournalEntryId.Value}?returnUrl=/accounting/vouchers/{Id}"))">
+                    قيد تسوية الشيك
+                </MudButton>
+            </AuthorizeView>
+        }
         <AuthorizeView Policy="@(voucher.VoucherType == VoucherType.Receipt ? "ReceiptVouchers.Edit" : "PaymentVouchers.Edit")" Context="authContext">
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="EnterEdit" Disabled="@(voucher.JournalEntryStatus == JournalEntryStatus.Posted || _busy)">تعديل</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="EnterEdit" Disabled="@(!CanEditVoucher || _busy)">تعديل</MudButton>
         </AuthorizeView>
         <AuthorizeView Policy="@(voucher.VoucherType == VoucherType.Receipt ? "ReceiptVouchers.Delete" : "PaymentVouchers.Delete")" Context="authContext">
-            <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="DeleteVoucher" Disabled="@(voucher.JournalEntryStatus == JournalEntryStatus.Posted || _busy)">حذف</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="DeleteVoucher" Disabled="@(!CanEditVoucher || _busy)">حذف</MudButton>
         </AuthorizeView>
         
         @if (voucher.JournalEntryId.HasValue)
@@ -274,11 +322,55 @@ else
     </div>
 }
 
+<MudDialog @bind-Visible="_showCollectDialog" Options="@(new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true })">
+    <TitleContent><MudText Typo="Typo.h6">@(voucher?.VoucherType == VoucherType.Receipt ? "تحصيل الشيك في البنك" : "تأكيد صرف الشيك")</MudText></TitleContent>
+    <DialogContent>
+        <MudDatePicker @bind-Date="_checkActionDate" Label="تاريخ التحصيل / الصرف" Variant="Variant.Outlined" Class="mb-3" Required="true" />
+        <MudSelect T="int?" @bind-Value="_collectBankId" Label="البنك" Variant="Variant.Outlined" Class="mb-3">
+            @if (banksList != null)
+            {
+                foreach (var b in banksList)
+                {
+                    <MudSelectItem T="int?" Value="b.Id">@b.NameAr</MudSelectItem>
+                }
+            }
+        </MudSelect>
+        <MudTextField @bind-Value="_checkActionNotes" Label="ملاحظات" Variant="Variant.Outlined" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _showCollectDialog = false)">إلغاء</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="ConfirmCollectCheck" Disabled="_busy">تأكيد</MudButton>
+    </DialogActions>
+</MudDialog>
+
+<MudDialog @bind-Visible="_showBounceDialog" Options="@(new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true })">
+    <TitleContent><MudText Typo="Typo.h6">تسجيل ارتداد الشيك</MudText></TitleContent>
+    <DialogContent>
+        <MudDatePicker @bind-Date="_checkActionDate" Label="تاريخ الارتداد" Variant="Variant.Outlined" Class="mb-3" Required="true" />
+        <MudTextField @bind-Value="_checkActionNotes" Label="سبب الارتداد" Variant="Variant.Outlined" Required="true" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _showBounceDialog = false)">إلغاء</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="ConfirmBounceCheck" Disabled="_busy">تسجيل الارتداد</MudButton>
+    </DialogActions>
+</MudDialog>
+
 @code {
     [Parameter] public int Id { get; set; }
     private VoucherDto? voucher;
     private bool _edit;
     private bool _busy;
+    private bool _allowEditPostedEntries;
+    private bool _showCollectDialog;
+    private bool _showBounceDialog;
+    private DateTime? _checkActionDate = DateTime.Today;
+    private int? _collectBankId;
+    private string _checkActionNotes = string.Empty;
+
+    private bool CanEditVoucher =>
+        voucher != null &&
+        !voucher.CheckClearingJournalEntryId.HasValue &&
+        (voucher.JournalEntryStatus != JournalEntryStatus.Posted || _allowEditPostedEntries);
 
     public class PartyUI
     {
@@ -328,11 +420,99 @@ else
         try
         {
             voucher = await Http.GetFromJsonAsync<VoucherDto>($"api/Vouchers/{Id}");
+            try
+            {
+                var settings = await Http.GetFromJsonAsync<AccountingSettingsDto>("api/FinancialReports/settings");
+                _allowEditPostedEntries = settings?.AllowEditPostedEntries ?? false;
+            }
+            catch { }
         }
         catch (Exception ex)
         {
             Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
         }
+    }
+
+    private async Task OpenCollectCheckDialog()
+    {
+        if (banksList == null)
+        {
+            try { banksList = (await Http.GetFromJsonAsync<List<BankDto>>("api/Banks"))?.Where(b => b.IsActive).ToList(); } catch { }
+        }
+        _checkActionDate = DateTime.Today;
+        _collectBankId = voucher?.BankId;
+        _checkActionNotes = string.Empty;
+        _showCollectDialog = true;
+    }
+
+    private void OpenBounceCheckDialog()
+    {
+        _checkActionDate = DateTime.Today;
+        _checkActionNotes = string.Empty;
+        _showBounceDialog = true;
+    }
+
+    private async Task ConfirmCollectCheck()
+    {
+        if (!_checkActionDate.HasValue)
+        {
+            Snackbar.Add("يرجى تحديد تاريخ التحصيل.", Severity.Warning);
+            return;
+        }
+        _busy = true;
+        try
+        {
+            var resp = await Http.PostAsJsonAsync($"api/Vouchers/{Id}/collect-check", new CollectCheckVoucherCommand
+            {
+                VoucherId = Id,
+                ClearDate = _checkActionDate.Value,
+                BankId = _collectBankId,
+                Notes = _checkActionNotes
+            });
+            if (resp.IsSuccessStatusCode)
+            {
+                _showCollectDialog = false;
+                Snackbar.Add("تم تحصيل/صرف الشيك وإنشاء قيد التسوية بنجاح", Severity.Success);
+                await LoadVoucher();
+            }
+            else
+            {
+                Snackbar.Add($"فشل العملية: {await resp.Content.ReadAsStringAsync()}", Severity.Error);
+            }
+        }
+        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
+        _busy = false;
+    }
+
+    private async Task ConfirmBounceCheck()
+    {
+        if (!_checkActionDate.HasValue || string.IsNullOrWhiteSpace(_checkActionNotes))
+        {
+            Snackbar.Add("يرجى إدخال تاريخ وسبب الارتداد.", Severity.Warning);
+            return;
+        }
+        _busy = true;
+        try
+        {
+            var resp = await Http.PostAsJsonAsync($"api/Vouchers/{Id}/bounce-check", new BounceCheckVoucherCommand
+            {
+                VoucherId = Id,
+                BounceDate = _checkActionDate.Value,
+                Reason = _checkActionNotes
+            });
+            if (resp.IsSuccessStatusCode)
+            {
+                _showBounceDialog = false;
+                Snackbar.Add("تم تسجيل ارتداد الشيك وإنشاء القيد العكسي", Severity.Success);
+                await LoadVoucher();
+            }
+            else
+            {
+                Snackbar.Add($"فشل العملية: {await resp.Content.ReadAsStringAsync()}", Severity.Error);
+            }
+        }
+        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
+        _busy = false;
     }
 
     private async Task PostVoucherEntry()
@@ -383,6 +563,19 @@ else
     private void OnPaymentMethodChanged(PaymentMethod method)
     {
         ePaymentMethod = method;
+        if (method != PaymentMethod.Safe) eSafeId = null;
+        if (method != PaymentMethod.Bank && method != PaymentMethod.Check) eBankId = null;
+        if (method != PaymentMethod.Account) eSelectedHeaderAccount = null;
+        if (method != PaymentMethod.Check)
+        {
+            eCheckNumber = null;
+            eCheckDate = null;
+            eCheckBankName = null;
+        }
+        else
+        {
+            eCheckDate ??= DateTime.Today;
+        }
     }
 
     private async Task EnterEdit()
@@ -390,12 +583,17 @@ else
         _busy = true;
         if (accountsList == null)
         {
-            accountsList = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts");
-            costCentersList = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters");
-            safesList = await Http.GetFromJsonAsync<List<SafeDto>>("api/Safes");
-            banksList = await Http.GetFromJsonAsync<List<BankDto>>("api/Banks");
-            customersList = await Http.GetFromJsonAsync<List<CustomerDto>>("api/Customers");
-            vendorsList = await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors");
+            accountsList = (await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts"))?.Where(a => a.IsActive).ToList();
+            var allCC = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters");
+            if (allCC != null)
+            {
+                var parentIds = allCC.Where(c => c.ParentId.HasValue).Select(c => c.ParentId!.Value).ToHashSet();
+                costCentersList = allCC.Where(c => c.IsActive && !parentIds.Contains(c.Id)).ToList();
+            }
+            safesList = (await Http.GetFromJsonAsync<List<SafeDto>>("api/Safes"))?.Where(s => s.IsActive).ToList();
+            banksList = (await Http.GetFromJsonAsync<List<BankDto>>("api/Banks"))?.Where(b => b.IsActive).ToList();
+            customersList = (await Http.GetFromJsonAsync<List<CustomerDto>>("api/Customers"))?.Where(c => c.IsActive).ToList();
+            vendorsList = (await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors"))?.Where(v => v.IsActive).ToList();
 
             partiesList = new List<PartyUI>();
             if (customersList != null)
@@ -569,6 +767,10 @@ else
                         }
                         
                         Snackbar.Add("تم تعديل السند وحفظ القيد كمسودة 🟡", Severity.Warning);
+                        _edit = false;
+                        await LoadVoucher();
+                        _busy = false;
+                        return;
                     }
                 }
                 

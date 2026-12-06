@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using ERPSystem.Application.Accounting.Services;
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Sales.Entities;
 using ERPSystem.Domain.Sales.Enums;
@@ -56,6 +57,8 @@ public class CollectInstallmentCommandHandler : IRequestHandler<CollectInstallme
             var payAmt = Math.Min(amountLeft, ins.RemainingAmount);
             ins.PaidAmount += payAmt;
             ins.PaidDate = DateTime.Today;
+            ins.SalesInvoice.PaidAmount += payAmt;
+            ins.SalesInvoice.RemainingAmount = Math.Max(0, ins.SalesInvoice.RemainingAmount - payAmt);
             amountLeft -= payAmt;
 
             if (ins.RemainingAmount <= 0)
@@ -86,6 +89,8 @@ public class CollectInstallmentCommandHandler : IRequestHandler<CollectInstallme
                 var payAmt = Math.Min(amountLeft, ins.RemainingAmount);
                 ins.PaidAmount += payAmt;
                 ins.PaidDate = DateTime.Today;
+                ins.SalesInvoice.PaidAmount += payAmt;
+                ins.SalesInvoice.RemainingAmount = Math.Max(0, ins.SalesInvoice.RemainingAmount - payAmt);
                 amountLeft -= payAmt;
 
                 if (ins.RemainingAmount <= 0)
@@ -115,15 +120,8 @@ public class CollectInstallmentCommandHandler : IRequestHandler<CollectInstallme
         });
 
         // 3. Generate accounting entry (receipt entry)
-        var maxNumQuery = await _context.JournalEntries
-            .Select(e => e.EntryNumber.Replace("JE-", ""))
-            .ToListAsync(cancellationToken);
-        int maxNum = maxNumQuery.Select(s => int.TryParse(s, out var n) ? n : 0).Max();
-        var jeNumber = $"JE-{(maxNum + 1):D6}";
-
-        var fiscalPeriod = await _context.FiscalPeriods
-            .FirstOrDefaultAsync(p => p.StartDate <= DateTime.Today && p.EndDate >= DateTime.Today && !p.IsClosed, cancellationToken)
-            ?? throw new Exception("الفترة المالية الحالية مغلقة أو غير معرفة.");
+        var jeNumber = await AccountingTreeHelper.GetNextJournalEntryNumberAsync(_context, cancellationToken);
+        var fiscalPeriod = await AccountingTreeHelper.GetOpenFiscalPeriodAsync(_context, DateTime.Today, cancellationToken);
 
         var baseCurrency = await _context.Currencies.FirstOrDefaultAsync(c => c.IsBaseCurrency, cancellationToken)
             ?? throw new Exception("العملة الأساسية للنظام غير محددة.");
@@ -147,12 +145,26 @@ public class CollectInstallmentCommandHandler : IRequestHandler<CollectInstallme
         {
             paymentAccountId = method.IntermediaryAccountId.Value;
         }
-        else
+        else if (method.AccountId.HasValue)
         {
-            // Default Safe/Bank Account
+            paymentAccountId = method.AccountId.Value;
+        }
+        else if (method.SafeId.HasValue)
+        {
+            var safe = await _context.Safes.AsNoTracking().FirstOrDefaultAsync(s => s.Id == method.SafeId.Value, cancellationToken);
+            if (safe != null) paymentAccountId = safe.AccountId;
+        }
+        else if (method.BankId.HasValue)
+        {
+            var bank = await _context.Banks.AsNoTracking().FirstOrDefaultAsync(b => b.Id == method.BankId.Value, cancellationToken);
+            if (bank != null) paymentAccountId = bank.AccountId;
+        }
+
+        if (paymentAccountId == 0)
+        {
             var generalSafe = await _context.Safes.FirstOrDefaultAsync(s => s.IsActive, cancellationToken);
             if (generalSafe != null) paymentAccountId = generalSafe.AccountId;
-            else throw new Exception("حساب الخزينة الافتراضي غير محدد.");
+            else throw new Exception("حساب الخزينة/البنك الافتراضي غير محدد.");
         }
 
         // Debit Safe/Bank
@@ -180,6 +192,7 @@ public class CollectInstallmentCommandHandler : IRequestHandler<CollectInstallme
         journalEntry.Lines.Add(new JournalEntryLine
         {
             AccountId = (int)customerAccountId,
+            CustomerId = request.CustomerId,
             DebitAmount = 0m,
             CreditAmount = request.Amount,
             BaseDebitAmount = 0m,

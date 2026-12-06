@@ -30,17 +30,22 @@ public class UpdateCustomerCategoryCommandHandler : IRequestHandler<UpdateCustom
 
         if (category == null) return false;
 
-        if (category.Code != request.Code && 
-            await _context.CustomerCategories.AnyAsync(c => c.Code == request.Code && c.Id != request.Id, cancellationToken))
+        if (string.IsNullOrWhiteSpace(request.Code) || string.IsNullOrWhiteSpace(request.NameAr))
+            throw new Exception("الرمز والاسم العربي للتصنيف مطلوبان.");
+
+        var code = request.Code.Trim();
+        if (category.Code != code && 
+            await _context.CustomerCategories.AnyAsync(c => c.Code == code && c.Id != request.Id, cancellationToken))
         {
-            throw new Exception($"رمز التصنيف '{request.Code}' موجود مسبقاً.");
+            throw new Exception($"رمز التصنيف '{code}' موجود مسبقاً.");
         }
 
-        category.Code = request.Code;
-        category.NameAr = request.NameAr;
-        category.NameEn = request.NameEn;
-        category.Description = request.Description;
+        category.Code = code;
+        category.NameAr = request.NameAr.Trim();
+        category.NameEn = string.IsNullOrWhiteSpace(request.NameEn) ? category.NameEn : request.NameEn.Trim();
+        category.Description = request.Description?.Trim();
         category.IsActive = request.IsActive;
+        category.UpdatedAt = DateTime.UtcNow;
 
         await _context.SaveChangesAsync(cancellationToken);
         return true;

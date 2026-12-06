@@ -1,3 +1,4 @@
+using ERPSystem.Application.Accounting.Services;
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Accounting.Enums;
 using ERPSystem.Domain.Procurement.Enums;
@@ -50,148 +51,170 @@ public class GetVendorAgingQueryHandler : IRequestHandler<GetVendorAgingQuery, V
 
     public async Task<VendorAgingResult> Handle(GetVendorAgingQuery request, CancellationToken cancellationToken)
     {
+        var asOfDate = request.AsOfDate.Date;
+        var asOfExclusive = AccountingTreeHelper.EndOfDayExclusive(asOfDate);
+
         var vendorsQuery = _context.Vendors
+            .AsNoTracking()
             .Include(v => v.Category)
             .Include(v => v.Account)
-            .Where(v => v.IsActive);
+            .AsQueryable();
 
         if (request.CategoryId.HasValue)
             vendorsQuery = vendorsQuery.Where(v => v.CategoryId == request.CategoryId);
 
-        if (!string.IsNullOrEmpty(request.UserId))
-            vendorsQuery = vendorsQuery.Where(v => v.CategoryId != null &&
-                _context.UserVendorCategories.Any(uv => uv.VendorCategoryId == v.CategoryId && uv.UserId == request.UserId));
+        vendorsQuery = PartySubledgerHelper.ApplyVendorRls(vendorsQuery, _context, request.UserId);
 
         var vendors = await vendorsQuery.ToListAsync(cancellationToken);
+        var vendorIds = vendors.Select(v => v.Id).ToList();
         var rows = new List<VendorAgingRow>();
+
+        if (!vendorIds.Any())
+        {
+            return new VendorAgingResult { Mode = request.Mode, AsOfDate = asOfDate, Rows = rows };
+        }
+
+        var openingMap = await PartySubledgerHelper.GetDedicatedVendorOpeningBalancesAsync(
+            _context, vendors, asOfDate, null, cancellationToken);
+
+        var postedLines = await _context.JournalEntryLines
+            .AsNoTracking()
+            .Include(l => l.JournalEntry)
+            .Where(l => l.VendorId.HasValue && vendorIds.Contains(l.VendorId.Value)
+                     && l.JournalEntry.Status == JournalEntryStatus.Posted
+                     && l.JournalEntry.EntryDate < asOfExclusive)
+            .OrderBy(l => l.JournalEntry.EntryDate)
+            .ThenBy(l => l.Id)
+            .Select(l => new
+            {
+                VendorId = l.VendorId!.Value,
+                Date = l.JournalEntry.EntryDate,
+                Debit = l.BaseDebitAmount != 0 ? l.BaseDebitAmount : l.DebitAmount,
+                Credit = l.BaseCreditAmount != 0 ? l.BaseCreditAmount : l.CreditAmount
+            })
+            .ToListAsync(cancellationToken);
+
+        var linesByVendor = postedLines.GroupBy(l => l.VendorId).ToDictionary(g => g.Key, g => g.ToList());
 
         if (request.Mode == VendorAgingMode.Order)
         {
-            // System 1: Order-based aging from Purchase Orders
-            var vendorIds = vendors.Select(v => v.Id).ToList();
             var orders = await _context.PurchaseOrders
-                .Where(o => vendorIds.Contains(o.VendorId)
-                         && o.Status != PurchaseOrderStatus.Canceled
-                         && o.OrderDate <= request.AsOfDate)
-                .OrderByDescending(o => o.OrderDate)
+                .AsNoTracking()
+                .Where(po => vendorIds.Contains(po.VendorId)
+                          && po.Status != PurchaseOrderStatus.Canceled
+                          && po.Status != PurchaseOrderStatus.Draft
+                          && po.OrderDate < asOfExclusive)
+                .OrderByDescending(po => po.OrderDate)
                 .ToListAsync(cancellationToken);
 
             foreach (var vendor in vendors)
             {
-                var vendorOrders = orders.Where(o => o.VendorId == vendor.Id).ToList();
-                decimal remainingBalance = vendor.Balance;
+                decimal netBalance = 0m;
+                if (openingMap.TryGetValue(vendor.Id, out var ob))
+                    netBalance += ob.Credit - ob.Debit;
+                if (linesByVendor.TryGetValue(vendor.Id, out var vLines))
+                    netBalance += vLines.Sum(l => l.Credit - l.Debit);
 
+                if (netBalance <= 0) continue;
+
+                var vendorOrders = orders.Where(po => po.VendorId == vendor.Id).ToList();
                 var row = new VendorAgingRow
                 {
                     VendorId = vendor.Id,
                     Code = vendor.Code,
                     NameAr = vendor.NameAr,
-                    CategoryName = vendor.Category?.NameAr,
-                    Total = remainingBalance
+                    CategoryName = vendor.Category?.NameAr
                 };
 
-                if (remainingBalance <= 0) continue;
-
+                decimal remaining = netBalance;
                 foreach (var po in vendorOrders)
                 {
-                    if (remainingBalance <= 0) break;
+                    if (remaining <= 0) break;
+                    decimal poAmount = po.TotalAmount + po.TaxAmount;
+                    if (poAmount <= 0) continue;
 
-                    decimal orderAmount = po.NetAmount;
-                    decimal allocated = Math.Min(remainingBalance, orderAmount);
-                    remainingBalance -= allocated;
-
-                    int ageDays = (request.AsOfDate - po.OrderDate).Days;
-                    if (ageDays <= 30) row.Current += allocated;
-                    else if (ageDays <= 60) row.Days30 += allocated;
-                    else if (ageDays <= 90) row.Days60 += allocated;
-                    else if (ageDays <= 120) row.Days90 += allocated;
-                    else row.Over120 += allocated;
+                    decimal allocated = Math.Min(remaining, poAmount);
+                    int ageDays = Math.Max(0, (asOfDate - po.OrderDate.Date).Days);
+                    AddToBucket(row, ageDays, allocated);
+                    remaining -= allocated;
                 }
 
-                if (remainingBalance > 0)
-                    row.Over120 += remainingBalance;
+                if (remaining > 0)
+                {
+                    row.Over120 += remaining;
+                }
 
-                rows.Add(row);
+                row.Total = row.Current + row.Days30 + row.Days60 + row.Days90 + row.Over120;
+                if (row.Total > 0) rows.Add(row);
             }
         }
         else
         {
-            // System 2: Balance-based aging from General Ledger (Journal Entry Lines)
-            var accountIds = vendors.Where(v => v.AccountId.HasValue).Select(v => v.AccountId!.Value).Distinct().ToList();
-            var allLines = await _context.JournalEntryLines
-                .Include(l => l.JournalEntry)
-                .Where(l => accountIds.Contains(l.AccountId)
-                         && l.JournalEntry.Status == JournalEntryStatus.Posted
-                         && l.JournalEntry.EntryDate <= request.AsOfDate)
-                .ToListAsync(cancellationToken);
-
+            // FIFO Balance-Based aging by l.VendorId (fixes former l.AccountId grouping bug)
             foreach (var vendor in vendors)
             {
-                if (!vendor.AccountId.HasValue) continue;
-                int accountId = vendor.AccountId.Value;
+                var credits = new List<(DateTime Date, decimal Amount)>();
+                decimal totalDebits = 0m;
 
-                var vendorLines = allLines.Where(l => l.AccountId == accountId).ToList();
-                
-                // Calculate vendor balance: Credit - Debit (plus account opening balance if Credit nature)
-                decimal openingBalance = vendor.Account?.OpeningBalance ?? 0m;
-                decimal periodCredit = vendorLines.Sum(l => l.CreditAmount);
-                decimal periodDebit = vendorLines.Sum(l => l.DebitAmount);
-
-                decimal balance = periodCredit - periodDebit;
-                if (vendor.Account != null)
+                if (openingMap.TryGetValue(vendor.Id, out var ob))
                 {
-                    if (vendor.Account.AccountNature == AccountNature.Credit)
-                        balance += openingBalance;
-                    else
-                        balance -= openingBalance;
+                    decimal netOb = ob.Credit - ob.Debit;
+                    if (netOb > 0) credits.Add((DateTime.MinValue, netOb));
+                    else if (netOb < 0) totalDebits += Math.Abs(netOb);
                 }
 
-                if (balance <= 0) continue;
+                if (linesByVendor.TryGetValue(vendor.Id, out var vLines))
+                {
+                    foreach (var l in vLines)
+                    {
+                        if (l.Credit > 0) credits.Add((l.Date.Date, l.Credit));
+                        if (l.Debit > 0) totalDebits += l.Debit;
+                    }
+                }
 
                 var row = new VendorAgingRow
                 {
                     VendorId = vendor.Id,
                     Code = vendor.Code,
                     NameAr = vendor.NameAr,
-                    CategoryName = vendor.Category?.NameAr,
-                    Total = balance
+                    CategoryName = vendor.Category?.NameAr
                 };
 
-                // Distribute balance over posted Journal Lines with CreditAmount > 0 (purchases/invoices) ordered desc
-                var creditLines = vendorLines
-                    .Where(l => l.CreditAmount > 0)
-                    .OrderByDescending(l => l.JournalEntry.EntryDate)
-                    .ToList();
-
-                decimal remainingBalance = balance;
-                foreach (var line in creditLines)
+                // Consume payments (Debits) against oldest payables (Credits) first (FIFO)
+                foreach (var c in credits)
                 {
-                    if (remainingBalance <= 0) break;
+                    if (totalDebits >= c.Amount)
+                    {
+                        totalDebits -= c.Amount;
+                        continue;
+                    }
 
-                    decimal lineCredit = line.CreditAmount;
-                    decimal allocated = Math.Min(remainingBalance, lineCredit);
-                    remainingBalance -= allocated;
+                    decimal unpaid = c.Amount - totalDebits;
+                    totalDebits = 0m;
 
-                    int ageDays = (request.AsOfDate - line.JournalEntry.EntryDate).Days;
-                    if (ageDays <= 30) row.Current += allocated;
-                    else if (ageDays <= 60) row.Days30 += allocated;
-                    else if (ageDays <= 90) row.Days60 += allocated;
-                    else if (ageDays <= 120) row.Days90 += allocated;
-                    else row.Over120 += allocated;
+                    int ageDays = c.Date == DateTime.MinValue ? 999 : Math.Max(0, (asOfDate - c.Date).Days);
+                    AddToBucket(row, ageDays, unpaid);
                 }
 
-                if (remainingBalance > 0)
-                    row.Over120 += remainingBalance;
-
-                rows.Add(row);
+                row.Total = row.Current + row.Days30 + row.Days60 + row.Days90 + row.Over120;
+                if (row.Total > 0) rows.Add(row);
             }
         }
 
         return new VendorAgingResult
         {
             Mode = request.Mode,
-            AsOfDate = request.AsOfDate,
+            AsOfDate = asOfDate,
             Rows = rows.OrderBy(r => r.Code).ToList()
         };
+    }
+
+    private static void AddToBucket(VendorAgingRow row, int ageDays, decimal amount)
+    {
+        if (ageDays <= 30) row.Current += amount;
+        else if (ageDays <= 60) row.Days30 += amount;
+        else if (ageDays <= 90) row.Days60 += amount;
+        else if (ageDays <= 120) row.Days90 += amount;
+        else row.Over120 += amount;
     }
 }

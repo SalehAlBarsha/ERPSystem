@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using ERPSystem.Application.Accounting.Services;
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Accounting.Entities;
 using ERPSystem.Domain.Accounting.Enums;
@@ -242,15 +243,8 @@ public class CreateQuickPurchaseCommandHandler : IRequestHandler<CreateQuickPurc
         _context.InventoryMovements.Add(movement);
 
         // 3. Map Accounting Entries (Dynamic Journal Entries)
-        var maxNumQuery = await _context.JournalEntries
-            .Select(e => e.EntryNumber.Replace("JE-", ""))
-            .ToListAsync(cancellationToken);
-        int maxNum = maxNumQuery.Select(s => int.TryParse(s, out var n) ? n : 0).Max();
-        var jeNumber = $"JE-{(maxNum + 1):D6}";
-
-        var fiscalPeriod = await _context.FiscalPeriods
-            .FirstOrDefaultAsync(p => p.StartDate <= request.PurchaseDate && p.EndDate >= request.PurchaseDate && !p.IsClosed, cancellationToken)
-            ?? throw new Exception("الفترة المالية المقابلة لتاريخ الشراء مغلقة أو غير معرفة.");
+        var jeNumber = await AccountingTreeHelper.GetNextJournalEntryNumberAsync(_context, cancellationToken);
+        var fiscalPeriod = await AccountingTreeHelper.GetOpenFiscalPeriodAsync(_context, request.PurchaseDate, cancellationToken);
 
         var baseCurrency = await _context.Currencies.FirstOrDefaultAsync(c => c.IsBaseCurrency, cancellationToken)
             ?? throw new Exception("العملة الأساسية للنظام غير محددة.");
@@ -348,6 +342,7 @@ public class CreateQuickPurchaseCommandHandler : IRequestHandler<CreateQuickPurc
         journalEntry.Lines.Add(new JournalEntryLine
         {
             AccountId = (int)vendorAccountId,
+            VendorId = vendor.Id,
             DebitAmount = 0m,
             CreditAmount = totalInvoiceAmount,
             BaseDebitAmount = 0m,
@@ -366,6 +361,7 @@ public class CreateQuickPurchaseCommandHandler : IRequestHandler<CreateQuickPurc
             journalEntry.Lines.Add(new JournalEntryLine
             {
                 AccountId = (int)vendorAccountId,
+                VendorId = vendor.Id,
                 DebitAmount = amtPaid,
                 CreditAmount = 0m,
                 BaseDebitAmount = amtPaid,

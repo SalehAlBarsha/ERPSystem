@@ -1,3 +1,4 @@
+using ERPSystem.Application.Accounting.Services;
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Accounting.Enums;
 using MediatR;
@@ -49,91 +50,96 @@ public class GetCustomerStatementQueryHandler : IRequestHandler<GetCustomerState
     public async Task<CustomerStatementResult> Handle(GetCustomerStatementQuery request, CancellationToken cancellationToken)
     {
         var customer = await _context.Customers
+            .AsNoTracking()
             .Include(c => c.Category)
             .Include(c => c.Account)
-            .FirstOrDefaultAsync(c => c.Id == request.CustomerId, cancellationToken);
+            .FirstOrDefaultAsync(c => c.Id == request.CustomerId, cancellationToken)
+            ?? throw new Exception("العميل غير موجود.");
 
-        if (customer == null) throw new Exception("العميل غير موجود.");
+        if (!await PartySubledgerHelper.CanAccessCustomerAsync(_context, customer, request.CurrentUserId, cancellationToken))
+            throw new UnauthorizedAccessException("ليس لديك صلاحية للوصول إلى كشف حساب هذا العميل.");
 
-        // Opening balance: sum of all posted journal lines before fromDate for this customer
+        var fromDate = request.FromDate.Date;
+        var toDateExclusive = AccountingTreeHelper.EndOfDayExclusive(request.ToDate);
+        List<int>? ccIds = request.CostCenterId.HasValue
+            ? await AccountingTreeHelper.GetCostCenterAndDescendantsAsync(_context, request.CostCenterId.Value, cancellationToken)
+            : null;
+
         var openingQuery = _context.JournalEntryLines
-            .Include(l => l.JournalEntry)
+            .AsNoTracking()
             .Where(l => l.CustomerId == request.CustomerId
                      && l.JournalEntry.Status == JournalEntryStatus.Posted
-                     && l.JournalEntry.EntryDate < request.FromDate);
+                     && l.JournalEntry.EntryDate < fromDate);
 
-        if (request.CostCenterId.HasValue)
-            openingQuery = openingQuery.Where(l => l.CostCenterId == request.CostCenterId);
+        if (ccIds != null)
+            openingQuery = openingQuery.Where(l => l.CostCenterId.HasValue && ccIds.Contains(l.CostCenterId.Value));
 
-        var openingLines = await openingQuery.ToListAsync(cancellationToken);
-        decimal openingBalance = openingLines.Sum(l => l.DebitAmount - l.CreditAmount);
+        var openingAgg = await openingQuery
+            .Select(l => new
+            {
+                Debit = l.BaseDebitAmount != 0 ? l.BaseDebitAmount : l.DebitAmount,
+                Credit = l.BaseCreditAmount != 0 ? l.BaseCreditAmount : l.CreditAmount
+            })
+            .ToListAsync(cancellationToken);
 
-        // Add account's own opening balance if it's dedicated (not shared and not default)
-        if (customer.AccountId.HasValue)
+        decimal openingBalance = openingAgg.Sum(l => l.Debit - l.Credit);
+
+        var obMap = await PartySubledgerHelper.GetDedicatedCustomerOpeningBalancesAsync(
+            _context, new[] { customer }, fromDate, request.CostCenterId, cancellationToken);
+        if (obMap.TryGetValue(customer.Id, out var ob))
         {
-            var defaultCustomerAccountSetting = await _context.SystemSettings
-                .FirstOrDefaultAsync(s => s.Key == "DefaultCustomerAccountId", cancellationToken);
-            int? defaultCustomerAccountId = null;
-            if (defaultCustomerAccountSetting != null && int.TryParse(defaultCustomerAccountSetting.Value, out var defId))
-            {
-                defaultCustomerAccountId = defId;
-            }
-
-            bool isShared = (customer.AccountId.Value == defaultCustomerAccountId) || 
-                            await _context.Customers.AnyAsync(c => c.Id != customer.Id && c.AccountId == customer.AccountId.Value, cancellationToken);
-
-            if (!isShared && customer.Account != null)
-            {
-                openingBalance += customer.Account.OpeningBalance;
-            }
+            openingBalance += ob.Debit - ob.Credit;
         }
 
-        // Period lines for this customer
         var periodQuery = _context.JournalEntryLines
+            .AsNoTracking()
             .Include(l => l.JournalEntry)
-                .ThenInclude(j => j.Currency)
             .Include(l => l.CostCenter)
             .Where(l => l.CustomerId == request.CustomerId
                      && l.JournalEntry.Status == JournalEntryStatus.Posted
-                     && l.JournalEntry.EntryDate >= request.FromDate
-                     && l.JournalEntry.EntryDate <= request.ToDate);
+                     && l.JournalEntry.EntryDate >= fromDate
+                     && l.JournalEntry.EntryDate < toDateExclusive);
 
-        if (request.CostCenterId.HasValue)
-            periodQuery = periodQuery.Where(l => l.CostCenterId == request.CostCenterId);
+        if (ccIds != null)
+            periodQuery = periodQuery.Where(l => l.CostCenterId.HasValue && ccIds.Contains(l.CostCenterId.Value));
 
         var periodLines = await periodQuery
             .OrderBy(l => l.JournalEntry.EntryDate)
             .ThenBy(l => l.JournalEntry.EntryNumber)
+            .ThenBy(l => l.LineOrder)
             .ToListAsync(cancellationToken);
 
-        // Map sources (vouchers)
         var entryIds = periodLines.Select(l => l.JournalEntry.Id).Distinct().ToList();
         var vouchers = await _context.Vouchers
+            .AsNoTracking()
             .Where(v => v.JournalEntryId.HasValue && entryIds.Contains(v.JournalEntryId.Value))
             .ToListAsync(cancellationToken);
         var voucherLookup = vouchers.GroupBy(v => v.JournalEntryId!.Value).ToDictionary(g => g.Key, g => g.First());
 
         decimal running = openingBalance;
+        decimal totalDebit = 0m;
+        decimal totalCredit = 0m;
         var lines = new List<CustomerStatementLine>();
+
         foreach (var line in periodLines)
         {
-            running += line.DebitAmount - line.CreditAmount;
-            int eid = line.JournalEntry.Id;
-            string source = voucherLookup.TryGetValue(eid, out var v)
-                ? $"{(v.VoucherType == VoucherType.Receipt ? "سند قبض" : "سند صرف")} ({v.VoucherNumber})"
-                : $"قيد يومية ({line.JournalEntry.EntryNumber})";
+            decimal debit = line.BaseDebitAmount != 0 ? line.BaseDebitAmount : line.DebitAmount;
+            decimal credit = line.BaseCreditAmount != 0 ? line.BaseCreditAmount : line.CreditAmount;
+            totalDebit += debit;
+            totalCredit += credit;
+            running += debit - credit;
 
             lines.Add(new CustomerStatementLine
             {
                 Date = line.JournalEntry.EntryDate,
                 DocumentNumber = line.JournalEntry.EntryNumber,
-                Description = line.Description ?? line.JournalEntry.Description,
-                Debit = line.DebitAmount,
-                Credit = line.CreditAmount,
+                Description = string.IsNullOrWhiteSpace(line.Description) ? line.JournalEntry.Description : line.Description,
+                Debit = debit,
+                Credit = credit,
                 RunningBalance = running,
                 CostCenterName = line.CostCenter?.NameAr,
-                Source = source,
-                EntryId = eid
+                Source = await PartySubledgerHelper.ResolveJournalSourceDescriptionAsync(voucherLookup, line.JournalEntry),
+                EntryId = line.JournalEntry.Id
             });
         }
 
@@ -145,8 +151,8 @@ public class GetCustomerStatementQueryHandler : IRequestHandler<GetCustomerState
             Phone = customer.Phone,
             CategoryName = customer.Category?.NameAr,
             OpeningBalance = openingBalance,
-            TotalDebit = periodLines.Sum(l => l.DebitAmount),
-            TotalCredit = periodLines.Sum(l => l.CreditAmount),
+            TotalDebit = totalDebit,
+            TotalCredit = totalCredit,
             ClosingBalance = running,
             Lines = lines
         };
