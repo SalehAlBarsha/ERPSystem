@@ -129,10 +129,10 @@
                 <MudText Typo="Typo.subtitle1" Color="Color.Primary" Class="mb-3">إعدادات المخزون</MudText>
                 <MudGrid>
                     <MudItem xs="12" md="6">
-                        <MudSelect T="string" @bind-Value="settingsModel.InventoryCostingMethod" Label="طريقة التقييم" Variant="Variant.Outlined" HelperText="طريقة احتساب تكلفة المخزون">
-                            <MudSelectItem Value="@("WAC")">المتوسط المرجح (WAC)</MudSelectItem>
-                            <MudSelectItem Value="@("FIFO")">الوارد أولاً صادر أولاً (FIFO)</MudSelectItem>
-                            <MudSelectItem Value="@("LIFO")">الوارد أخيراً صادر أولاً (LIFO)</MudSelectItem>
+                        <MudSelect T="string" @bind-Value="settingsModel.InventoryCostingMethod" Label="طريقة التقييم" Variant="Variant.Outlined" HelperText="طريقة احتساب تكلفة المخزون (المتوسط المرجح WAC هو المحرك المفعل حالياً)">
+                            <MudSelectItem Value="@("WAC")">المتوسط المرجح (WAC) - مفعل</MudSelectItem>
+                            <MudSelectItem Value="@("FIFO")" Disabled="true">الوارد أولاً صادر أولاً (FIFO) - قريباً</MudSelectItem>
+                            <MudSelectItem Value="@("LIFO")" Disabled="true">الوارد أخيراً صادر أولاً (LIFO) - قريباً</MudSelectItem>
                         </MudSelect>
                     </MudItem>
                     <MudItem xs="12" md="6">

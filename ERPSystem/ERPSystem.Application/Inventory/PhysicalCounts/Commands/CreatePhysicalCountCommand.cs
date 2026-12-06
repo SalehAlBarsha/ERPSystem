@@ -13,6 +13,7 @@ public class CreatePhysicalCountCommand : IRequest<int>
     public string? Notes { get; set; }
     public int? CategoryId { get; set; } // Optional filter to count specific category
     public string? Scope { get; set; } // "All" or "MovedOnly"
+    public string? CreatedBy { get; set; }
 }
 
 public class CreatePhysicalCountCommandHandler : IRequestHandler<CreatePhysicalCountCommand, int>
@@ -37,9 +38,23 @@ public class CreatePhysicalCountCommandHandler : IRequestHandler<CreatePhysicalC
             .FirstOrDefaultAsync(cancellationToken);
         var scope = !string.IsNullOrEmpty(request.Scope) ? request.Scope : (scopeSetting ?? "All");
 
-        // Generate count number (e.g. PC-202607-0001)
-        var countSeq = await _context.PhysicalCounts.CountAsync(cancellationToken) + 1;
-        var countNumber = $"PC-{DateTime.Now:yyyyMM}-{countSeq:D4}";
+        // Generate count number safely (e.g. PC-202607-0001)
+        var monthPrefix = $"PC-{DateTime.Now:yyyyMM}-";
+        var lastCount = await _context.PhysicalCounts
+            .AsNoTracking()
+            .Where(c => c.CountNumber.StartsWith(monthPrefix))
+            .OrderByDescending(c => c.CountNumber)
+            .Select(c => c.CountNumber)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        int nextSeq = 1;
+        if (!string.IsNullOrEmpty(lastCount))
+        {
+            var seqPart = lastCount.Split('-')[^1];
+            if (int.TryParse(seqPart, out var lastSeq))
+                nextSeq = lastSeq + 1;
+        }
+        var countNumber = $"{monthPrefix}{nextSeq:D4}";
 
         var count = new PhysicalCount
         {
@@ -49,7 +64,7 @@ public class CreatePhysicalCountCommandHandler : IRequestHandler<CreatePhysicalC
             Status = PhysicalCountStatus.Draft,
             Description = request.Description,
             Notes = request.Notes,
-            CreatedBy = "System",
+            CreatedBy = string.IsNullOrWhiteSpace(request.CreatedBy) ? "System" : request.CreatedBy,
             CreatedAt = DateTime.Now
         };
 

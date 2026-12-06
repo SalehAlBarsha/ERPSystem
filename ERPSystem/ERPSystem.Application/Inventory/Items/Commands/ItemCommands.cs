@@ -19,9 +19,11 @@ public class CreateItemCommand : IRequest<int>
     public int PrimaryUOMId { get; set; }
     public int? SecondaryUOMId { get; set; }
     public decimal ConversionFactor { get; set; } = 1;
+    public decimal MinStock { get; set; }
     public decimal ReorderPoint { get; set; }
     public decimal ReorderQuantity { get; set; }
     public decimal MaxStock { get; set; }
+    public CostingMethod CostingMethod { get; set; } = CostingMethod.WeightedAverage;
     public bool TrackInventory { get; set; } = true;
     public bool IsBatchTracked { get; set; }
     public bool IsSerialTracked { get; set; }
@@ -41,6 +43,12 @@ public class CreateItemCommandHandler : IRequestHandler<CreateItemCommand, int>
         if (!string.IsNullOrEmpty(request.Barcode) && await _context.Items.AnyAsync(i => i.Barcode == request.Barcode, cancellationToken))
             throw new Exception("الباركود موجود مسبقاً.");
 
+        if (request.IsBatchTracked && request.IsSerialTracked)
+            throw new Exception("لا يمكن تفعيل تتبع الدفعات وتتبع الأرقام التسلسلية معاً لنفس الصنف.");
+
+        if (request.ConversionFactor <= 0)
+            throw new Exception("معامل التحويل يجب أن يكون أكبر من الصفر.");
+
         var entity = new Item
         {
             ItemCode = request.ItemCode,
@@ -53,9 +61,11 @@ public class CreateItemCommandHandler : IRequestHandler<CreateItemCommand, int>
             PrimaryUOMId = request.PrimaryUOMId,
             SecondaryUOMId = request.SecondaryUOMId,
             ConversionFactor = request.ConversionFactor,
+            MinStock = request.MinStock,
             ReorderPoint = request.ReorderPoint,
             ReorderQuantity = request.ReorderQuantity,
             MaxStock = request.MaxStock,
+            CostingMethod = request.CostingMethod,
             TrackInventory = request.TrackInventory,
             IsBatchTracked = request.IsBatchTracked,
             IsSerialTracked = request.IsSerialTracked,
@@ -109,9 +119,11 @@ public class UpdateItemCommand : IRequest<bool>
     public int PrimaryUOMId { get; set; }
     public int? SecondaryUOMId { get; set; }
     public decimal ConversionFactor { get; set; } = 1;
+    public decimal MinStock { get; set; }
     public decimal ReorderPoint { get; set; }
     public decimal ReorderQuantity { get; set; }
     public decimal MaxStock { get; set; }
+    public CostingMethod CostingMethod { get; set; } = CostingMethod.WeightedAverage;
     public bool IsActive { get; set; }
     public bool TrackInventory { get; set; }
     public bool IsBatchTracked { get; set; }
@@ -135,6 +147,23 @@ public class UpdateItemCommandHandler : IRequestHandler<UpdateItemCommand, bool>
         if (!string.IsNullOrEmpty(request.Barcode) && await _context.Items.AnyAsync(i => i.Barcode == request.Barcode && i.Id != request.Id, cancellationToken))
             throw new Exception("الباركود موجود مسبقاً.");
 
+        if (request.IsBatchTracked && request.IsSerialTracked)
+            throw new Exception("لا يمكن تفعيل تتبع الدفعات وتتبع الأرقام التسلسلية معاً لنفس الصنف.");
+
+        if (request.ConversionFactor <= 0)
+            throw new Exception("معامل التحويل يجب أن يكون أكبر من الصفر.");
+
+        bool hasInventoryHistory = await _context.InventoryMovementLines.AnyAsync(l => l.ItemId == request.Id, cancellationToken)
+            || await _context.ItemWarehouseBalances.AnyAsync(b => b.ItemId == request.Id && (b.Quantity != 0 || b.ReservedQuantity != 0), cancellationToken);
+
+        if (hasInventoryHistory)
+        {
+            if (entity.PrimaryUOMId != request.PrimaryUOMId)
+                throw new Exception("لا يمكن تغيير وحدة القياس الأساسية لصنف له حركات أو أرصدة مخزنية.");
+            if (entity.IsBatchTracked != request.IsBatchTracked || entity.IsSerialTracked != request.IsSerialTracked || entity.TrackInventory != request.TrackInventory)
+                throw new Exception("لا يمكن تغيير إعدادات التتبع (المخزون / الدفعات / السيريال) لصنف له حركات أو أرصدة مخزنية.");
+        }
+
         entity.ItemCode = request.ItemCode;
         entity.NameAr = request.NameAr;
         entity.NameEn = request.NameEn;
@@ -145,9 +174,11 @@ public class UpdateItemCommandHandler : IRequestHandler<UpdateItemCommand, bool>
         entity.PrimaryUOMId = request.PrimaryUOMId;
         entity.SecondaryUOMId = request.SecondaryUOMId;
         entity.ConversionFactor = request.ConversionFactor;
+        entity.MinStock = request.MinStock;
         entity.ReorderPoint = request.ReorderPoint;
         entity.ReorderQuantity = request.ReorderQuantity;
         entity.MaxStock = request.MaxStock;
+        entity.CostingMethod = request.CostingMethod;
         entity.IsActive = request.IsActive;
         entity.TrackInventory = request.TrackInventory;
         entity.IsBatchTracked = request.IsBatchTracked;
@@ -211,8 +242,26 @@ public class DeleteItemCommandHandler : IRequestHandler<DeleteItemCommand, bool>
         if (await _context.InventoryMovementLines.AnyAsync(l => l.ItemId == request.Id, cancellationToken))
             throw new Exception("لا يمكن حذف صنف مرتبط بحركات مخزنية.");
 
-        if (await _context.ItemWarehouseBalances.AnyAsync(b => b.ItemId == request.Id && b.Quantity > 0, cancellationToken))
-            throw new Exception("لا يمكن حذف صنف يحتوي على أرصدة.");
+        if (await _context.ItemWarehouseBalances.AnyAsync(b => b.ItemId == request.Id && (b.Quantity != 0 || b.ReservedQuantity != 0), cancellationToken))
+            throw new Exception("لا يمكن حذف صنف يحتوي على أرصدة أو كميات محجوزة.");
+
+        if (await _context.PhysicalCountLines.AnyAsync(l => l.ItemId == request.Id, cancellationToken))
+            throw new Exception("لا يمكن حذف صنف مرتبط بجلسات جرد فعلي.");
+
+        if (await _context.PurchaseOrderLines.AnyAsync(l => l.ItemId == request.Id, cancellationToken))
+            throw new Exception("لا يمكن حذف صنف مرتبط بأوامر شراء.");
+
+        if (await _context.SalesInvoiceLines.AnyAsync(l => l.ItemId == request.Id, cancellationToken))
+            throw new Exception("لا يمكن حذف صنف مرتبط بفواتير مبيعات.");
+
+        if (await _context.PosOrderLines.AnyAsync(l => l.ItemId == request.Id, cancellationToken))
+            throw new Exception("لا يمكن حذف صنف مرتبط بفواتير نقاط البيع.");
+
+        if (await _context.ItemComponents.AnyAsync(c => c.ParentItemId == request.Id || c.ComponentItemId == request.Id, cancellationToken))
+            throw new Exception("لا يمكن حذف صنف مرتبط كمكون أو صنف مجمع.");
+
+        if (await _context.PriceListItems.AnyAsync(p => p.ItemId == request.Id, cancellationToken))
+            throw new Exception("لا يمكن حذف صنف مرتبط بقوائم الأسعار.");
 
         _context.Items.Remove(entity);
         await _context.SaveChangesAsync(cancellationToken);

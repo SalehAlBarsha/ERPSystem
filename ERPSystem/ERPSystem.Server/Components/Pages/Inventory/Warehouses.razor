@@ -140,7 +140,7 @@ else
         {
             HttpResponseMessage response;
             if (isEdit)
-                response = await Http.PutAsJsonAsync($"api/inventory/warehouses/{model.Id}", new UpdateWarehouseCommand { Code = model.Code, NameAr = model.NameAr, NameEn = model.NameEn, Address = model.Address, InventoryAccountId = model.InventoryAccountId, IsActive = model.IsActive });
+                response = await Http.PutAsJsonAsync($"api/inventory/warehouses/{model.Id}", new UpdateWarehouseCommand { Id = model.Id, Code = model.Code, NameAr = model.NameAr, NameEn = model.NameEn, Address = model.Address, InventoryAccountId = model.InventoryAccountId, IsActive = model.IsActive });
             else
                 response = await Http.PostAsJsonAsync("api/inventory/warehouses", new CreateWarehouseCommand { Code = model.Code, NameAr = model.NameAr, NameEn = model.NameEn, Address = model.Address, InventoryAccountId = model.InventoryAccountId });
 

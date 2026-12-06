@@ -179,6 +179,13 @@
                     </MudItem>
                 }
 
+                <MudItem xs="6">
+                    <MudDatePicker @bind-Date="_model.ValidFrom" Label="صالح من تاريخ (اختياري)" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo" />
+                </MudItem>
+                <MudItem xs="6">
+                    <MudDatePicker @bind-Date="_model.ValidTo" Label="صالح إلى تاريخ (اختياري)" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo" />
+                </MudItem>
+
                 @if (_isEdit)
                 {
                     <MudItem xs="12">
@@ -256,7 +263,9 @@
             IsActive = dto.IsActive,
             MarkupPercentage = dto.MarkupPercentage,
             DiscountPercentage = dto.DiscountPercentage,
-            BasePriceListId = dto.BasePriceListId
+            BasePriceListId = dto.BasePriceListId,
+            ValidFrom = dto.ValidFrom,
+            ValidTo = dto.ValidTo
         };
         _dialogVisible = true;
     }
@@ -281,7 +290,9 @@
                     IsActive = _model.IsActive,
                     MarkupPercentage = _model.MarkupPercentage,
                     DiscountPercentage = _model.DiscountPercentage,
-                    BasePriceListId = _model.BasePriceListId
+                    BasePriceListId = _model.BasePriceListId,
+                    ValidFrom = _model.ValidFrom,
+                    ValidTo = _model.ValidTo
                 };
                 var success = await ApiService.UpdatePriceListAsync(_model.Id, cmd);
                 if (success)
@@ -300,7 +311,9 @@
                     IsDefault = _model.IsDefault,
                     MarkupPercentage = _model.MarkupPercentage,
                     DiscountPercentage = _model.DiscountPercentage,
-                    BasePriceListId = _model.BasePriceListId
+                    BasePriceListId = _model.BasePriceListId,
+                    ValidFrom = _model.ValidFrom,
+                    ValidTo = _model.ValidTo
                 };
                 var newId = await ApiService.CreatePriceListAsync(cmd);
                 if (newId > 0)
@@ -366,5 +379,7 @@
         public decimal? MarkupPercentage { get; set; }
         public decimal? DiscountPercentage { get; set; }
         public int? BasePriceListId { get; set; }
+        public DateTime? ValidFrom { get; set; }
+        public DateTime? ValidTo { get; set; }
     }
 }

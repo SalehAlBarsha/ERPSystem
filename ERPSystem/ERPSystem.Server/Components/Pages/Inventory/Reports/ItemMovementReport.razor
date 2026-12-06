@@ -6,6 +6,8 @@
 @using ERPSystem.Application.Common.Models
 @inject HttpClient Http
 @inject ISnackbar Snackbar
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JS
 
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4 font-cairo">
     <div class="d-flex justify-space-between align-center mb-4">
@@ -16,6 +18,13 @@
             </MudText>
             <MudText Typo="Typo.body2" Color="Color.Secondary">كشف تفصيلي لكافة الحركات المخزنية الواردة والصادرة وحركة التحويلات لصنف محدد خلال فترة زمنية</MudText>
         </div>
+        @if (_report != null && _report.Any())
+        {
+            <div class="d-flex gap-2">
+                <MudButton Variant="Variant.Outlined" Color="Color.Default" StartIcon="@Icons.Material.Filled.Print" OnClick="PrintReport">طباعة</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Download" OnClick="ExportExcel">تصدير إكسيل</MudButton>
+            </div>
+        }
     </div>
 
     <MudCard Elevation="3" Class="pa-4 mb-4" Style="border-radius: 12px;">
@@ -131,6 +140,7 @@
                 <MudTh>المستودع</MudTh>
                 <MudTh Style="text-align: right; color: var(--mud-palette-success);">وارد (+)</MudTh>
                 <MudTh Style="text-align: right; color: var(--mud-palette-error);">صادر (-)</MudTh>
+                <MudTh Style="text-align: right;">الرصيد المتحرك</MudTh>
                 <MudTh Style="text-align: right;">التكلفة الإجمالية</MudTh>
                 <MudTh>البيان / الملاحظات</MudTh>
             </HeaderContent>
@@ -145,6 +155,7 @@
                 <MudTd DataLabel="صادر" Style="text-align: right; font-weight: bold; color: var(--mud-palette-error);">
                     @(context.OutQuantity > 0 ? context.OutQuantity.ToString("N2") : "-")
                 </MudTd>
+                <MudTd DataLabel="الرصيد المتحرك" Style="text-align: right; font-weight: bold;">@context.RunningBalance.ToString("N2")</MudTd>
                 <MudTd DataLabel="التكلفة الإجمالية" Style="text-align: right;">@context.TotalCost.ToString("N2")</MudTd>
                 <MudTd DataLabel="البيان">@(context.Description ?? "-")</MudTd>
             </RowTemplate>
@@ -194,23 +205,45 @@
         }
     }
 
-    private Task<IEnumerable<ItemDto>> SearchItems(string value, CancellationToken token)
+    private async Task<IEnumerable<ItemDto>> SearchItems(string value, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
-            return Task.FromResult<IEnumerable<ItemDto>>(_allItems);
+            return _allItems.Take(30);
         }
 
-        var searchVal = value.Trim();
+        try
+        {
+            var res = await Http.GetFromJsonAsync<PagedResult<ItemDto>>($"api/inventory/items?search={Uri.EscapeDataString(value.Trim())}&pageSize=30", token);
+            if (res?.Items != null)
+            {
+                foreach (var it in res.Items)
+                {
+                    if (!_allItems.Any(a => a.Id == it.Id)) _allItems.Add(it);
+                }
+                return res.Items;
+            }
+        }
+        catch { }
 
-        var matches = _allItems.Where(i =>
-            (i.ItemCode != null && i.ItemCode.Contains(searchVal, StringComparison.OrdinalIgnoreCase)) ||
-            (i.NameAr != null && i.NameAr.Contains(searchVal, StringComparison.OrdinalIgnoreCase)) ||
-            (i.NameEn != null && i.NameEn.Contains(searchVal, StringComparison.OrdinalIgnoreCase)) ||
-            (i.Barcode != null && i.Barcode.Contains(searchVal, StringComparison.OrdinalIgnoreCase))
-        ).ToList();
+        return Enumerable.Empty<ItemDto>();
+    }
 
-        return Task.FromResult<IEnumerable<ItemDto>>(matches);
+    private void ExportExcel()
+    {
+        var targetItemId = _selectedItem?.Id ?? _selectedItemId;
+        if (targetItemId <= 0) return;
+
+        var fromStr = _fromDate?.ToString("yyyy-MM-dd") ?? DateTime.Today.AddMonths(-1).ToString("yyyy-MM-dd");
+        var toStr = _toDate?.ToString("yyyy-MM-dd") ?? DateTime.Today.ToString("yyyy-MM-dd");
+        var url = $"api/inventory/reports/export-item-movement?itemId={targetItemId}&fromDate={fromStr}&toDate={toStr}";
+        if (_filterWarehouseId.HasValue) url += $"&warehouseId={_filterWarehouseId}";
+        NavigationManager.NavigateTo(url, forceLoad: true);
+    }
+
+    private async Task PrintReport()
+    {
+        await JS.InvokeVoidAsync("window.print");
     }
 
     private void OnSelectItemIdChanged(int id)

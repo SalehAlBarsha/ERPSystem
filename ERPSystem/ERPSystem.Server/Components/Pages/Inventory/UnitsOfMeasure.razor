@@ -103,7 +103,7 @@ else
         try
         {
             HttpResponseMessage response;
-            if (isEdit) response = await Http.PutAsJsonAsync($"api/inventory/units-of-measure/{model.Id}", new UpdateUnitOfMeasureCommand { Code = model.Code, NameAr = model.NameAr, NameEn = model.NameEn, IsActive = model.IsActive });
+            if (isEdit) response = await Http.PutAsJsonAsync($"api/inventory/units-of-measure/{model.Id}", new UpdateUnitOfMeasureCommand { Id = model.Id, Code = model.Code, NameAr = model.NameAr, NameEn = model.NameEn, IsActive = model.IsActive });
             else response = await Http.PostAsJsonAsync("api/inventory/units-of-measure", new CreateUnitOfMeasureCommand { Code = model.Code, NameAr = model.NameAr, NameEn = model.NameEn });
 
             if (response.IsSuccessStatusCode) { Snackbar.Add(isEdit ? "تم التعديل" : "تمت الإضافة", Severity.Success); dialogVisible = false; await LoadData(); }

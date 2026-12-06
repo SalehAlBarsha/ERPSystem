@@ -325,7 +325,8 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                             ItemId = line.ItemId.Value,
                             WarehouseId = invoice.WarehouseId,
                             Quantity = isReturn ? line.Quantity : -line.Quantity,
-                            AverageCost = item.CurrentCost
+                            AverageCost = item.CurrentCost,
+                            TotalValue = (isReturn ? line.Quantity : -line.Quantity) * item.CurrentCost
                         };
                         _context.ItemWarehouseBalances.Add(balance);
                     }
@@ -338,11 +339,13 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                         else
                         {
                             var allowNegative = invSettings.GetValueOrDefault("AllowNegativeInventory") == "true";
-                            if (!allowNegative && balance.Quantity < line.Quantity)
-                                throw new Exception($"رصيد الصنف {item.NameAr} غير كافٍ. المتوفر: {balance.Quantity}، المطلوب: {line.Quantity}.");
+                            var available = balance.Quantity - balance.ReservedQuantity;
+                            if (!allowNegative && available < line.Quantity)
+                                throw new Exception($"رصيد الصنف {item.NameAr} غير كافٍ. المتاح: {available}، المطلوب: {line.Quantity}.");
 
                             balance.Quantity -= line.Quantity;
                         }
+                        balance.TotalValue = balance.Quantity * balance.AverageCost;
                     }
 
                     // Handle Serials
@@ -1047,6 +1050,7 @@ public class CancelSalesInvoiceCommandHandler : IRequestHandler<CancelSalesInvoi
                 if (balance != null)
                 {
                     balance.Quantity += line.Quantity;
+                    balance.TotalValue = balance.Quantity * balance.AverageCost;
                 }
 
                 if (line.ItemSerialId.HasValue)
@@ -1248,6 +1252,7 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                         {
                             balance.Quantity += line.Quantity;
                         }
+                        balance.TotalValue = balance.Quantity * balance.AverageCost;
                     }
 
                     if (line.ItemSerialId.HasValue)
@@ -1416,7 +1421,8 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                             ItemId = item.Id,
                             WarehouseId = invoice.WarehouseId,
                             Quantity = isReturn ? input.Quantity : -input.Quantity,
-                            AverageCost = item.CurrentCost
+                            AverageCost = item.CurrentCost,
+                            TotalValue = (isReturn ? input.Quantity : -input.Quantity) * item.CurrentCost
                         };
                         _context.ItemWarehouseBalances.Add(balance);
                         warehouseBalances[item.Id] = balance;
@@ -1430,11 +1436,13 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                         else
                         {
                             var allowNegative = invSettings.GetValueOrDefault("AllowNegativeInventory") == "true";
-                            if (!allowNegative && balance.Quantity < input.Quantity)
-                                throw new Exception($"رصيد الصنف {item.NameAr} غير كافٍ. المتوفر: {balance.Quantity}، المطلوب: {input.Quantity}.");
+                            var available = balance.Quantity - balance.ReservedQuantity;
+                            if (!allowNegative && available < input.Quantity)
+                                throw new Exception($"رصيد الصنف {item.NameAr} غير كافٍ. المتاح: {available}، المطلوب: {input.Quantity}.");
 
                             balance.Quantity -= input.Quantity;
                         }
+                        balance.TotalValue = balance.Quantity * balance.AverageCost;
                     }
 
                     // Handle Serials

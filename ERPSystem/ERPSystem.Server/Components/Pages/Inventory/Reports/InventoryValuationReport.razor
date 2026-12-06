@@ -3,8 +3,11 @@
 @using ERPSystem.Application.Inventory.Reports.Queries
 @using ERPSystem.Application.Inventory.Warehouses.DTOs
 @using ERPSystem.Application.Inventory.ItemCategories.DTOs
+@using ERPSystem.Domain.System.Entities
 @inject HttpClient Http
 @inject ISnackbar Snackbar
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JS
 
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
     <div class="d-flex justify-space-between align-center mb-4">
@@ -15,6 +18,13 @@
             </MudText>
             <MudText Typo="Typo.body2" Color="Color.Secondary">تقييم إجمالي الكميات وأسعار التكلفة والقيمة الإجمالية للمخزون لكل صنف ومستودع</MudText>
         </div>
+        @if (_reportItems.Any())
+        {
+            <div class="d-flex gap-2">
+                <MudButton Variant="Variant.Outlined" Color="Color.Default" StartIcon="@Icons.Material.Filled.Print" OnClick="PrintReport">طباعة</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Download" OnClick="ExportExcel">تصدير إكسيل</MudButton>
+            </div>
+        }
     </div>
 
     <!-- Summary KPI Cards -->
@@ -41,7 +51,7 @@
             <MudPaper Elevation="2" Class="pa-4 d-flex align-center" Style="border-right: 4px solid var(--mud-palette-success); border-radius: 8px;">
                 <MudIcon Icon="@Icons.Material.Filled.Payments" Color="Color.Success" Size="Size.Large" Class="mr-3" />
                 <div>
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">إجمالي قيمة التقييم (ر.س)</MudText>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">إجمالي قيمة التقييم (@_currencySymbol)</MudText>
                     <MudText Typo="Typo.h5" Style="font-weight: bold; color: var(--mud-palette-success);">@_totalValuation.ToString("N2")</MudText>
                 </div>
             </MudPaper>
@@ -107,6 +117,7 @@
     private int? _selectedWarehouseId;
     private int? _selectedCategoryId;
     private bool _loading = true;
+    private string _currencySymbol = "د.ل";
 
     private int _totalItemsCount => _reportItems.Count;
     private decimal _totalQuantity => _reportItems.Sum(i => i.Quantity);
@@ -124,10 +135,14 @@
         {
             var whTask = Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses");
             var catTask = Http.GetFromJsonAsync<List<ItemCategoryDto>>("api/inventory/item-categories");
-            await Task.WhenAll(whTask, catTask);
+            var settingsTask = Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings");
+            await Task.WhenAll(whTask, catTask, settingsTask);
 
             _warehouses = (await whTask) ?? new();
             _categories = (await catTask) ?? new();
+            var defaultCurr = (await settingsTask)?.FirstOrDefault(s => s.Key == "DefaultCurrency")?.Value;
+            if (!string.IsNullOrEmpty(defaultCurr))
+                _currencySymbol = defaultCurr == "LYD" ? "د.ل" : (defaultCurr == "SAR" ? "ر.س" : defaultCurr);
         }
         catch { }
     }
@@ -156,4 +171,17 @@
 
     private async Task OnWarehouseChanged(int? id) { _selectedWarehouseId = id; await LoadData(); }
     private async Task OnCategoryChanged(int? id) { _selectedCategoryId = id; await LoadData(); }
+
+    private void ExportExcel()
+    {
+        var url = "api/inventory/reports/export-valuation?";
+        if (_selectedWarehouseId.HasValue) url += $"warehouseId={_selectedWarehouseId}&";
+        if (_selectedCategoryId.HasValue) url += $"categoryId={_selectedCategoryId}&";
+        NavigationManager.NavigateTo(url, forceLoad: true);
+    }
+
+    private async Task PrintReport()
+    {
+        await JS.InvokeVoidAsync("window.print");
+    }
 }

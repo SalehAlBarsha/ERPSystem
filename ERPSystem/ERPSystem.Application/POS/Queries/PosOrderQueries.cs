@@ -391,11 +391,32 @@ public class GetPosProductsQueryHandler : IRequestHandler<GetPosProductsQuery, L
 // ========================================================
 // المساعد
 // ========================================================
-internal static class PosOrderQueriesHelper
+public static class PosOrderQueriesHelper
 {
 
-    public static decimal CalculatePrice(Item item, PriceList priceList, List<PriceListItem> allPriceListItems, List<PriceList> allPriceLists)
+    public static decimal CalculatePrice(Item item, PriceList priceList, List<PriceListItem> allPriceListItems, List<PriceList> allPriceLists, HashSet<int>? visitedIds = null)
     {
+        visitedIds ??= new HashSet<int>();
+        if (!visitedIds.Add(priceList.Id))
+        {
+            return 0m;
+        }
+
+        var now = DateTime.Today;
+        if ((priceList.ValidFrom.HasValue && now < priceList.ValidFrom.Value.Date) ||
+            (priceList.ValidTo.HasValue && now > priceList.ValidTo.Value.Date))
+        {
+            if (priceList.BasePriceListId.HasValue)
+            {
+                var fallbackBase = allPriceLists.FirstOrDefault(pl => pl.Id == priceList.BasePriceListId.Value);
+                if (fallbackBase != null)
+                {
+                    return CalculatePrice(item, fallbackBase, allPriceListItems, allPriceLists, visitedIds);
+                }
+            }
+            return 0m;
+        }
+
         if (priceList.Type == PriceListType.Fixed)
         {
             var itemPrice = allPriceListItems.FirstOrDefault(pi => pi.PriceListId == priceList.Id && pi.ItemId == item.Id);
@@ -409,13 +430,13 @@ internal static class PosOrderQueriesHelper
                 var baseList = allPriceLists.FirstOrDefault(pl => pl.Id == priceList.BasePriceListId.Value);
                 if (baseList != null)
                 {
-                    return CalculatePrice(item, baseList, allPriceListItems, allPriceLists);
+                    return CalculatePrice(item, baseList, allPriceListItems, allPriceLists, visitedIds);
                 }
             }
 
             return 0m;
         }
-        else // Dynamic
+        else // Dynamic (MarkupPercentage & DiscountPercentage are stored as decimal ratios, e.g., 0.15 for 15%)
         {
             decimal basePrice = 0m;
             if (priceList.BasePriceListId.HasValue)
@@ -423,7 +444,7 @@ internal static class PosOrderQueriesHelper
                 var baseList = allPriceLists.FirstOrDefault(pl => pl.Id == priceList.BasePriceListId.Value);
                 if (baseList != null)
                 {
-                    basePrice = CalculatePrice(item, baseList, allPriceListItems, allPriceLists);
+                    basePrice = CalculatePrice(item, baseList, allPriceListItems, allPriceLists, visitedIds);
                 }
             }
             else
@@ -434,13 +455,13 @@ internal static class PosOrderQueriesHelper
             var price = basePrice;
             if (priceList.MarkupPercentage.HasValue)
             {
-                price = price * (1 + (priceList.MarkupPercentage.Value / 100m));
+                price *= (1 + priceList.MarkupPercentage.Value);
             }
             if (priceList.DiscountPercentage.HasValue)
             {
-                price = price * (1 - (priceList.DiscountPercentage.Value / 100m));
+                price *= (1 - priceList.DiscountPercentage.Value);
             }
-            return price;
+            return Math.Max(0m, price);
         }
     }
 }

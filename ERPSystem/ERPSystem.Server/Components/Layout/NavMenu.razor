@@ -400,6 +400,12 @@ else if (CurrentModule == "inventory")
             <span>أذونات الاستلام</span>
         </a>
     </AuthorizeView>
+    <AuthorizeView Policy="InventoryAdjustment.View">
+        <a href="/inventory/stock-addition" class="erp-nav-item @IsActive("/inventory/stock-addition")">
+            <MudIcon Icon="@Icons.Material.Filled.AddBox" class="nav-icon" Size="Size.Small" />
+            <span>أذونات الإضافة</span>
+        </a>
+    </AuthorizeView>
     <AuthorizeView Policy="GoodsIssue.View">
         <a href="/inventory/goods-issue" class="erp-nav-item @IsActive("/inventory/goods-issue")">
             <MudIcon Icon="@Icons.Material.Filled.Outbox" class="nav-icon" Size="Size.Small" />

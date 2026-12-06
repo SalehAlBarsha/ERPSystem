@@ -1,5 +1,6 @@
 @page "/inventory/reports/slow-moving"
 @using ERPSystem.Application.Inventory.Reports.Queries
+@using ERPSystem.Application.Inventory.Warehouses.DTOs
 @using System.Net.Http.Json
 @inject HttpClient Http
 @inject ISnackbar Snackbar
@@ -7,7 +8,10 @@
 <MudText Typo="Typo.h4" Class="mb-4">تقرير الأصناف الراكدة</MudText>
 
 <MudPaper Elevation="2" Class="pa-4 mb-4">
-    <div class="d-flex align-center gap-3">
+    <div class="d-flex align-center gap-3 flex-wrap">
+        <MudSelect T="int?" Value="filterWarehouseId" ValueChanged="OnWarehouseChanged" Label="المستودع (اختياري)" Variant="Variant.Outlined" Clearable="true" Dense="true" Style="max-width:250px;">
+            @foreach (var w in warehouses) { <MudSelectItem T="int?" Value="@((int?)w.Id)">@w.NameAr</MudSelectItem> }
+        </MudSelect>
         <MudNumericField T="int" @bind-Value="daysThreshold" Label="عدد الأيام بدون حركة" Variant="Variant.Outlined" Min="1" Style="max-width:250px;" />
         <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadData" StartIcon="@Icons.Material.Filled.Search">بحث</MudButton>
     </div>
@@ -42,14 +46,26 @@ else
 @code {
     private bool loading = true;
     private int daysThreshold = 90;
+    private int? filterWarehouseId;
+    private List<WarehouseDto> warehouses = new();
     private List<SlowMovingReportItem>? report;
 
-    protected override async Task OnInitializedAsync() => await LoadData();
+    protected override async Task OnInitializedAsync()
+    {
+        try { warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses") ?? new(); } catch { }
+        await LoadData();
+    }
+
+    private async Task OnWarehouseChanged(int? whId) { filterWarehouseId = whId; await LoadData(); }
 
     private async Task LoadData()
     {
         loading = true;
-        try { report = await Http.GetFromJsonAsync<List<SlowMovingReportItem>>($"api/inventory/reports/slow-moving?daysThreshold={daysThreshold}"); }
+        try
+        {
+            var url = $"api/inventory/reports/slow-moving?daysThreshold={daysThreshold}" + (filterWarehouseId.HasValue ? $"&warehouseId={filterWarehouseId}" : "");
+            report = await Http.GetFromJsonAsync<List<SlowMovingReportItem>>(url);
+        }
         catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
         finally { loading = false; }
     }

@@ -1,5 +1,6 @@
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Accounting.Entities;
+using ERPSystem.Domain.Inventory.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,6 +14,7 @@ public class UpdateUserPermissionsCommand : IRequest<bool>
     public List<int> SafeIds { get; set; } = new();
     public List<int> CustomerCategoryIds { get; set; } = new();
     public List<int> VendorCategoryIds { get; set; } = new();
+    public List<int> WarehouseIds { get; set; } = new();
 }
 
 public class UpdateUserPermissionsCommandHandler : IRequestHandler<UpdateUserPermissionsCommand, bool>
@@ -50,6 +52,11 @@ public class UpdateUserPermissionsCommandHandler : IRequestHandler<UpdateUserPer
         var existingVendors = await _context.UserVendorCategories.Where(x => x.UserId == request.UserId).ToListAsync(cancellationToken);
         _context.UserVendorCategories.RemoveRange(existingVendors);
         foreach (var id in request.VendorCategoryIds) _context.UserVendorCategories.Add(new UserVendorCategory { UserId = request.UserId, VendorCategoryId = id });
+
+        // Warehouses
+        var existingWarehouses = await _context.UserWarehouses.Where(x => x.UserId == request.UserId).ToListAsync(cancellationToken);
+        _context.UserWarehouses.RemoveRange(existingWarehouses);
+        foreach (var id in request.WarehouseIds.Distinct()) _context.UserWarehouses.Add(new UserWarehouse { UserId = request.UserId, WarehouseId = id });
 
         await _context.SaveChangesAsync(cancellationToken);
         return true;

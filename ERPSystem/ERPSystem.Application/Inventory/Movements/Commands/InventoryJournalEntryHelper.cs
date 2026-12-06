@@ -9,7 +9,7 @@ namespace ERPSystem.Application.Inventory.Movements.Commands;
 
 public static class InventoryJournalEntryHelper
 {
-    public static async Task CreateJournalEntry(IERPDbContext context, InventoryMovement movement, CancellationToken cancellationToken)
+    public static async Task CreateJournalEntry(IERPDbContext context, InventoryMovement movement, CancellationToken cancellationToken, string? postedBy = null)
     {
         // Load settings for account IDs
         var settings = await context.SystemSettings
@@ -36,9 +36,13 @@ public static class InventoryJournalEntryHelper
             ?? throw new Exception("لا توجد عملة أساسية معرفة في النظام.");
 
         var fiscalPeriod = await context.FiscalPeriods
-            .Where(fp => !fp.IsClosed)
+            .Where(fp => !fp.IsClosed && fp.StartDate <= movement.MovementDate && fp.EndDate >= movement.MovementDate)
             .OrderByDescending(fp => fp.StartDate)
             .FirstOrDefaultAsync(cancellationToken)
+            ?? await context.FiscalPeriods
+                .Where(fp => !fp.IsClosed)
+                .OrderByDescending(fp => fp.StartDate)
+                .FirstOrDefaultAsync(cancellationToken)
             ?? throw new Exception("لا توجد فترة مالية مفتوحة في النظام.");
 
         var totalCost = movement.Lines.Sum(l => l.TotalCost);
@@ -66,7 +70,7 @@ public static class InventoryJournalEntryHelper
             Description = $"{movement.MovementNumber} - {movement.Description}",
             Status = JournalEntryStatus.Posted,
             PostedAt = DateTime.UtcNow,
-            PostedBy = "System",
+            PostedBy = string.IsNullOrWhiteSpace(postedBy) ? (string.IsNullOrWhiteSpace(movement.ApprovedBy) ? "System" : movement.ApprovedBy) : postedBy,
             CreatedAt = DateTime.UtcNow,
             CurrencyId = baseCurrency.Id,
             FiscalPeriodId = fiscalPeriod.Id,
@@ -124,8 +128,15 @@ public static class InventoryJournalEntryHelper
                 journalEntry.Lines.Add(CreateJELine(GetAccountId("OpeningBalanceEquityAccountId"), 0, totalCost, movement.Description ?? "", lineOrder++, movement.CostCenterId));
                 break;
             case MovementType.PurchaseReturn:
-                // Dr: Vendor/Payable, Cr: Inventory
-                journalEntry.Lines.Add(CreateJELine(GetAccountId("PurchaseReturnAccountId"), totalCost, 0, movement.Description ?? "", lineOrder++, movement.CostCenterId));
+                // Dr: Vendor/Payable (or PurchaseReturnAccountId), Cr: Inventory
+                int? purchaseReturnDrAccountId = null;
+                if (movement.VendorId.HasValue)
+                {
+                    var prVendor = await context.Vendors.FindAsync(new object[] { movement.VendorId.Value }, cancellationToken);
+                    if (prVendor?.AccountId > 0)
+                        purchaseReturnDrAccountId = prVendor.AccountId.Value;
+                }
+                journalEntry.Lines.Add(CreateJELine(purchaseReturnDrAccountId ?? GetAccountId("PurchaseReturnAccountId"), totalCost, 0, movement.Description ?? "", lineOrder++, movement.CostCenterId));
                 journalEntry.Lines.Add(CreateJELine(GetInventoryAccountId(movement.WarehouseId), 0, totalCost, movement.Description ?? "", lineOrder++, movement.CostCenterId));
                 break;
             case MovementType.SalesReturn:
@@ -288,7 +299,7 @@ public static class InventoryJournalEntryHelper
             Reference = refCode,
             Status = JournalEntryStatus.Posted,
             PostedAt = DateTime.UtcNow,
-            PostedBy = "System",
+            PostedBy = string.IsNullOrWhiteSpace(shortageMovement.ApprovedBy) ? "System" : shortageMovement.ApprovedBy,
             CreatedAt = DateTime.UtcNow,
             CurrencyId = baseCurrency.Id,
             FiscalPeriodId = fiscalPeriod.Id,
@@ -363,10 +374,15 @@ public static class InventoryJournalEntryHelper
         var baseCurrency = await context.Currencies.FirstOrDefaultAsync(c => c.IsBaseCurrency, cancellationToken)
             ?? throw new Exception("لا توجد عملة أساسية معرفة في النظام.");
 
+        var reverseDate = DateTime.Today;
         var fiscalPeriod = await context.FiscalPeriods
-            .Where(fp => !fp.IsClosed)
+            .Where(fp => !fp.IsClosed && fp.StartDate <= reverseDate && fp.EndDate >= reverseDate)
             .OrderByDescending(fp => fp.StartDate)
             .FirstOrDefaultAsync(cancellationToken)
+            ?? await context.FiscalPeriods
+                .Where(fp => !fp.IsClosed)
+                .OrderByDescending(fp => fp.StartDate)
+                .FirstOrDefaultAsync(cancellationToken)
             ?? throw new Exception("لا توجد فترة مالية مفتوحة في النظام.");
 
         var entries = await context.JournalEntries
@@ -406,7 +422,8 @@ public static class InventoryJournalEntryHelper
                 BaseDebitAmount = l.BaseCreditAmount,
                 BaseCreditAmount = l.BaseDebitAmount,
                 Description = $"عكس: {l.Description}",
-                LineOrder = l.LineOrder
+                LineOrder = l.LineOrder,
+                CostCenterId = l.CostCenterId
             }).ToList()
         };
 

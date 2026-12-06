@@ -74,7 +74,10 @@ else
         </MudItem>
         <MudItem xs="12" md="6">
             <MudPaper Elevation="2" Class="pa-4">
-                <MudText Typo="Typo.h6" Class="mb-3">أصناف تحتاج إعادة طلب</MudText>
+                <div class="d-flex justify-space-between align-center mb-3">
+                    <MudText Typo="Typo.h6">أصناف تحتاج إعادة طلب</MudText>
+                    <MudLink Href="/inventory/reports/reorder-point">عرض الكل</MudLink>
+                </div>
                 @if (reorderItems != null && reorderItems.Any())
                 {
                     <MudTable Items="@reorderItems" Hover="true" Dense="true" Elevation="0">
@@ -100,6 +103,43 @@ else
                 }
             </MudPaper>
         </MudItem>
+        <MudItem xs="12">
+            <MudPaper Elevation="2" Class="pa-4">
+                <div class="d-flex justify-space-between align-center mb-3">
+                    <MudText Typo="Typo.h6">تنبيه صلاحية الدفعات (خلال 30 يوم)</MudText>
+                    <MudLink Href="/inventory/reports/batch-expiry">عرض تقرير الصلاحية</MudLink>
+                </div>
+                @if (expiringBatches != null && expiringBatches.Any())
+                {
+                    <MudTable Items="@expiringBatches" Hover="true" Dense="true" Elevation="0">
+                        <HeaderContent>
+                            <MudTh>رقم الدفعة</MudTh>
+                            <MudTh>الصنف</MudTh>
+                            <MudTh>المستودع</MudTh>
+                            <MudTh>الكمية</MudTh>
+                            <MudTh>تاريخ الانتهاء</MudTh>
+                            <MudTh>المتبقي</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd>@context.BatchNumber</MudTd>
+                            <MudTd>@context.ItemName</MudTd>
+                            <MudTd>@context.WarehouseName</MudTd>
+                            <MudTd>@context.Quantity.ToString("N2")</MudTd>
+                            <MudTd>@(context.ExpiryDate?.ToString("yyyy-MM-dd") ?? "-")</MudTd>
+                            <MudTd>
+                                <MudChip T="string" Size="Size.Small" Color="@((context.DaysUntilExpiry ?? 0) <= 0 ? Color.Error : Color.Warning)">
+                                    @((context.DaysUntilExpiry ?? 0) <= 0 ? "منتهية" : $"{context.DaysUntilExpiry} يوم")
+                                </MudChip>
+                            </MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                }
+                else
+                {
+                    <MudText Color="Color.Secondary">لا توجد دفعات منتهية أو قريبة من الانتهاء.</MudText>
+                }
+            </MudPaper>
+        </MudItem>
     </MudGrid>
 }
 
@@ -111,6 +151,7 @@ else
     private int belowReorderPoint;
     private List<InventoryMovementDto>? recentMovements;
     private List<ReorderPointReportItem>? reorderItems;
+    private List<BatchExpiryReportItemDto>? expiringBatches;
 
     protected override async Task OnInitializedAsync()
     {
@@ -121,8 +162,9 @@ else
             var movementsTask = SafeFetchAsync<List<InventoryMovementDto>>("api/inventory/movements");
             var reorderTask = SafeFetchAsync<List<ReorderPointReportItem>>("api/inventory/reports/reorder-point");
             var pendingTask = SafeFetchAsync<List<InventoryMovementDto>>("api/inventory/movements/pending-transfers");
+            var expiryTask = SafeFetchAsync<List<BatchExpiryReportItemDto>>("api/inventory/reports/batch-expiry?daysThreshold=30");
 
-            await Task.WhenAll(valuationTask, itemsTask, movementsTask, reorderTask, pendingTask);
+            await Task.WhenAll(valuationTask, itemsTask, movementsTask, reorderTask, pendingTask, expiryTask);
 
             var pagedItems = await itemsTask;
             totalItems = pagedItems?.TotalItems ?? 0;
@@ -139,6 +181,9 @@ else
 
             var pending = await pendingTask;
             pendingTransfers = pending?.Count ?? 0;
+
+            var expiry = await expiryTask;
+            expiringBatches = expiry?.Take(10).ToList();
         }
         catch (Exception ex)
         {

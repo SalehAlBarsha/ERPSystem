@@ -108,4 +108,22 @@ public class ItemTests
         // Assert 2
         isFrozen2.Should().BeFalse();
     }
+
+    [Fact]
+    public async Task CreateItem_WithBothBatchAndSerialTracked_ShouldThrow()
+    {
+        using var context = TestDbContextFactory.CreateDbContext();
+        var handler = new CreateItemCommandHandler(context);
+
+        var act = async () => await handler.Handle(new CreateItemCommand
+        {
+            ItemCode = "INVALID-BOTH",
+            NameAr = "صنف غير صالح",
+            PrimaryUOMId = 1,
+            IsBatchTracked = true,
+            IsSerialTracked = true
+        }, CancellationToken.None);
+
+        await act.Should().ThrowAsync<Exception>().WithMessage("*لا يمكن تفعيل تتبع الدفعات وتتبع الأرقام التسلسلية معاً*");
+    }
 }

@@ -53,12 +53,43 @@ public class BulkUpdateItemsCommandHandler : IRequestHandler<BulkUpdateItemsComm
         if (request.Ids == null || !request.Ids.Any())
             throw new Exception("يجب تحديد صنف واحد على الأقل للتحديث.");
 
+        if (request.UpdateIsBatchTracked && request.UpdateIsSerialTracked && request.IsBatchTracked && request.IsSerialTracked)
+            throw new Exception("لا يمكن تفعيل تتبع الدفعات وتتبع الأرقام التسلسلية معاً لنفس الأصناف.");
+
         var items = await _context.Items
             .Where(i => request.Ids.Contains(i.Id))
             .ToListAsync(cancellationToken);
 
+        var itemsWithHistory = new HashSet<int>();
+        if (request.UpdatePrimaryUOMId || request.UpdateTrackInventory || request.UpdateIsBatchTracked || request.UpdateIsSerialTracked)
+        {
+            var movedIds = await _context.InventoryMovementLines
+                .Where(l => request.Ids.Contains(l.ItemId))
+                .Select(l => l.ItemId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+
+            var balancedIds = await _context.ItemWarehouseBalances
+                .Where(b => request.Ids.Contains(b.ItemId) && (b.Quantity != 0 || b.ReservedQuantity != 0))
+                .Select(b => b.ItemId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+
+            itemsWithHistory = movedIds.Union(balancedIds).ToHashSet();
+        }
+
         foreach (var item in items)
         {
+            if (itemsWithHistory.Contains(item.Id))
+            {
+                if (request.UpdatePrimaryUOMId && item.PrimaryUOMId != request.PrimaryUOMId)
+                    throw new Exception($"لا يمكن تغيير وحدة القياس الأساسية للصنف {item.NameAr} لوجود حركات أو أرصدة.");
+                if ((request.UpdateTrackInventory && item.TrackInventory != request.TrackInventory) ||
+                    (request.UpdateIsBatchTracked && item.IsBatchTracked != request.IsBatchTracked) ||
+                    (request.UpdateIsSerialTracked && item.IsSerialTracked != request.IsSerialTracked))
+                    throw new Exception($"لا يمكن تغيير إعدادات التتبع للصنف {item.NameAr} لوجود حركات أو أرصدة.");
+            }
+
             if (request.UpdateCategoryId)
                 item.CategoryId = request.CategoryId;
 
@@ -79,6 +110,9 @@ public class BulkUpdateItemsCommandHandler : IRequestHandler<BulkUpdateItemsComm
 
             if (request.UpdateIsSerialTracked)
                 item.IsSerialTracked = request.IsSerialTracked;
+
+            if (item.IsBatchTracked && item.IsSerialTracked)
+                throw new Exception($"لا يمكن تفعيل تتبع الدفعات وتتبع السيريال معاً للصنف {item.NameAr}.");
 
             if (request.UpdateIsActive)
                 item.IsActive = request.IsActive;

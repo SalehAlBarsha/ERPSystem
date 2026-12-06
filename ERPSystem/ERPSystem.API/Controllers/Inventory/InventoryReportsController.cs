@@ -25,12 +25,12 @@ public class InventoryReportsController : ControllerBase
         => Ok(await _mediator.Send(new GetItemMovementReportQuery { ItemId = itemId, WarehouseId = warehouseId, FromDate = fromDate ?? DateTime.Today.AddMonths(-1), ToDate = toDate ?? DateTime.Today }));
 
     [HttpGet("reorder-point")]
-    public async Task<IActionResult> ReorderPoint()
-        => Ok(await _mediator.Send(new GetReorderPointReportQuery()));
+    public async Task<IActionResult> ReorderPoint([FromQuery] int? warehouseId = null)
+        => Ok(await _mediator.Send(new GetReorderPointReportQuery { WarehouseId = warehouseId }));
 
     [HttpGet("slow-moving")]
-    public async Task<IActionResult> SlowMoving([FromQuery] int daysThreshold = 90)
-        => Ok(await _mediator.Send(new GetSlowMovingItemsReportQuery { DaysThreshold = daysThreshold }));
+    public async Task<IActionResult> SlowMoving([FromQuery] int daysThreshold = 90, [FromQuery] int? warehouseId = null)
+        => Ok(await _mediator.Send(new GetSlowMovingItemsReportQuery { DaysThreshold = daysThreshold, WarehouseId = warehouseId }));
 
     [HttpGet("valuation")]
     public async Task<IActionResult> Valuation([FromQuery] int? warehouseId, [FromQuery] int? categoryId)
@@ -92,5 +92,103 @@ public class InventoryReportsController : ControllerBase
         var content = stream.ToArray();
 
         return File(content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "StockBalanceReport.xlsx");
+    }
+
+    [HttpGet("export-item-movement")]
+    public async Task<IActionResult> ExportItemMovement([FromQuery] int itemId, [FromQuery] int? warehouseId, [FromQuery] DateTime? fromDate = null, [FromQuery] DateTime? toDate = null)
+    {
+        var data = await _mediator.Send(new GetItemMovementReportQuery
+        {
+            ItemId = itemId,
+            WarehouseId = warehouseId,
+            FromDate = fromDate ?? DateTime.Today.AddMonths(-1),
+            ToDate = toDate ?? DateTime.Today
+        });
+
+        using var workbook = new ClosedXML.Excel.XLWorkbook();
+        var worksheet = workbook.Worksheets.Add("حركة الصنف");
+        worksheet.RightToLeft = true;
+
+        worksheet.Cell(1, 1).Value = "التاريخ";
+        worksheet.Cell(1, 2).Value = "رقم الحركة";
+        worksheet.Cell(1, 3).Value = "النوع";
+        worksheet.Cell(1, 4).Value = "المستودع";
+        worksheet.Cell(1, 5).Value = "وارد (+)";
+        worksheet.Cell(1, 6).Value = "صادر (-)";
+        worksheet.Cell(1, 7).Value = "الرصيد المتحرك";
+        worksheet.Cell(1, 8).Value = "تكلفة الوحدة";
+        worksheet.Cell(1, 9).Value = "التكلفة الإجمالية";
+        worksheet.Cell(1, 10).Value = "البيان";
+
+        var headerRange = worksheet.Range("A1:J1");
+        headerRange.Style.Font.Bold = true;
+        headerRange.Style.Fill.BackgroundColor = ClosedXML.Excel.XLColor.FromHtml("#1F497D");
+        headerRange.Style.Font.FontColor = ClosedXML.Excel.XLColor.White;
+
+        int row = 2;
+        foreach (var item in data)
+        {
+            worksheet.Cell(row, 1).Value = item.MovementDate.ToString("yyyy-MM-dd");
+            worksheet.Cell(row, 2).Value = item.MovementNumber;
+            worksheet.Cell(row, 3).Value = item.MovementTypeName;
+            worksheet.Cell(row, 4).Value = item.WarehouseName;
+            worksheet.Cell(row, 5).Value = item.InQuantity;
+            worksheet.Cell(row, 6).Value = item.OutQuantity;
+            worksheet.Cell(row, 7).Value = item.RunningBalance;
+            worksheet.Cell(row, 8).Value = item.UnitCost;
+            worksheet.Cell(row, 9).Value = item.TotalCost;
+            worksheet.Cell(row, 10).Value = item.Description ?? "";
+            row++;
+        }
+
+        worksheet.Columns().AdjustToContents();
+
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+        return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"ItemMovement_{itemId}.xlsx");
+    }
+
+    [HttpGet("export-valuation")]
+    public async Task<IActionResult> ExportValuation([FromQuery] int? warehouseId, [FromQuery] int? categoryId)
+    {
+        var data = await _mediator.Send(new GetInventoryValuationReportQuery { WarehouseId = warehouseId, CategoryId = categoryId });
+
+        using var workbook = new ClosedXML.Excel.XLWorkbook();
+        var worksheet = workbook.Worksheets.Add("تقييم المخزون");
+        worksheet.RightToLeft = true;
+
+        worksheet.Cell(1, 1).Value = "كود الصنف";
+        worksheet.Cell(1, 2).Value = "اسم الصنف";
+        worksheet.Cell(1, 3).Value = "الفئة";
+        worksheet.Cell(1, 4).Value = "المستودع";
+        worksheet.Cell(1, 5).Value = "الوحدة الأساسية";
+        worksheet.Cell(1, 6).Value = "الكمية";
+        worksheet.Cell(1, 7).Value = "متوسط التكلفة";
+        worksheet.Cell(1, 8).Value = "إجمالي القيمة";
+
+        var headerRange = worksheet.Range("A1:H1");
+        headerRange.Style.Font.Bold = true;
+        headerRange.Style.Fill.BackgroundColor = ClosedXML.Excel.XLColor.FromHtml("#1F497D");
+        headerRange.Style.Font.FontColor = ClosedXML.Excel.XLColor.White;
+
+        int row = 2;
+        foreach (var item in data)
+        {
+            worksheet.Cell(row, 1).Value = item.ItemCode;
+            worksheet.Cell(row, 2).Value = item.ItemName;
+            worksheet.Cell(row, 3).Value = item.CategoryName;
+            worksheet.Cell(row, 4).Value = item.WarehouseName;
+            worksheet.Cell(row, 5).Value = item.UOMName;
+            worksheet.Cell(row, 6).Value = item.Quantity;
+            worksheet.Cell(row, 7).Value = item.AverageCost;
+            worksheet.Cell(row, 8).Value = item.TotalValuation;
+            row++;
+        }
+
+        worksheet.Columns().AdjustToContents();
+
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+        return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "InventoryValuationReport.xlsx");
     }
 }

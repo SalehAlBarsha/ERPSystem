@@ -11,6 +11,7 @@ namespace ERPSystem.Application.Inventory.PhysicalCounts.Commands;
 public class ApprovePhysicalCountCommand : IRequest<bool>
 {
     public int Id { get; set; }
+    public string? ApprovedBy { get; set; }
 }
 
 public class ApprovePhysicalCountCommandHandler : IRequestHandler<ApprovePhysicalCountCommand, bool>
@@ -41,6 +42,14 @@ public class ApprovePhysicalCountCommandHandler : IRequestHandler<ApprovePhysica
             throw new Exception("لا يمكن اعتماد جلسة جرد ملغاة.");
 
         var diffLines = count.Lines.Where(l => l.DifferenceQuantity != 0).ToList();
+
+        var serialVarianceItems = diffLines.Where(l => l.Item.IsSerialTracked).Select(l => l.Item.NameAr).Distinct().ToList();
+        if (serialVarianceItems.Any())
+        {
+            throw new Exception($"لا يمكن اعتماد فروقات الجرد تلقائياً لأصناف متتبعة بالأرقام التسلسلية ({string.Join("، ", serialVarianceItems)}). يرجى تسويتها عبر شاشة التسويات الجردية وتحديد الأرقام التسلسلية.");
+        }
+
+        var approver = string.IsNullOrWhiteSpace(request.ApprovedBy) ? "System" : request.ApprovedBy;
 
         if (diffLines.Any())
         {
@@ -75,15 +84,15 @@ public class ApprovePhysicalCountCommandHandler : IRequestHandler<ApprovePhysica
             };
 
             var movementId = await _mediator.Send(createCmd, cancellationToken);
-            await _mediator.Send(new ApproveInventoryMovementCommand { Id = movementId, PostJournalEntry = true }, cancellationToken);
+            await _mediator.Send(new ApproveInventoryMovementCommand { Id = movementId, PostJournalEntry = true, ApprovedBy = approver }, cancellationToken);
             count.AdjustmentMovementId = movementId;
         }
 
         count.Status = PhysicalCountStatus.Approved;
         count.ApprovedAt = DateTime.Now;
-        count.ApprovedBy = "System";
+        count.ApprovedBy = approver;
         count.UpdatedAt = DateTime.Now;
-        count.UpdatedBy = "System";
+        count.UpdatedBy = approver;
 
         await _context.SaveChangesAsync(cancellationToken);
         return true;

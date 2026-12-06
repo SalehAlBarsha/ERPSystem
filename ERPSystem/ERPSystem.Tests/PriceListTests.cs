@@ -70,4 +70,31 @@ public class PriceListTests
         priceListItems.Should().HaveCount(1);
         priceListItems.First().UnitPrice.Should().Be(150.00m);
     }
+
+    [Fact]
+    public void CalculatePrice_DynamicPriceList_ShouldApplyDecimalMarkupAndGuardCycles()
+    {
+        var item = new Item { Id = 1, ItemCode = "I1", NameAr = "صنف", CurrentCost = 100m };
+        var baseList = new PriceList { Id = 1, Code = "BASE", NameAr = "أساسية", Type = PriceListType.Fixed };
+        var dynamicList = new PriceList
+        {
+            Id = 2,
+            Code = "DYN",
+            NameAr = "ديناميكية",
+            Type = PriceListType.Dynamic,
+            BasePriceListId = 1,
+            MarkupPercentage = 0.20m // 20%
+        };
+        var items = new List<PriceListItem> { new PriceListItem { PriceListId = 1, ItemId = 1, UnitPrice = 200m } };
+        var lists = new List<PriceList> { baseList, dynamicList };
+
+        var price = ERPSystem.Application.POS.Queries.PosOrderQueriesHelper.CalculatePrice(item, dynamicList, items, lists);
+        price.Should().Be(240m); // 200 * 1.20 = 240
+
+        // Cycle guard check
+        baseList.Type = PriceListType.Dynamic;
+        baseList.BasePriceListId = 2;
+        var cyclicPrice = ERPSystem.Application.POS.Queries.PosOrderQueriesHelper.CalculatePrice(item, dynamicList, items, lists);
+        cyclicPrice.Should().Be(0m);
+    }
 }

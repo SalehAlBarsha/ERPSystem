@@ -65,7 +65,9 @@ public class GetPhysicalCountsQueryHandler : IRequestHandler<GetPhysicalCountsQu
                 ApprovedBy = c.ApprovedBy,
                 AdjustmentMovementId = c.AdjustmentMovementId,
                 CreatedAt = c.CreatedAt,
-                CreatedBy = c.CreatedBy
+                CreatedBy = c.CreatedBy,
+                TotalItemsCount = c.Lines.Count(),
+                TotalVarianceCount = c.Lines.Sum(l => (decimal?)(l.CountedQuantity - l.SystemQuantity)) ?? 0m
             })
             .ToListAsync(cancellationToken);
 
@@ -89,9 +91,16 @@ public class GetPhysicalCountByIdQueryHandler : IRequestHandler<GetPhysicalCount
             .AsNoTracking()
             .Include(c => c.Warehouse)
             .Include(c => c.Lines).ThenInclude(l => l.Item)
+            .Include(c => c.Lines).ThenInclude(l => l.ItemBatch)
             .FirstOrDefaultAsync(c => c.Id == request.Id, cancellationToken);
 
         if (count == null) return null;
+
+        var uomIds = count.Lines.Select(l => l.Item.PrimaryUOMId).Distinct().ToList();
+        var uomNames = await _context.UnitsOfMeasure
+            .AsNoTracking()
+            .Where(u => uomIds.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, u => u.NameAr, cancellationToken);
 
         return new PhysicalCountDto
         {
@@ -114,13 +123,13 @@ public class GetPhysicalCountByIdQueryHandler : IRequestHandler<GetPhysicalCount
                 ItemId = l.ItemId,
                 ItemCode = l.Item.ItemCode,
                 ItemName = l.Item.NameAr,
+                UOMName = uomNames.TryGetValue(l.Item.PrimaryUOMId, out var uomName) ? uomName : "",
                 SystemQuantity = l.SystemQuantity,
                 CountedQuantity = l.CountedQuantity,
-                DifferenceQuantity = l.DifferenceQuantity,
                 UnitCost = l.UnitCost,
-                DifferenceValue = l.DifferenceValue,
                 Notes = l.Notes,
-                ItemBatchId = l.ItemBatchId
+                ItemBatchId = l.ItemBatchId,
+                BatchNumber = l.ItemBatch?.BatchNumber
             }).ToList()
         };
     }

@@ -10,7 +10,7 @@
 <MudPaper Elevation="2" Class="pa-4 mb-4">
     <MudGrid>
         <MudItem xs="12" sm="4">
-            <MudSelect T="int?" @bind-Value="filterWarehouseId" Label="المستودع" Clearable="true" Variant="Variant.Outlined" Dense="true" SelectedValuesChanged="LoadData">
+            <MudSelect T="int?" Value="filterWarehouseId" ValueChanged="OnWarehouseChanged" Label="المستودع" Clearable="true" Variant="Variant.Outlined" Dense="true">
                 @foreach (var wh in warehouses)
                 {
                     <MudSelectItem T="int?" Value="@((int?)wh.Id)">@wh.NameAr</MudSelectItem>
@@ -144,16 +144,28 @@ else
         }
     }
 
+    private async Task OnWarehouseChanged(int? whId)
+    {
+        filterWarehouseId = whId;
+        await LoadData();
+    }
+
     private async Task OnItemChanged(ItemDto? item)
     {
         selectedItem = item;
         await LoadData();
     }
 
-    private Task<IEnumerable<ItemDto>> SearchItems(string value, CancellationToken token)
+    private async Task<IEnumerable<ItemDto>> SearchItems(string value, CancellationToken token)
     {
-        if (string.IsNullOrEmpty(value)) return Task.FromResult(items.AsEnumerable());
-        return Task.FromResult(items.Where(i => i.ItemCode.Contains(value, StringComparison.OrdinalIgnoreCase) || i.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase)));
+        if (string.IsNullOrWhiteSpace(value)) return items.Take(30);
+        try
+        {
+            var res = await Http.GetFromJsonAsync<ERPSystem.Application.Common.Models.PagedResult<ItemDto>>($"api/inventory/items?search={Uri.EscapeDataString(value.Trim())}&pageSize=30", token);
+            if (res?.Items != null) return res.Items;
+        }
+        catch { }
+        return items.Where(i => i.ItemCode.Contains(value, StringComparison.OrdinalIgnoreCase) || i.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase)).Take(30);
     }
 
     private async Task ToggleFreeze(ItemBatchDetailDto batch)

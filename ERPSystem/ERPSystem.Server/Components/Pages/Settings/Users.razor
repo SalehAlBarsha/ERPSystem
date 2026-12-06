@@ -12,6 +12,7 @@
 @using ERPSystem.Application.Accounting.Vendors
 @using ERPSystem.Application.Accounting.CustomerCategories.DTOs
 @using ERPSystem.Application.Accounting.VendorCategories.DTOs
+@using ERPSystem.Application.Inventory.Warehouses.DTOs
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
@@ -137,6 +138,7 @@
     private List<SafeDto> allSafes = new();
     private List<CustomerCategoryDto> allCustomerCategories = new();
     private List<VendorCategoryDto> allVendorCategories = new();
+    private List<WarehouseDto> allWarehouses = new();
     
     private bool isDialogOpen = false;
     private bool isEditing = false;
@@ -173,6 +175,8 @@
             if (cst != null) allCustomerCategories = cst;
             var vnd = await Http.GetFromJsonAsync<List<VendorCategoryDto>>("api/VendorCategories");
             if (vnd != null) allVendorCategories = vnd;
+            var whs = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses");
+            if (whs != null) allWarehouses = whs;
         }
         catch { }
     }
@@ -378,6 +382,7 @@
     private HashSet<int> selectedSafeIds = new HashSet<int>();
     private HashSet<int> selectedCustomerCategoryIds = new HashSet<int>();
     private HashSet<int> selectedVendorCategoryIds = new HashSet<int>();
+    private HashSet<int> selectedWarehouseIds = new HashSet<int>();
 
     private async Task OpenPermissionsDialog(AppUser user)
     {
@@ -392,6 +397,7 @@
                 selectedSafeIds = perms.SafeIds.ToHashSet();
                 selectedCustomerCategoryIds = perms.CustomerCategoryIds.ToHashSet();
                 selectedVendorCategoryIds = perms.VendorCategoryIds.ToHashSet();
+                selectedWarehouseIds = perms.WarehouseIds.ToHashSet();
             }
             isPermissionsDialogOpen = true;
         }
@@ -447,6 +453,14 @@
     }
     private void AddVendorCategoryPermission(VendorCategoryDto? item) { if (item != null) selectedVendorCategoryIds.Add(item.Id); }
 
+    private Task<IEnumerable<WarehouseDto>> SearchWarehousesForPermissions(string value, CancellationToken token)
+    {
+        if (allWarehouses == null) return Task.FromResult(Enumerable.Empty<WarehouseDto>());
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(allWarehouses.AsEnumerable());
+        return Task.FromResult(allWarehouses.Where(x => x.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase) || x.Code.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+    private void AddWarehousePermission(WarehouseDto? item) { if (item != null) selectedWarehouseIds.Add(item.Id); }
+
     private async Task SaveUserPermissions()
     {
         if (selectedUserForPermissions == null) return;
@@ -459,7 +473,8 @@
                 BankIds = selectedBankIds.ToList(),
                 SafeIds = selectedSafeIds.ToList(),
                 CustomerCategoryIds = selectedCustomerCategoryIds.ToList(),
-                VendorCategoryIds = selectedVendorCategoryIds.ToList()
+                VendorCategoryIds = selectedVendorCategoryIds.ToList(),
+                WarehouseIds = selectedWarehouseIds.ToList()
             };
             var response = await Http.PutAsJsonAsync($"api/UserPermissions/{selectedUserForPermissions.Id}", command);
             if (response.IsSuccessStatusCode)
@@ -531,6 +546,11 @@
             <MudAutocomplete T="VendorCategoryDto" Label="تصنيفات الموردين" SearchFunc="SearchVendorCategoriesForPermissions" ValueChanged="AddVendorCategoryPermission" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" Variant="Variant.Outlined" Class="mb-1" ToStringFunc='@(v => v == null ? string.Empty : v.NameAr)' />
             <div class="d-flex flex-wrap gap-2 mb-3">
                 @foreach (var id in selectedVendorCategoryIds) { var item = allVendorCategories.FirstOrDefault(x => x.Id == id); if (item != null) { <MudChip T="string" Color="Color.Primary" OnClose="@(() => { selectedVendorCategoryIds.Remove(id); StateHasChanged(); })">@item.NameAr</MudChip> } }
+            </div>
+
+            <MudAutocomplete T="WarehouseDto" Label="المستودعات" SearchFunc="SearchWarehousesForPermissions" ValueChanged="AddWarehousePermission" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" Variant="Variant.Outlined" Class="mb-1" ToStringFunc='@(w => w == null ? string.Empty : $"{w.Code} - {w.NameAr}")' />
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                @foreach (var id in selectedWarehouseIds) { var item = allWarehouses.FirstOrDefault(x => x.Id == id); if (item != null) { <MudChip T="string" Color="Color.Primary" OnClose="@(() => { selectedWarehouseIds.Remove(id); StateHasChanged(); })">@item.NameAr</MudChip> } }
             </div>
         </div>
     </DialogContent>

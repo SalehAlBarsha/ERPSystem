@@ -28,8 +28,18 @@ public class PhysicalCountDto
     public string? CreatedBy { get; set; }
     public List<PhysicalCountLineDto> Lines { get; set; } = new List<PhysicalCountLineDto>();
 
-    public int TotalItemsCount => Lines.Count;
-    public decimal TotalVarianceCount => Lines.Sum(l => l.DifferenceQuantity);
+    private int? _totalItemsCount;
+    private decimal? _totalVarianceCount;
+    public int TotalItemsCount
+    {
+        get => Lines.Count > 0 ? Lines.Count : (_totalItemsCount ?? 0);
+        set => _totalItemsCount = value;
+    }
+    public decimal TotalVarianceCount
+    {
+        get => Lines.Count > 0 ? Lines.Sum(l => l.DifferenceQuantity) : (_totalVarianceCount ?? 0m);
+        set => _totalVarianceCount = value;
+    }
     public decimal TotalShortageQuantity => Lines.Where(l => l.DifferenceQuantity < 0).Sum(l => Math.Abs(l.DifferenceQuantity));
     public decimal TotalShortageValue => Lines.Where(l => l.DifferenceQuantity < 0).Sum(l => Math.Abs(l.DifferenceValue));
     public decimal TotalOverageQuantity => Lines.Where(l => l.DifferenceQuantity > 0).Sum(l => l.DifferenceQuantity);
@@ -46,9 +56,9 @@ public class PhysicalCountLineDto
     public string UOMName { get; set; } = string.Empty;
     public decimal SystemQuantity { get; set; }
     public decimal CountedQuantity { get; set; }
-    public decimal DifferenceQuantity { get; set; }
+    public decimal DifferenceQuantity => CountedQuantity - SystemQuantity;
     public decimal UnitCost { get; set; }
-    public decimal DifferenceValue { get; set; }
+    public decimal DifferenceValue => DifferenceQuantity * UnitCost;
     public string DifferenceType => DifferenceQuantity < 0 ? "عجز" : (DifferenceQuantity > 0 ? "زيادة" : "مطابق");
     public string? Notes { get; set; }
     public int? ItemBatchId { get; set; }

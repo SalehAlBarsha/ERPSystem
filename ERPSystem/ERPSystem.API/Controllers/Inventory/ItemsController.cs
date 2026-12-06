@@ -44,6 +44,8 @@ public class ItemsController : ControllerBase
             return Ok(await _mediator.Send(new GetItemsQuery 
             { 
                 CategoryId = categoryId, 
+                ItemType = itemType,
+                IsActive = isActive,
                 Search = search 
             }));
         }

@@ -32,10 +32,12 @@ public class ItemDto
     public string? SecondaryUOMName { get; set; }
     public decimal ConversionFactor { get; set; }
 
+    public decimal MinStock { get; set; }
     public decimal ReorderPoint { get; set; }
     public decimal ReorderQuantity { get; set; }
     public decimal MaxStock { get; set; }
 
+    public CostingMethod CostingMethod { get; set; }
     public decimal CurrentCost { get; set; }
     public decimal LastPurchaseCost { get; set; }
 

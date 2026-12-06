@@ -141,7 +141,7 @@ else
         try
         {
             HttpResponseMessage response;
-            if (isEdit) response = await Http.PutAsJsonAsync($"api/inventory/item-categories/{model.Id}", new UpdateItemCategoryCommand { Code = model.Code, NameAr = model.NameAr, NameEn = model.NameEn, ParentCategoryId = model.ParentCategoryId, IsActive = model.IsActive });
+            if (isEdit) response = await Http.PutAsJsonAsync($"api/inventory/item-categories/{model.Id}", new UpdateItemCategoryCommand { Id = model.Id, Code = model.Code, NameAr = model.NameAr, NameEn = model.NameEn, ParentCategoryId = model.ParentCategoryId, IsActive = model.IsActive });
             else response = await Http.PostAsJsonAsync("api/inventory/item-categories", new CreateItemCategoryCommand { Code = model.Code, NameAr = model.NameAr, NameEn = model.NameEn, ParentCategoryId = model.ParentCategoryId });
 
             if (response.IsSuccessStatusCode) { Snackbar.Add(isEdit ? "تم التعديل" : "تمت الإضافة", Severity.Success); dialogVisible = false; await LoadData(); }

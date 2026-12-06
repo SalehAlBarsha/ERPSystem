@@ -2,6 +2,7 @@
 @layout PrintLayout
 @using ERPSystem.Application.Inventory.PhysicalCounts.DTOs
 @using ERPSystem.Domain.Inventory.Enums
+@using ERPSystem.Domain.System.Entities
 @inject HttpClient Http
 @inject IJSRuntime JS
 @inject NavigationManager NavigationManager
@@ -148,9 +149,9 @@ else
             @if (!blindCount)
             {
                 <tr>
-                    <td style="color: #c92a2a;"><strong>إجمالي العجز:</strong> @count.TotalShortageQuantity.ToString("N2") (@count.TotalShortageValue.ToString("N2") ر.س)</td>
-                    <td style="color: #2b8a3e;"><strong>إجمالي الزيادة:</strong> @count.TotalOverageQuantity.ToString("N2") (@count.TotalOverageValue.ToString("N2") ر.س)</td>
-                    <td style="font-weight: bold;"><strong>صافي التسوية:</strong> @count.NetVarianceValue.ToString("N2") ر.س</td>
+                    <td style="color: #c92a2a;"><strong>إجمالي العجز:</strong> @count.TotalShortageQuantity.ToString("N2") (@count.TotalShortageValue.ToString("N2") @_currencySymbol)</td>
+                    <td style="color: #2b8a3e;"><strong>إجمالي الزيادة:</strong> @count.TotalOverageQuantity.ToString("N2") (@count.TotalOverageValue.ToString("N2") @_currencySymbol)</td>
+                    <td style="font-weight: bold;"><strong>صافي التسوية:</strong> @count.NetVarianceValue.ToString("N2") @_currencySymbol</td>
                 </tr>
             }
             @if (!string.IsNullOrWhiteSpace(count.Description))
@@ -261,12 +262,19 @@ else
     [Parameter] public int Id { get; set; }
     private PhysicalCountDto? count;
     private bool blindCount = false;
+    private string _currencySymbol = "د.ل";
 
     protected override async Task OnInitializedAsync()
     {
         try
         {
-            count = await Http.GetFromJsonAsync<PhysicalCountDto>($"api/inventory/physical-counts/{Id}");
+            var countTask = Http.GetFromJsonAsync<PhysicalCountDto>($"api/inventory/physical-counts/{Id}");
+            var settingsTask = Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings");
+            await Task.WhenAll(countTask, settingsTask);
+            count = await countTask;
+            var defaultCurr = (await settingsTask)?.FirstOrDefault(s => s.Key == "DefaultCurrency")?.Value;
+            if (!string.IsNullOrEmpty(defaultCurr))
+                _currencySymbol = defaultCurr == "LYD" ? "د.ل" : (defaultCurr == "SAR" ? "ر.س" : defaultCurr);
         }
         catch (Exception ex)
         {

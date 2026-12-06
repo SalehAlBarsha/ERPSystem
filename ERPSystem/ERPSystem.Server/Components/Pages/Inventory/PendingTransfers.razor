@@ -1,4 +1,5 @@
 @page "/inventory/pending-transfers"
+@attribute [Authorize(Policy = "StockTransfer.Accept")]
 @using ERPSystem.Application.Inventory.Movements.DTOs
 @using ERPSystem.Application.Inventory.Movements.Commands
 @using ERPSystem.Domain.Inventory.Enums
@@ -6,6 +7,7 @@
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
+@inject NavigationManager Nav
 
 <MudText Typo="Typo.h4" Class="mb-4">التحويلات الواردة المعلقة</MudText>
 
@@ -37,16 +39,35 @@ else
             <MudTd Style="text-align:left">@context.TotalQuantity.ToString("N2")</MudTd>
             <MudTd Style="text-align:left">@context.TotalCost.ToString("N2")</MudTd>
             <MudTd>
-                <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Small" OnClick="@(() => Accept(context))" Class="me-2">قبول</MudButton>
-                <MudButton Variant="Variant.Filled" Color="Color.Error" Size="Size.Small" OnClick="@(() => Reject(context))">رفض</MudButton>
+                <div class="d-flex align-center gap-2">
+                    <MudButton Variant="Variant.Outlined" Color="Color.Default" Size="Size.Small" StartIcon="@Icons.Material.Filled.Visibility" OnClick="@(() => Nav.NavigateTo($"/inventory/movements/{context.Id}/print?returnUrl={Uri.EscapeDataString(Nav.Uri)}"))">تفاصيل</MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Small" OnClick="@(() => Accept(context))">قبول</MudButton>
+                    <AuthorizeView Policy="StockTransfer.Reject" Context="authCtx">
+                        <MudButton Variant="Variant.Filled" Color="Color.Error" Size="Size.Small" OnClick="@(() => OpenRejectDialog(context))">رفض</MudButton>
+                    </AuthorizeView>
+                </div>
             </MudTd>
         </RowTemplate>
     </MudTable>
 }
 
+<MudDialog @bind-Visible="rejectDialogVisible" Options="@(new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true })">
+    <TitleContent><MudText Typo="Typo.h6">رفض التحويل @rejectingTransfer?.MovementNumber</MudText></TitleContent>
+    <DialogContent>
+        <MudTextField @bind-Value="rejectionReasonText" Label="سبب الرفض" Variant="Variant.Outlined" Lines="3" Required="true" Placeholder="أدخل سبب رفض التحويل..." />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => rejectDialogVisible = false)">إلغاء</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="ConfirmReject" Disabled="@string.IsNullOrWhiteSpace(rejectionReasonText)">تأكيد الرفض</MudButton>
+    </DialogActions>
+</MudDialog>
+
 @code {
     private List<InventoryMovementDto>? transfers;
     private bool loading = true;
+    private bool rejectDialogVisible = false;
+    private InventoryMovementDto? rejectingTransfer;
+    private string rejectionReasonText = "";
 
     protected override async Task OnInitializedAsync() => await LoadData();
 
@@ -69,14 +90,27 @@ else
         }
     }
 
-    private async Task Reject(InventoryMovementDto m)
+    private void OpenRejectDialog(InventoryMovementDto m)
     {
-        var reason = await DialogService.ShowMessageBoxAsync("رفض التحويل", "أدخل سبب الرفض:", yesText: "رفض", cancelText: "إلغاء");
-        if (reason != null)
+        rejectingTransfer = m;
+        rejectionReasonText = "";
+        rejectDialogVisible = true;
+    }
+
+    private async Task ConfirmReject()
+    {
+        if (rejectingTransfer == null || string.IsNullOrWhiteSpace(rejectionReasonText)) return;
+        var response = await Http.PostAsJsonAsync($"api/inventory/movements/{rejectingTransfer.Id}/reject", new RejectTransferCommand { RejectionReason = rejectionReasonText.Trim() });
+        if (response.IsSuccessStatusCode)
         {
-            var response = await Http.PostAsJsonAsync($"api/inventory/movements/{m.Id}/reject", new RejectTransferCommand { RejectionReason = "رفض من المستودع الوجهة" });
-            if (response.IsSuccessStatusCode) { Snackbar.Add("تم رفض التحويل", Severity.Warning); await LoadData(); }
-            else { var errorMsg = await response.GetErrorMessageAsync(); Snackbar.Add(errorMsg, Severity.Error); }
+            Snackbar.Add("تم رفض التحويل", Severity.Warning);
+            rejectDialogVisible = false;
+            await LoadData();
+        }
+        else
+        {
+            var errorMsg = await response.GetErrorMessageAsync();
+            Snackbar.Add(errorMsg, Severity.Error);
         }
     }
 }

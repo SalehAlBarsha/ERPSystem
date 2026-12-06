@@ -12,6 +12,7 @@ public class UserPermissionsDto
     public List<int> SafeIds { get; set; } = new();
     public List<int> CustomerCategoryIds { get; set; } = new();
     public List<int> VendorCategoryIds { get; set; } = new();
+    public List<int> WarehouseIds { get; set; } = new();
 }
 
 public class GetUserPermissionsQuery : IRequest<UserPermissionsDto>
@@ -37,6 +38,7 @@ public class GetUserPermissionsQueryHandler : IRequestHandler<GetUserPermissions
         dto.SafeIds = await _context.UserSafes.Where(x => x.UserId == request.UserId).Select(x => x.SafeId).ToListAsync(cancellationToken);
         dto.CustomerCategoryIds = await _context.UserCustomerCategories.Where(x => x.UserId == request.UserId).Select(x => x.CustomerCategoryId).ToListAsync(cancellationToken);
         dto.VendorCategoryIds = await _context.UserVendorCategories.Where(x => x.UserId == request.UserId).Select(x => x.VendorCategoryId).ToListAsync(cancellationToken);
+        dto.WarehouseIds = await _context.UserWarehouses.Where(x => x.UserId == request.UserId).Select(x => x.WarehouseId).ToListAsync(cancellationToken);
 
         return dto;
     }

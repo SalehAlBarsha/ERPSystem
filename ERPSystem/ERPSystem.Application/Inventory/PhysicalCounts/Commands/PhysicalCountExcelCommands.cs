@@ -150,6 +150,7 @@ public class ImportPhysicalCountExcelCommandHandler : IRequestHandler<ImportPhys
     {
         var count = await _context.PhysicalCounts
             .Include(c => c.Lines).ThenInclude(l => l.Item)
+            .Include(c => c.Lines).ThenInclude(l => l.ItemBatch)
             .FirstOrDefaultAsync(c => c.Id == request.Id, cancellationToken);
 
         if (count == null)
@@ -174,6 +175,7 @@ public class ImportPhysicalCountExcelCommandHandler : IRequestHandler<ImportPhys
         // Find header row by searching for "كود الصنف" or "رمز" or "code"
         IXLRangeRow? headerRow = null;
         int codeCol = 1;
+        int batchCol = -1;
         int countedQtyCol = -1;
         int costCol = -1;
         int notesCol = -1;
@@ -198,6 +200,7 @@ public class ImportPhysicalCountExcelCommandHandler : IRequestHandler<ImportPhys
             {
                 var h = headerRow.Cell(c).GetString().Trim().ToLower();
                 if (h.Contains("كود") || h.Contains("رمز") || h.Contains("code")) codeCol = c;
+                else if (h.Contains("دفعة") || h.Contains("batch")) batchCol = c;
                 else if (h.Contains("مجرود") || h.Contains("فعلي") || h.Contains("counted") || h.Contains("actual")) countedQtyCol = c;
                 else if (h.Contains("تكلف") || h.Contains("سعر") || h.Contains("cost") || h.Contains("price")) costCol = c;
                 else if (h.Contains("ملاحظ") || h.Contains("note")) notesCol = c;
@@ -205,6 +208,7 @@ public class ImportPhysicalCountExcelCommandHandler : IRequestHandler<ImportPhys
         }
 
         // Fallbacks if not detected by name
+        if (batchCol == -1) batchCol = 4;
         if (countedQtyCol == -1) countedQtyCol = 7;
         if (costCol == -1) costCol = 6;
         if (notesCol == -1) notesCol = 10;
@@ -225,8 +229,18 @@ public class ImportPhysicalCountExcelCommandHandler : IRequestHandler<ImportPhys
             var matchingLines = linesLookup[code.ToLower()].ToList();
             if (!matchingLines.Any()) continue;
 
+            var batchVal = batchCol > 0 ? r.Cell(batchCol).GetString().Trim() : "";
+            if (!string.IsNullOrEmpty(batchVal) && batchVal != "-")
+            {
+                var batchFiltered = matchingLines
+                    .Where(l => l.ItemBatch != null && l.ItemBatch.BatchNumber.Equals(batchVal, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                if (batchFiltered.Any())
+                    matchingLines = batchFiltered;
+            }
+
             var countedQtyStr = r.Cell(countedQtyCol).GetString().Trim();
-            if (decimal.TryParse(countedQtyStr, out var countedQty))
+            if (decimal.TryParse(countedQtyStr, out var countedQty) && countedQty >= 0)
             {
                 // Also check if UnitCost was supplied and can be edited
                 decimal? unitCost = null;

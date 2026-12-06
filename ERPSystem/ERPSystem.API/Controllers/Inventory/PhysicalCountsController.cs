@@ -1,5 +1,7 @@
+using ERPSystem.Application.Common.Extensions;
 using ERPSystem.Application.Inventory.PhysicalCounts.Commands;
 using ERPSystem.Application.Inventory.PhysicalCounts.Queries;
+using ERPSystem.Application.Inventory.Warehouses.Queries;
 using ERPSystem.Domain.Inventory.Enums;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -17,8 +19,15 @@ public class PhysicalCountsController : ControllerBase
     private readonly IMediator _mediator;
     public PhysicalCountsController(IMediator mediator) => _mediator = mediator;
 
+    private async Task<bool> HasWarehouseAccessAsync(int warehouseId)
+    {
+        if (User.IsSystemAdmin()) return true;
+        var allowed = await _mediator.Send(new GetWarehousesQuery { UserId = User.GetUserIdString() });
+        return allowed.Any(w => w.Id == warehouseId);
+    }
+
     [HttpGet]
-    [Authorize]
+    [Authorize(Policy = "InventoryAdjustment.View")]
     public async Task<IActionResult> Get(
         [FromQuery] int? warehouseId,
         [FromQuery] PhysicalCountStatus? status,
@@ -27,6 +36,9 @@ public class PhysicalCountsController : ControllerBase
         [FromQuery] int pageNumber = 0,
         [FromQuery] int pageSize = 10)
     {
+        if (warehouseId.HasValue && !await HasWarehouseAccessAsync(warehouseId.Value))
+            return Forbid();
+
         return Ok(await _mediator.Send(new GetPhysicalCountsQuery
         {
             WarehouseId = warehouseId,
@@ -50,7 +62,14 @@ public class PhysicalCountsController : ControllerBase
     [Authorize(Policy = "InventoryAdjustment.Create")]
     public async Task<IActionResult> Create([FromBody] CreatePhysicalCountCommand command)
     {
-        try { return Ok(new { Id = await _mediator.Send(command) }); }
+        try
+        {
+            if (!await HasWarehouseAccessAsync(command.WarehouseId))
+                return Forbid();
+            if (string.IsNullOrWhiteSpace(command.CreatedBy))
+                command.CreatedBy = User.Identity?.Name ?? "System";
+            return Ok(new { Id = await _mediator.Send(command) });
+        }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
 
@@ -61,6 +80,8 @@ public class PhysicalCountsController : ControllerBase
         if (id != command.Id) return BadRequest(new { Error = "Id mismatch" });
         try
         {
+            if (string.IsNullOrWhiteSpace(command.UpdatedBy))
+                command.UpdatedBy = User.Identity?.Name ?? "System";
             var success = await _mediator.Send(command);
             if (!success) return NotFound();
             return Ok(new { Success = true });
@@ -74,7 +95,7 @@ public class PhysicalCountsController : ControllerBase
     {
         try
         {
-            var success = await _mediator.Send(new ApprovePhysicalCountCommand { Id = id });
+            var success = await _mediator.Send(new ApprovePhysicalCountCommand { Id = id, ApprovedBy = User.Identity?.Name ?? "System" });
             return Ok(new { Success = success });
         }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }

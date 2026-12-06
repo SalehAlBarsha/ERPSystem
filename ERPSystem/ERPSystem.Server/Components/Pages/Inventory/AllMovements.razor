@@ -1,4 +1,5 @@
 @page "/inventory/movements"
+@attribute [Authorize(Policy = "Items.View")]
 @using ERPSystem.Application.Inventory.Movements.DTOs
 @using ERPSystem.Application.Inventory.Warehouses.DTOs
 @using ERPSystem.Application.Common.Models
@@ -12,12 +13,17 @@
 
 <MudPaper Elevation="2" Class="pa-4 mb-4">
     <MudGrid>
-        <MudItem xs="12" md="3">
+        <MudItem xs="12" md="2">
+            <MudTextField T="string" Value="searchText" ValueChanged="OnSearchChanged" Placeholder="بحث بالرقم أو البيان..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Dense="true" Clearable="true" DebounceInterval="300" />
+        </MudItem>
+        <MudItem xs="12" md="2">
             <MudSelect T="MovementType?" Value="filterType" ValueChanged="OnTypeChanged" Label="نوع الحركة" Variant="Variant.Outlined" Clearable="true" Dense="true">
                 <MudSelectItem T="MovementType?" Value="null">الكل</MudSelectItem>
                 <MudSelectItem T="MovementType?" Value="@((MovementType?)MovementType.GoodsReceipt)">إذن استلام</MudSelectItem>
+                <MudSelectItem T="MovementType?" Value="@((MovementType?)MovementType.StockAddition)">إذن إضافة</MudSelectItem>
                 <MudSelectItem T="MovementType?" Value="@((MovementType?)MovementType.GoodsIssue)">إذن صرف</MudSelectItem>
                 <MudSelectItem T="MovementType?" Value="@((MovementType?)MovementType.StockTransfer)">تحويل</MudSelectItem>
+                <MudSelectItem T="MovementType?" Value="@((MovementType?)MovementType.StockAdjustment)">تسوية جردية</MudSelectItem>
                 <MudSelectItem T="MovementType?" Value="@((MovementType?)MovementType.ShortageAdjustment)">عجز</MudSelectItem>
                 <MudSelectItem T="MovementType?" Value="@((MovementType?)MovementType.OverageAdjustment)">فائض</MudSelectItem>
                 <MudSelectItem T="MovementType?" Value="@((MovementType?)MovementType.PurchaseReturn)">مرتد مشتريات</MudSelectItem>
@@ -32,6 +38,8 @@
                 <MudSelectItem T="MovementStatus?" Value="@((MovementStatus?)MovementStatus.Pending)">معلق</MudSelectItem>
                 <MudSelectItem T="MovementStatus?" Value="@((MovementStatus?)MovementStatus.Approved)">معتمد</MudSelectItem>
                 <MudSelectItem T="MovementStatus?" Value="@((MovementStatus?)MovementStatus.Posted)">مُرحّل</MudSelectItem>
+                <MudSelectItem T="MovementStatus?" Value="@((MovementStatus?)MovementStatus.Rejected)">مرفوض</MudSelectItem>
+                <MudSelectItem T="MovementStatus?" Value="@((MovementStatus?)MovementStatus.Cancelled)">ملغى</MudSelectItem>
             </MudSelect>
         </MudItem>
         <MudItem xs="12" md="2">
@@ -41,7 +49,7 @@
             </MudSelect>
         </MudItem>
         <MudItem xs="12" md="2"><MudDatePicker Date="filterFrom" DateChanged="OnFromDateChanged" Label="من" Variant="Variant.Outlined" Dense="true" Clearable="true" /></MudItem>
-        <MudItem xs="12" md="2"><MudDatePicker Date="filterTo" DateChanged="OnToDateChanged" Label="إلى" Variant="Variant.Outlined" Dense="true" Clearable="true" /></MudItem>
+        <MudItem xs="12" md="1"><MudDatePicker Date="filterTo" DateChanged="OnToDateChanged" Label="إلى" Variant="Variant.Outlined" Dense="true" Clearable="true" /></MudItem>
         <MudItem xs="12" md="1" Class="d-flex align-end">
             <MudIconButton Icon="@Icons.Material.Filled.Refresh" Color="Color.Primary" OnClick="LoadData" />
         </MudItem>
@@ -117,6 +125,7 @@
     private MudDataGrid<InventoryMovementDto>? grid;
     private bool loading = true;
     private List<WarehouseDto> warehouses = new();
+    private string searchText = "";
     private MovementType? filterType;
     private MovementStatus? filterStatus;
     private int? filterWarehouseId;
@@ -146,6 +155,7 @@
             if (filterWarehouseId.HasValue) qp.Add($"warehouseId={filterWarehouseId}");
             if (filterFrom.HasValue) qp.Add($"fromDate={filterFrom:yyyy-MM-dd}");
             if (filterTo.HasValue) qp.Add($"toDate={filterTo:yyyy-MM-dd}");
+            if (!string.IsNullOrWhiteSpace(searchText)) qp.Add($"search={Uri.EscapeDataString(searchText.Trim())}");
 
             var sort = state.SortDefinitions.FirstOrDefault();
             if (sort != null)
@@ -184,6 +194,12 @@
         {
             await grid.ReloadServerData();
         }
+    }
+
+    private async Task OnSearchChanged(string text)
+    {
+        searchText = text;
+        await LoadData();
     }
 
     private async Task OnTypeChanged(MovementType? type)

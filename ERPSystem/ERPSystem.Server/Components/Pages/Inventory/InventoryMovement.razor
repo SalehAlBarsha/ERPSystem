@@ -1,10 +1,12 @@
 @page "/inventory/goods-receipt"
+@page "/inventory/stock-addition"
 @page "/inventory/goods-issue"
 @page "/inventory/stock-transfer"
 @page "/inventory/adjustment"
 @page "/inventory/purchase-return"
 @page "/inventory/sales-return"
 @page "/inventory/opening-balance"
+@attribute [Authorize]
 @using ERPSystem.Application.Inventory.Movements.Commands
 @using ERPSystem.Application.Inventory.Movements.DTOs
 @using ERPSystem.Application.Inventory.Items.DTOs
@@ -102,14 +104,20 @@ else
             </MudTd>
             <MudTd Style="text-align:center">
                 <div class="d-flex justify-center align-center gap-1">
-                    @if (context.Status == MovementStatus.Draft)
+                    @if (context.Status == MovementStatus.Draft || (movementType == MovementType.StockTransfer && context.Status == MovementStatus.Pending))
                     {
                         <MudTooltip Text="تعديل">
                             <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small" Style="border-radius: 4px; width: 32px; height: 32px;" OnClick="@(() => OpenEditDialog(context))" />
                         </MudTooltip>
-                        <MudTooltip Text="اعتماد">
-                            <MudIconButton Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Variant="Variant.Filled" Size="Size.Small" Style="border-radius: 4px; width: 32px; height: 32px;" OnClick="@(() => Approve(context))" />
-                        </MudTooltip>
+                        @if (context.Status == MovementStatus.Draft)
+                        {
+                            <MudTooltip Text="اعتماد">
+                                <MudIconButton Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Variant="Variant.Filled" Size="Size.Small" Style="border-radius: 4px; width: 32px; height: 32px;" OnClick="@(() => Approve(context))" />
+                            </MudTooltip>
+                            <MudTooltip Text="حذف المسودة">
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Variant="Variant.Filled" Size="Size.Small" Style="border-radius: 4px; width: 32px; height: 32px;" OnClick="@(() => DeleteMovement(context))" />
+                            </MudTooltip>
+                        }
                         <MudTooltip Text="إلغاء">
                             <MudIconButton Icon="@Icons.Material.Filled.Cancel" Color="Color.Error" Variant="Variant.Outlined" Size="Size.Small" Style="border-radius: 4px; width: 32px; height: 32px;" OnClick="@(() => Cancel(context))" />
                         </MudTooltip>
@@ -283,7 +291,7 @@ else
             @if (movementType == MovementType.GoodsIssue)
             {
                 <MudItem xs="12" md="4">
-                    <MudSelect T="int?" @bind-Value="createModel.CostCenterId" Label="مركز التكلفة" Variant="Variant.Outlined" Required="true">
+                    <MudSelect T="int?" @bind-Value="createModel.CostCenterId" Label="مركز التكلفة" Variant="Variant.Outlined" Required="@requireCostCenter">
                         <MudSelectItem T="int?" Value="@((int?)null)">-- اختر مركز تكلفة --</MudSelectItem>
                         @foreach (var cc in costCenters.Where(c => c.IsActive))
                         {
@@ -331,6 +339,7 @@ else
                             <MudTh Style="min-width: 110px;">تكلفة الوحدة (@currencySymbol)</MudTh>
                             <MudTh Style="text-align: center; min-width: 110px;">إجمالي القيمة (@currencySymbol)</MudTh>
                         }
+                        <MudTh Style="min-width: 100px;">الرف / الموقع</MudTh>
                         <MudTh>ملاحظات</MudTh>
                         <MudTh Style="width: 40px;"></MudTh>
                     </HeaderContent>
@@ -499,6 +508,7 @@ else
                                 <MudText Typo="Typo.body2" Class="font-weight-bold">@((lineContext.Quantity * lineContext.UnitCost).ToString("N2"))</MudText>
                             </MudTd>
                         }
+                        <MudTd><MudTextField @bind-Value="lineContext.BinLocation" Placeholder="مثال: A-01" Variant="Variant.Text" /></MudTd>
                         <MudTd><MudTextField @bind-Value="lineContext.Notes" Variant="Variant.Text" @onkeydown="@((KeyboardEventArgs e) => OnKeyDownInRow(e, lineContext))" /></MudTd>
                         <MudTd><MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => createModel.Lines.Remove(lineContext))" /></MudTd>
                     </RowTemplate>
@@ -618,6 +628,7 @@ else
     }
 
     private string currencySymbol = "د.أ";
+    private bool requireCostCenter = true;
 
     protected override async Task OnInitializedAsync()
     {
@@ -639,33 +650,17 @@ else
                 {
                     currencySymbol = defaultCurrencySetting == "LYD" ? "د.ل" : (defaultCurrencySetting == "SAR" ? "ر.س." : defaultCurrencySetting);
                 }
+                var reqCostCenterVal = settingsResult.FirstOrDefault(s => s.Key == "InventoryRequireCostCenter")?.Value;
+                if (!string.IsNullOrEmpty(reqCostCenterVal))
+                {
+                    requireCostCenter = reqCostCenterVal == "true";
+                }
             }
         }
         catch { }
     }
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (firstRender)
-        {
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    var items = await Http.GetFromJsonAsync<List<ItemDto>>("api/inventory/items");
-                    if (items != null)
-                    {
-                        allItems = items;
-                        foreach (var itm in items)
-                        {
-                            _itemCache[itm.Id] = itm;
-                        }
-                    }
-                }
-                catch { }
-            });
-        }
-    }
+    protected override Task OnAfterRenderAsync(bool firstRender) => Task.CompletedTask;
 
     private async Task EnsureLookupsLoadedAsync()
     {
@@ -693,6 +688,7 @@ else
     {
         var path = Nav.Uri.ToLower();
         if (path.Contains("goods-receipt")) { movementType = MovementType.GoodsReceipt; pageTitle = "أذونات الاستلام"; }
+        else if (path.Contains("stock-addition")) { movementType = MovementType.StockAddition; pageTitle = "أذونات الإضافة"; }
         else if (path.Contains("goods-issue")) { movementType = MovementType.GoodsIssue; pageTitle = "أذونات الصرف"; }
         else if (path.Contains("stock-transfer")) { movementType = MovementType.StockTransfer; pageTitle = "التحويلات المخزنية"; }
         else if (path.Contains("adjustment")) { movementType = MovementType.ShortageAdjustment; pageTitle = "التسويات الجردية"; }
@@ -858,7 +854,11 @@ else
             { "ExistingSerials", line.SerialNumbers }
         };
 
-        if (isIncomingMovement)
+        var lineIsIncoming = isAdjustment
+            ? (createModel.AdjustmentMode == "Overage" || (createModel.AdjustmentMode == "Mixed" && !line.IsShortage))
+            : isIncomingMovement;
+
+        if (lineIsIncoming)
         {
             var dialog = await DialogService.ShowAsync<EnterSerialsDialog>("إدخال الأرقام التسلسلية", parameters);
             var result = await dialog.Result;
@@ -1009,7 +1009,7 @@ else
 
     private async Task SaveMovement(bool postImmediately)
     {
-        if (movementType == MovementType.GoodsIssue && !createModel.CostCenterId.HasValue)
+        if (movementType == MovementType.GoodsIssue && requireCostCenter && !createModel.CostCenterId.HasValue)
         {
             Snackbar.Add("يجب تحديد مركز التكلفة لإذن الصرف.", Severity.Warning);
             return;
@@ -1222,6 +1222,17 @@ else
         {
             var response = await Http.PostAsJsonAsync($"api/inventory/movements/{m.Id}/cancel", new { });
             if (response.IsSuccessStatusCode) { Snackbar.Add("تم الإلغاء", Severity.Success); await LoadData(); }
+            else { var errorMsg = await response.GetErrorMessageAsync(); Snackbar.Add(errorMsg, Severity.Error); }
+        }
+    }
+
+    private async Task DeleteMovement(InventoryMovementDto m)
+    {
+        bool? confirm = await DialogService.ShowMessageBoxAsync("حذف المسودة", $"هل تريد حذف المسودة {m.MovementNumber} نهائياً؟", yesText: "حذف", cancelText: "إلغاء");
+        if (confirm == true)
+        {
+            var response = await Http.DeleteAsync($"api/inventory/movements/{m.Id}");
+            if (response.IsSuccessStatusCode) { Snackbar.Add("تم حذف المسودة بنجاح", Severity.Success); await LoadData(); }
             else { var errorMsg = await response.GetErrorMessageAsync(); Snackbar.Add(errorMsg, Severity.Error); }
         }
     }

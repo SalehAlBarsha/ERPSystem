@@ -1,5 +1,7 @@
+using ERPSystem.Application.Common.Extensions;
 using ERPSystem.Application.Inventory.Movements.Commands;
 using ERPSystem.Application.Inventory.Movements.Queries;
+using ERPSystem.Application.Inventory.Warehouses.Queries;
 using ERPSystem.Domain.Inventory.Enums;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -27,6 +29,13 @@ public class InventoryMovementsController : ControllerBase
     {
         var result = await _authorizationService.AuthorizeAsync(User, policyName);
         return result.Succeeded;
+    }
+
+    private async Task<bool> HasWarehouseAccessAsync(int warehouseId)
+    {
+        if (User.IsSystemAdmin()) return true;
+        var allowed = await _mediator.Send(new GetWarehousesQuery { UserId = User.GetUserIdString() });
+        return allowed.Any(w => w.Id == warehouseId);
     }
 
     private string GetPolicyName(MovementType type, string action)
@@ -92,6 +101,9 @@ public class InventoryMovementsController : ControllerBase
             if (!authorized) return Forbid();
         }
 
+        if (warehouseId.HasValue && !await HasWarehouseAccessAsync(warehouseId.Value))
+            return Forbid();
+
         return Ok(await _mediator.Send(new GetInventoryMovementsQuery
         {
             MovementType = movementType, MovementTypes = typesList, Status = status, WarehouseId = warehouseId,
@@ -150,6 +162,9 @@ public class InventoryMovementsController : ControllerBase
             if (!authorized) return Forbid();
         }
 
+        if (warehouseId.HasValue && !await HasWarehouseAccessAsync(warehouseId.Value))
+            return Forbid();
+
         return Ok(await _mediator.Send(new GetInventoryMovementsPagedQuery
         {
             MovementType = movementType,
@@ -175,6 +190,10 @@ public class InventoryMovementsController : ControllerBase
         var policy = GetPolicyName(result.MovementType, "View");
         if (!await AuthorizePolicyAsync(policy)) return Forbid();
 
+        if (!await HasWarehouseAccessAsync(result.WarehouseId) &&
+            !(result.DestinationWarehouseId.HasValue && await HasWarehouseAccessAsync(result.DestinationWarehouseId.Value)))
+            return Forbid();
+
         return Ok(result);
     }
 
@@ -188,11 +207,26 @@ public class InventoryMovementsController : ControllerBase
         return Ok(await _mediator.Send(new GetPendingTransfersQuery()));
     }
 
+    [HttpGet("suggested-batches")]
+    [Authorize]
+    public async Task<IActionResult> GetSuggestedBatches([FromQuery] int itemId, [FromQuery] int warehouseId, [FromQuery] decimal quantity)
+    {
+        return Ok(await _mediator.Send(new GetSuggestedBatchesQuery
+        {
+            ItemId = itemId,
+            WarehouseId = warehouseId,
+            Quantity = quantity
+        }));
+    }
+
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateInventoryMovementCommand command)
     {
         var policy = GetPolicyName(command.MovementType, "Create");
         if (!await AuthorizePolicyAsync(policy)) return Forbid();
+
+        if (!await HasWarehouseAccessAsync(command.WarehouseId))
+            return Forbid();
 
         try { return Ok(new { Id = await _mediator.Send(command) }); }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
@@ -204,6 +238,9 @@ public class InventoryMovementsController : ControllerBase
         if (!await AuthorizePolicyAsync("InventoryAdjustment.Create")) return Forbid();
 
         if (command.PostImmediately && !await AuthorizePolicyAsync("InventoryAdjustment.Approve"))
+            return Forbid();
+
+        if (!await HasWarehouseAccessAsync(command.WarehouseId))
             return Forbid();
 
         try
@@ -225,6 +262,7 @@ public class InventoryMovementsController : ControllerBase
 
         var policy = GetPolicyName(movement.MovementType, "Edit");
         if (!await AuthorizePolicyAsync(policy)) return Forbid();
+        if (!await HasWarehouseAccessAsync(movement.WarehouseId)) return Forbid();
 
         try { command.Id = id; await _mediator.Send(command); return Ok(new { Success = true }); }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
@@ -238,6 +276,7 @@ public class InventoryMovementsController : ControllerBase
 
         var policy = GetPolicyName(movement.MovementType, "Delete");
         if (!await AuthorizePolicyAsync(policy)) return Forbid();
+        if (!await HasWarehouseAccessAsync(movement.WarehouseId)) return Forbid();
 
         try { await _mediator.Send(new DeleteInventoryMovementCommand { Id = id }); return Ok(new { Success = true }); }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
@@ -252,8 +291,16 @@ public class InventoryMovementsController : ControllerBase
         var action = movement.MovementType == MovementType.StockTransfer ? "Accept" : "Approve";
         var policy = GetPolicyName(movement.MovementType, action);
         if (!await AuthorizePolicyAsync(policy)) return Forbid();
+        if (!await HasWarehouseAccessAsync(movement.WarehouseId)) return Forbid();
 
-        try { command.Id = id; await _mediator.Send(command); return Ok(new { Success = true }); }
+        try
+        {
+            command.Id = id;
+            if (string.IsNullOrWhiteSpace(command.ApprovedBy))
+                command.ApprovedBy = User.Identity?.Name ?? "System";
+            await _mediator.Send(command);
+            return Ok(new { Success = true });
+        }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
 
@@ -266,6 +313,7 @@ public class InventoryMovementsController : ControllerBase
         var action = movement.MovementType == MovementType.StockTransfer ? "Accept" : "Approve";
         var policy = GetPolicyName(movement.MovementType, action);
         if (!await AuthorizePolicyAsync(policy)) return Forbid();
+        if (!await HasWarehouseAccessAsync(movement.WarehouseId)) return Forbid();
 
         try { await _mediator.Send(new PostMovementJournalEntryCommand { Id = id }); return Ok(new { Success = true }); }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
@@ -288,6 +336,7 @@ public class InventoryMovementsController : ControllerBase
         var action = movement.MovementType == MovementType.StockTransfer ? "Accept" : "Approve";
         var policy = GetPolicyName(movement.MovementType, action);
         if (!await AuthorizePolicyAsync(policy)) return Forbid();
+        if (!await HasWarehouseAccessAsync(movement.WarehouseId)) return Forbid();
 
         try { await _mediator.Send(new CancelInventoryMovementCommand { Id = id }); return Ok(new { Success = true }); }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
@@ -297,7 +346,19 @@ public class InventoryMovementsController : ControllerBase
     [Authorize(Policy = "StockTransfer.Accept")]
     public async Task<IActionResult> AcceptTransfer(int id, [FromBody] AcceptTransferCommand command)
     {
-        try { command.Id = id; await _mediator.Send(command); return Ok(new { Success = true }); }
+        var movement = await _mediator.Send(new GetInventoryMovementByIdQuery { Id = id });
+        if (movement == null) return NotFound();
+        if (movement.DestinationWarehouseId.HasValue && !await HasWarehouseAccessAsync(movement.DestinationWarehouseId.Value))
+            return Forbid();
+
+        try
+        {
+            command.Id = id;
+            if (string.IsNullOrWhiteSpace(command.ApprovedBy))
+                command.ApprovedBy = User.Identity?.Name ?? "System";
+            await _mediator.Send(command);
+            return Ok(new { Success = true });
+        }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
 
@@ -305,7 +366,19 @@ public class InventoryMovementsController : ControllerBase
     [Authorize(Policy = "StockTransfer.Reject")]
     public async Task<IActionResult> RejectTransfer(int id, [FromBody] RejectTransferCommand command)
     {
-        try { command.Id = id; await _mediator.Send(command); return Ok(new { Success = true }); }
+        var movement = await _mediator.Send(new GetInventoryMovementByIdQuery { Id = id });
+        if (movement == null) return NotFound();
+        if (movement.DestinationWarehouseId.HasValue && !await HasWarehouseAccessAsync(movement.DestinationWarehouseId.Value))
+            return Forbid();
+
+        try
+        {
+            command.Id = id;
+            if (string.IsNullOrWhiteSpace(command.RejectedBy))
+                command.RejectedBy = User.Identity?.Name ?? "System";
+            await _mediator.Send(command);
+            return Ok(new { Success = true });
+        }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
 }

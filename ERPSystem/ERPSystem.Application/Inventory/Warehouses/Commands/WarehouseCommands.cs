@@ -91,11 +91,30 @@ public class DeleteWarehouseCommandHandler : IRequestHandler<DeleteWarehouseComm
         var entity = await _context.Warehouses.FindAsync(new object[] { request.Id }, cancellationToken)
             ?? throw new Exception("المستودع غير موجود.");
 
-        if (await _context.ItemWarehouseBalances.AnyAsync(b => b.WarehouseId == request.Id && b.Quantity > 0, cancellationToken))
-            throw new Exception("لا يمكن حذف مستودع يحتوي على أرصدة.");
+        if (await _context.ItemWarehouseBalances.AnyAsync(b => b.WarehouseId == request.Id && (b.Quantity != 0 || b.ReservedQuantity != 0), cancellationToken))
+            throw new Exception("لا يمكن حذف مستودع يحتوي على أرصدة أو كميات محجوزة.");
 
         if (await _context.InventoryMovements.AnyAsync(m => m.WarehouseId == request.Id || m.DestinationWarehouseId == request.Id, cancellationToken))
             throw new Exception("لا يمكن حذف مستودع مرتبط بحركات مخزنية.");
+
+        if (await _context.PhysicalCounts.AnyAsync(c => c.WarehouseId == request.Id, cancellationToken))
+            throw new Exception("لا يمكن حذف مستودع مرتبط بجلسات جرد فعلي.");
+
+        if (await _context.GoodsReceipts.AnyAsync(g => g.WarehouseId == request.Id, cancellationToken))
+            throw new Exception("لا يمكن حذف مستودع مرتبط بمحاضر استلام.");
+
+        if (await _context.SalesInvoices.AnyAsync(s => s.WarehouseId == request.Id, cancellationToken))
+            throw new Exception("لا يمكن حذف مستودع مرتبط بفواتير مبيعات.");
+
+        if (await _context.Branches.AnyAsync(b => b.DefaultWarehouseId == request.Id, cancellationToken))
+            throw new Exception("لا يمكن حذف مستودع مرتبط كـ مستودع افتراضي لفرع.");
+
+        if (await _context.PosConfigWarehouses.AnyAsync(p => p.WarehouseId == request.Id, cancellationToken))
+            throw new Exception("لا يمكن حذف مستودع مرتبط بنقاط البيع.");
+
+        var userWarehouses = await _context.UserWarehouses.Where(uw => uw.WarehouseId == request.Id).ToListAsync(cancellationToken);
+        if (userWarehouses.Any())
+            _context.UserWarehouses.RemoveRange(userWarehouses);
 
         _context.Warehouses.Remove(entity);
         await _context.SaveChangesAsync(cancellationToken);

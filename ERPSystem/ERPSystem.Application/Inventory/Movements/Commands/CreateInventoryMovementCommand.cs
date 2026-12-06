@@ -100,11 +100,15 @@ public class CreateInventoryMovementCommandHandler : IRequestHandler<CreateInven
         
         var lineOrder = 1;
         var movementLines = new List<InventoryMovementLine>();
+        var seenSerialsInMovement = new HashSet<(int ItemId, string Serial)>();
 
         foreach (var line in request.Lines)
         {
             var item = await _context.Items.FindAsync(new object[] { line.ItemId }, cancellationToken)
                 ?? throw new Exception("الصنف غير موجود.");
+
+            if (!item.TrackInventory)
+                throw new Exception($"الصنف {item.NameAr} غير مفعّل لتتبع المخزون (خدمي) ولا يمكن إدراجه في حركة مخزنية.");
 
             if (line.Quantity <= 0)
                 throw new Exception($"الكمية يجب أن تكون أكبر من الصفر للصنف {item.NameAr}.");
@@ -229,6 +233,9 @@ public class CreateInventoryMovementCommandHandler : IRequestHandler<CreateInven
                 {
                     var sourceBatch = await _context.ItemBatchBalances
                         .FirstOrDefaultAsync(b => b.ItemBatchId == batch.Id && b.WarehouseId == request.WarehouseId, cancellationToken);
+                    var batchAvailable = (sourceBatch?.Quantity ?? 0) - (sourceBatch?.ReservedQuantity ?? 0);
+                    if (!allowNegative && batchAvailable < effectiveQuantity)
+                        throw new Exception($"رصيد الدفعة {batch.BatchNumber} غير كافٍ للتحويل للصنف {item.NameAr}. المتاح: {batchAvailable}، المطلوب: {effectiveQuantity}");
                     if (sourceBatch != null)
                     {
                         sourceBatch.ReservedQuantity += effectiveQuantity;
@@ -253,8 +260,12 @@ public class CreateInventoryMovementCommandHandler : IRequestHandler<CreateInven
 
             if (item.IsSerialTracked)
             {
-                if (line.SerialNumbers == null || line.SerialNumbers.Count != (int)effectiveQuantity)
-                    throw new Exception($"عدد الأرقام التسلسلية يجب أن يكون مساوياً للكمية ({effectiveQuantity}) للصنف {item.NameAr}.");
+                if (effectiveQuantity % 1 != 0)
+                    throw new Exception($"الكمية يجب أن تكون عدداً صحيحاً للأصناف المتتبعة بالرقم التسلسلي ({item.NameAr}).");
+
+                int requiredSerialCount = (int)effectiveQuantity;
+                if (line.SerialNumbers == null || line.SerialNumbers.Count != requiredSerialCount)
+                    throw new Exception($"عدد الأرقام التسلسلية يجب أن يكون مساوياً للكمية ({requiredSerialCount}) للصنف {item.NameAr}.");
 
                 var isIncoming = lineIsIncoming;
 
@@ -263,6 +274,9 @@ public class CreateInventoryMovementCommandHandler : IRequestHandler<CreateInven
                     var snTrimmed = sn.Trim();
                     if (string.IsNullOrWhiteSpace(snTrimmed))
                         throw new Exception("الرقم التسلسلي لا يمكن أن يكون فارغاً.");
+
+                    if (!seenSerialsInMovement.Add((line.ItemId, snTrimmed.ToLower())))
+                        throw new Exception($"الرقم التسلسلي {snTrimmed} مكرر داخل نفس الحركة للصنف {item.NameAr}.");
 
                     var serial = await _context.ItemSerials
                         .FirstOrDefaultAsync(s => s.ItemId == line.ItemId && s.SerialNumber == snTrimmed, cancellationToken);
@@ -296,6 +310,13 @@ public class CreateInventoryMovementCommandHandler : IRequestHandler<CreateInven
 
                         if (serial.WarehouseId != request.WarehouseId)
                             throw new Exception($"الرقم التسلسلي {snTrimmed} للصنف {item.NameAr} غير موجود في المستودع المحدد للصرف.");
+
+                        var inPendingMovement = await _context.InventoryMovementLineSerials
+                            .AnyAsync(ls => ls.ItemSerialId == serial.Id &&
+                                (ls.InventoryMovementLine.InventoryMovement.Status == MovementStatus.Draft ||
+                                 ls.InventoryMovementLine.InventoryMovement.Status == MovementStatus.Pending), cancellationToken);
+                        if (inPendingMovement)
+                            throw new Exception($"الرقم التسلسلي {snTrimmed} مرتبط بحركة مسودة أو معلقة أخرى.");
 
                         if (request.MovementType == MovementType.StockTransfer)
                         {

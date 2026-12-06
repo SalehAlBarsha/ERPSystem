@@ -38,6 +38,15 @@ public class CreatePriceListCommandHandler : IRequestHandler<CreatePriceListComm
         if (await _context.PriceLists.AnyAsync(p => p.Code == request.Code, cancellationToken))
             throw new Exception("كود قائمة الأسعار موجود مسبقاً.");
 
+        if (request.ValidFrom.HasValue && request.ValidTo.HasValue && request.ValidFrom.Value > request.ValidTo.Value)
+            throw new Exception("تاريخ بداية الصلاحية يجب أن يكون قبل تاريخ النهاية.");
+
+        if (request.MarkupPercentage.HasValue && request.MarkupPercentage.Value < 0)
+            throw new Exception("نسبة هامش الربح لا يمكن أن تكون سالبة.");
+
+        if (request.DiscountPercentage.HasValue && (request.DiscountPercentage.Value < 0 || request.DiscountPercentage.Value > 1))
+            throw new Exception("نسبة الخصم يجب أن تكون بين 0 و 1 (مثال: 0.10 لـ 10%).");
+
         if (request.IsDefault)
         {
             // Reset existing defaults
@@ -95,6 +104,35 @@ public class UpdatePriceListCommandHandler : IRequestHandler<UpdatePriceListComm
         if (await _context.PriceLists.AnyAsync(p => p.Code == request.Code && p.Id != request.Id, cancellationToken))
             throw new Exception("كود قائمة الأسعار موجود مسبقاً.");
 
+        if (request.BasePriceListId == request.Id)
+            throw new Exception("لا يمكن أن تكون قائمة الأسعار مرجعاً لنفسها.");
+
+        if (request.BasePriceListId.HasValue)
+        {
+            var allBaseLinks = await _context.PriceLists
+                .AsNoTracking()
+                .Select(p => new { p.Id, p.BasePriceListId })
+                .ToDictionaryAsync(p => p.Id, p => p.BasePriceListId, cancellationToken);
+
+            var currId = request.BasePriceListId;
+            var visited = new HashSet<int> { request.Id };
+            while (currId.HasValue)
+            {
+                if (!visited.Add(currId.Value))
+                    throw new Exception("لا يمكن ربط القائمة بقائمة أساسية تؤدي إلى حلقة دائرية.");
+                currId = allBaseLinks.GetValueOrDefault(currId.Value);
+            }
+        }
+
+        if (request.ValidFrom.HasValue && request.ValidTo.HasValue && request.ValidFrom.Value > request.ValidTo.Value)
+            throw new Exception("تاريخ بداية الصلاحية يجب أن يكون قبل تاريخ النهاية.");
+
+        if (request.MarkupPercentage.HasValue && request.MarkupPercentage.Value < 0)
+            throw new Exception("نسبة هامش الربح لا يمكن أن تكون سالبة.");
+
+        if (request.DiscountPercentage.HasValue && (request.DiscountPercentage.Value < 0 || request.DiscountPercentage.Value > 1))
+            throw new Exception("نسبة الخصم يجب أن تكون بين 0 و 1 (مثال: 0.10 لـ 10%).");
+
         if (request.IsDefault && !entity.IsDefault)
         {
             var defaults = await _context.PriceLists.Where(p => p.IsDefault && p.Id != request.Id).ToListAsync(cancellationToken);
@@ -135,20 +173,39 @@ public class SetPriceListItemsCommandHandler : IRequestHandler<SetPriceListItems
             .FirstOrDefaultAsync(p => p.Id == request.PriceListId, cancellationToken)
             ?? throw new Exception("قائمة الأسعار غير موجودة.");
 
-        // Remove existing items
-        _context.PriceListItems.RemoveRange(priceList.Items);
+        // Update existing items in place to preserve PriceListItemComponents; remove only omitted items
+        var incomingByItem = request.Items
+            .GroupBy(i => i.ItemId)
+            .ToDictionary(g => g.Key, g => g.Last());
 
-        // Add new items
-        foreach (var item in request.Items)
+        var toRemove = priceList.Items.Where(existing => !incomingByItem.ContainsKey(existing.ItemId)).ToList();
+        if (toRemove.Any())
         {
-            priceList.Items.Add(new PriceListItem
+            _context.PriceListItems.RemoveRange(toRemove);
+        }
+
+        var existingByItem = priceList.Items.ToDictionary(e => e.ItemId);
+        foreach (var kvp in incomingByItem)
+        {
+            var item = kvp.Value;
+            if (existingByItem.TryGetValue(item.ItemId, out var existing))
             {
-                ItemId = item.ItemId,
-                UnitPrice = item.UnitPrice,
-                MinQuantity = item.MinQuantity,
-                MaxDiscount = item.MaxDiscount,
-                CreatedAt = DateTime.UtcNow
-            });
+                existing.UnitPrice = item.UnitPrice;
+                existing.MinQuantity = item.MinQuantity;
+                existing.MaxDiscount = item.MaxDiscount;
+                existing.UpdatedAt = DateTime.UtcNow;
+            }
+            else
+            {
+                priceList.Items.Add(new PriceListItem
+                {
+                    ItemId = item.ItemId,
+                    UnitPrice = item.UnitPrice,
+                    MinQuantity = item.MinQuantity,
+                    MaxDiscount = item.MaxDiscount,
+                    CreatedAt = DateTime.UtcNow
+                });
+            }
         }
 
         await _context.SaveChangesAsync(cancellationToken);
@@ -290,10 +347,28 @@ public class UploadPriceListExcelCommandHandler : IRequestHandler<UploadPriceLis
             });
         }
 
-        _context.PriceListItems.RemoveRange(priceList.Items);
-        foreach (var newItem in newItems)
+        var incomingByItem = newItems.GroupBy(x => x.ItemId).ToDictionary(g => g.Key, g => g.Last());
+        var toRemove = priceList.Items.Where(existing => !incomingByItem.ContainsKey(existing.ItemId)).ToList();
+        if (toRemove.Any())
         {
-            priceList.Items.Add(newItem);
+            _context.PriceListItems.RemoveRange(toRemove);
+        }
+
+        var existingByItem = priceList.Items.ToDictionary(e => e.ItemId);
+        foreach (var kvp in incomingByItem)
+        {
+            var newItem = kvp.Value;
+            if (existingByItem.TryGetValue(newItem.ItemId, out var existing))
+            {
+                existing.UnitPrice = newItem.UnitPrice;
+                existing.MinQuantity = newItem.MinQuantity;
+                existing.MaxDiscount = newItem.MaxDiscount;
+                existing.UpdatedAt = DateTime.UtcNow;
+            }
+            else
+            {
+                priceList.Items.Add(newItem);
+            }
         }
 
         await _context.SaveChangesAsync(cancellationToken);

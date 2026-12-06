@@ -78,13 +78,40 @@ public class ItemsExcelImportService : ExcelImportServiceBase<ParsedItemDto>
 
         if (missingCategoryNames.Any())
         {
-            var newCats = missingCategoryNames.Select(name => new ItemCategory
+            var existingCodes = await _context.ItemCategories
+                .AsNoTracking()
+                .Select(c => c.Code)
+                .ToListAsync(cancellationToken);
+
+            int nextCatSeq = 1;
+            foreach (var code in existingCodes)
             {
-                NameAr = name,
-                NameEn = name,
-                IsActive = true,
-                CreatedAt = DateTime.UtcNow
-            }).ToList();
+                if (code.StartsWith("CAT-", StringComparison.OrdinalIgnoreCase) && int.TryParse(code.Substring(4), out var num))
+                {
+                    if (num >= nextCatSeq) nextCatSeq = num + 1;
+                }
+            }
+
+            var usedCodes = new HashSet<string>(existingCodes, StringComparer.OrdinalIgnoreCase);
+            var newCats = new List<ItemCategory>();
+            foreach (var name in missingCategoryNames)
+            {
+                string catCode;
+                do
+                {
+                    catCode = $"CAT-{nextCatSeq:D4}";
+                    nextCatSeq++;
+                } while (!usedCodes.Add(catCode));
+
+                newCats.Add(new ItemCategory
+                {
+                    Code = catCode,
+                    NameAr = name,
+                    NameEn = name,
+                    IsActive = true,
+                    CreatedAt = DateTime.UtcNow
+                });
+            }
 
             _context.ItemCategories.AddRange(newCats);
             await _context.SaveChangesAsync(cancellationToken);

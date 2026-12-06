@@ -1082,5 +1082,191 @@ public class InventoryMovementTests
         totalDebit.Should().Be(totalCredit);
         totalDebit.Should().Be(550); // Shortage 5*50 = 250, Overage 3*100 = 300 => 250 + 300 = 550
     }
+
+    [Fact]
+    public async Task Cancel_And_Recall_StockAdjustment_ShouldReverseShortageAndOverageBalances()
+    {
+        using var context = TestDbContextFactory.CreateDbContext();
+        var item1 = new Item { Id = 701, ItemCode = "ADJ-S", NameAr = "صنف عجز", PrimaryUOMId = 1, CurrentCost = 50 };
+        var item2 = new Item { Id = 702, ItemCode = "ADJ-O", NameAr = "صنف فائض", PrimaryUOMId = 1, CurrentCost = 100 };
+        context.Items.AddRange(item1, item2);
+        context.ItemWarehouseBalances.Add(new ItemWarehouseBalance
+        {
+            ItemId = 701,
+            WarehouseId = 1,
+            Quantity = 20,
+            AverageCost = 50,
+            TotalValue = 1000
+        });
+        await context.SaveChangesAsync();
+
+        var createHandler = new CreateInventoryMovementCommandHandler(context);
+        var approveHandler = new ApproveInventoryMovementCommandHandler(context);
+        var cancelHandler = new CancelInventoryMovementCommandHandler(context);
+        var recallHandler = new RecallInventoryMovementCommandHandler(context);
+
+        var movId = await createHandler.Handle(new CreateInventoryMovementCommand
+        {
+            MovementType = MovementType.StockAdjustment,
+            MovementDate = DateTime.Today,
+            WarehouseId = 1,
+            Lines = new List<InventoryMovementLineInput>
+            {
+                new InventoryMovementLineInput { ItemId = 701, Quantity = 5, UnitCost = 50, IsShortage = true },
+                new InventoryMovementLineInput { ItemId = 702, Quantity = 3, UnitCost = 100, IsShortage = false }
+            }
+        }, CancellationToken.None);
+
+        await approveHandler.Handle(new ApproveInventoryMovementCommand { Id = movId, PostJournalEntry = true }, CancellationToken.None);
+
+        (await context.ItemWarehouseBalances.FirstAsync(b => b.ItemId == 701 && b.WarehouseId == 1)).Quantity.Should().Be(15);
+        (await context.ItemWarehouseBalances.FirstAsync(b => b.ItemId == 702 && b.WarehouseId == 1)).Quantity.Should().Be(3);
+
+        // Recall back to Draft
+        await recallHandler.Handle(new RecallInventoryMovementCommand { Id = movId }, CancellationToken.None);
+        (await context.ItemWarehouseBalances.FirstAsync(b => b.ItemId == 701 && b.WarehouseId == 1)).Quantity.Should().Be(20);
+        (await context.ItemWarehouseBalances.FirstAsync(b => b.ItemId == 702 && b.WarehouseId == 1)).Quantity.Should().Be(0);
+
+        // Re-approve then Cancel
+        await approveHandler.Handle(new ApproveInventoryMovementCommand { Id = movId, PostJournalEntry = true }, CancellationToken.None);
+        await cancelHandler.Handle(new CancelInventoryMovementCommand { Id = movId }, CancellationToken.None);
+
+        (await context.ItemWarehouseBalances.FirstAsync(b => b.ItemId == 701 && b.WarehouseId == 1)).Quantity.Should().Be(20);
+        (await context.ItemWarehouseBalances.FirstAsync(b => b.ItemId == 702 && b.WarehouseId == 1)).Quantity.Should().Be(0);
+        (await context.InventoryMovements.FindAsync(movId))!.Status.Should().Be(MovementStatus.Cancelled);
+    }
+
+    [Fact]
+    public async Task DeleteDraftIncomingMovement_WithSerials_ShouldRemoveOrphanedSerials()
+    {
+        using var context = TestDbContextFactory.CreateDbContext();
+        var item = new Item { Id = 703, ItemCode = "SN-DEL", NameAr = "صنف سيريال حذف", PrimaryUOMId = 1, IsSerialTracked = true };
+        context.Items.Add(item);
+        await context.SaveChangesAsync();
+
+        var createHandler = new CreateInventoryMovementCommandHandler(context);
+        var deleteHandler = new DeleteInventoryMovementCommandHandler(context);
+
+        var movId = await createHandler.Handle(new CreateInventoryMovementCommand
+        {
+            MovementType = MovementType.GoodsReceipt,
+            MovementDate = DateTime.Today,
+            WarehouseId = 1,
+            Lines = new List<InventoryMovementLineInput>
+            {
+                new InventoryMovementLineInput { ItemId = 703, Quantity = 1, UnitCost = 100, SerialNumbers = new List<string> { "SN-ORPHAN-1" } }
+            }
+        }, CancellationToken.None);
+
+        (await context.ItemSerials.CountAsync(s => s.SerialNumber == "SN-ORPHAN-1")).Should().Be(1);
+
+        await deleteHandler.Handle(new DeleteInventoryMovementCommand { Id = movId }, CancellationToken.None);
+
+        (await context.ItemSerials.CountAsync(s => s.SerialNumber == "SN-ORPHAN-1")).Should().Be(0);
+
+        // Re-creating a receipt with the same serial should succeed cleanly
+        var movId2 = await createHandler.Handle(new CreateInventoryMovementCommand
+        {
+            MovementType = MovementType.GoodsReceipt,
+            MovementDate = DateTime.Today,
+            WarehouseId = 1,
+            Lines = new List<InventoryMovementLineInput>
+            {
+                new InventoryMovementLineInput { ItemId = 703, Quantity = 1, UnitCost = 100, SerialNumbers = new List<string> { "SN-ORPHAN-1" } }
+            }
+        }, CancellationToken.None);
+        movId2.Should().BeGreaterThan(0);
+    }
+
+    [Fact]
+    public async Task Recall_ApprovedStockTransfer_ShouldResetToPendingAndReReserveStock()
+    {
+        using var context = TestDbContextFactory.CreateDbContext();
+        var item = new Item { Id = 704, ItemCode = "TRF-RECALL", NameAr = "صنف تحويل مسترجع", PrimaryUOMId = 1, CurrentCost = 20 };
+        context.Items.Add(item);
+        context.ItemWarehouseBalances.Add(new ItemWarehouseBalance { ItemId = 704, WarehouseId = 1, Quantity = 50, AverageCost = 20, TotalValue = 1000 });
+        await context.SaveChangesAsync();
+
+        var createHandler = new CreateInventoryMovementCommandHandler(context);
+        var acceptHandler = new AcceptTransferCommandHandler(context);
+        var recallHandler = new RecallInventoryMovementCommandHandler(context);
+
+        var trfId = await createHandler.Handle(new CreateInventoryMovementCommand
+        {
+            MovementType = MovementType.StockTransfer,
+            MovementDate = DateTime.Today,
+            WarehouseId = 1,
+            DestinationWarehouseId = 2,
+            Lines = new List<InventoryMovementLineInput> { new InventoryMovementLineInput { ItemId = 704, Quantity = 15 } }
+        }, CancellationToken.None);
+
+        await acceptHandler.Handle(new AcceptTransferCommand { Id = trfId, PostJournalEntry = true }, CancellationToken.None);
+        (await context.ItemWarehouseBalances.FirstAsync(b => b.ItemId == 704 && b.WarehouseId == 2)).Quantity.Should().Be(15);
+
+        // Recall accepted transfer
+        await recallHandler.Handle(new RecallInventoryMovementCommand { Id = trfId }, CancellationToken.None);
+
+        var trf = await context.InventoryMovements.FindAsync(trfId);
+        trf!.Status.Should().Be(MovementStatus.Pending);
+        trf.JournalEntryId.Should().BeNull();
+
+        var src = await context.ItemWarehouseBalances.FirstAsync(b => b.ItemId == 704 && b.WarehouseId == 1);
+        src.Quantity.Should().Be(50);
+        src.ReservedQuantity.Should().Be(15);
+
+        var dst = await context.ItemWarehouseBalances.FirstAsync(b => b.ItemId == 704 && b.WarehouseId == 2);
+        dst.Quantity.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task GetItemMovementReport_WithStockAdjustment_ShouldComputeInOutAndRunningBalance()
+    {
+        using var context = TestDbContextFactory.CreateDbContext();
+        context.UnitsOfMeasure.Add(new UnitOfMeasure { Id = 1, Code = "PCS", NameAr = "قطعة", NameEn = "Piece" });
+        context.Items.Add(new Item { Id = 705, ItemCode = "RPT-705", NameAr = "صنف تقرير", PrimaryUOMId = 1, CurrentCost = 10 });
+        await context.SaveChangesAsync();
+
+        var createHandler = new CreateInventoryMovementCommandHandler(context);
+        var approveHandler = new ApproveInventoryMovementCommandHandler(context);
+
+        var obId = await createHandler.Handle(new CreateInventoryMovementCommand
+        {
+            MovementType = MovementType.OpeningBalance,
+            MovementDate = DateTime.Today.AddDays(-2),
+            WarehouseId = 1,
+            Lines = new List<InventoryMovementLineInput> { new InventoryMovementLineInput { ItemId = 705, Quantity = 10, UnitCost = 10 } }
+        }, CancellationToken.None);
+        await approveHandler.Handle(new ApproveInventoryMovementCommand { Id = obId, PostJournalEntry = false }, CancellationToken.None);
+
+        var adjId = await createHandler.Handle(new CreateInventoryMovementCommand
+        {
+            MovementType = MovementType.StockAdjustment,
+            MovementDate = DateTime.Today,
+            WarehouseId = 1,
+            Lines = new List<InventoryMovementLineInput>
+            {
+                new InventoryMovementLineInput { ItemId = 705, Quantity = 4, UnitCost = 10, IsShortage = false },
+                new InventoryMovementLineInput { ItemId = 705, Quantity = 3, UnitCost = 10, IsShortage = true }
+            }
+        }, CancellationToken.None);
+        await approveHandler.Handle(new ApproveInventoryMovementCommand { Id = adjId, PostJournalEntry = false }, CancellationToken.None);
+
+        var rptHandler = new ERPSystem.Application.Inventory.Reports.Queries.GetItemMovementReportQueryHandler(context);
+        var rows = await rptHandler.Handle(new ERPSystem.Application.Inventory.Reports.Queries.GetItemMovementReportQuery
+        {
+            ItemId = 705,
+            WarehouseId = 1,
+            FromDate = DateTime.Today.AddDays(-5),
+            ToDate = DateTime.Today
+        }, CancellationToken.None);
+
+        rows.Should().HaveCount(3);
+        rows[0].InQuantity.Should().Be(10);
+        rows[0].RunningBalance.Should().Be(10);
+        rows[1].InQuantity.Should().Be(4);
+        rows[1].RunningBalance.Should().Be(14);
+        rows[2].OutQuantity.Should().Be(3);
+        rows[2].RunningBalance.Should().Be(11);
+    }
 }
 

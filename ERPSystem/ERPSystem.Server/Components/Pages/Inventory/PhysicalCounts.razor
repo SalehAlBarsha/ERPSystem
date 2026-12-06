@@ -280,6 +280,7 @@
                     <MudTh>كود الصنف</MudTh>
                     <MudTh>اسم الصنف</MudTh>
                     <MudTh>الوحدة</MudTh>
+                    <MudTh>الدفعة</MudTh>
                     <MudTh>الرصيد بالنظام</MudTh>
                     <MudTh Style="width: 140px;">الكمية المجرودة (الفعلي)</MudTh>
                     <MudTh Style="width: 140px;">سعر التكلفة (قابل للتعديل)</MudTh>
@@ -293,6 +294,7 @@
                     </MudTd>
                     <MudTd>@context.ItemName</MudTd>
                     <MudTd>@context.UOMName</MudTd>
+                    <MudTd>@(string.IsNullOrEmpty(context.BatchNumber) ? "-" : context.BatchNumber)</MudTd>
                     <MudTd>@context.SystemQuantity</MudTd>
                     <MudTd Style="width: 140px;">
                         @if (_selectedCount.Status == PhysicalCountStatus.Approved || _selectedCount.Status == PhysicalCountStatus.Cancelled)
@@ -520,7 +522,8 @@
             }
             else
             {
-                Snackbar.Add("فشل بدء جلسة الجرد.", Severity.Error);
+                var err = await res.GetErrorMessageAsync();
+                Snackbar.Add(string.IsNullOrWhiteSpace(err) ? "فشل بدء جلسة الجرد." : err, Severity.Error);
             }
         }
         catch (Exception ex)
@@ -582,7 +585,8 @@
             }
             else
             {
-                Snackbar.Add("فشل حفظ التعديلات.", Severity.Error);
+                var err = await res.GetErrorMessageAsync();
+                Snackbar.Add(string.IsNullOrWhiteSpace(err) ? "فشل حفظ التعديلات." : err, Severity.Error);
             }
         }
         catch (Exception ex)

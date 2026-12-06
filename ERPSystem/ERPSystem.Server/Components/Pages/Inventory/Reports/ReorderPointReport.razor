@@ -1,10 +1,20 @@
 @page "/inventory/reports/reorder-point"
 @using ERPSystem.Application.Inventory.Reports.Queries
+@using ERPSystem.Application.Inventory.Warehouses.DTOs
 @using System.Net.Http.Json
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 
 <MudText Typo="Typo.h4" Class="mb-4">تقرير نقاط إعادة الطلب</MudText>
+
+<MudPaper Elevation="2" Class="pa-4 mb-4">
+    <div class="d-flex align-center gap-3">
+        <MudSelect T="int?" Value="filterWarehouseId" ValueChanged="OnWarehouseChanged" Label="المستودع (اختياري)" Variant="Variant.Outlined" Clearable="true" Dense="true" Style="max-width:300px;">
+            @foreach (var w in warehouses) { <MudSelectItem T="int?" Value="@((int?)w.Id)">@w.NameAr</MudSelectItem> }
+        </MudSelect>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadData" StartIcon="@Icons.Material.Filled.Refresh">تحديث</MudButton>
+    </div>
+</MudPaper>
 
 @if (loading) { <MudProgressCircular Color="Color.Primary" Indeterminate="true" /> }
 else if (report == null || !report.Any()) { <MudAlert Severity="Severity.Success">جميع الأصناف فوق الحد الأدنى.</MudAlert> }
@@ -16,7 +26,8 @@ else
         <HeaderContent>
             <MudTh>الكود</MudTh>
             <MudTh>الصنف</MudTh>
-            <MudTh Style="text-align:left">الرصيد الحالي</MudTh>
+            <MudTh Style="text-align:left">الرصيد المتاح</MudTh>
+            <MudTh Style="text-align:left">الحد الأدنى</MudTh>
             <MudTh Style="text-align:left">حد إعادة الطلب</MudTh>
             <MudTh Style="text-align:left">كمية إعادة الطلب</MudTh>
             <MudTh Style="text-align:left">العجز</MudTh>
@@ -24,7 +35,8 @@ else
         <RowTemplate>
             <MudTd>@context.ItemCode</MudTd>
             <MudTd>@context.ItemName</MudTd>
-            <MudTd Style="text-align:left"><MudText Color="Color.Error">@context.CurrentStock.ToString("N2")</MudText></MudTd>
+            <MudTd Style="text-align:left"><MudText Color="Color.Error">@context.AvailableStock.ToString("N2")</MudText></MudTd>
+            <MudTd Style="text-align:left">@context.MinStock.ToString("N2")</MudTd>
             <MudTd Style="text-align:left">@context.ReorderPoint.ToString("N2")</MudTd>
             <MudTd Style="text-align:left">@context.ReorderQuantity.ToString("N2")</MudTd>
             <MudTd Style="text-align:left"><strong style="color:red;">@context.Deficit.ToString("N2")</strong></MudTd>
@@ -35,10 +47,25 @@ else
 @code {
     private bool loading = true;
     private List<ReorderPointReportItem>? report;
+    private List<WarehouseDto> warehouses = new();
+    private int? filterWarehouseId;
 
     protected override async Task OnInitializedAsync()
     {
-        try { report = await Http.GetFromJsonAsync<List<ReorderPointReportItem>>("api/inventory/reports/reorder-point"); }
+        try { warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses") ?? new(); } catch { }
+        await LoadData();
+    }
+
+    private async Task OnWarehouseChanged(int? whId) { filterWarehouseId = whId; await LoadData(); }
+
+    private async Task LoadData()
+    {
+        loading = true;
+        try
+        {
+            var url = "api/inventory/reports/reorder-point" + (filterWarehouseId.HasValue ? $"?warehouseId={filterWarehouseId}" : "");
+            report = await Http.GetFromJsonAsync<List<ReorderPointReportItem>>(url);
+        }
         catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
         finally { loading = false; }
     }

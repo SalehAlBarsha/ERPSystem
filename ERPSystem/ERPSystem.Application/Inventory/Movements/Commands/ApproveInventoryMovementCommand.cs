@@ -14,6 +14,7 @@ public class ApproveInventoryMovementCommand : IRequest<bool>
 {
     public int Id { get; set; }
     public bool PostJournalEntry { get; set; }
+    public string? ApprovedBy { get; set; }
 }
 
 public class ApproveInventoryMovementCommandHandler : IRequestHandler<ApproveInventoryMovementCommand, bool>
@@ -49,12 +50,12 @@ public class ApproveInventoryMovementCommandHandler : IRequestHandler<ApproveInv
 
         movement.Status = MovementStatus.Approved;
         movement.ApprovedAt = DateTime.UtcNow;
-        movement.ApprovedBy = "System"; // Will be replaced by current user from auth context
+        movement.ApprovedBy = string.IsNullOrWhiteSpace(request.ApprovedBy) ? "System" : request.ApprovedBy;
 
         // Optionally create journal entry
         if (request.PostJournalEntry)
         {
-            await InventoryJournalEntryHelper.CreateJournalEntry(_context, movement, cancellationToken);
+            await InventoryJournalEntryHelper.CreateJournalEntry(_context, movement, cancellationToken, movement.ApprovedBy);
             movement.Status = MovementStatus.Posted;
         }
 
@@ -76,6 +77,9 @@ public class ApproveInventoryMovementCommandHandler : IRequestHandler<ApproveInv
 
             var item = await _context.Items.FindAsync(new object[] { line.ItemId }, cancellationToken)
                 ?? throw new Exception("الصنف غير موجود.");
+
+            if (!item.TrackInventory)
+                throw new Exception($"الصنف {item.NameAr} غير مفعّل لتتبع المخزون ولا يمكن اعتماده في حركة مخزنية.");
 
             if (isIncoming)
             {
@@ -144,13 +148,21 @@ public class ApproveInventoryMovementCommandHandler : IRequestHandler<ApproveInv
                     if (batch != null && batch.IsFrozen)
                         throw new Exception($"الدفعة {batch.BatchNumber} للصنف {item.NameAr} مجمدة ولا يمكن السحب منها.");
 
+                    var settings = await _context.SystemSettings
+                        .Where(s => s.Group == "Inventory")
+                        .ToDictionaryAsync(s => s.Key, s => s.Value, cancellationToken);
+                    var allowNegative = settings.TryGetValue("AllowNegativeInventory", out var anVal) && anVal == "true";
+
                     var batchBalance = await _context.ItemBatchBalances
                         .FirstOrDefaultAsync(b => b.ItemBatchId == line.ItemBatchId.Value && b.WarehouseId == movement.WarehouseId, cancellationToken);
 
-                    if (batchBalance == null || batchBalance.Quantity < line.Quantity)
+                    if (!allowNegative && (batchBalance == null || (batchBalance.Quantity - batchBalance.ReservedQuantity) < line.Quantity))
                         throw new Exception($"رصيد الدفعة غير كافٍ للصنف {item.NameAr} في المستودع المحدد.");
 
-                    batchBalance.Quantity -= line.Quantity;
+                    if (batchBalance != null)
+                    {
+                        batchBalance.Quantity -= line.Quantity;
+                    }
                 }
 
                 // Update Serial status if serial-tracked

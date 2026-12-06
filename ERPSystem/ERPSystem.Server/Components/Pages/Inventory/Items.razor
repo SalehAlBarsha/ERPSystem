@@ -83,17 +83,27 @@
         </PropertyColumn>
         <TemplateColumn Title="الإجراءات" Sortable="false" CellClass="d-flex justify-center gap-1">
             <CellTemplate>
-                <MudIconButton Icon="@Icons.Material.Filled.QrCode" Size="Size.Small" Color="Color.Secondary" OnClick="@(() => OpenBarcodePrinter(context.Item))" Tooltip="طباعة الباركود" />
-                <MudIconButton Icon="@Icons.Material.Filled.Layers" Size="Size.Small" Color="Color.Info" OnClick="@(() => OpenItemComponents(context.Item))" Tooltip="مكونات الصنف" />
+                <MudTooltip Text="طباعة الباركود">
+                    <MudIconButton Icon="@Icons.Material.Filled.QrCode" Size="Size.Small" Color="Color.Secondary" OnClick="@(() => OpenBarcodePrinter(context.Item))" />
+                </MudTooltip>
+                <MudTooltip Text="مكونات الصنف">
+                    <MudIconButton Icon="@Icons.Material.Filled.Layers" Size="Size.Small" Color="Color.Info" OnClick="@(() => OpenItemComponents(context.Item))" />
+                </MudTooltip>
                 <AuthorizeView Policy="Items.Edit" Context="authContext">
-                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEdit(context.Item))" />
+                    <MudTooltip Text="تعديل">
+                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEdit(context.Item))" />
+                    </MudTooltip>
                     @if (!context.Item.IsActive)
                     {
-                        <MudIconButton Icon="@Icons.Material.Filled.SettingsBackupRestore" Size="Size.Small" Color="Color.Success" OnClick="@(() => Restore(context.Item))" Tooltip="إلغاء الأرشفة (تفعيل)" />
+                        <MudTooltip Text="إلغاء الأرشفة (تفعيل)">
+                            <MudIconButton Icon="@Icons.Material.Filled.SettingsBackupRestore" Size="Size.Small" Color="Color.Success" OnClick="@(() => Restore(context.Item))" />
+                        </MudTooltip>
                     }
                 </AuthorizeView>
                 <AuthorizeView Policy="Items.Delete" Context="authContext">
-                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => Delete(context.Item))" />
+                    <MudTooltip Text="حذف">
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => Delete(context.Item))" />
+                    </MudTooltip>
                 </AuthorizeView>
             </CellTemplate>
         </TemplateColumn>
@@ -150,14 +160,15 @@
             <MudItem xs="12" md="4"><MudNumericField T="decimal" @bind-Value="model.ConversionFactor" Label="معامل التحويل" Variant="Variant.Outlined" Min="0.001m" /></MudItem>
 
             <MudItem xs="12"><MudDivider Class="my-2" /><MudText Typo="Typo.subtitle2" Color="Color.Primary">حدود المخزون</MudText></MudItem>
-            <MudItem xs="12" md="4"><MudNumericField T="decimal" @bind-Value="model.ReorderPoint" Label="حد إعادة الطلب" Variant="Variant.Outlined" /></MudItem>
-            <MudItem xs="12" md="4"><MudNumericField T="decimal" @bind-Value="model.ReorderQuantity" Label="كمية إعادة الطلب" Variant="Variant.Outlined" /></MudItem>
-            <MudItem xs="12" md="4"><MudNumericField T="decimal" @bind-Value="model.MaxStock" Label="الحد الأقصى" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12" md="3"><MudNumericField T="decimal" @bind-Value="model.MinStock" Label="الحد الأدنى للمخزون" Variant="Variant.Outlined" Min="0m" /></MudItem>
+            <MudItem xs="12" md="3"><MudNumericField T="decimal" @bind-Value="model.ReorderPoint" Label="حد إعادة الطلب" Variant="Variant.Outlined" Min="0m" /></MudItem>
+            <MudItem xs="12" md="3"><MudNumericField T="decimal" @bind-Value="model.ReorderQuantity" Label="كمية إعادة الطلب" Variant="Variant.Outlined" Min="0m" /></MudItem>
+            <MudItem xs="12" md="3"><MudNumericField T="decimal" @bind-Value="model.MaxStock" Label="الحد الأقصى" Variant="Variant.Outlined" Min="0m" /></MudItem>
 
             <MudItem xs="12"><MudTextField @bind-Value="model.Description" Label="الوصف" Variant="Variant.Outlined" Lines="2" /></MudItem>
             <MudItem xs="12" md="3"><MudSwitch @bind-Value="model.TrackInventory" Label="تتبع المخزون" Color="Color.Primary" /></MudItem>
-            <MudItem xs="12" md="3"><MudSwitch @bind-Value="model.IsBatchTracked" Label="متبع بالدفعات" Color="Color.Primary" /></MudItem>
-            <MudItem xs="12" md="3"><MudSwitch @bind-Value="model.IsSerialTracked" Label="متبع بالسيريال" Color="Color.Primary" /></MudItem>
+            <MudItem xs="12" md="3"><MudSwitch T="bool" Value="model.IsBatchTracked" ValueChanged="@(v => { model.IsBatchTracked = v; if (v) model.IsSerialTracked = false; })" Label="متبع بالدفعات" Color="Color.Primary" /></MudItem>
+            <MudItem xs="12" md="3"><MudSwitch T="bool" Value="model.IsSerialTracked" ValueChanged="@(v => { model.IsSerialTracked = v; if (v) model.IsBatchTracked = false; })" Label="متبع بالسيريال" Color="Color.Primary" /></MudItem>
             @if (isEdit) { <MudItem xs="12" md="3"><MudSwitch @bind-Value="model.IsActive" Label="نشط" Color="Color.Primary" /></MudItem> }
 
             <MudItem xs="12">
@@ -235,6 +246,7 @@
         public int PrimaryUOMId { get; set; }
         public int? SecondaryUOMId { get; set; }
         public decimal ConversionFactor { get; set; } = 1;
+        public decimal MinStock { get; set; }
         public decimal ReorderPoint { get; set; }
         public decimal ReorderQuantity { get; set; }
         public decimal MaxStock { get; set; }
@@ -335,7 +347,7 @@
     }
 
     private void OpenAdd() { isEdit = false; model = new() { PrimaryUOMId = uoms.FirstOrDefault()?.Id ?? 0, Barcodes = new() }; dialogVisible = true; }
-    private void OpenEdit(ItemDto i) { isEdit = true; model = new() { Id = i.Id, ItemCode = i.ItemCode, NameAr = i.NameAr, NameEn = i.NameEn, Barcode = i.Barcode, Description = i.Description, ItemType = i.ItemType, CategoryId = i.CategoryId, PrimaryUOMId = i.PrimaryUOMId, SecondaryUOMId = i.SecondaryUOMId, ConversionFactor = i.ConversionFactor, ReorderPoint = i.ReorderPoint, ReorderQuantity = i.ReorderQuantity, MaxStock = i.MaxStock, TrackInventory = i.TrackInventory, IsBatchTracked = i.IsBatchTracked, IsSerialTracked = i.IsSerialTracked, Barcodes = i.Barcodes != null ? i.Barcodes.Select(b => new ItemBarcodeDto { Id = b.Id, Barcode = b.Barcode, UnitOfMeasureId = b.UnitOfMeasureId, UnitOfMeasureName = b.UnitOfMeasureName, Description = b.Description }).ToList() : new(), IsActive = i.IsActive }; dialogVisible = true; }
+    private void OpenEdit(ItemDto i) { isEdit = true; model = new() { Id = i.Id, ItemCode = i.ItemCode, NameAr = i.NameAr, NameEn = i.NameEn, Barcode = i.Barcode, Description = i.Description, ItemType = i.ItemType, CategoryId = i.CategoryId, PrimaryUOMId = i.PrimaryUOMId, SecondaryUOMId = i.SecondaryUOMId, ConversionFactor = i.ConversionFactor, MinStock = i.MinStock, ReorderPoint = i.ReorderPoint, ReorderQuantity = i.ReorderQuantity, MaxStock = i.MaxStock, TrackInventory = i.TrackInventory, IsBatchTracked = i.IsBatchTracked, IsSerialTracked = i.IsSerialTracked, Barcodes = i.Barcodes != null ? i.Barcodes.Select(b => new ItemBarcodeDto { Id = b.Id, Barcode = b.Barcode, UnitOfMeasureId = b.UnitOfMeasureId, UnitOfMeasureName = b.UnitOfMeasureName, Description = b.Description }).ToList() : new(), IsActive = i.IsActive }; dialogVisible = true; }
 
     private void AddBarcode()
     {
@@ -362,6 +374,7 @@
                     PrimaryUOMId = model.PrimaryUOMId, 
                     SecondaryUOMId = model.SecondaryUOMId, 
                     ConversionFactor = model.ConversionFactor, 
+                    MinStock = model.MinStock,
                     ReorderPoint = model.ReorderPoint, 
                     ReorderQuantity = model.ReorderQuantity, 
                     MaxStock = model.MaxStock, 
@@ -384,6 +397,7 @@
                     PrimaryUOMId = model.PrimaryUOMId, 
                     SecondaryUOMId = model.SecondaryUOMId, 
                     ConversionFactor = model.ConversionFactor, 
+                    MinStock = model.MinStock,
                     ReorderPoint = model.ReorderPoint, 
                     ReorderQuantity = model.ReorderQuantity, 
                     MaxStock = model.MaxStock, 
@@ -487,7 +501,11 @@
     {
         try
         {
-            var response = await Http.GetAsync("api/Items/export-excel");
+            var qp = new List<string>();
+            if (filterCategoryId.HasValue) qp.Add($"categoryId={filterCategoryId.Value}");
+            if (!string.IsNullOrWhiteSpace(searchString)) qp.Add($"search={Uri.EscapeDataString(searchString)}");
+            var url = "api/inventory/items/export-excel" + (qp.Any() ? "?" + string.Join("&", qp) : "");
+            var response = await Http.GetAsync(url);
             if (response.IsSuccessStatusCode)
             {
                 var fileBytes = await response.Content.ReadAsByteArrayAsync();
