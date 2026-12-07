@@ -60,13 +60,20 @@ public class UsersController : ControllerBase
     public async Task<ActionResult> Update(int id, [FromBody] UpdateUserCommand command)
     {
         if (id != command.Id)
-            return BadRequest();
+            return BadRequest(new { message = "عدم تطابق المعرّف." });
 
-        var success = await _mediator.Send(command);
-        if (!success)
-            return NotFound();
+        try
+        {
+            var success = await _mediator.Send(command);
+            if (!success)
+                return NotFound();
 
-        return NoContent();
+            return NoContent();
+        }
+        catch (System.Exception ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
     }
 
     [HttpPut("{id}/roles")]

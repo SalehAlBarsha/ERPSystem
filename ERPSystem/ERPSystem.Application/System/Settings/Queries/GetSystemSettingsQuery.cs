@@ -30,6 +30,10 @@ public class GetSystemSettingsQueryHandler : IRequestHandler<GetSystemSettingsQu
         {
             query = query.Where(s => s.Group == request.Group);
         }
+        else
+        {
+            query = query.Where(s => s.Group != "UserPreference");
+        }
 
         return await query.ToListAsync(cancellationToken);
     }

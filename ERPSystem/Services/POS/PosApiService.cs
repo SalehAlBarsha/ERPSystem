@@ -34,9 +34,9 @@ public class PosApiService
     public PosApiService(HttpClient http) => _http = http;
 
     // --- الفروع (Branches) ---
-    public async Task<List<BranchDto>> GetBranchesAsync(bool onlyActive = true)
+    public async Task<List<BranchDto>> GetBranchesAsync(bool onlyActive = true, bool includeAll = false)
     {
-        return await _http.GetFromJsonAsync<List<BranchDto>>($"api/branches?onlyActive={onlyActive}") 
+        return await _http.GetFromJsonAsync<List<BranchDto>>($"api/branches?onlyActive={onlyActive}&includeAll={includeAll}") 
             ?? new List<BranchDto>();
     }
 
@@ -125,7 +125,7 @@ public class PosApiService
     {
         try
         {
-            var list = await _http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings");
+            var list = await _http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings/runtime");
             if (list == null) return new Dictionary<string, string>();
             var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var s in list)

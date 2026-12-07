@@ -1,49 +1,325 @@
 @page "/settings/profile"
-@inject NavigationManager Nav
+@attribute [Authorize]
+@using System.Net.Http.Json
+@using ERPSystem.Application.Identity.Auth.Commands
 @using ERPSystem.Services
-@inject AuthService AuthService
-@inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthStateProvider
+@inject HttpClient Http
+@inject NavigationManager Nav
 @inject ISnackbar Snackbar
+@inject SystemSettingsStateService SettingsState
 
-<MudText Typo="Typo.h4" Class="mb-4">البيانات الشخصية</MudText>
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-4">
+    <MudText Typo="Typo.h4" Class="mb-4 fw-bold" Color="Color.Primary">البيانات الشخصية وتفضيلات المستخدم</MudText>
 
-<MudPaper Elevation="2" Class="pa-4 mb-4" Style="max-width: 600px;">
-    <MudGrid>
-        <MudItem xs="12">
-            <div class="d-flex justify-center mb-4">
-                <MudAvatar Color="Color.Primary" Style="height: 100px; width: 100px; font-size: 3rem;">
-                    @(_username?.FirstOrDefault().ToString().ToUpper() ?? "U")
-                </MudAvatar>
-            </div>
-        </MudItem>
-        <MudItem xs="12">
-            <MudTextField @bind-Value="_username" Label="اسم المستخدم" Variant="Variant.Outlined" ReadOnly="true" />
-        </MudItem>
-        <MudItem xs="12">
-            <MudTextField @bind-Value="_email" Label="البريد الإلكتروني" Variant="Variant.Outlined" />
-        </MudItem>
-        <MudItem xs="12">
-            <MudTextField @bind-Value="_phoneNumber" Label="رقم الهاتف" Variant="Variant.Outlined" />
-        </MudItem>
-        <MudItem xs="12" Class="d-flex justify-end">
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveProfile">حفظ التعديلات</MudButton>
-        </MudItem>
-    </MudGrid>
-</MudPaper>
+    @if (_loading)
+    {
+        <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+    }
+    else
+    {
+        <MudGrid>
+            <MudItem xs="12" md="6">
+                <MudPaper Elevation="2" Class="pa-6 h-100">
+                    <MudText Typo="Typo.h6" Class="mb-4 fw-bold" Color="Color.Primary">معلومات الحساب</MudText>
+                    <MudGrid>
+                        <MudItem xs="12">
+                            <div class="d-flex align-center gap-4 mb-2">
+                                <MudAvatar Color="Color.Primary" Style="height: 72px; width: 72px; font-size: 2rem;">
+                                    @(_profile.Username.FirstOrDefault().ToString().ToUpper())
+                                </MudAvatar>
+                                <div>
+                                    <MudText Typo="Typo.h6" Class="fw-bold">@_profile.FullNameAr</MudText>
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary">@@@_profile.Username</MudText>
+                                    <div class="d-flex flex-wrap gap-1 mt-1">
+                                        @foreach (var role in _profile.Roles)
+                                        {
+                                            <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">@role</MudChip>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        </MudItem>
+                        <MudItem xs="12">
+                            <MudTextField Value="_profile.Username" Label="اسم المستخدم" Variant="Variant.Outlined" ReadOnly="true" />
+                        </MudItem>
+                        <MudItem xs="12">
+                            <MudTextField @bind-Value="_profile.FullNameAr" Label="الاسم الكامل (عربي)" Required="true" Variant="Variant.Outlined" />
+                        </MudItem>
+                        <MudItem xs="12">
+                            <MudTextField @bind-Value="_profile.FullNameEn" Label="الاسم الكامل (إنجليزي)" Variant="Variant.Outlined" />
+                        </MudItem>
+                        <MudItem xs="12">
+                            <MudTextField @bind-Value="_profile.Email" Label="البريد الإلكتروني" Variant="Variant.Outlined" />
+                        </MudItem>
+                        @if (_profile.LastLoginAt.HasValue)
+                        {
+                            <MudItem xs="12">
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                    آخر تسجيل دخول: @_profile.LastLoginAt.Value.ToLocalTime().ToString("yyyy/MM/dd HH:mm")
+                                </MudText>
+                            </MudItem>
+                        }
+                        <MudItem xs="12" Class="d-flex justify-end gap-2 mt-2">
+                            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.VpnKey" OnClick="@(() => Nav.NavigateTo("settings/change-password"))">
+                                تغيير كلمة المرور
+                            </MudButton>
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveProfile" Disabled="_savingProfile">
+                                @(_savingProfile ? "جاري الحفظ..." : "حفظ التعديلات")
+                            </MudButton>
+                        </MudItem>
+                    </MudGrid>
+                </MudPaper>
+            </MudItem>
+
+            <MudItem xs="12" md="6">
+                <MudPaper Elevation="2" Class="pa-6 h-100">
+                    <div class="d-flex justify-space-between align-center mb-2 flex-wrap gap-2">
+                        <MudText Typo="Typo.h6" Class="fw-bold" Color="Color.Secondary">تخصيص الشريط السفلي الخاص بك</MudText>
+                        @if (_profile.HasCustomDockOrder)
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Text">تخصيص شخصي مفعّل</MudChip>
+                        }
+                        else
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Text">الافتراضي للنظام</MudChip>
+                        }
+                    </div>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+                        رتّب التطبيقات التي تظهر لك في الشريط السفلي أو اخفِ ما لا تستخدمه، دون التأثير على باقي المستخدمين.
+                    </MudText>
+
+                    <div class="mb-4" style="border: 1px solid var(--mud-palette-divider); border-radius: 8px; overflow: hidden; background: var(--mud-palette-background-grey); max-height: 320px; overflow-y: auto;">
+                        @if (!_profile.DockAppsOrder.Any())
+                        {
+                            <div class="pa-4 text-center mud-text-secondary">لا توجد تطبيقات مضافة للشريط السفلي.</div>
+                        }
+                        else
+                        {
+                            @for (int i = 0; i < _profile.DockAppsOrder.Count; i++)
+                            {
+                                var index = i;
+                                var appKey = _profile.DockAppsOrder[i];
+                                <div class="d-flex align-center justify-space-between pa-2 px-3" style="border-bottom: 1px solid var(--mud-palette-divider);">
+                                    <div class="d-flex align-center">
+                                        <MudChip T="string" Color="Color.Primary" Variant="Variant.Filled" Size="Size.Small" Class="me-3">@(index + 1)</MudChip>
+                                        <MudText Typo="Typo.body2" Class="fw-semibold">@DockAppCatalog.GetAppName(appKey)</MudText>
+                                    </div>
+                                    <div class="d-flex align-center gap-1">
+                                        <MudIconButton Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Small" OnClick="@(() => MoveDockUp(index))" Disabled="@(index == 0)" />
+                                        <MudIconButton Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Small" OnClick="@(() => MoveDockDown(index))" Disabled="@(index == _profile.DockAppsOrder.Count - 1)" />
+                                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => RemoveDockApp(index))" />
+                                    </div>
+                                </div>
+                            }
+                        }
+                    </div>
+
+                    <div class="d-flex align-center gap-2 mb-4">
+                        <MudSelect T="string" Label="إضافة تطبيق للشريط" @bind-Value="_selectedAppToAdd" Variant="Variant.Outlined" Dense="true">
+                            <MudSelectItem Value="@("")">-- اختر تطبيقاً --</MudSelectItem>
+                            @foreach (var app in GetAvailableApps())
+                            {
+                                <MudSelectItem Value="@app.Key">@app.Value</MudSelectItem>
+                            }
+                        </MudSelect>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddDockApp" Disabled="@string.IsNullOrEmpty(_selectedAppToAdd)">
+                            إضافة
+                        </MudButton>
+                    </div>
+
+                    <div class="d-flex justify-end gap-2">
+                        <MudButton Variant="Variant.Text" Color="Color.Warning" OnClick="ResetDockToDefault" Disabled="@(_savingDock || !_profile.HasCustomDockOrder)">
+                            استعادة الافتراضي للنظام
+                        </MudButton>
+                        <MudButton Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveDockOrder" Disabled="_savingDock">
+                            @(_savingDock ? "جاري الحفظ..." : "حفظ ترتيب الشريط")
+                        </MudButton>
+                    </div>
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
+    }
+</MudContainer>
 
 @code {
-    private string? _username = "User";
-    private string? _email = "";
-    private string? _phoneNumber = "";
+    private UserProfileDto _profile = new();
+    private bool _loading = true;
+    private bool _savingProfile = false;
+    private bool _savingDock = false;
+    private string _selectedAppToAdd = "";
 
     protected override async Task OnInitializedAsync()
     {
-        var state = await AuthStateProvider.GetAuthenticationStateAsync();
-        _username = state.User.Identity?.Name ?? "User";
+        await LoadProfileAsync();
     }
 
-    private void SaveProfile()
+    private async Task LoadProfileAsync()
     {
-        Snackbar.Add("تم حفظ البيانات الشخصية بنجاح", Severity.Success);
+        _loading = true;
+        try
+        {
+            var result = await Http.GetFromJsonAsync<UserProfileDto>("api/Auth/me");
+            if (result != null)
+            {
+                _profile = result;
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"تعذر تحميل البيانات الشخصية: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task SaveProfile()
+    {
+        if (string.IsNullOrWhiteSpace(_profile.FullNameAr))
+        {
+            Snackbar.Add("الاسم الكامل بالعربية مطلوب", Severity.Warning);
+            return;
+        }
+
+        _savingProfile = true;
+        try
+        {
+            var response = await Http.PutAsJsonAsync("api/Auth/me", new UpdateMyProfileCommand
+            {
+                FullNameAr = _profile.FullNameAr,
+                FullNameEn = _profile.FullNameEn,
+                Email = _profile.Email
+            });
+
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم حفظ البيانات الشخصية بنجاح", Severity.Success);
+            }
+            else
+            {
+                var body = await response.Content.ReadAsStringAsync();
+                string msg = "فشل حفظ البيانات الشخصية";
+                try
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(body);
+                    if (doc.RootElement.TryGetProperty("message", out var prop))
+                        msg = prop.GetString() ?? msg;
+                }
+                catch { }
+                Snackbar.Add(msg, Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"حدث خطأ أثناء الحفظ: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _savingProfile = false;
+        }
+    }
+
+    private Dictionary<string, string> GetAvailableApps() =>
+        DockAppCatalog.AllApps
+            .Where(kv => !_profile.DockAppsOrder.Contains(kv.Key))
+            .ToDictionary(kv => kv.Key, kv => kv.Value);
+
+    private void MoveDockUp(int index)
+    {
+        if (index > 0 && index < _profile.DockAppsOrder.Count)
+        {
+            (_profile.DockAppsOrder[index], _profile.DockAppsOrder[index - 1]) =
+                (_profile.DockAppsOrder[index - 1], _profile.DockAppsOrder[index]);
+        }
+    }
+
+    private void MoveDockDown(int index)
+    {
+        if (index >= 0 && index < _profile.DockAppsOrder.Count - 1)
+        {
+            (_profile.DockAppsOrder[index], _profile.DockAppsOrder[index + 1]) =
+                (_profile.DockAppsOrder[index + 1], _profile.DockAppsOrder[index]);
+        }
+    }
+
+    private void RemoveDockApp(int index)
+    {
+        if (index >= 0 && index < _profile.DockAppsOrder.Count)
+        {
+            _profile.DockAppsOrder.RemoveAt(index);
+            _selectedAppToAdd = "";
+        }
+    }
+
+    private void AddDockApp()
+    {
+        if (!string.IsNullOrEmpty(_selectedAppToAdd) && !_profile.DockAppsOrder.Contains(_selectedAppToAdd))
+        {
+            _profile.DockAppsOrder.Add(_selectedAppToAdd);
+            _selectedAppToAdd = "";
+        }
+    }
+
+    private async Task SaveDockOrder()
+    {
+        _savingDock = true;
+        try
+        {
+            var response = await Http.PutAsJsonAsync("api/Auth/me/dock", new UpdateMyDockOrderCommand
+            {
+                DockAppsOrder = _profile.DockAppsOrder
+            });
+
+            if (response.IsSuccessStatusCode)
+            {
+                _profile.HasCustomDockOrder = true;
+                await SettingsState.RefreshAsync();
+                Snackbar.Add("تم حفظ ترتيب الشريط السفلي الشخصي وتطبيقه", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add("فشل حفظ ترتيب الشريط السفلي", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"حدث خطأ: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _savingDock = false;
+        }
+    }
+
+    private async Task ResetDockToDefault()
+    {
+        _savingDock = true;
+        try
+        {
+            var response = await Http.PutAsJsonAsync("api/Auth/me/dock", new UpdateMyDockOrderCommand
+            {
+                DockAppsOrder = null
+            });
+
+            if (response.IsSuccessStatusCode)
+            {
+                await SettingsState.RefreshAsync();
+                await LoadProfileAsync();
+                Snackbar.Add("تمت استعادة ترتيب الشريط السفلي الافتراضي للنظام", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add("فشلت استعادة الترتيب الافتراضي", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"حدث خطأ: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _savingDock = false;
+        }
     }
 }

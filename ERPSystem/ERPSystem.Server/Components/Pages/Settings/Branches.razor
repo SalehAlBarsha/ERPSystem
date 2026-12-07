@@ -277,7 +277,7 @@
         isLoading = true;
         try
         {
-            branches = await PosApiService.GetBranchesAsync(onlyActive: false);
+            branches = await PosApiService.GetBranchesAsync(onlyActive: false, includeAll: true);
 
             var accountsResult = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts");
             if (accountsResult != null) accounts = accountsResult;

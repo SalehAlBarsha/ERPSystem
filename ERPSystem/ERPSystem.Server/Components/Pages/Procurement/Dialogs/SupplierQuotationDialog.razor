@@ -165,7 +165,7 @@
             var vendorsTask = Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors");
             var itemsTask = Http.GetFromJsonAsync<List<ItemDto>>("api/Items");
             var purchaseRequestsTask = ProcurementService.GetPurchaseRequestsAsync();
-            var settingsTask = Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings");
+            var settingsTask = Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings/runtime");
 
             await Task.WhenAll(vendorsTask, itemsTask, purchaseRequestsTask, settingsTask);
 

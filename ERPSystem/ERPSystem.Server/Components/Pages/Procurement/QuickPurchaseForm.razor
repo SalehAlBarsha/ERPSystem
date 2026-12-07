@@ -380,7 +380,7 @@
 
             try
             {
-                var systemSettings = await Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings") ?? new();
+                var systemSettings = await Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings/runtime") ?? new();
                 var enableTaxSetting = systemSettings.FirstOrDefault(s => s.Key == "EnableTax")?.Value;
                 enableTax = enableTaxSetting == null || enableTaxSetting == "true";
             }

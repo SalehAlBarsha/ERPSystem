@@ -714,7 +714,7 @@
         try
         {
             // Start all tasks in parallel to eliminate screen loading delays
-            var settingsTask = Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings");
+            var settingsTask = Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings/runtime");
             var customersTask = Http.GetFromJsonAsync<List<CustomerDto>>("api/customers");
             var branchesTask = Http.GetFromJsonAsync<List<BranchDto>>("api/branches");
             var warehousesTask = Http.GetFromJsonAsync<List<WarehouseDto>>("api/warehouses");

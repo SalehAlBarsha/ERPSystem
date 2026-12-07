@@ -1,3 +1,4 @@
+using ERPSystem.Application.Common.Extensions;
 using ERPSystem.Application.Sales.Commands;
 using ERPSystem.Application.Sales.Queries;
 using MediatR;
@@ -19,6 +20,7 @@ public class SalesQuotesController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> Get([FromQuery] GetSalesQuotesQuery query)
     {
+        query.UserId = User.IsSystemAdmin() ? null : User.GetUserId();
         return Ok(await _mediator.Send(query));
     }
 

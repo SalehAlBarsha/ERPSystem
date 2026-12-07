@@ -36,6 +36,7 @@ builder.Services.AddMudServices(config =>
 // Register Authentication Services
 builder.Services.AddScoped<UserSession>();
 builder.Services.AddScoped<AuthService>();
+builder.Services.AddScoped<SystemSettingsStateService>();
 builder.Services.AddScoped<AuthenticationStateProvider, CustomAuthStateProvider>();
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddAuthentication(options =>

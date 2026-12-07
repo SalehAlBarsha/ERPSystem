@@ -156,42 +156,39 @@
 </div>
 
 <div class="print-page">
-    <div class="doc-header">
-        <div class="doc-title">
-            @if (type == "tb")
-            {
-                <h1>ميزان المراجعة</h1>
-                <div class="sub">من تاريخ: @fromDate &nbsp;|&nbsp; إلى تاريخ: @toDate</div>
-            }
-            else if (type == "is")
-            {
-                <h1>قائمة الدخل</h1>
-                <div class="sub">من تاريخ: @fromDate &nbsp;|&nbsp; إلى تاريخ: @toDate</div>
-            }
-            else if (type == "re")
-            {
-                <h1>قائمة الإيرادات والمصروفات</h1>
-                <div class="sub">من تاريخ: @fromDate &nbsp;|&nbsp; إلى تاريخ: @toDate</div>
-            }
-            else if (type == "bs")
-            {
-                <h1>الميزانية العمومية</h1>
-                <div class="sub">كما في تاريخ: @toDate</div>
-            }
-            else if (type == "cf")
-            {
-                <h1>قائمة التدفقات النقدية</h1>
-                <div class="sub">من تاريخ: @fromDate &nbsp;|&nbsp; إلى تاريخ: @toDate</div>
-            }
-            else if (type == "eq")
-            {
-                <h1>قائمة التغيرات في حقوق الملكية</h1>
-                <div class="sub">من تاريخ: @fromDate &nbsp;|&nbsp; إلى تاريخ: @toDate</div>
-            }
-        </div>
-        <div>
-            <strong>نظام ERP المتكامل</strong>
-        </div>
+    <PrintCompanyHeader />
+
+    <div class="doc-title" style="text-align: center; margin-bottom: 16px;">
+        @if (type == "tb")
+        {
+            <h1>ميزان المراجعة</h1>
+            <div class="sub">من تاريخ: @fromDate &nbsp;|&nbsp; إلى تاريخ: @toDate</div>
+        }
+        else if (type == "is")
+        {
+            <h1>قائمة الدخل</h1>
+            <div class="sub">من تاريخ: @fromDate &nbsp;|&nbsp; إلى تاريخ: @toDate</div>
+        }
+        else if (type == "re")
+        {
+            <h1>قائمة الإيرادات والمصروفات</h1>
+            <div class="sub">من تاريخ: @fromDate &nbsp;|&nbsp; إلى تاريخ: @toDate</div>
+        }
+        else if (type == "bs")
+        {
+            <h1>الميزانية العمومية</h1>
+            <div class="sub">كما في تاريخ: @toDate</div>
+        }
+        else if (type == "cf")
+        {
+            <h1>قائمة التدفقات النقدية</h1>
+            <div class="sub">من تاريخ: @fromDate &nbsp;|&nbsp; إلى تاريخ: @toDate</div>
+        }
+        else if (type == "eq")
+        {
+            <h1>قائمة التغيرات في حقوق الملكية</h1>
+            <div class="sub">من تاريخ: @fromDate &nbsp;|&nbsp; إلى تاريخ: @toDate</div>
+        }
     </div>
 
     <table class="info-tbl">
@@ -474,6 +471,8 @@
             </tbody>
         </table>
     }
+
+    <PrintCompanyFooter />
 </div>
 
 @code {

@@ -143,7 +143,7 @@
     {
         try
         {
-            var settings = await Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings");
+            var settings = await Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings/runtime");
             var digitsStr = settings?.FirstOrDefault(s => s.Key == "CurrencyFractionDigits")?.Value;
             if (int.TryParse(digitsStr, out var d) && d >= 0 && d <= 4)
                 _fractionDigits = d;

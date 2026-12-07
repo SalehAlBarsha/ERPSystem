@@ -21,15 +21,20 @@ public class AuditableDbContext
 
         foreach (var entry in changeTracker.Entries())
         {
-            // Skip audit log entries themselves, system settings, and join tables like RolePermission
-            if (entry.Entity is AuditLog || entry.Entity is SystemSetting || entry.Entity is RolePermission || entry.Metadata.Name == "AppRoleAppUser")
+            // Skip audit log entries themselves and refresh tokens
+            if (entry.Entity is AuditLog || entry.Entity is UserRefreshToken)
+                continue;
+
+            // Skip per-user dock preference noise in global audit log
+            if (entry.Entity is SystemSetting sysSetting &&
+                (sysSetting.Group == "UserPreference" || sysSetting.Key.StartsWith("Dock_Apps_Order_User_", StringComparison.OrdinalIgnoreCase)))
                 continue;
 
             if (entry.State == EntityState.Detached || entry.State == EntityState.Unchanged)
                 continue;
 
-            var entityType = entry.Entity.GetType().Name;
-            var entityId = GetPrimaryKeyValue(entry);
+            var entityType = entry.Metadata.Name == "AppRoleAppUser" ? "UserRole" : entry.Entity.GetType().Name;
+            var entityId = entry.Entity is SystemSetting s ? s.Key : GetPrimaryKeyValue(entry);
 
             var auditLog = new AuditLog
             {

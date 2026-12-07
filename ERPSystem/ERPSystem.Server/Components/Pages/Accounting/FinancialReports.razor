@@ -870,7 +870,7 @@
 
         try
         {
-            var sysSettings = await Http.GetFromJsonAsync<List<ERPSystem.Domain.System.Entities.SystemSetting>>("api/SystemSettings");
+            var sysSettings = await Http.GetFromJsonAsync<List<ERPSystem.Domain.System.Entities.SystemSetting>>("api/SystemSettings/runtime");
             var digitsStr = sysSettings?.FirstOrDefault(s => s.Key == "CurrencyFractionDigits")?.Value;
             if (int.TryParse(digitsStr, out var d) && d >= 0 && d <= 4)
                 _fractionDigits = d;

@@ -1,5 +1,6 @@
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Application.POS.DTOs;
+using ERPSystem.Application.System.Services;
 using ERPSystem.Domain.POS.Entities;
 using ERPSystem.Domain.POS.Enums;
 using MediatR;
@@ -44,6 +45,7 @@ public class GetPosConfigQueryHandler : IRequestHandler<GetPosConfigQuery, PosCo
 public class GetAllPosConfigsQuery : IRequest<List<PosConfigDto>>
 {
     public bool OnlyActive { get; set; } = true;
+    public int? UserId { get; set; }
 }
 
 public class GetAllPosConfigsQueryHandler : IRequestHandler<GetAllPosConfigsQuery, List<PosConfigDto>>
@@ -61,6 +63,12 @@ public class GetAllPosConfigsQueryHandler : IRequestHandler<GetAllPosConfigsQuer
         if (request.OnlyActive)
         {
             query = query.Where(c => c.IsActive);
+        }
+
+        var allowedBranchIds = await BranchAccessHelper.GetAllowedBranchIdsAsync(_context, request.UserId, cancellationToken);
+        if (allowedBranchIds != null)
+        {
+            query = query.Where(c => !c.BranchId.HasValue || allowedBranchIds.Contains(c.BranchId.Value));
         }
 
         var list = await query.ToListAsync(cancellationToken);
@@ -142,6 +150,7 @@ public class GetPosSessionsQuery : IRequest<List<PosSessionDto>>
 {
     public int? PosConfigId { get; set; }
     public PosSessionStatus? Status { get; set; }
+    public int? UserId { get; set; }
 }
 
 public class GetPosSessionsQueryHandler : IRequestHandler<GetPosSessionsQuery, List<PosSessionDto>>
@@ -167,6 +176,12 @@ public class GetPosSessionsQueryHandler : IRequestHandler<GetPosSessionsQuery, L
         if (request.Status.HasValue)
         {
             query = query.Where(s => s.Status == request.Status.Value);
+        }
+
+        var allowedBranchIds = await BranchAccessHelper.GetAllowedBranchIdsAsync(_context, request.UserId, cancellationToken);
+        if (allowedBranchIds != null)
+        {
+            query = query.Where(s => !s.PosConfig.BranchId.HasValue || allowedBranchIds.Contains(s.PosConfig.BranchId.Value));
         }
 
         var list = await query

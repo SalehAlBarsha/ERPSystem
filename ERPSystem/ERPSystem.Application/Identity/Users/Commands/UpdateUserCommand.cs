@@ -1,6 +1,8 @@
 using ERPSystem.Application.Common.Interfaces;
+using ERPSystem.Application.Identity.Common;
 using ERPSystem.Domain.Identity.Entities;
 using MediatR;
+using Microsoft.EntityFrameworkCore;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -33,17 +35,28 @@ public class UpdateUserCommandHandler : IRequestHandler<UpdateUserCommand, bool>
         if (user == null)
             return false;
 
+        if (string.IsNullOrWhiteSpace(request.Username))
+            throw new global::System.Exception("اسم المستخدم مطلوب.");
+
+        if (await _context.AppUsers.AnyAsync(u => u.Username == request.Username && u.Id != request.Id, cancellationToken))
+            throw new global::System.Exception("اسم المستخدم مستخدم بالفعل.");
+
+        if (!string.IsNullOrWhiteSpace(request.Email) &&
+            await _context.AppUsers.AnyAsync(u => u.Email == request.Email && u.Id != request.Id, cancellationToken))
+            throw new global::System.Exception("البريد الإلكتروني مستخدم بالفعل.");
+
+        if (!string.IsNullOrWhiteSpace(request.Password))
+        {
+            await PasswordPolicyHelper.ValidatePasswordAsync(_context, request.Password, cancellationToken);
+            user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password);
+        }
+
         user.Username = request.Username;
         user.FullNameAr = request.FullNameAr;
         user.FullNameEn = request.FullNameEn;
         user.Email = request.Email;
         user.IsActive = request.IsActive;
         user.UpdatedAt = DateTime.UtcNow;
-
-        if (!string.IsNullOrEmpty(request.Password))
-        {
-            user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password);
-        }
 
         await _context.SaveChangesAsync(cancellationToken);
         return true;

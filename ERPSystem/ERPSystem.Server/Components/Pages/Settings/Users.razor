@@ -13,6 +13,7 @@
 @using ERPSystem.Application.Accounting.CustomerCategories.DTOs
 @using ERPSystem.Application.Accounting.VendorCategories.DTOs
 @using ERPSystem.Application.Inventory.Warehouses.DTOs
+@using ERPSystem.Application.System.DTOs
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
@@ -144,6 +145,7 @@
     private List<CustomerCategoryDto> allCustomerCategories = new();
     private List<VendorCategoryDto> allVendorCategories = new();
     private List<WarehouseDto> allWarehouses = new();
+    private List<BranchDto> allBranches = new();
     
     private bool isDialogOpen = false;
     private bool isEditing = false;
@@ -171,7 +173,7 @@
     {
         try
         {
-            var acc = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts");
+            var acc = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts?includeAllForSettings=true");
             if (acc != null) allAccounts = acc;
             var bnk = await Http.GetFromJsonAsync<List<BankDto>>("api/Banks");
             if (bnk != null) allBanks = bnk;
@@ -183,6 +185,8 @@
             if (vnd != null) allVendorCategories = vnd;
             var whs = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses");
             if (whs != null) allWarehouses = whs;
+            var brs = await Http.GetFromJsonAsync<List<BranchDto>>("api/Branches?onlyActive=false&includeAll=true");
+            if (brs != null) allBranches = brs;
         }
         catch { }
     }
@@ -262,6 +266,7 @@
                     FullNameAr = userModel.FullNameAr,
                     FullNameEn = userModel.FullNameEn,
                     Email = userModel.Email,
+                    Password = string.IsNullOrWhiteSpace(userModel.Password) ? null : userModel.Password,
                     IsActive = userModel.IsActive
                 };
                 var response = await Http.PutAsJsonAsync($"api/Users/{userModel.Id}", command);
@@ -279,23 +284,47 @@
                     await table.ReloadServerData();
                     CloseDialog();
                 }
+                else
+                {
+                    Snackbar.Add(await ExtractApiErrorAsync(response, "فشل تعديل بيانات المستخدم"), Severity.Error);
+                }
             }
             else
             {
+                if (string.IsNullOrWhiteSpace(userModel.Password))
+                {
+                    Snackbar.Add("كلمة المرور مطلوبة عند إنشاء مستخدم جديد", Severity.Warning);
+                    return;
+                }
+
                 var command = new CreateUserCommand
                 {
                     Username = userModel.Username,
                     FullNameAr = userModel.FullNameAr,
                     FullNameEn = userModel.FullNameEn,
                     Email = userModel.Email,
+                    Password = userModel.Password,
                     IsActive = userModel.IsActive
                 };
                 var response = await Http.PostAsJsonAsync("api/Users", command);
                 if (response.IsSuccessStatusCode)
                 {
+                    var createdUserId = await response.Content.ReadFromJsonAsync<int>();
+                    if (createdUserId > 0 && !string.IsNullOrWhiteSpace(userModel.PosPin))
+                    {
+                        var pinResp = await Http.PostAsJsonAsync($"api/Users/{createdUserId}/pos-pin", new ERPSystem.Application.POS.Commands.SetUserPosPinCommand { UserId = createdUserId, Pin = userModel.PosPin });
+                        if (!pinResp.IsSuccessStatusCode)
+                        {
+                            Snackbar.Add("تم إضافة المستخدم لكن فشل تعيين رمز POS PIN (تأكد أنه 4-8 أرقام).", Severity.Warning);
+                        }
+                    }
                     Snackbar.Add("تم إضافة المستخدم بنجاح", Severity.Success);
                     await table.ReloadServerData();
                     CloseDialog();
+                }
+                else
+                {
+                    Snackbar.Add(await ExtractApiErrorAsync(response, "فشل إضافة المستخدم"), Severity.Error);
                 }
             }
         }
@@ -303,6 +332,25 @@
         {
             Snackbar.Add("حدث خطأ أثناء الحفظ", Severity.Error);
         }
+    }
+
+    private static async Task<string> ExtractApiErrorAsync(HttpResponseMessage response, string fallback)
+    {
+        try
+        {
+            var body = await response.Content.ReadAsStringAsync();
+            if (!string.IsNullOrWhiteSpace(body))
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(body);
+                foreach (var propName in new[] { "message", "Message", "error", "Error" })
+                {
+                    if (doc.RootElement.TryGetProperty(propName, out var prop) && prop.ValueKind == System.Text.Json.JsonValueKind.String)
+                        return prop.GetString() ?? fallback;
+                }
+            }
+        }
+        catch { }
+        return fallback;
     }
 
     private async Task DeleteUser(AppUser user)
@@ -397,6 +445,7 @@
     private HashSet<int> selectedCustomerCategoryIds = new HashSet<int>();
     private HashSet<int> selectedVendorCategoryIds = new HashSet<int>();
     private HashSet<int> selectedWarehouseIds = new HashSet<int>();
+    private HashSet<int> selectedBranchIds = new HashSet<int>();
 
     private async Task OpenPermissionsDialog(AppUser user)
     {
@@ -412,6 +461,7 @@
                 selectedCustomerCategoryIds = perms.CustomerCategoryIds.ToHashSet();
                 selectedVendorCategoryIds = perms.VendorCategoryIds.ToHashSet();
                 selectedWarehouseIds = perms.WarehouseIds.ToHashSet();
+                selectedBranchIds = perms.BranchIds.ToHashSet();
             }
             isPermissionsDialogOpen = true;
         }
@@ -475,6 +525,14 @@
     }
     private void AddWarehousePermission(WarehouseDto? item) { if (item != null) selectedWarehouseIds.Add(item.Id); }
 
+    private Task<IEnumerable<BranchDto>> SearchBranchesForPermissions(string value, CancellationToken token)
+    {
+        if (allBranches == null) return Task.FromResult(Enumerable.Empty<BranchDto>());
+        if (string.IsNullOrWhiteSpace(value)) return Task.FromResult(allBranches.AsEnumerable());
+        return Task.FromResult(allBranches.Where(x => x.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase) || x.Code.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+    private void AddBranchPermission(BranchDto? item) { if (item != null) selectedBranchIds.Add(item.Id); }
+
     private async Task SaveUserPermissions()
     {
         if (selectedUserForPermissions == null) return;
@@ -488,7 +546,8 @@
                 SafeIds = selectedSafeIds.ToList(),
                 CustomerCategoryIds = selectedCustomerCategoryIds.ToList(),
                 VendorCategoryIds = selectedVendorCategoryIds.ToList(),
-                WarehouseIds = selectedWarehouseIds.ToList()
+                WarehouseIds = selectedWarehouseIds.ToList(),
+                BranchIds = selectedBranchIds.ToList()
             };
             var response = await Http.PutAsJsonAsync($"api/UserPermissions/{selectedUserForPermissions.Id}", command);
             if (response.IsSuccessStatusCode)
@@ -565,6 +624,11 @@
             <MudAutocomplete T="WarehouseDto" Label="المستودعات" SearchFunc="SearchWarehousesForPermissions" ValueChanged="AddWarehousePermission" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" Variant="Variant.Outlined" Class="mb-1" ToStringFunc='@(w => w == null ? string.Empty : $"{w.Code} - {w.NameAr}")' />
             <div class="d-flex flex-wrap gap-2 mb-3">
                 @foreach (var id in selectedWarehouseIds) { var item = allWarehouses.FirstOrDefault(x => x.Id == id); if (item != null) { <MudChip T="string" Color="Color.Primary" OnClose="@(() => { selectedWarehouseIds.Remove(id); StateHasChanged(); })">@item.NameAr</MudChip> } }
+            </div>
+
+            <MudAutocomplete T="BranchDto" Label="الفروع المسموحة (اتركها فارغة للسماح بكافة الفروع)" SearchFunc="SearchBranchesForPermissions" ValueChanged="AddBranchPermission" Clearable="true" ResetValueOnEmptyText="true" CoerceValue="false" Variant="Variant.Outlined" Class="mb-1" ToStringFunc='@(b => b == null ? string.Empty : $"{b.Code} - {b.NameAr}")' />
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                @foreach (var id in selectedBranchIds) { var item = allBranches.FirstOrDefault(x => x.Id == id); if (item != null) { <MudChip T="string" Color="Color.Primary" OnClose="@(() => { selectedBranchIds.Remove(id); StateHasChanged(); })">@item.NameAr</MudChip> } }
             </div>
         </div>
     </DialogContent>

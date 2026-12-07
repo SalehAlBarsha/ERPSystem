@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Application.Sales.DTOs;
+using ERPSystem.Application.System.Services;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -19,6 +20,7 @@ public class GetSalesInvoicesQuery : IRequest<List<SalesInvoiceDto>>
     public string? InvoiceType { get; set; }
     public int PageNumber { get; set; } = 1;
     public int PageSize { get; set; } = 50;
+    public int? UserId { get; set; }
 }
 
 public class GetSalesInvoicesQueryHandler : IRequestHandler<GetSalesInvoicesQuery, List<SalesInvoiceDto>>
@@ -40,6 +42,12 @@ public class GetSalesInvoicesQueryHandler : IRequestHandler<GetSalesInvoicesQuer
         if (request.BranchId.HasValue)
         {
             query = query.Where(i => i.BranchId == request.BranchId.Value);
+        }
+
+        var allowedBranchIds = await BranchAccessHelper.GetAllowedBranchIdsAsync(_context, request.UserId, cancellationToken);
+        if (allowedBranchIds != null)
+        {
+            query = query.Where(i => allowedBranchIds.Contains(i.BranchId));
         }
 
         if (request.CustomerId.HasValue)
@@ -138,6 +146,7 @@ public class GetSalesInvoicesQueryHandler : IRequestHandler<GetSalesInvoicesQuer
 public class GetSalesInvoiceByIdQuery : IRequest<SalesInvoiceDto?>
 {
     public int Id { get; set; }
+    public int? UserId { get; set; }
 }
 
 public class GetSalesInvoiceByIdQueryHandler : IRequestHandler<GetSalesInvoiceByIdQuery, SalesInvoiceDto?>
@@ -164,6 +173,9 @@ public class GetSalesInvoiceByIdQueryHandler : IRequestHandler<GetSalesInvoiceBy
             .FirstOrDefaultAsync(i => i.Id == request.Id, cancellationToken);
 
         if (invoice == null) return null;
+
+        if (!await BranchAccessHelper.HasBranchAccessAsync(_context, request.UserId, invoice.BranchId, cancellationToken))
+            return null;
 
         var voucher = await _context.Vouchers
             .Include(v => v.JournalEntry)

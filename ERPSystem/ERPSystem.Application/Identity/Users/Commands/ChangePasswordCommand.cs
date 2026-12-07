@@ -1,6 +1,6 @@
 using ERPSystem.Application.Common.Interfaces;
+using ERPSystem.Application.Identity.Common;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -34,29 +34,7 @@ public class ChangePasswordCommandHandler : IRequestHandler<ChangePasswordComman
             return false;
 
         // Validate password complexity based on setting
-        var setting = await _context.SystemSettings
-            .AsNoTracking()
-            .FirstOrDefaultAsync(s => s.Key == "RequirePasswordComplexity", cancellationToken);
-        bool requireComplexity = setting?.Value == "true";
-
-        if (requireComplexity)
-        {
-            if (string.IsNullOrWhiteSpace(request.NewPassword) || request.NewPassword.Length < 8)
-                throw new global::System.Exception("يجب أن تكون كلمة المرور مكونة من 8 خانات على الأقل.");
-
-            bool hasUpper = request.NewPassword.Any(char.IsUpper);
-            bool hasLower = request.NewPassword.Any(char.IsLower);
-            bool hasDigit = request.NewPassword.Any(char.IsDigit);
-            bool hasSpecial = request.NewPassword.Any(c => !char.IsLetterOrDigit(c));
-
-            if (!hasUpper || !hasLower || !hasDigit || !hasSpecial)
-                throw new global::System.Exception("يجب أن تحتوي كلمة المرور على حرف كبير، حرف صغير، رقم، ورمز خاص واحد على الأقل.");
-        }
-        else
-        {
-            if (string.IsNullOrWhiteSpace(request.NewPassword) || request.NewPassword.Length < 6)
-                throw new global::System.Exception("يجب أن تكون كلمة المرور مكونة من 6 خانات على الأقل.");
-        }
+        await PasswordPolicyHelper.ValidatePasswordAsync(_context, request.NewPassword, cancellationToken);
 
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
         user.UpdatedAt = DateTime.UtcNow;

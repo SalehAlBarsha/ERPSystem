@@ -135,7 +135,7 @@
         {
             var whTask = Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses");
             var catTask = Http.GetFromJsonAsync<List<ItemCategoryDto>>("api/inventory/item-categories");
-            var settingsTask = Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings");
+            var settingsTask = Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings/runtime");
             await Task.WhenAll(whTask, catTask, settingsTask);
 
             _warehouses = (await whTask) ?? new();

@@ -1,3 +1,4 @@
+using ERPSystem.Application.Common.Extensions;
 using ERPSystem.Application.POS.Commands;
 using ERPSystem.Application.POS.Queries;
 using ERPSystem.Application.POS.DTOs;
@@ -22,10 +23,12 @@ public class PosSessionsController : ControllerBase
     [Authorize(Policy = "PosSession.View")]
     public async Task<ActionResult<List<PosSessionDto>>> GetAll([FromQuery] int? posConfigId, [FromQuery] PosSessionStatus? status)
     {
+        int? userId = User.IsSystemAdmin() ? null : User.GetUserId();
         var result = await _mediator.Send(new GetPosSessionsQuery 
         { 
             PosConfigId = posConfigId, 
-            Status = status 
+            Status = status,
+            UserId = userId
         });
         return Ok(result);
     }

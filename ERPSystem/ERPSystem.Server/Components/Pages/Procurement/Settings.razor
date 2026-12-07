@@ -1,47 +1,86 @@
 @page "/procurement/settings"
+@attribute [Authorize(Policy = "ProcurementSettings.View")]
 @using ERPSystem.Application.Procurement.Settings.DTOs
 @using ERPSystem.Application.Procurement.Settings.Commands
+@using ERPSystem.Domain.Procurement.Enums
 @using ERPSystem.Services.Procurement
 @inject IProcurementService ProcurementService
 @inject ISnackbar Snackbar
 
-<MudText Typo="Typo.h4" Class="mb-4">ÅÚÏÇÏÇÊ ÇáãÔÊÑíÇÊ</MudText>
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-4">
+    <MudText Typo="Typo.h4" Class="mb-4 fw-bold" Color="Color.Primary">Ø¥Ø¹Ø¯Ø§Ø¯Ø§Øª Ø§Ù„Ù…Ø´ØªØ±ÙŠØ§Øª</MudText>
 
-@if (_loading)
-{
-    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
-}
-else
-{
-    <MudCard>
-        <MudCardContent>
-            <MudTextField @bind-Value="ProcurementSettings.PurchaseRequestPrefix" Label="ÈÇÏÆÉ ØáÈÇÊ ÇáÔÑÇÁ" Variant="Variant.Outlined" />
-            <MudTextField @bind-Value="ProcurementSettings.PurchaseOrderPrefix" Label="ÈÇÏÆÉ ÃæÇãÑ ÇáÔÑÇÁ" Variant="Variant.Outlined" />
-            <MudTextField @bind-Value="ProcurementSettings.GoodsReceiptPrefix" Label="ÈÇÏÆÉ ãÍÇÖÑ ÇáÇÓÊáÇã" Variant="Variant.Outlined" />
-            <MudTextField @bind-Value="ProcurementSettings.ReceiptInspectionPrefix" Label="ÈÇÏÆÉ İÍÕ ÇáÇÓÊáÇã" Variant="Variant.Outlined" />
-            <MudCheckBox @bind-Value="ProcurementSettings.RequireApprovalForPurchaseRequest" Label="ÊÊØáÈ ØáÈÇÊ ÇáÔÑÇÁ ãæÇİŞÉ ãÓÈŞÉ" Color="Color.Primary" />
-            <MudCheckBox @bind-Value="ProcurementSettings.RequireApprovalForPurchaseOrder" Label="ÊÊØáÈ ÃæÇãÑ ÇáÔÑÇÁ ãæÇİŞÉ ãÓÈŞÉ" Color="Color.Primary" />
-            <MudTextField @bind-Value="ProcurementSettings.DefaultPurchaseOrderTerms" Label="ÔÑæØ æÃÍßÇã ÃãÑ ÇáÔÑÇÁ ÇáÇİÊÑÇÖíÉ" Variant="Variant.Outlined" Lines="4" />
-        </MudCardContent>
-        <MudCardActions>
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveSettings">ÍİÙ ÇáÅÚÏÇÏÇÊ</MudButton>
-        </MudCardActions>
-    </MudCard>
-}
+    @if (_loading)
+    {
+        <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+    }
+    else
+    {
+        <MudCard Elevation="2">
+            <MudCardContent>
+                <MudGrid>
+                    <MudItem xs="12" md="6">
+                        <MudTextField @bind-Value="ProcurementSettings.PurchaseRequestPrefix" Label="Ø¨Ø§Ø¯Ø¦Ø© Ø±Ù‚Ù… Ø·Ù„Ø¨ Ø§Ù„Ø´Ø±Ø§Ø¡" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudTextField @bind-Value="ProcurementSettings.PurchaseOrderPrefix" Label="Ø¨Ø§Ø¯Ø¦Ø© Ø±Ù‚Ù… Ø£Ù…Ø± Ø§Ù„Ø´Ø±Ø§Ø¡" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudTextField @bind-Value="ProcurementSettings.GoodsReceiptPrefix" Label="Ø¨Ø§Ø¯Ø¦Ø© Ù…Ø­Ø¶Ø± Ø§Ù„Ø§Ø³ØªÙ„Ø§Ù…" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudTextField @bind-Value="ProcurementSettings.ReceiptInspectionPrefix" Label="Ø¨Ø§Ø¯Ø¦Ø© ØªÙ‚Ø±ÙŠØ± Ø§Ù„ÙØ­Øµ" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudSelect T="InspectionTiming" @bind-Value="ProcurementSettings.DefaultInspectionTiming" Label="ØªÙˆÙ‚ÙŠØª Ø§Ù„ÙØ­Øµ Ø§Ù„Ø§ÙØªØ±Ø§Ø¶ÙŠ" Variant="Variant.Outlined">
+                            <MudSelectItem Value="InspectionTiming.BeforeReceipt">Ù‚Ø¨Ù„ Ø§Ù„Ø§Ø³ØªÙ„Ø§Ù… (Before Receipt)</MudSelectItem>
+                            <MudSelectItem Value="InspectionTiming.AfterReceipt">Ø¨Ø¹Ø¯ Ø§Ù„Ø§Ø³ØªÙ„Ø§Ù… (After Receipt)</MudSelectItem>
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="6" Class="d-flex flex-column justify-center">
+                        <MudSwitch @bind-Value="ProcurementSettings.RequireApprovalForPurchaseRequest" Label="Ø§Ø´ØªØ±Ø§Ø· Ø§Ø¹ØªÙ…Ø§Ø¯ Ø·Ù„Ø¨Ø§Øª Ø§Ù„Ø´Ø±Ø§Ø¡" Color="Color.Primary" />
+                        <MudSwitch @bind-Value="ProcurementSettings.RequireApprovalForPurchaseOrder" Label="Ø§Ø´ØªØ±Ø§Ø· Ø§Ø¹ØªÙ…Ø§Ø¯ Ø£ÙˆØ§Ù…Ø± Ø§Ù„Ø´Ø±Ø§Ø¡" Color="Color.Primary" />
+                    </MudItem>
+                    <MudItem xs="12">
+                        <MudTextField @bind-Value="ProcurementSettings.DefaultPurchaseOrderTerms" Label="Ø§Ù„Ø´Ø±ÙˆØ· ÙˆØ§Ù„Ø£Ø­ÙƒØ§Ù… Ø§Ù„Ø§ÙØªØ±Ø§Ø¶ÙŠØ© Ù„Ø£ÙˆØ§Ù…Ø± Ø§Ù„Ø´Ø±Ø§Ø¡" Variant="Variant.Outlined" Lines="4" />
+                    </MudItem>
+                </MudGrid>
+            </MudCardContent>
+            <MudCardActions Class="d-flex justify-end pa-4">
+                <AuthorizeView Policy="ProcurementSettings.Edit">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveSettings" Disabled="_saving">
+                        @(_saving ? "Ø¬Ø§Ø±ÙŠ Ø§Ù„Ø­ÙØ¸..." : "Ø­ÙØ¸ Ø§Ù„Ø¥Ø¹Ø¯Ø§Ø¯Ø§Øª")
+                    </MudButton>
+                </AuthorizeView>
+            </MudCardActions>
+        </MudCard>
+    }
+</MudContainer>
 
 @code {
     private ProcurementSettingsDto ProcurementSettings = new();
     private bool _loading = true;
+    private bool _saving = false;
 
     protected override async Task OnInitializedAsync()
     {
-        try { ProcurementSettings = await ProcurementService.GetProcurementSettingsAsync(); }
-        catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
-        finally { _loading = false; }
+        try
+        {
+            ProcurementSettings = await ProcurementService.GetProcurementSettingsAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Ø­Ø¯Ø« Ø®Ø·Ø£ Ø£Ø«Ù†Ø§Ø¡ ØªØ­Ù…ÙŠÙ„ Ø§Ù„Ø¥Ø¹Ø¯Ø§Ø¯Ø§Øª: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
     }
 
     private async Task SaveSettings()
     {
+        _saving = true;
         try
         {
             var cmd = new UpdateProcurementSettingsCommand
@@ -56,11 +95,15 @@ else
                 DefaultPurchaseOrderTerms = ProcurementSettings.DefaultPurchaseOrderTerms
             };
             await ProcurementService.UpdateProcurementSettingsAsync(cmd);
-            Snackbar.Add("Êã ÍİÙ ÇáÅÚÏÇÏÇÊ ÈäÌÇÍ", Severity.Success);
+            Snackbar.Add("ØªÙ… Ø­ÙØ¸ Ø¥Ø¹Ø¯Ø§Ø¯Ø§Øª Ø§Ù„Ù…Ø´ØªØ±ÙŠØ§Øª Ø¨Ù†Ø¬Ø§Ø­", Severity.Success);
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"ÎØÃ İí ÇáÍİÙ: {ex.Message}", Severity.Error);
+            Snackbar.Add($"ÙØ´Ù„ Ø­ÙØ¸ Ø§Ù„Ø¥Ø¹Ø¯Ø§Ø¯Ø§Øª: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _saving = false;
         }
     }
 }

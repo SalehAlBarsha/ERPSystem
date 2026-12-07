@@ -1,4 +1,5 @@
 @page "/sales/settings"
+@attribute [Authorize(Policy = "SalesSettings.View")]
 @using ERPSystem.Application.Sales.Commands
 @using ERPSystem.Application.Sales.Queries
 @using ERPSystem.Application.Sales.DTOs
@@ -57,7 +58,9 @@ else
                     }
                 </MudSelect>
 
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveSettings" FullWidth="true" Class="py-3" StartIcon="@Icons.Material.Filled.Save">حفظ الإعدادات</MudButton>
+                <AuthorizeView Policy="SalesSettings.Edit">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveSettings" FullWidth="true" Class="py-3" StartIcon="@Icons.Material.Filled.Save">حفظ الإعدادات</MudButton>
+                </AuthorizeView>
             </MudPaper>
         </MudItem>
 
@@ -66,7 +69,9 @@ else
             <MudPaper Elevation="3" Class="pa-6" Style="border-top: 4px solid var(--mud-palette-secondary); border-radius: 8px;">
                 <div class="d-flex justify-between align-center mb-4 flex-wrap gap-2">
                     <MudText Typo="Typo.h6" Color="Color.Secondary">قواعد التوجيه المحاسبي المرن للمبيعات ونقاط البيع</MudText>
-                    <MudButton Variant="Variant.Filled" Color="Color.Secondary" OnClick="OpenAddRule" StartIcon="@Icons.Material.Filled.Add" Size="Size.Small">إضافة قاعدة جديدة</MudButton>
+                    <AuthorizeView Policy="SalesSettings.Edit">
+                        <MudButton Variant="Variant.Filled" Color="Color.Secondary" OnClick="OpenAddRule" StartIcon="@Icons.Material.Filled.Add" Size="Size.Small">إضافة قاعدة جديدة</MudButton>
+                    </AuthorizeView>
                 </div>
 
                 <MudTable Items="rules" Dense="true" Hover="true" Striped="true" Elevation="0">
@@ -87,8 +92,10 @@ else
                         <MudTd DataLabel="حساب التكلفة">@rule.CostOfGoodsAccountName</MudTd>
                         <MudTd DataLabel="حساب المخزون">@rule.InventoryAccountName</MudTd>
                         <MudTd Style="text-align: center;">
-                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEditRule(rule))" />
-                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteRule(rule.Id))" />
+                            <AuthorizeView Policy="SalesSettings.Edit" Context="editAuth">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenEditRule(rule))" />
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteRule(rule.Id))" />
+                            </AuthorizeView>
                         </MudTd>
                     </RowTemplate>
                     <NoRecordsContent>

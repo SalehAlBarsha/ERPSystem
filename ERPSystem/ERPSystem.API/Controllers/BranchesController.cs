@@ -1,3 +1,4 @@
+using ERPSystem.Application.Common.Extensions;
 using ERPSystem.Application.System.Commands;
 using ERPSystem.Application.System.Queries;
 using ERPSystem.Application.System.DTOs;
@@ -19,17 +20,19 @@ public class BranchesController : ControllerBase
     public BranchesController(IMediator mediator) => _mediator = mediator;
 
     [HttpGet]
-    [Authorize(Policy = "Settings.View")]
-    public async Task<ActionResult<List<BranchDto>>> GetAll([FromQuery] bool onlyActive = true)
+    public async Task<ActionResult<List<BranchDto>>> GetAll([FromQuery] bool onlyActive = true, [FromQuery] bool includeAll = false)
     {
-        return Ok(await _mediator.Send(new GetBranchesQuery { OnlyActive = onlyActive }));
+        bool bypassRls = User.IsSystemAdmin() ||
+            (includeAll && (User.HasPermission("Settings.View") || User.HasPermission("Settings.Edit") || User.HasPermission("Settings.Users")));
+        int? userId = bypassRls ? null : User.GetUserId();
+        return Ok(await _mediator.Send(new GetBranchesQuery { OnlyActive = onlyActive, UserId = userId }));
     }
 
     [HttpGet("{id}")]
-    [Authorize(Policy = "Settings.View")]
     public async Task<ActionResult<BranchDto>> GetById(int id)
     {
-        var result = await _mediator.Send(new GetBranchByIdQuery { Id = id });
+        int? userId = User.IsSystemAdmin() ? null : User.GetUserId();
+        var result = await _mediator.Send(new GetBranchByIdQuery { Id = id, UserId = userId });
         if (result == null) return NotFound();
         return Ok(result);
     }

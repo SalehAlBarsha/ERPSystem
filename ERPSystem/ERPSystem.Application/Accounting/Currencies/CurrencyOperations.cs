@@ -1,5 +1,6 @@
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Accounting.Entities;
+using ERPSystem.Domain.System.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -80,6 +81,10 @@ public class CreateCurrencyCommandHandler : IRequestHandler<CreateCurrencyComman
             CreatedAt = DateTime.UtcNow
         };
         _context.Currencies.Add(curr);
+        if (request.IsBaseCurrency)
+        {
+            await CurrencySyncHelper.SyncDefaultCurrencySettingAsync(_context, curr.Code, cancellationToken);
+        }
         await _context.SaveChangesAsync(cancellationToken);
         return curr.Id;
     }
@@ -141,6 +146,11 @@ public class UpdateCurrencyCommandHandler : IRequestHandler<UpdateCurrencyComman
         curr.IsActive = request.IsActive;
         curr.UpdatedAt = DateTime.UtcNow;
 
+        if (request.IsBaseCurrency)
+        {
+            await CurrencySyncHelper.SyncDefaultCurrencySettingAsync(_context, curr.Code, cancellationToken);
+        }
+
         await _context.SaveChangesAsync(cancellationToken);
         return true;
     }
@@ -169,5 +179,29 @@ public class DeleteCurrencyCommandHandler : IRequestHandler<DeleteCurrencyComman
         _context.Currencies.Remove(curr);
         await _context.SaveChangesAsync(cancellationToken);
         return true;
+    }
+}
+
+internal static class CurrencySyncHelper
+{
+    public static async Task SyncDefaultCurrencySettingAsync(IERPDbContext context, string code, CancellationToken cancellationToken)
+    {
+        var setting = await context.SystemSettings
+            .FirstOrDefaultAsync(s => s.Key == "DefaultCurrency", cancellationToken);
+        if (setting == null)
+        {
+            context.SystemSettings.Add(new SystemSetting
+            {
+                Key = "DefaultCurrency",
+                Value = code,
+                Group = "Accounting",
+                Description = "العملة الافتراضية للنظام"
+            });
+        }
+        else
+        {
+            setting.Value = code;
+            setting.Group = "Accounting";
+        }
     }
 }

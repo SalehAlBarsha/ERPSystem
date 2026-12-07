@@ -7,6 +7,7 @@
 @using System.Net.Http.Json
 @inject HttpClient Http
 @inject ISnackbar Snackbar
+@inject ERPSystem.Services.SystemSettingsStateService SettingsState
 
 <MudThemeProvider @ref="@_themeProvider" @bind-IsDarkMode="@_isDarkMode" Theme="_theme" />
 
@@ -21,8 +22,15 @@
     <div class="erp-topbar">
         <div class="erp-topbar-logo">
             <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="@(() => _sidebarOpen = !_sidebarOpen)" Class="d-md-none me-2" />
-            <div class="logo-icon">E</div>
-            <span>ERP</span>
+            @if (!string.IsNullOrWhiteSpace(SettingsState.ResolvedLogoUrl))
+            {
+                <img src="@SettingsState.ResolvedLogoUrl" alt="@SettingsState.CompanyNameAr" style="height: 28px; max-width: 110px; object-fit: contain; border-radius: 4px;" />
+            }
+            else
+            {
+                <div class="logo-icon">E</div>
+                <span>ERP</span>
+            }
         </div>
 
         <div class="erp-search-bar">
@@ -388,32 +396,24 @@
     {
         UpdateModule(NavigationManager.Uri);
         NavigationManager.LocationChanged += OnLocationChanged;
+        SettingsState.OnChanged += HandleSettingsStateChanged;
 
-        try
+        await SettingsState.EnsureLoadedAsync();
+        ApplySettingsFromState();
+    }
+
+    private void HandleSettingsStateChanged()
+    {
+        ApplySettingsFromState();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void ApplySettingsFromState()
+    {
+        if (SettingsState.DockAppsOrder.Any())
         {
-            var settings = await Http.GetFromJsonAsync<List<ERPSystem.Domain.System.Entities.SystemSetting>>("api/SystemSettings");
-            if (settings != null)
-            {
-                var fractionSetting = settings.FirstOrDefault(s => s.Key == "CurrencyFractionDigits");
-                if (fractionSetting != null && int.TryParse(fractionSetting.Value, out int digits))
-                {
-                    var culture = (System.Globalization.CultureInfo)System.Globalization.CultureInfo.CurrentCulture.Clone();
-                    culture.NumberFormat.CurrencyDecimalDigits = digits;
-                    culture.NumberFormat.NumberDecimalDigits = digits;
-                    System.Globalization.CultureInfo.DefaultThreadCurrentCulture = culture;
-                    System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = culture;
-                    System.Threading.Thread.CurrentThread.CurrentCulture = culture;
-                    System.Threading.Thread.CurrentThread.CurrentUICulture = culture;
-                }
-
-                var dict = settings.ToDictionary(s => s.Key, s => s.Value);
-                if (dict.TryGetValue("Dock_Apps_Order", out var orderStr))
-                {
-                    _dockAppsOrder = orderStr.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList();
-                }
-            }
+            _dockAppsOrder = SettingsState.DockAppsOrder.ToList();
         }
-        catch { }
     }
 
     private async Task ToggleDarkMode()
@@ -451,6 +451,7 @@
     public void Dispose()
     {
         NavigationManager.LocationChanged -= OnLocationChanged;
+        SettingsState.OnChanged -= HandleSettingsStateChanged;
     }
 
     void UpdateModule(string uri)

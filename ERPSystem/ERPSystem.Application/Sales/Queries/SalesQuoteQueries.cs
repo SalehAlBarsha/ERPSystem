@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Application.Sales.DTOs;
+using ERPSystem.Application.System.Services;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,6 +17,7 @@ public class GetSalesQuotesQuery : IRequest<List<SalesQuoteDto>>
     public int? BranchId { get; set; }
     public int? CustomerId { get; set; }
     public string? Status { get; set; }
+    public int? UserId { get; set; }
 }
 
 public class GetSalesQuotesQueryHandler : IRequestHandler<GetSalesQuotesQuery, List<SalesQuoteDto>>
@@ -38,6 +40,12 @@ public class GetSalesQuotesQueryHandler : IRequestHandler<GetSalesQuotesQuery, L
         if (request.BranchId.HasValue)
         {
             query = query.Where(q => q.BranchId == request.BranchId.Value);
+        }
+
+        var allowedBranchIds = await BranchAccessHelper.GetAllowedBranchIdsAsync(_context, request.UserId, cancellationToken);
+        if (allowedBranchIds != null)
+        {
+            query = query.Where(q => allowedBranchIds.Contains(q.BranchId));
         }
 
         if (request.CustomerId.HasValue)

@@ -10,6 +10,7 @@
 @inject ISnackbar Snackbar
 @inject ERPSystem.Services.PosLocalStorageService LocalStorage
 @inject ERPSystem.Services.PosApiService ApiService
+@inject ERPSystem.Services.SystemSettingsStateService SettingsState
 
 <style>
     /* ===== SCREEN PREVIEW STYLES ===== */
@@ -184,11 +185,27 @@ else
     <div class="print-page">
         <!-- Logo and Header -->
         <div class="doc-header">
-            <div class="company-logo">@_companyName</div>
+            <div class="d-flex align-center gap-3">
+                @if (!string.IsNullOrWhiteSpace(SettingsState.ResolvedLogoUrl))
+                {
+                    <img src="@SettingsState.ResolvedLogoUrl" alt="@_companyName" style="max-height: 55px; max-width: 140px; object-fit: contain;" />
+                }
+                <div>
+                    <div class="company-logo">@_companyName</div>
+                    @if (!string.IsNullOrWhiteSpace(SettingsState.ReportHeader))
+                    {
+                        <div style="font-size: 11px; color: #444; white-space: pre-line;">@SettingsState.ReportHeader</div>
+                    }
+                </div>
+            </div>
             <div style="text-align: left; font-size: 11px; color: #555;">
                 @if (!string.IsNullOrWhiteSpace(_taxNumber))
                 {
                     <div>الرقم الضريبي: @_taxNumber</div>
+                }
+                @if (!string.IsNullOrWhiteSpace(SettingsState.CRNumber))
+                {
+                    <div>السجل التجاري: @SettingsState.CRNumber</div>
                 }
                 <div>تاريخ الطباعة: @DateTime.Today.ToShortDateString()</div>
                 <div>وقت الطباعة: @DateTime.Now.ToString("HH:mm")</div>
@@ -342,6 +359,13 @@ else
                 <div class="sig-line">اعتمد (المسؤول)</div>
             </div>
         </div>
+
+        @if (!string.IsNullOrWhiteSpace(SettingsState.ReportFooter))
+        {
+            <div style="margin-top: 24px; padding-top: 10px; border-top: 1px solid #ddd; text-align: center; font-size: 11px; color: #555; white-space: pre-line;">
+                @SettingsState.ReportFooter
+            </div>
+        }
     </div>
 }
 
@@ -359,15 +383,11 @@ else
     {
         try
         {
-            var settings = await ApiService.GetSystemSettingsDictAsync();
-            if (settings.TryGetValue("CompanyNameAr", out var comp) && !string.IsNullOrWhiteSpace(comp))
-                _companyName = comp;
-            if (settings.TryGetValue("TaxNumber", out var taxNo) && !string.IsNullOrWhiteSpace(taxNo))
-                _taxNumber = taxNo;
-            if (settings.TryGetValue("DefaultCurrency", out var curr) && !string.IsNullOrWhiteSpace(curr))
-                _currencyLabel = curr == "LYD" ? "د.ل" : curr;
-            if (settings.TryGetValue("CurrencyFractionDigits", out var fd) && int.TryParse(fd, out var f))
-                _fractionDigits = f;
+            await SettingsState.EnsureLoadedAsync();
+            _companyName = SettingsState.CompanyNameAr;
+            _taxNumber = SettingsState.TaxNumber;
+            _currencyLabel = SettingsState.DefaultCurrency == "LYD" ? "د.ل" : SettingsState.DefaultCurrency;
+            _fractionDigits = SettingsState.CurrencyFractionDigits;
         }
         catch { }
         var uri = Navigation.ToAbsoluteUri(Navigation.Uri);

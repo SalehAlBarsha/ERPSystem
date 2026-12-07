@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Application.Sales.DTOs;
+using ERPSystem.Application.System.Services;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -15,6 +16,7 @@ public class GetTradeInsQuery : IRequest<List<TradeInTransactionDto>>
     public string? SearchTerm { get; set; }
     public int? CustomerId { get; set; }
     public int? BranchId { get; set; }
+    public int? UserId { get; set; }
 }
 
 public class GetTradeInsQueryHandler : IRequestHandler<GetTradeInsQuery, List<TradeInTransactionDto>>
@@ -46,6 +48,12 @@ public class GetTradeInsQueryHandler : IRequestHandler<GetTradeInsQuery, List<Tr
         if (request.BranchId.HasValue)
         {
             query = query.Where(t => t.BranchId == request.BranchId.Value);
+        }
+
+        var allowedBranchIds = await BranchAccessHelper.GetAllowedBranchIdsAsync(_context, request.UserId, cancellationToken);
+        if (allowedBranchIds != null)
+        {
+            query = query.Where(t => allowedBranchIds.Contains(t.BranchId));
         }
 
         return await query

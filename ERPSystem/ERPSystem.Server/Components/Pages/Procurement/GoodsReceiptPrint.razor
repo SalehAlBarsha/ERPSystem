@@ -160,14 +160,7 @@
 else
 {
     <div class="print-page">
-        <!-- Logo and Header -->
-        <div class="doc-header">
-            <div class="company-logo">نظام إدارة الموارد المؤسسية (ERP)</div>
-            <div style="text-align: left; font-size: 11px; color: #555;">
-                <div>التاريخ: @DateTime.Today.ToShortDateString()</div>
-                <div>الوقت: @DateTime.Now.ToString("HH:mm")</div>
-            </div>
-        </div>
+        <PrintCompanyHeader />
 
         <div class="doc-title">
             <h1>محضر استلام بضائع</h1>
@@ -254,6 +247,8 @@ else
                 <div class="sig-line">اعتمد (مدير إدارة المشتريات)</div>
             </div>
         </div>
+
+        <PrintCompanyFooter />
     </div>
 }
 

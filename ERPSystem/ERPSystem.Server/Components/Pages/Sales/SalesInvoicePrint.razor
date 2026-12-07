@@ -2,11 +2,13 @@
 @layout PrintLayout
 @using ERPSystem.Application.Sales.DTOs
 @using ERPSystem.Domain.Sales.Enums
+@using ERPSystem.Services
 @using System.Net.Http.Json
 @inject HttpClient Http
 @inject IJSRuntime JS
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
+@inject SystemSettingsStateService SettingsState
 
 <style>
     /* ===== SCREEN PREVIEW STYLES ===== */
@@ -181,8 +183,28 @@ else
     <div class="print-page">
         <!-- Logo and Header -->
         <div class="doc-header">
-            <div class="company-logo">نظام إدارة الموارد المؤسسية (ERP)</div>
+            <div class="d-flex align-center gap-3">
+                @if (!string.IsNullOrWhiteSpace(SettingsState.ResolvedLogoUrl))
+                {
+                    <img src="@SettingsState.ResolvedLogoUrl" alt="@SettingsState.CompanyNameAr" style="max-height: 55px; max-width: 140px; object-fit: contain;" />
+                }
+                <div>
+                    <div class="company-logo">@SettingsState.CompanyNameAr</div>
+                    @if (!string.IsNullOrWhiteSpace(SettingsState.ReportHeader))
+                    {
+                        <div style="font-size: 11px; color: #444; white-space: pre-line;">@SettingsState.ReportHeader</div>
+                    }
+                </div>
+            </div>
             <div style="text-align: left; font-size: 11px; color: #555;">
+                @if (!string.IsNullOrWhiteSpace(SettingsState.TaxNumber))
+                {
+                    <div>الرقم الضريبي: @SettingsState.TaxNumber</div>
+                }
+                @if (!string.IsNullOrWhiteSpace(SettingsState.CRNumber))
+                {
+                    <div>السجل التجاري: @SettingsState.CRNumber</div>
+                }
                 <div>تاريخ الطباعة: @DateTime.Today.ToShortDateString()</div>
                 <div>وقت الطباعة: @DateTime.Now.ToString("HH:mm")</div>
             </div>
@@ -198,7 +220,7 @@ else
             <tr>
                 <td>
                     <strong>بيانات المؤسسة (البائع):</strong><br />
-                    الشركة العامة للتجارة والخدمات<br />
+                    @SettingsState.CompanyNameAr<br />
                     الفرع: @invoice.BranchName<br />
                     المستودع المصدر: @invoice.WarehouseName
                 </td>
@@ -325,6 +347,13 @@ else
                 <div class="sig-line">اعتمد (المدير المالي/المسؤول)</div>
             </div>
         </div>
+
+        @if (!string.IsNullOrWhiteSpace(SettingsState.ReportFooter))
+        {
+            <div style="margin-top: 24px; padding-top: 10px; border-top: 1px solid #ddd; text-align: center; font-size: 11px; color: #555; white-space: pre-line;">
+                @SettingsState.ReportFooter
+            </div>
+        }
     </div>
 }
 
@@ -335,6 +364,8 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        await SettingsState.EnsureLoadedAsync();
+
         var uri = Navigation.ToAbsoluteUri(Navigation.Uri);
         var queryStrings = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
         if (queryStrings.TryGetValue("returnUrl", out var url))

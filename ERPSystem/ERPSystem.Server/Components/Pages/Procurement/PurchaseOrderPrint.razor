@@ -6,6 +6,7 @@
 @inject IJSRuntime JS
 @inject NavigationManager NavigationManager
 @inject ISnackbar Snackbar
+@inject ERPSystem.Services.SystemSettingsStateService SettingsState
 
 <style>
     /* ===== SCREEN PREVIEW STYLES ===== */
@@ -178,14 +179,7 @@
 else
 {
     <div class="print-page">
-        <!-- Logo and Header -->
-        <div class="doc-header">
-            <div class="company-logo">نظام إدارة الموارد المؤسسية (ERP)</div>
-            <div style="text-align: left; font-size: 11px; color: #555;">
-                <div>التاريخ: @DateTime.Today.ToShortDateString()</div>
-                <div>الوقت: @DateTime.Now.ToString("HH:mm")</div>
-            </div>
-        </div>
+        <PrintCompanyHeader />
 
         <div class="doc-title">
             <h1>أمر شراء محلي</h1>
@@ -197,7 +191,7 @@ else
             <tr>
                 <td>
                     <strong>بيانات الجهة المشترية:</strong><br />
-                    اسم المؤسسة: الشركة الليبية العامة للخدمات<br />
+                    اسم المؤسسة: @SettingsState.CompanyNameAr<br />
                     القسم الطالب: إدارة المشتريات والخدمات العامة<br />
                     أمر شراء رقم: #@po.Id
                 </td>
@@ -283,6 +277,8 @@ else
                 <div class="sig-line">اعتمد (المدير العام)</div>
             </div>
         </div>
+
+        <PrintCompanyFooter />
     </div>
 }
 

@@ -126,6 +126,8 @@ else
     </div>
 
     <div class="print-page">
+        <PrintCompanyHeader />
+
         <div class="doc-title">
             @if (voucher.VoucherType == VoucherType.Receipt)
             {
@@ -231,6 +233,8 @@ else
             <div><div class="sig-line">أمين الصندوق / البنك</div></div>
             <div><div class="sig-line">الاعتماد</div></div>
         </div>
+
+        <PrintCompanyFooter />
     </div>
 }
 

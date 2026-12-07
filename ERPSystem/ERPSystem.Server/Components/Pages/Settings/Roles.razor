@@ -259,6 +259,10 @@
 
                     CloseDialog();
                 }
+                else
+                {
+                    Snackbar.Add("فشل تعديل الدور. تأكد من صلاحية البيانات.", Severity.Error);
+                }
             }
             else
             {
@@ -281,6 +285,10 @@
                     }
 
                     CloseDialog();
+                }
+                else
+                {
+                    Snackbar.Add("فشل إضافة الدور. تأكد من البيانات.", Severity.Error);
                 }
             }
         }
@@ -383,6 +391,7 @@
             "Sales" => "المبيعات",
             "Inventory" => "المخزون",
             "Procurement" => "المشتريات والتموين",
+            "POS" => "نقاط البيع (POS)",
             _ => moduleCode
         };
     }
@@ -393,9 +402,20 @@
         {
             "JournalEntries" => "القيود اليومية",
             "Vouchers" => "السندات",
-            "Reports" => "التقارير",
+            "ReceiptVouchers" => "سندات القبض",
+            "PaymentVouchers" => "سندات الصرف",
+            "Reports" => "التقارير المالية",
             "Settings" => "الإعدادات العامة",
+            "Dashboard" => "لوحة التحكم",
             "MasterData" => "البيانات الأساسية",
+            "Accounts" => "دليل الحسابات",
+            "Banks" => "البنوك",
+            "Safes" => "الخزائن",
+            "Customers" => "العملاء",
+            "Vendors" => "الموردين",
+            "CostCenters" => "مراكز التكلفة",
+            "Currencies" => "العملات",
+            "PaymentMethods" => "طرق الدفع",
             "Employees" => "إدارة الموظفين",
             "Contracts" => "العقود",
             "Leaves" => "الإجازات",
@@ -405,6 +425,7 @@
             "UnitsOfMeasure" => "وحدات القياس",
             "Warehouses" => "المستودعات",
             "Items" => "الأصناف",
+            "PriceLists" => "قوائم الأسعار",
             "GoodsReceipt" => "أذونات الاستلام",
             "GoodsIssue" => "أذونات الصرف",
             "StockTransfer" => "تحويلات المخزون",
@@ -414,11 +435,24 @@
             "OpeningBalance" => "الأرصدة الافتتاحية",
             "Batches" => "إدارة الدفعات",
             "Serials" => "الأرقام التسلسلية",
+            "InventoryReports" => "تقارير المخزون",
             "PurchaseRequests" => "طلبات الشراء",
             "SupplierQuotations" => "عروض الأسعار",
             "PurchaseOrders" => "أوامر الشراء",
             "GoodsReceipts" => "محاضر الاستلام والوارد",
             "ReceiptInspections" => "الفحص الفني والتقييم",
+            "FollowUps" => "متابعة الموردين",
+            "POSSettings" => "إعدادات نقاط البيع",
+            "POSSessions" => "ورديات نقاط البيع",
+            "POSOrders" => "فواتير نقاط البيع",
+            "POSCash" => "الصندوق والنقدية (POS)",
+            "SalesSettings" => "إعدادات المبيعات",
+            "SalesQuotes" => "عروض الأسعار",
+            "SalesInvoices" => "فواتير المبيعات",
+            "Installments" => "الأقساط والتحصيل",
+            "Clearing" => "المقاصة",
+            "TradeIn" => "المقايضة والمستعمل",
+            "SalesReports" => "تقارير المبيعات",
             _ => groupCode
         };
     }

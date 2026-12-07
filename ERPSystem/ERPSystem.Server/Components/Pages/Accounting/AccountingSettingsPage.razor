@@ -1,0 +1,329 @@
+@page "/accounting/settings"
+@page "/settings/accounting"
+@attribute [Authorize(Policy = "Settings.View")]
+@using ERPSystem.Application.Accounting.Accounts.DTOs
+@using ERPSystem.Application.Accounting.Services
+@using ERPSystem.Application.Accounting.Settings.Commands
+@using ERPSystem.Application.Accounting.Settings.DTOs
+@using ERPSystem.Domain.Accounting.Enums
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <div class="d-flex justify-space-between align-center mb-4 flex-wrap gap-2">
+        <div>
+            <MudText Typo="Typo.h4" Class="fw-bold" Color="Color.Primary">إعدادات المحاسبة والتقارير</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">تهيئة توجيه القوائم المالية، الرقابة على القيود، دورة الشيكات، والأرصدة الافتتاحية.</MudText>
+        </div>
+        <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.PieChart" Href="/accounting/reports/financials">
+            التقارير المالية
+        </MudButton>
+    </div>
+
+    @if (_loading)
+    {
+        <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-4" />
+    }
+    else
+    {
+        <MudGrid>
+            <MudItem xs="12" md="6">
+                <MudPaper Class="pa-6" Elevation="3" Style="border-top: 4px solid var(--mud-palette-primary);">
+                    <MudText Typo="Typo.h6" Class="mb-4 fw-bold" Color="Color.Primary">إعدادات توجيه قائمة الدخل</MudText>
+                    <div class="mb-4">
+                        <MudSelect T="int" Label="حسابات المبيعات / الإيرادات التشغيلية" MultiSelection="true"
+                                   @bind-SelectedValues="_selectedIsRevenueIds" Variant="Variant.Outlined" AnchorOrigin="Origin.BottomCenter">
+                            @foreach (var acc in _leafAccounts)
+                            {
+                                <MudSelectItem T="int" Value="@acc.Id">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </div>
+                    <div class="mb-4">
+                        <MudSelect T="int" Label="حسابات تكلفة المبيعات (COGS)" MultiSelection="true"
+                                   @bind-SelectedValues="_selectedIsCogsIds" Variant="Variant.Outlined" AnchorOrigin="Origin.BottomCenter">
+                            @foreach (var acc in _leafAccounts)
+                            {
+                                <MudSelectItem T="int" Value="@acc.Id">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </div>
+                    <div class="mb-4">
+                        <MudSelect T="int" Label="المصاريف الإدارية والعمومية" MultiSelection="true"
+                                   @bind-SelectedValues="_selectedIsAdminIds" Variant="Variant.Outlined" AnchorOrigin="Origin.BottomCenter">
+                            @foreach (var acc in _leafAccounts)
+                            {
+                                <MudSelectItem T="int" Value="@acc.Id">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </div>
+                    <div class="mb-4">
+                        <MudSelect T="int" Label="المصاريف البيعية والتسويقية" MultiSelection="true"
+                                   @bind-SelectedValues="_selectedIsSellingIds" Variant="Variant.Outlined" AnchorOrigin="Origin.BottomCenter">
+                            @foreach (var acc in _leafAccounts)
+                            {
+                                <MudSelectItem T="int" Value="@acc.Id">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </div>
+                    <div class="mb-4">
+                        <MudSelect T="int" Label="حسابات إيرادات أخرى" MultiSelection="true"
+                                   @bind-SelectedValues="_selectedIsOtherRevIds" Variant="Variant.Outlined" AnchorOrigin="Origin.BottomCenter">
+                            @foreach (var acc in _leafAccounts)
+                            {
+                                <MudSelectItem T="int" Value="@acc.Id">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </div>
+                    <div class="mb-4">
+                        <MudSelect T="int" Label="حسابات مصاريف أخرى" MultiSelection="true"
+                                   @bind-SelectedValues="_selectedIsOtherExpIds" Variant="Variant.Outlined" AnchorOrigin="Origin.BottomCenter">
+                            @foreach (var acc in _leafAccounts)
+                            {
+                                <MudSelectItem T="int" Value="@acc.Id">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </div>
+                </MudPaper>
+            </MudItem>
+
+            <MudItem xs="12" md="6">
+                <MudPaper Class="pa-6" Elevation="3" Style="border-top: 4px solid var(--mud-palette-secondary);">
+                    <MudText Typo="Typo.h6" Class="mb-4 fw-bold" Color="Color.Secondary">إعدادات قائمة الإيرادات والمصروفات</MudText>
+                    <div class="mb-4">
+                        <MudSelect T="int" Label="حسابات الإيرادات" MultiSelection="true"
+                                   @bind-SelectedValues="_selectedReRevenueIds" Variant="Variant.Outlined" AnchorOrigin="Origin.BottomCenter">
+                            @foreach (var acc in _leafAccounts)
+                            {
+                                <MudSelectItem T="int" Value="@acc.Id">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </div>
+                    <div class="mb-4">
+                        <MudSelect T="int" Label="حسابات المصروفات" MultiSelection="true"
+                                   @bind-SelectedValues="_selectedReExpenseIds" Variant="Variant.Outlined" AnchorOrigin="Origin.BottomCenter">
+                            @foreach (var acc in _leafAccounts)
+                            {
+                                <MudSelectItem T="int" Value="@acc.Id">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </div>
+                </MudPaper>
+            </MudItem>
+
+            <MudItem xs="12">
+                <MudPaper Class="pa-6" Elevation="3" Style="border-top: 4px solid var(--mud-palette-warning);">
+                    <MudText Typo="Typo.h6" Class="mb-4 fw-bold" Color="Color.Warning">إعدادات الرقابة والمحاسبة المتقدمة</MudText>
+                    <MudGrid>
+                        <MudItem xs="12">
+                            <MudSwitch T="bool" @bind-Value="_allowEditPostedEntries" Color="Color.Primary"
+                                       Label="السماح بتعديل وحذف القيود والسندات بعد ترحيلها مباشرة (تفعيل المرونة المحاسبية)" />
+                        </MudItem>
+                        <MudItem xs="12" md="4">
+                            <MudSelect T="int?" @bind-Value="_retainedEarningsAccountId" Label="حساب الأرباح المحتجزة (للإقفال السنوي)" Variant="Variant.Outlined" Clearable="true">
+                                @foreach (var acc in _leafAccounts.Where(a => a.AccountType == AccountType.Equity || a.AccountCode.StartsWith("3")))
+                                {
+                                    <MudSelectItem T="int?" Value="@((int?)acc.Id)">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudItem>
+                        <MudItem xs="12" md="4">
+                            <MudSelect T="OpeningBalanceMode" @bind-Value="_openingBalanceMode" Label="آلية الأرصدة الافتتاحية" Variant="Variant.Outlined">
+                                <MudSelectItem Value="OpeningBalanceMode.AccountField">من حقل الرصيد الافتتاحي للحساب</MudSelectItem>
+                                <MudSelectItem Value="OpeningBalanceMode.FiscalYearTable">من جدول الأرصدة الافتتاحية لكل سنة مالية</MudSelectItem>
+                            </MudSelect>
+                        </MudItem>
+                        <MudItem xs="12" md="4">
+                            <MudSelect T="PartyBalanceSource" @bind-Value="_partyBalanceSource" Label="مصدر أرصدة العملاء والموردين" Variant="Variant.Outlined">
+                                <MudSelectItem Value="PartyBalanceSource.StoredLedger">الأرصدة المخزنة وكشوف الأستاذ (Stored Ledger)</MudSelectItem>
+                                <MudSelectItem Value="PartyBalanceSource.DynamicGL">احتساب ديناميكي مباشر من قيود الأستاذ (Dynamic GL)</MudSelectItem>
+                            </MudSelect>
+                        </MudItem>
+                        <MudItem xs="12">
+                            <MudSwitch T="bool" @bind-Value="_useCheckLifecycle" Color="Color.Primary"
+                                       Label="تفعيل دورة الشيكات الكاملة (تحت التحصيل / أوراق الدفع) بدلاً من الترحيل المباشر للبنك" />
+                        </MudItem>
+                        @if (_useCheckLifecycle)
+                        {
+                            <MudItem xs="12" md="6">
+                                <MudSelect T="int?" @bind-Value="_checksUnderCollectionAccountId" Label="حساب شيكات تحت التحصيل (لسندات القبض)" Variant="Variant.Outlined" Clearable="true">
+                                    @foreach (var acc in _leafAccounts.Where(a => a.AccountType == AccountType.Asset))
+                                    {
+                                        <MudSelectItem T="int?" Value="@((int?)acc.Id)">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            </MudItem>
+                            <MudItem xs="12" md="6">
+                                <MudSelect T="int?" @bind-Value="_notesPayableAccountId" Label="حساب أوراق الدفع / الشيكات الصادرة (لسندات الصرف)" Variant="Variant.Outlined" Clearable="true">
+                                    @foreach (var acc in _leafAccounts.Where(a => a.AccountType == AccountType.Liability))
+                                    {
+                                        <MudSelectItem T="int?" Value="@((int?)acc.Id)">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            </MudItem>
+                        }
+                        <MudItem xs="12" Class="d-flex align-center gap-3 flex-wrap pt-2">
+                            <AuthorizeView Policy="Settings.Edit">
+                                <MudButton Variant="Variant.Outlined" Color="Color.Warning" StartIcon="@Icons.Material.Filled.Sync"
+                                           OnClick="RecalculatePartyBalances" Disabled="_recalculating">
+                                    @(_recalculating ? "جاري إعادة الاحتساب..." : "إعادة احتساب أرصدة العملاء والموردين من القيود")
+                                </MudButton>
+                            </AuthorizeView>
+                        </MudItem>
+                    </MudGrid>
+                </MudPaper>
+            </MudItem>
+
+            <MudItem xs="12" Class="d-flex justify-end">
+                <AuthorizeView Policy="Settings.Edit">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" StartIcon="@Icons.Material.Filled.Save"
+                               OnClick="SaveSettings" Disabled="_saving">
+                        @(_saving ? "جاري الحفظ..." : "حفظ الإعدادات")
+                    </MudButton>
+                </AuthorizeView>
+            </MudItem>
+        </MudGrid>
+    }
+</MudContainer>
+
+@code {
+    private bool _loading = true;
+    private bool _saving = false;
+    private bool _recalculating = false;
+    private List<AccountDto> _leafAccounts = new();
+
+    private IReadOnlyCollection<int> _selectedIsRevenueIds = new List<int>();
+    private IReadOnlyCollection<int> _selectedIsCogsIds = new List<int>();
+    private IReadOnlyCollection<int> _selectedIsAdminIds = new List<int>();
+    private IReadOnlyCollection<int> _selectedIsSellingIds = new List<int>();
+    private IReadOnlyCollection<int> _selectedIsOtherRevIds = new List<int>();
+    private IReadOnlyCollection<int> _selectedIsOtherExpIds = new List<int>();
+    private IReadOnlyCollection<int> _selectedReRevenueIds = new List<int>();
+    private IReadOnlyCollection<int> _selectedReExpenseIds = new List<int>();
+
+    private bool _allowEditPostedEntries = false;
+    private int? _retainedEarningsAccountId;
+    private bool _useCheckLifecycle = true;
+    private int? _checksUnderCollectionAccountId;
+    private int? _notesPayableAccountId;
+    private OpeningBalanceMode _openingBalanceMode = OpeningBalanceMode.AccountField;
+    private PartyBalanceSource _partyBalanceSource = PartyBalanceSource.StoredLedger;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _loading = true;
+        try
+        {
+            var accounts = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts?includeAllForSettings=true") ?? new();
+            _leafAccounts = accounts.Where(a => !a.IsSummary).ToList();
+
+            var s = await Http.GetFromJsonAsync<AccountingSettingsDto>("api/financialreports/settings");
+            if (s != null)
+            {
+                _selectedIsRevenueIds = ParseStringIds(s.IncomeStatementRevenueAccounts);
+                _selectedIsCogsIds = ParseStringIds(s.IncomeStatementCOGSAccounts);
+                _selectedIsAdminIds = ParseStringIds(s.IncomeStatementAdminExpensesAccounts);
+                _selectedIsSellingIds = ParseStringIds(s.IncomeStatementSellingExpensesAccounts);
+                _selectedIsOtherRevIds = ParseStringIds(s.IncomeStatementOtherRevenuesAccounts);
+                _selectedIsOtherExpIds = ParseStringIds(s.IncomeStatementOtherExpensesAccounts);
+                _selectedReRevenueIds = ParseStringIds(s.RevenueExpenseRevenueAccounts);
+                _selectedReExpenseIds = ParseStringIds(s.RevenueExpenseExpenseAccounts);
+                _allowEditPostedEntries = s.AllowEditPostedEntries;
+                _retainedEarningsAccountId = s.RetainedEarningsAccountId;
+                _useCheckLifecycle = s.UseCheckLifecycle;
+                _checksUnderCollectionAccountId = s.ChecksUnderCollectionAccountId;
+                _notesPayableAccountId = s.NotesPayableAccountId;
+                _openingBalanceMode = s.OpeningBalanceMode;
+                _partyBalanceSource = s.PartyBalanceSource;
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في تحميل الإعدادات المحاسبية: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private static List<int> ParseStringIds(string commaSeparated)
+    {
+        if (string.IsNullOrEmpty(commaSeparated)) return new();
+        return commaSeparated.Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(s => int.TryParse(s.Trim(), out var id) ? id : 0)
+            .Where(id => id > 0)
+            .ToList();
+    }
+
+    private async Task SaveSettings()
+    {
+        _saving = true;
+        try
+        {
+            var cmd = new UpdateAccountingSettingsCommand
+            {
+                IncomeStatementRevenueAccounts = string.Join(",", _selectedIsRevenueIds),
+                IncomeStatementCOGSAccounts = string.Join(",", _selectedIsCogsIds),
+                IncomeStatementAdminExpensesAccounts = string.Join(",", _selectedIsAdminIds),
+                IncomeStatementSellingExpensesAccounts = string.Join(",", _selectedIsSellingIds),
+                IncomeStatementOtherRevenuesAccounts = string.Join(",", _selectedIsOtherRevIds),
+                IncomeStatementOtherExpensesAccounts = string.Join(",", _selectedIsOtherExpIds),
+                RevenueExpenseRevenueAccounts = string.Join(",", _selectedReRevenueIds),
+                RevenueExpenseExpenseAccounts = string.Join(",", _selectedReExpenseIds),
+                AllowEditPostedEntries = _allowEditPostedEntries,
+                RetainedEarningsAccountId = _retainedEarningsAccountId,
+                UseCheckLifecycle = _useCheckLifecycle,
+                ChecksUnderCollectionAccountId = _checksUnderCollectionAccountId,
+                NotesPayableAccountId = _notesPayableAccountId,
+                OpeningBalanceMode = _openingBalanceMode,
+                PartyBalanceSource = _partyBalanceSource
+            };
+
+            var res = await Http.PutAsJsonAsync("api/financialreports/settings", cmd);
+            if (res.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم حفظ الإعدادات المحاسبية بنجاح", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add($"فشل حفظ الإعدادات: {await res.Content.ReadAsStringAsync()}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ أثناء حفظ الإعدادات: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task RecalculatePartyBalances()
+    {
+        _recalculating = true;
+        try
+        {
+            var res = await Http.PostAsync("api/financialreports/recalculate-party-balances", null);
+            if (res.IsSuccessStatusCode)
+            {
+                var summary = await res.Content.ReadFromJsonAsync<RecalculatePartyBalancesResult>();
+                Snackbar.Add($"تمت إعادة الاحتساب بنجاح (العملاء المحدثون: {summary?.CustomersUpdated ?? 0}، الموردون المحدثون: {summary?.VendorsUpdated ?? 0})", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add($"فشل إعادة الاحتساب: {await res.Content.ReadAsStringAsync()}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _recalculating = false;
+        }
+    }
+}

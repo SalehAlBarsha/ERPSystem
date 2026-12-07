@@ -1,5 +1,6 @@
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Accounting.Entities;
+using ERPSystem.Domain.Identity.Entities;
 using ERPSystem.Domain.Inventory.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -15,6 +16,7 @@ public class UpdateUserPermissionsCommand : IRequest<bool>
     public List<int> CustomerCategoryIds { get; set; } = new();
     public List<int> VendorCategoryIds { get; set; } = new();
     public List<int> WarehouseIds { get; set; } = new();
+    public List<int> BranchIds { get; set; } = new();
 }
 
 public class UpdateUserPermissionsCommandHandler : IRequestHandler<UpdateUserPermissionsCommand, bool>
@@ -57,6 +59,14 @@ public class UpdateUserPermissionsCommandHandler : IRequestHandler<UpdateUserPer
         var existingWarehouses = await _context.UserWarehouses.Where(x => x.UserId == request.UserId).ToListAsync(cancellationToken);
         _context.UserWarehouses.RemoveRange(existingWarehouses);
         foreach (var id in request.WarehouseIds.Distinct()) _context.UserWarehouses.Add(new UserWarehouse { UserId = request.UserId, WarehouseId = id });
+
+        // Branches
+        if (int.TryParse(request.UserId, out int intUserId))
+        {
+            var existingBranches = await _context.UserBranches.Where(x => x.UserId == intUserId).ToListAsync(cancellationToken);
+            _context.UserBranches.RemoveRange(existingBranches);
+            foreach (var id in request.BranchIds.Distinct()) _context.UserBranches.Add(new UserBranch { UserId = intUserId, BranchId = id });
+        }
 
         await _context.SaveChangesAsync(cancellationToken);
         return true;

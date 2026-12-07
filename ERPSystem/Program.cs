@@ -32,6 +32,7 @@ builder.Services.AddScoped(sp =>
 });
 
 builder.Services.AddScoped<AuthService>();
+builder.Services.AddScoped<SystemSettingsStateService>();
 builder.Services.AddScoped<AuthenticationStateProvider, CustomAuthStateProvider>();
 
 // Register POS Services

@@ -1,5 +1,7 @@
+using ERPSystem.Application.Common.Extensions;
 using ERPSystem.Application.Sales.Commands;
 using ERPSystem.Application.Sales.Queries;
+using ERPSystem.Application.System.Queries;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -19,13 +21,15 @@ public class SalesInvoicesController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> Get([FromQuery] GetSalesInvoicesQuery query)
     {
+        query.UserId = User.IsSystemAdmin() ? null : User.GetUserId();
         return Ok(await _mediator.Send(query));
     }
 
     [HttpGet("{id}")]
     public async Task<IActionResult> GetById(int id)
     {
-        var invoice = await _mediator.Send(new GetSalesInvoiceByIdQuery { Id = id });
+        int? userId = User.IsSystemAdmin() ? null : User.GetUserId();
+        var invoice = await _mediator.Send(new GetSalesInvoiceByIdQuery { Id = id, UserId = userId });
         if (invoice == null) return NotFound();
         return Ok(invoice);
     }
@@ -36,6 +40,13 @@ public class SalesInvoicesController : ControllerBase
     {
         try
         {
+            if (!User.IsSystemAdmin())
+            {
+                var branch = await _mediator.Send(new GetBranchByIdQuery { Id = command.BranchId, UserId = User.GetUserId() });
+                if (branch == null)
+                    return BadRequest(new { Error = "ليس لديك صلاحية إنشاء فواتير على هذا الفرع." });
+            }
+
             var id = await _mediator.Send(command);
             return Ok(new { Id = id });
         }

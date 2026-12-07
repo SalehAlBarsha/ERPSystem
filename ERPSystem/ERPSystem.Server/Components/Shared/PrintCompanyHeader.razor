@@ -1,0 +1,37 @@
+@using ERPSystem.Services
+@inject SystemSettingsStateService SettingsState
+
+<div class="doc-header" style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #222; padding-bottom: 12px; margin-bottom: 20px;">
+    <div style="display: flex; align-items: center; gap: 12px;">
+        @if (!string.IsNullOrWhiteSpace(SettingsState.ResolvedLogoUrl))
+        {
+            <img src="@SettingsState.ResolvedLogoUrl" alt="@SettingsState.CompanyNameAr" style="max-height: 55px; max-width: 140px; object-fit: contain;" />
+        }
+        <div>
+            <div style="font-size: 20px; font-weight: 800; color: var(--mud-palette-primary, #1e40af);">@SettingsState.CompanyNameAr</div>
+            @if (!string.IsNullOrWhiteSpace(SettingsState.ReportHeader))
+            {
+                <div style="font-size: 11px; color: #444; white-space: pre-line;">@SettingsState.ReportHeader</div>
+            }
+        </div>
+    </div>
+    <div style="text-align: left; font-size: 11px; color: #555;">
+        @if (!string.IsNullOrWhiteSpace(SettingsState.TaxNumber))
+        {
+            <div>الرقم الضريبي: @SettingsState.TaxNumber</div>
+        }
+        @if (!string.IsNullOrWhiteSpace(SettingsState.CRNumber))
+        {
+            <div>السجل التجاري: @SettingsState.CRNumber</div>
+        }
+        <div>تاريخ الطباعة: @DateTime.Today.ToShortDateString()</div>
+        <div>وقت الطباعة: @DateTime.Now.ToString("HH:mm")</div>
+    </div>
+</div>
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        await SettingsState.EnsureLoadedAsync();
+    }
+}

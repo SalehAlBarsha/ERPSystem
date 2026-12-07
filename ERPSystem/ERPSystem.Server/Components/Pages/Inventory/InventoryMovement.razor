@@ -636,7 +636,7 @@ else
         try
         {
             var warehousesTask = Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses");
-            var settingsTask = Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings");
+            var settingsTask = Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings/runtime");
 
             await Task.WhenAll(warehousesTask, settingsTask);
 

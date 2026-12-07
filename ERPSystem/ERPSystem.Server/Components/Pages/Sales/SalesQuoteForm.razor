@@ -354,7 +354,7 @@
         try
         {
             // Start tasks in parallel to fix loading delays
-            var settingsTask = Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings");
+            var settingsTask = Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings/runtime");
             var customersTask = Http.GetFromJsonAsync<List<CustomerDto>>("api/customers");
             var branchesTask = Http.GetFromJsonAsync<List<BranchDto>>("api/branches");
             var itemsTask = Http.GetFromJsonAsync<PagedResult<ItemDto>>("api/inventory/items?pageSize=200");

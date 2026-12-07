@@ -23,7 +23,7 @@ public class SalesSettingsController : ControllerBase
     }
 
     [HttpPut]
-    [Authorize(Policy = "Sales.ManageSettings")]
+    [Authorize(Policy = "SalesSettings.Edit")]
     public async Task<IActionResult> Update([FromBody] UpdateSalesSettingsCommand command)
     {
         try
@@ -38,13 +38,14 @@ public class SalesSettingsController : ControllerBase
     }
 
     [HttpGet("posting-rules")]
+    [Authorize(Policy = "SalesSettings.View")]
     public async Task<IActionResult> GetRules()
     {
         return Ok(await _mediator.Send(new GetSalesPostingRulesQuery()));
     }
 
     [HttpPost("posting-rules")]
-    [Authorize(Policy = "Sales.ManageSettings")]
+    [Authorize(Policy = "SalesSettings.Edit")]
     public async Task<IActionResult> CreateRule([FromBody] CreateSalesPostingRuleCommand command)
     {
         try
@@ -59,7 +60,7 @@ public class SalesSettingsController : ControllerBase
     }
 
     [HttpPut("posting-rules/{id}")]
-    [Authorize(Policy = "Sales.ManageSettings")]
+    [Authorize(Policy = "SalesSettings.Edit")]
     public async Task<IActionResult> UpdateRule(int id, [FromBody] UpdateSalesPostingRuleCommand command)
     {
         if (id != command.Id) return BadRequest(new { Error = "Id mismatch" });
@@ -75,7 +76,7 @@ public class SalesSettingsController : ControllerBase
     }
 
     [HttpDelete("posting-rules/{id}")]
-    [Authorize(Policy = "Sales.ManageSettings")]
+    [Authorize(Policy = "SalesSettings.Edit")]
     public async Task<IActionResult> DeleteRule(int id)
     {
         try

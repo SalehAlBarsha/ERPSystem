@@ -1,5 +1,6 @@
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Application.System.DTOs;
+using ERPSystem.Application.System.Services;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using System.Collections.Generic;
@@ -12,6 +13,7 @@ namespace ERPSystem.Application.System.Queries;
 public class GetBranchesQuery : IRequest<List<BranchDto>>
 {
     public bool OnlyActive { get; set; } = true;
+    public int? UserId { get; set; }
 }
 
 public class GetBranchesQueryHandler : IRequestHandler<GetBranchesQuery, List<BranchDto>>
@@ -26,6 +28,12 @@ public class GetBranchesQueryHandler : IRequestHandler<GetBranchesQuery, List<Br
         if (request.OnlyActive)
         {
             query = query.Where(b => b.IsActive);
+        }
+
+        var allowedBranchIds = await BranchAccessHelper.GetAllowedBranchIdsAsync(_context, request.UserId, cancellationToken);
+        if (allowedBranchIds != null)
+        {
+            query = query.Where(b => allowedBranchIds.Contains(b.Id));
         }
 
         var branches = await query.ToListAsync(cancellationToken);
@@ -75,6 +83,7 @@ public class GetBranchesQueryHandler : IRequestHandler<GetBranchesQuery, List<Br
 public class GetBranchByIdQuery : IRequest<BranchDto?>
 {
     public int Id { get; set; }
+    public int? UserId { get; set; }
 }
 
 public class GetBranchByIdQueryHandler : IRequestHandler<GetBranchByIdQuery, BranchDto?>
@@ -84,6 +93,9 @@ public class GetBranchByIdQueryHandler : IRequestHandler<GetBranchByIdQuery, Bra
 
     public async Task<BranchDto?> Handle(GetBranchByIdQuery request, CancellationToken cancellationToken)
     {
+        if (!await BranchAccessHelper.HasBranchAccessAsync(_context, request.UserId, request.Id, cancellationToken))
+            return null;
+
         var b = await _context.Branches.AsNoTracking().FirstOrDefaultAsync(x => x.Id == request.Id, cancellationToken);
         if (b == null) return null;
 

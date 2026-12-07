@@ -1139,7 +1139,7 @@
 
             try
             {
-                var settingsResult = await Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings");
+                var settingsResult = await Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings/runtime");
                 if (settingsResult != null)
                 {
                     var defaultCurrencySetting = settingsResult.FirstOrDefault(s => s.Key == "DefaultCurrency")?.Value;

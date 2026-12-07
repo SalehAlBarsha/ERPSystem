@@ -7,6 +7,7 @@
 @inject NavigationManager NavigationManager
 @inject ISnackbar Snackbar
 @inject AuthenticationStateProvider AuthStateProvider
+@inject SystemSettingsStateService SettingsState
 
 <PageTitle>تسجيل الدخول | نظام ERP المتكامل</PageTitle>
 
@@ -20,10 +21,20 @@
         <!-- القسم الأيسر: لوحة العرض التفاعلية (للمتصفحات المتوسطة والكبيرة) -->
         <MudItem xs="0" md="6" lg="7" Class="d-none d-md-flex flex-column justify-center align-center left-panel pa-12">
             <div class="brand-showcase">
-                <div class="logo-box mb-6">
-                    <MudText Typo="Typo.h1" Class="logo-text">E</MudText>
-                </div>
-                <MudText Typo="Typo.h3" Class="brand-title bold font-cairo mb-3">نظام ERP المتكامل</MudText>
+                @if (!string.IsNullOrWhiteSpace(SettingsState.ResolvedLogoUrl))
+                {
+                    <div class="mb-6 d-flex justify-center">
+                        <img src="@SettingsState.ResolvedLogoUrl" alt="@SettingsState.CompanyNameAr"
+                             style="max-height: 90px; max-width: 220px; object-fit: contain; border-radius: 16px; background: rgba(255,255,255,0.95); padding: 8px;" />
+                    </div>
+                }
+                else
+                {
+                    <div class="logo-box mb-6">
+                        <MudText Typo="Typo.h1" Class="logo-text">E</MudText>
+                    </div>
+                }
+                <MudText Typo="Typo.h3" Class="brand-title bold font-cairo mb-3">@SettingsState.CompanyNameAr</MudText>
                 <MudText Typo="Typo.h6" Class="brand-subtitle mb-8 font-cairo">
                     إدارة ذكية ومستقبلية لأعمالك ومواردك في منصة واحدة آمنة ومترابطة.
                 </MudText>
@@ -77,9 +88,17 @@
         <MudItem xs="12" md="6" lg="5" Class="d-flex justify-center align-center right-panel">
             <MudPaper Elevation="0" Class="login-card pa-8 pa-sm-12">
                 <div class="d-flex flex-column align-center mb-8">
-                    <div class="logo-box-mobile d-flex d-md-none mb-4">
-                        <MudText Typo="Typo.h3" Class="logo-text">E</MudText>
-                    </div>
+                    @if (!string.IsNullOrWhiteSpace(SettingsState.ResolvedLogoUrl))
+                    {
+                        <img src="@SettingsState.ResolvedLogoUrl" alt="@SettingsState.CompanyNameAr" class="d-md-none mb-4"
+                             style="max-height: 60px; max-width: 160px; object-fit: contain;" />
+                    }
+                    else
+                    {
+                        <div class="logo-box-mobile d-flex d-md-none mb-4">
+                            <MudText Typo="Typo.h3" Class="logo-text">E</MudText>
+                        </div>
+                    }
                     <MudText Typo="Typo.h4" Class="bold font-cairo mb-2 card-title">تسجيل الدخول</MudText>
                     <MudText Typo="Typo.body2" Class="font-cairo card-subtitle">أدخل تفاصيل حسابك للوصول إلى النظام</MudText>
                 </div>
@@ -521,6 +540,11 @@
         Snackbar.Add("تم تعبئة بيانات المدير التجريبي بنجاح ✅", Severity.Info);
     }
 
+    protected override async Task OnInitializedAsync()
+    {
+        await SettingsState.LoadPublicAsync();
+    }
+
     private async Task HandleLogin()
     {
         isLoading = true;
@@ -530,6 +554,7 @@
             if (result != null)
             {
                 ((CustomAuthStateProvider)AuthStateProvider).NotifyUserAuthentication(result.Token);
+                await SettingsState.RefreshAsync();
                 Snackbar.Add("تم تسجيل الدخول بنجاح! مرحباً بك.", Severity.Success);
                 NavigationManager.NavigateTo("/");
             }

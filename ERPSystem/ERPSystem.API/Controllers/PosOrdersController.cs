@@ -1,3 +1,4 @@
+using ERPSystem.Application.Common.Extensions;
 using ERPSystem.Application.POS.Commands;
 using ERPSystem.Application.POS.Queries;
 using ERPSystem.Application.POS.DTOs;
@@ -53,6 +54,7 @@ public class PosOrdersController : ControllerBase
     [Authorize(Policy = "PosOrder.View")]
     public async Task<ActionResult<List<PosOrderDto>>> Search([FromQuery] SearchOrdersQuery query)
     {
+        query.UserId = User.IsSystemAdmin() ? null : User.GetUserId();
         return Ok(await _mediator.Send(query));
     }
 

@@ -4,9 +4,14 @@
 @using ERPSystem.Application.System.Settings.Commands
 @using ERPSystem.Application.System.Settings.Queries
 @using ERPSystem.Domain.System.Entities
+@using ERPSystem.Services
+@using Microsoft.AspNetCore.Components.Forms
+@using System.Net.Http.Headers
 @using System.Net.Http.Json
 @inject HttpClient Http
 @inject ISnackbar Snackbar
+@inject NavigationManager Nav
+@inject SystemSettingsStateService SettingsState
 
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
     <MudText Typo="Typo.h5" Class="mb-4">إعدادات النظام</MudText>
@@ -35,30 +40,60 @@
                     <MudItem xs="12" md="6">
                         <MudSwitch @bind-Value="settingsModel.EnableTax" Label="تفعيل نظام ضريبة القيمة المضافة" Color="Color.Primary" />
                     </MudItem>
+                    <MudItem xs="12">
+                        <MudDivider Class="my-2" />
+                        <MudText Typo="Typo.subtitle1" Color="Color.Primary" Class="mb-2">شعار الشركة</MudText>
+                        <div class="d-flex align-center gap-4 flex-wrap">
+                            @if (!string.IsNullOrWhiteSpace(settingsModel.LogoUrl))
+                            {
+                                <img src="@SettingsState.ResolveLogoUrl(settingsModel.LogoUrl)" alt="شعار الشركة"
+                                     style="height: 72px; max-width: 180px; object-fit: contain; border: 1px solid var(--mud-palette-divider); border-radius: 8px; padding: 6px; background: #fff;" />
+                            }
+                            else
+                            {
+                                <div class="d-flex align-center justify-center" style="height: 72px; width: 120px; border: 1px dashed var(--mud-palette-divider); border-radius: 8px;">
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary">لا يوجد شعار</MudText>
+                                </div>
+                            }
+
+                            <div class="d-flex flex-column gap-2">
+                                <div class="d-flex align-center gap-2 flex-wrap">
+                                    <AuthorizeView Policy="Settings.Edit" Context="logoAuth">
+                                        <InputFile id="companyLogoInput" OnChange="OnLogoFileSelected" accept=".png,.jpg,.jpeg,.webp" style="display: none;" />
+                                        <MudButton HtmlTag="label" for="companyLogoInput" Variant="Variant.Outlined" Color="Color.Primary"
+                                                   StartIcon="@Icons.Material.Filled.Upload" Disabled="@isUploadingLogo">
+                                            @(isUploadingLogo ? "جاري الرفع..." : "رفع شعار جديد")
+                                        </MudButton>
+                                        @if (!string.IsNullOrWhiteSpace(settingsModel.LogoUrl))
+                                        {
+                                            <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete"
+                                                       OnClick="DeleteLogo" Disabled="@isUploadingLogo">
+                                                حذف الشعار
+                                            </MudButton>
+                                        }
+                                    </AuthorizeView>
+                                </div>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">الصيغ المدعومة: PNG, JPG, JPEG, WEBP — الحد الأقصى 2 ميجابايت.</MudText>
+                            </div>
+                        </div>
+                    </MudItem>
                 </MudGrid>
             </MudTabPanel>
             <MudTabPanel Text="المحاسبة" PanelClass="pa-6">
                 <MudGrid>
                     <MudItem xs="12" md="6">
-                        <MudSelect T="string" @bind-Value="settingsModel.DefaultCurrency" Label="العملة الافتراضية" Variant="Variant.Outlined">
-                            @if (currencies.Any())
-                            {
-                                @foreach (var cur in currencies)
-                                {
-                                    <MudSelectItem Value="@cur.Code">@cur.NameAr (@cur.Code)</MudSelectItem>
-                                }
-                                @if (!currencies.Any(c => c.Code == settingsModel.DefaultCurrency) && !string.IsNullOrWhiteSpace(settingsModel.DefaultCurrency))
-                                {
-                                    <MudSelectItem Value="@settingsModel.DefaultCurrency">@settingsModel.DefaultCurrency</MudSelectItem>
-                                }
-                            }
-                            else
-                            {
-                                <MudSelectItem Value="@("LYD")">دينار ليبي (LYD)</MudSelectItem>
-                                <MudSelectItem Value="@("USD")">دولار أمريكي (USD)</MudSelectItem>
-                                <MudSelectItem Value="@("SAR")">ريال سعودي (SAR)</MudSelectItem>
-                            }
-                        </MudSelect>
+                        <div class="d-flex align-center gap-2">
+                            <MudTextField Value="@GetBaseCurrencyDisplay()"
+                                          Label="العملة الأساسية / الافتراضية"
+                                          Variant="Variant.Outlined"
+                                          ReadOnly="true"
+                                          HelperText="تُدار العملة الأساسية من شاشة العملات لمنع أي تعارض محاسبي" />
+                            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Class="mt-n4"
+                                       StartIcon="@Icons.Material.Filled.OpenInNew"
+                                       OnClick="@(() => Nav.NavigateTo("accounting/currencies"))">
+                                إدارة العملات
+                            </MudButton>
+                        </div>
                     </MudItem>
                     <MudItem xs="12" md="6">
                         <MudNumericField @bind-Value="settingsModel.CurrencyFractionDigits" Label="عدد الخانات العشرية للعملة" Variant="Variant.Outlined" Min="0" Max="4" HelperText="مثال: 3 للدينار الليبي (1,000.000)" />
@@ -103,7 +138,11 @@
                 <MudGrid>
                     <MudItem xs="12">
                         <MudSwitch @bind-Value="settingsModel.EnableAuditLog" Label="تفعيل سجل التدقيق (Audit Log)" Color="Color.Primary" />
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">سيتم تسجيل كافة حركات إضافة وتعديل وحذف السجلات.</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">سيتم تسجيل كافة حركات إضافة وتعديل وحذف السجلات والإعدادات.</MudText>
+                    </MudItem>
+                    <MudItem xs="12">
+                        <MudSwitch @bind-Value="settingsModel.RequirePasswordComplexity" Label="تفعيل سياسة تعقيد كلمات المرور" Color="Color.Primary" />
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">عند التفعيل، يشترط ألا تقل كلمة المرور عن 8 خانات وأن تحتوي على حرف كبير وصغير ورقم ورمز خاص.</MudText>
                     </MudItem>
                 </MudGrid>
             </MudTabPanel>
@@ -334,8 +373,8 @@
                 </MudGrid>
             </MudTabPanel>
             <MudTabPanel Text="الشريط السفلي" PanelClass="pa-6">
-                <MudText Typo="Typo.subtitle1" Color="Color.Primary" Class="mb-3">تخصيص وترتيب أيقونات الشريط السفلي</MudText>
-                <MudText Typo="Typo.body2" Class="mud-text-secondary mb-6">يمكنك إعادة ترتيب التطبيقات بالضغط على الأسهم، أو حذف البرامج التي لا ترغب في ظهورها في الشريط، أو إضافة برامج أخرى من القائمة المتاحة.</MudText>
+                <MudText Typo="Typo.subtitle1" Color="Color.Primary" Class="mb-2">تخصيص وترتيب أيقونات الشريط السفلي (الافتراضي للنظام)</MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary mb-6">هذا الترتيب يمثل الإعداد الافتراضي لجميع المستخدمين، كما يمكن لكل مستخدم تخصيص ترتيبه الخاص من صفحة البيانات الشخصية.</MudText>
 
                 <div class="dock-order-list mb-6" style="max-width: 600px; border: 1px solid var(--mud-palette-divider); border-radius: 8px; overflow: hidden; background: var(--mud-palette-background-grey);">
                     @if (settingsModel.DockAppsList == null || !settingsModel.DockAppsList.Any())
@@ -348,7 +387,7 @@
                         {
                             var index = i;
                             var appKey = settingsModel.DockAppsList[i];
-                            var appName = GetAppName(appKey);
+                            var appName = DockAppCatalog.GetAppName(appKey);
                             <div class="d-flex align-center justify-space-between pa-3" style="border-bottom: 1px solid var(--mud-palette-divider);">
                                 <div class="d-flex align-center">
                                     <MudChip T="string" Color="Color.Primary" Variant="Variant.Filled" Size="Size.Small" Class="me-3">@(index + 1)</MudChip>
@@ -398,6 +437,7 @@
 @code {
     private bool isLoading = true;
     private bool isSaving = false;
+    private bool isUploadingLogo = false;
     private SettingsModel settingsModel = new();
     private List<AccountDto> accounts = new();
     private List<CurrencyDto> currencies = new();
@@ -406,6 +446,7 @@
     {
         public string CompanyNameAr { get; set; } = string.Empty;
         public string CompanyNameEn { get; set; } = string.Empty;
+        public string LogoUrl { get; set; } = string.Empty;
         public string TaxNumber { get; set; } = string.Empty;
         public string CRNumber { get; set; } = string.Empty;
         public bool EnableTax { get; set; } = true;
@@ -414,6 +455,7 @@
         public string ReportHeader { get; set; } = string.Empty;
         public string ReportFooter { get; set; } = string.Empty;
         public bool EnableAuditLog { get; set; } = false;
+        public bool RequirePasswordComplexity { get; set; } = false;
         public string PayrollExpenseAccountId { get; set; } = string.Empty;
         public string PayrollPayableAccountId { get; set; } = string.Empty;
         public decimal HRAbsenceDeductionRate { get; set; } = 1.0m;
@@ -481,14 +523,19 @@
                 
                 settingsModel.CompanyNameAr = dict.GetValueOrDefault("CompanyNameAr", "");
                 settingsModel.CompanyNameEn = dict.GetValueOrDefault("CompanyNameEn", "");
+                settingsModel.LogoUrl = dict.GetValueOrDefault("LogoUrl", "");
                 settingsModel.TaxNumber = dict.GetValueOrDefault("TaxNumber", "");
                 settingsModel.CRNumber = dict.GetValueOrDefault("CRNumber", "");
                 settingsModel.EnableTax = dict.GetValueOrDefault("EnableTax", "true") == "true";
-                settingsModel.DefaultCurrency = dict.GetValueOrDefault("DefaultCurrency", "LYD");
+                var baseCurrCode = currencies.FirstOrDefault(c => c.IsBaseCurrency)?.Code;
+                settingsModel.DefaultCurrency = !string.IsNullOrWhiteSpace(baseCurrCode)
+                    ? baseCurrCode
+                    : dict.GetValueOrDefault("DefaultCurrency", "LYD");
                 settingsModel.CurrencyFractionDigits = int.TryParse(dict.GetValueOrDefault("CurrencyFractionDigits", "3"), out var fDigits) ? fDigits : 3;
                 settingsModel.ReportHeader = dict.GetValueOrDefault("ReportHeader", "");
                 settingsModel.ReportFooter = dict.GetValueOrDefault("ReportFooter", "");
                 settingsModel.EnableAuditLog = dict.GetValueOrDefault("EnableAuditLog", "false") == "true";
+                settingsModel.RequirePasswordComplexity = dict.GetValueOrDefault("RequirePasswordComplexity", "false") == "true";
                 settingsModel.PayrollExpenseAccountId = dict.GetValueOrDefault("PayrollExpenseAccountId", "");
                 settingsModel.PayrollPayableAccountId = dict.GetValueOrDefault("PayrollPayableAccountId", "");
                 settingsModel.DefaultCustomerAccountId = dict.GetValueOrDefault("DefaultCustomerAccountId", "");
@@ -558,6 +605,7 @@
             {
                 { "CompanyNameAr", settingsModel.CompanyNameAr },
                 { "CompanyNameEn", settingsModel.CompanyNameEn },
+                { "LogoUrl", settingsModel.LogoUrl },
                 { "TaxNumber", settingsModel.TaxNumber },
                 { "CRNumber", settingsModel.CRNumber },
                 { "EnableTax", settingsModel.EnableTax ? "true" : "false" },
@@ -566,6 +614,7 @@
                 { "ReportHeader", settingsModel.ReportHeader },
                 { "ReportFooter", settingsModel.ReportFooter },
                 { "EnableAuditLog", settingsModel.EnableAuditLog ? "true" : "false" },
+                { "RequirePasswordComplexity", settingsModel.RequirePasswordComplexity ? "true" : "false" },
                 { "PayrollExpenseAccountId", settingsModel.PayrollExpenseAccountId ?? string.Empty },
                 { "PayrollPayableAccountId", settingsModel.PayrollPayableAccountId ?? string.Empty },
                 { "DefaultCustomerAccountId", settingsModel.DefaultCustomerAccountId ?? string.Empty },
@@ -600,11 +649,21 @@
             
             if (response.IsSuccessStatusCode)
             {
+                await SettingsState.RefreshAsync();
                 Snackbar.Add("تم حفظ الإعدادات بنجاح", Severity.Success);
             }
             else
             {
-                Snackbar.Add("فشل حفظ الإعدادات", Severity.Error);
+                var body = await response.Content.ReadAsStringAsync();
+                string msg = "فشل حفظ الإعدادات";
+                try
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(body);
+                    if (doc.RootElement.TryGetProperty("message", out var prop))
+                        msg = prop.GetString() ?? msg;
+                }
+                catch { }
+                Snackbar.Add(msg, Severity.Error);
             }
         }
         catch (Exception)
@@ -617,38 +676,103 @@
         }
     }
 
-    private string _selectedAppToAdd = "";
-
-    private string GetAppName(string key) => key switch
+    private string GetBaseCurrencyDisplay()
     {
-        "Sales" => "المبيعات (POS)",
-        "Accounting" => "المحاسبة",
-        "Finance" => "المالية",
-        "Inventory" => "المخزون",
-        "Procurement" => "المشتريات",
-        "Reports" => "التقارير",
-        "Employees" => "الموظفين",
-        "Attendance" => "الحضور والانصراف",
-        "Payroll" => "المرتبات",
-        "Settings" => "الإعدادات",
-        _ => key
-    };
+        var baseCurr = currencies.FirstOrDefault(c => c.IsBaseCurrency)
+            ?? currencies.FirstOrDefault(c => string.Equals(c.Code, settingsModel.DefaultCurrency, StringComparison.OrdinalIgnoreCase));
+        return baseCurr != null
+            ? $"{baseCurr.NameAr} ({baseCurr.Code})"
+            : settingsModel.DefaultCurrency;
+    }
+
+    private async Task OnLogoFileSelected(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file == null) return;
+
+        if (file.Size > 2 * 1024 * 1024)
+        {
+            Snackbar.Add("حجم الشعار يجب ألا يتجاوز 2 ميجابايت", Severity.Warning);
+            return;
+        }
+
+        isUploadingLogo = true;
+        try
+        {
+            using var content = new MultipartFormDataContent();
+            using var stream = file.OpenReadStream(2 * 1024 * 1024);
+            var streamContent = new StreamContent(stream);
+            streamContent.Headers.ContentType = new MediaTypeHeaderValue(
+                string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType);
+            content.Add(streamContent, "file", file.Name);
+
+            var response = await Http.PostAsync("api/SystemSettings/logo", content);
+            if (response.IsSuccessStatusCode)
+            {
+                var body = await response.Content.ReadAsStringAsync();
+                using var doc = System.Text.Json.JsonDocument.Parse(body);
+                if (doc.RootElement.TryGetProperty("logoUrl", out var prop))
+                    settingsModel.LogoUrl = prop.GetString() ?? string.Empty;
+
+                await SettingsState.RefreshAsync();
+                Snackbar.Add("تم رفع شعار الشركة وتحديثه بنجاح", Severity.Success);
+            }
+            else
+            {
+                var body = await response.Content.ReadAsStringAsync();
+                string msg = "فشل رفع الشعار";
+                try
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(body);
+                    if (doc.RootElement.TryGetProperty("message", out var prop))
+                        msg = prop.GetString() ?? msg;
+                }
+                catch { }
+                Snackbar.Add(msg, Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ أثناء رفع الشعار: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            isUploadingLogo = false;
+        }
+    }
+
+    private async Task DeleteLogo()
+    {
+        isUploadingLogo = true;
+        try
+        {
+            var response = await Http.DeleteAsync("api/SystemSettings/logo");
+            if (response.IsSuccessStatusCode)
+            {
+                settingsModel.LogoUrl = string.Empty;
+                await SettingsState.RefreshAsync();
+                Snackbar.Add("تم حذف الشعار بنجاح", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add("تعذر حذف الشعار", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ أثناء حذف الشعار: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            isUploadingLogo = false;
+        }
+    }
+
+    private string _selectedAppToAdd = "";
 
     private Dictionary<string, string> GetAvailableAppsToHub()
     {
-        var all = new Dictionary<string, string>
-        {
-            { "Sales", "المبيعات (POS)" },
-            { "Accounting", "المحاسبة" },
-            { "Finance", "المالية" },
-            { "Inventory", "المخزون" },
-            { "Procurement", "المشتريات" },
-            { "Reports", "التقارير" },
-            { "Employees", "الموظفين" },
-            { "Attendance", "الحضور والانصراف" },
-            { "Payroll", "المرتبات" },
-            { "Settings", "الإعدادات" }
-        };
+        var all = new Dictionary<string, string>(DockAppCatalog.AllApps);
         
         if (settingsModel.DockAppsList != null)
         {

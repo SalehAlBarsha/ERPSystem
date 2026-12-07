@@ -128,6 +128,8 @@ else
     </div>
 
     <div class="print-page">
+        <PrintCompanyHeader />
+
         <div class="doc-title">
             <h1>استمارة الجرد الفعلي للمخزون</h1>
             <div class="sub">
@@ -255,6 +257,8 @@ else
             <div><div class="sig-line">أمين المستودع</div></div>
             <div><div class="sig-line">رئيس اللجنة / المدير المالي</div></div>
         </div>
+
+        <PrintCompanyFooter />
     </div>
 }
 
@@ -269,7 +273,7 @@ else
         try
         {
             var countTask = Http.GetFromJsonAsync<PhysicalCountDto>($"api/inventory/physical-counts/{Id}");
-            var settingsTask = Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings");
+            var settingsTask = Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings/runtime");
             await Task.WhenAll(countTask, settingsTask);
             count = await countTask;
             var defaultCurr = (await settingsTask)?.FirstOrDefault(s => s.Key == "DefaultCurrency")?.Value;

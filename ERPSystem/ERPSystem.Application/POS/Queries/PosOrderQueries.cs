@@ -1,5 +1,6 @@
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Application.POS.DTOs;
+using ERPSystem.Application.System.Services;
 using ERPSystem.Domain.POS.Entities;
 using ERPSystem.Domain.POS.Enums;
 using ERPSystem.Domain.Inventory.Entities;
@@ -109,6 +110,7 @@ public class SearchOrdersQuery : IRequest<List<PosOrderDto>>
     public PosOrderType? Type { get; set; }
     public string? SearchTerm { get; set; } // رقم الفاتورة أو الباركود
     public bool DisableLimit { get; set; }
+    public int? UserId { get; set; }
 }
 
 public class SearchOrdersQueryHandler : IRequestHandler<SearchOrdersQuery, List<PosOrderDto>>
@@ -133,6 +135,10 @@ public class SearchOrdersQueryHandler : IRequestHandler<SearchOrdersQuery, List<
 
         if (request.BranchId.HasValue)
             query = query.Where(o => o.Session.PosConfig.BranchId == request.BranchId.Value);
+
+        var allowedBranchIds = await BranchAccessHelper.GetAllowedBranchIdsAsync(_context, request.UserId, cancellationToken);
+        if (allowedBranchIds != null)
+            query = query.Where(o => !o.Session.PosConfig.BranchId.HasValue || allowedBranchIds.Contains(o.Session.PosConfig.BranchId.Value));
 
         if (request.PosConfigId.HasValue)
             query = query.Where(o => o.Session.PosConfigId == request.PosConfigId.Value);

@@ -1,3 +1,4 @@
+using ERPSystem.Application.Common.Extensions;
 using ERPSystem.Application.POS.Commands;
 using ERPSystem.Application.POS.Queries;
 using ERPSystem.Application.POS.DTOs;
@@ -21,7 +22,8 @@ public class PosConfigsController : ControllerBase
     [Authorize(Policy = "PosConfig.View")]
     public async Task<ActionResult<List<PosConfigDto>>> GetAll([FromQuery] bool onlyActive = true)
     {
-        return Ok(await _mediator.Send(new GetAllPosConfigsQuery { OnlyActive = onlyActive }));
+        int? userId = User.IsSystemAdmin() || User.HasPermission("Settings.Edit") ? null : User.GetUserId();
+        return Ok(await _mediator.Send(new GetAllPosConfigsQuery { OnlyActive = onlyActive, UserId = userId }));
     }
 
     [HttpGet("{id}")]

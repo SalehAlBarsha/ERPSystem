@@ -57,16 +57,74 @@ public class AuthController : ControllerBase
     public async Task<ActionResult> ChangePassword([FromBody] ChangePasswordCommand command)
     {
         var userIdClaim = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier);
-        if (userIdClaim == null)
+        if (userIdClaim == null || !int.TryParse(userIdClaim.Value, out int userId))
             return Unauthorized();
 
-        command.UserId = int.Parse(userIdClaim.Value);
-        var success = await _mediator.Send(command);
+        try
+        {
+            command.UserId = userId;
+            var success = await _mediator.Send(command);
 
-        if (!success)
-            return BadRequest("كلمة المرور الحالية غير صحيحة");
+            if (!success)
+                return BadRequest(new { message = "كلمة المرور الحالية غير صحيحة" });
 
-        return Ok("تم تغيير كلمة المرور بنجاح");
+            return Ok(new { message = "تم تغيير كلمة المرور بنجاح" });
+        }
+        catch (global::System.Exception ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    [HttpGet("me")]
+    [Authorize]
+    public async Task<ActionResult<UserProfileDto>> GetMe()
+    {
+        var userIdClaim = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier);
+        if (userIdClaim == null || !int.TryParse(userIdClaim.Value, out int userId))
+            return Unauthorized();
+
+        var profile = await _mediator.Send(new GetMyProfileQuery { UserId = userId });
+        if (profile == null)
+            return NotFound();
+
+        return Ok(profile);
+    }
+
+    [HttpPut("me")]
+    [Authorize]
+    public async Task<ActionResult> UpdateMe([FromBody] UpdateMyProfileCommand command)
+    {
+        var userIdClaim = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier);
+        if (userIdClaim == null || !int.TryParse(userIdClaim.Value, out int userId))
+            return Unauthorized();
+
+        try
+        {
+            command.UserId = userId;
+            var success = await _mediator.Send(command);
+            if (!success)
+                return NotFound();
+
+            return NoContent();
+        }
+        catch (global::System.Exception ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    [HttpPut("me/dock")]
+    [Authorize]
+    public async Task<ActionResult> UpdateMyDock([FromBody] UpdateMyDockOrderCommand command)
+    {
+        var userIdClaim = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier);
+        if (userIdClaim == null || !int.TryParse(userIdClaim.Value, out int userId))
+            return Unauthorized();
+
+        command.UserId = userId;
+        await _mediator.Send(command);
+        return NoContent();
     }
 
     [HttpPost("refresh-token")]

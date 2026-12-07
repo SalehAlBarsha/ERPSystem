@@ -33,7 +33,15 @@
                     <MudSelectItem Value="@("Vendor")">مورد</MudSelectItem>
                     <MudSelectItem Value="@("AppUser")">مستخدم</MudSelectItem>
                     <MudSelectItem Value="@("AppRole")">دور</MudSelectItem>
-                    <MudSelectItem Value="@("SystemSetting")">إعداد</MudSelectItem>
+                    <MudSelectItem Value="@("RolePermission")">صلاحية دور</MudSelectItem>
+                    <MudSelectItem Value="@("UserRole")">تعيين دور لمستخدم</MudSelectItem>
+                    <MudSelectItem Value="@("UserBranch")">فرع مستخدم</MudSelectItem>
+                    <MudSelectItem Value="@("SystemSetting")">إعداد نظام</MudSelectItem>
+                    <MudSelectItem Value="@("AccountingSettings")">إعدادات المحاسبة</MudSelectItem>
+                    <MudSelectItem Value="@("SalesSettings")">إعدادات المبيعات</MudSelectItem>
+                    <MudSelectItem Value="@("ProcurementSettings")">إعدادات المشتريات</MudSelectItem>
+                    <MudSelectItem Value="@("Branch")">فرع</MudSelectItem>
+                    <MudSelectItem Value="@("PosConfig")">إعداد نقطة بيع</MudSelectItem>
                 </MudSelect>
             </MudItem>
             <MudItem xs="12" md="2">
@@ -337,7 +345,15 @@
         "Vendor" => "مورد",
         "AppUser" => "مستخدم",
         "AppRole" => "دور",
-        "SystemSetting" => "إعداد",
+        "RolePermission" => "صلاحية دور",
+        "UserRole" => "تعيين دور لمستخدم",
+        "UserBranch" => "فرع مستخدم",
+        "SystemSetting" => "إعداد نظام",
+        "AccountingSettings" => "إعدادات المحاسبة",
+        "SalesSettings" => "إعدادات المبيعات",
+        "ProcurementSettings" => "إعدادات المشتريات",
+        "Branch" => "فرع",
+        "PosConfig" => "إعداد نقطة بيع",
         _ => entityType
     };
 }
