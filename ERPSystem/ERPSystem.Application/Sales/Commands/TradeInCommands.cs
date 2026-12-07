@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using ERPSystem.Application.Accounting.Services;
+using ERPSystem.Application.Accounting.Vouchers.Commands;
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Domain.Sales.Entities;
 using ERPSystem.Domain.Inventory.Entities;
@@ -25,7 +26,10 @@ public class CreateTradeInCommand : IRequest<int>
     public string SettlementType { get; set; } = "InvoiceOffset"; // InvoiceOffset or CashOut
     public int DestinationWarehouseId { get; set; }
     public int BranchId { get; set; }
+    public int? SafeId { get; set; }
     public string? Notes { get; set; }
+    public string? CurrentUserId { get; set; }
+    public bool IsAdmin { get; set; } = true;
 }
 
 public class CreateTradeInCommandHandler : IRequestHandler<CreateTradeInCommand, int>
@@ -184,10 +188,21 @@ public class CreateTradeInCommandHandler : IRequestHandler<CreateTradeInCommand,
             CreatedAt = DateTime.UtcNow
         };
 
+        var useTx = _context.Database.ProviderName != "Microsoft.EntityFrameworkCore.InMemory";
+        await using var tx = useTx ? await _context.Database.BeginTransactionAsync(cancellationToken) : null;
+
+        try
+        {
         // Debit: Used Device Inventory Account
         var invSettings = await _context.SystemSettings.ToDictionaryAsync(s => s.Key, s => s.Value, cancellationToken);
-        var defaultInvAccStr = invSettings.GetValueOrDefault("InventoryAccountId") ?? "1105"; // fallback
-        int usedInvAccountId = int.TryParse(defaultInvAccStr, out var id1) ? id1 : 0;
+        int usedInvAccountId = warehouse.InventoryAccountId ?? branch.InventoryAccountId;
+        if (usedInvAccountId <= 0)
+        {
+            var defaultInvAccStr = invSettings.GetValueOrDefault("InventoryAccountId");
+            int.TryParse(defaultInvAccStr, out usedInvAccountId);
+        }
+        if (usedInvAccountId <= 0)
+            throw new Exception("حساب المخزون الافتراضي غير محدد للفرع أو المستودع أو النظام.");
 
         journalEntry.Lines.Add(new JournalEntryLine
         {
@@ -200,35 +215,71 @@ public class CreateTradeInCommandHandler : IRequestHandler<CreateTradeInCommand,
             LineOrder = 1
         });
 
+        _context.JournalEntries.Add(journalEntry);
+        transaction.JournalEntry = journalEntry;
+        _context.TradeInTransactions.Add(transaction);
+
         if (request.SettlementType == "CashOut")
         {
-            // Credit: Safe Account
+            // Credit: Safe / Payment Method Account + create linked Draft Payment Voucher
             int paymentAccountId = 0;
-            var cashMethod = await _context.PaymentMethods
-                .FirstOrDefaultAsync(m => m.Type == PaymentMethodType.Cash && m.IsActive, cancellationToken);
-            
-            if (cashMethod != null)
-            {
-                if (cashMethod.UseIntermediaryAccount && cashMethod.IntermediaryAccountId.HasValue)
-                {
-                    paymentAccountId = cashMethod.IntermediaryAccountId.Value;
-                }
-                else if (cashMethod.AccountId.HasValue)
-                {
-                    paymentAccountId = cashMethod.AccountId.Value;
-                }
-                else if (cashMethod.SafeId.HasValue)
-                {
-                    var safeObj = await _context.Safes.FindAsync(new object[] { cashMethod.SafeId.Value }, cancellationToken);
-                    if (safeObj != null) paymentAccountId = safeObj.AccountId;
-                }
-            }
+            int? usedSafeId = request.SafeId;
 
-            if (paymentAccountId == 0)
+            if (usedSafeId.HasValue)
             {
-                var generalSafe = await _context.Safes.FirstOrDefaultAsync(s => s.IsActive, cancellationToken);
-                if (generalSafe != null) paymentAccountId = generalSafe.AccountId;
-                else throw new Exception("حساب الخزينة الافتراضي غير محدد.");
+                var safeObj = await _context.Safes.FindAsync(new object[] { usedSafeId.Value }, cancellationToken)
+                    ?? throw new Exception("الخزينة المحددة غير موجودة.");
+                if (!safeObj.IsActive)
+                    throw new Exception("الخزينة المحددة غير نشطة.");
+                if (!request.IsAdmin && !string.IsNullOrEmpty(request.CurrentUserId))
+                {
+                    var hasAccess = await _context.UserSafes.AnyAsync(us => us.UserId == request.CurrentUserId && us.SafeId == safeObj.Id, cancellationToken);
+                    if (!hasAccess)
+                        throw new UnauthorizedAccessException("ليس لديك صلاحية الصرف من هذه الخزينة.");
+                }
+                paymentAccountId = safeObj.AccountId;
+            }
+            else
+            {
+                var cashMethod = await _context.PaymentMethods
+                    .FirstOrDefaultAsync(m => m.Type == PaymentMethodType.Cash && m.IsActive, cancellationToken);
+
+                if (cashMethod != null)
+                {
+                    if (cashMethod.UseIntermediaryAccount && cashMethod.IntermediaryAccountId.HasValue)
+                    {
+                        paymentAccountId = cashMethod.IntermediaryAccountId.Value;
+                    }
+                    else if (cashMethod.AccountId.HasValue)
+                    {
+                        paymentAccountId = cashMethod.AccountId.Value;
+                        usedSafeId = cashMethod.SafeId;
+                    }
+                    else if (cashMethod.SafeId.HasValue)
+                    {
+                        var safeObj = await _context.Safes.FindAsync(new object[] { cashMethod.SafeId.Value }, cancellationToken);
+                        if (safeObj != null && safeObj.IsActive)
+                        {
+                            paymentAccountId = safeObj.AccountId;
+                            usedSafeId = safeObj.Id;
+                        }
+                    }
+                }
+
+                if (paymentAccountId == 0)
+                {
+                    IQueryable<Safe> safeQuery = _context.Safes.Where(s => s.IsActive);
+                    if (!request.IsAdmin && !string.IsNullOrEmpty(request.CurrentUserId))
+                        safeQuery = safeQuery.Where(s => _context.UserSafes.Any(us => us.UserId == request.CurrentUserId && us.SafeId == s.Id));
+
+                    var generalSafe = await safeQuery.FirstOrDefaultAsync(cancellationToken);
+                    if (generalSafe != null)
+                    {
+                        paymentAccountId = generalSafe.AccountId;
+                        usedSafeId = generalSafe.Id;
+                    }
+                    else throw new Exception("حساب الخزينة الافتراضي غير محدد أو غير متاح للمستخدم.");
+                }
             }
 
             journalEntry.Lines.Add(new JournalEntryLine
@@ -241,6 +292,36 @@ public class CreateTradeInCommandHandler : IRequestHandler<CreateTradeInCommand,
                 Description = $"دفع قيمة شراء جهاز مستعمل نقداً للعميل {customer.NameAr}",
                 LineOrder = 2
             });
+
+            if (usedSafeId.HasValue)
+            {
+                var voucherNum = await VoucherValidationHelper.GenerateNextVoucherNumberAsync(_context, VoucherType.Payment, DateTime.Today, cancellationToken);
+                var voucher = new Voucher
+                {
+                    VoucherNumber = voucherNum,
+                    VoucherType = VoucherType.Payment,
+                    VoucherDate = DateTime.Today,
+                    TotalAmount = request.PurchasePrice,
+                    Description = $"سند صرف مقايضة جهاز مستعمل رقم {transactionNumber} للعميل {customer.NameAr}",
+                    Reference = transactionNumber,
+                    PaymentMethod = Domain.Accounting.Enums.PaymentMethod.Safe,
+                    AccountId = paymentAccountId,
+                    SafeId = usedSafeId.Value,
+                    JournalEntry = journalEntry,
+                    CreatedAt = DateTime.UtcNow,
+                    Lines = new global::System.Collections.Generic.List<VoucherLine>
+                    {
+                        new VoucherLine
+                        {
+                            AccountId = usedInvAccountId,
+                            Amount = request.PurchasePrice,
+                            Description = $"شراء جهاز مستعمل (مقايضة) رقم {transactionNumber}",
+                            CustomerId = request.CustomerId
+                        }
+                    }
+                };
+                _context.Vouchers.Add(voucher);
+            }
         }
         else // InvoiceOffset
         {
@@ -248,8 +329,13 @@ public class CreateTradeInCommandHandler : IRequestHandler<CreateTradeInCommand,
             var customerAccountId = customer.AccountId;
             if (customerAccountId == null || customerAccountId == 0)
             {
-                var defaultCustAccStr = invSettings.GetValueOrDefault("CustomerReceivableAccountId") ?? "1103";
-                if (int.TryParse(defaultCustAccStr, out var id2)) customerAccountId = id2;
+                customerAccountId = branch.CustomerReceivableAccountId;
+            }
+            if (customerAccountId == null || customerAccountId == 0)
+            {
+                var defaultCustAccStr = invSettings.GetValueOrDefault("CustomerReceivableAccountId")
+                    ?? invSettings.GetValueOrDefault("DefaultCustomerAccountId");
+                if (int.TryParse(defaultCustAccStr, out var id2) && id2 > 0) customerAccountId = id2;
                 else throw new Exception("حساب ذمم العملاء الافتراضي غير محدد.");
             }
 
@@ -264,6 +350,8 @@ public class CreateTradeInCommandHandler : IRequestHandler<CreateTradeInCommand,
                 Description = $"قيد مقايضة جهاز مستعمل كخصم من حساب العميل {customer.NameAr}",
                 LineOrder = 2
             });
+
+            await _context.SaveChangesAsync(cancellationToken);
 
             // Update balance (offsetting makes it more credit, reducing a debit balance)
             customer.Balance -= request.PurchasePrice;
@@ -283,11 +371,14 @@ public class CreateTradeInCommandHandler : IRequestHandler<CreateTradeInCommand,
             });
         }
 
-        _context.JournalEntries.Add(journalEntry);
-        transaction.JournalEntry = journalEntry;
-
-        _context.TradeInTransactions.Add(transaction);
         await _context.SaveChangesAsync(cancellationToken);
+        if (tx != null) await tx.CommitAsync(cancellationToken);
         return transaction.Id;
+        }
+        catch
+        {
+            if (tx != null) await tx.RollbackAsync(cancellationToken);
+            throw;
+        }
     }
 }

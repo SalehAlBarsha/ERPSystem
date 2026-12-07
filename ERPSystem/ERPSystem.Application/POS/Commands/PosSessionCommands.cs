@@ -168,6 +168,7 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
             .Include(s => s.PosConfig).ThenInclude(pc => pc.Safe)
             .Include(s => s.PosConfig).ThenInclude(pc => pc.Branch)
             .Include(s => s.PosConfig).ThenInclude(pc => pc.PaymentMethods).ThenInclude(pm => pm.Bank)
+            .Include(s => s.CashMovements)
             .Include(s => s.Orders).ThenInclude(o => o.Payments).ThenInclude(p => p.PaymentMethod)
             .Include(s => s.Orders).ThenInclude(o => o.Lines).ThenInclude(l => l.Item)
             .FirstOrDefaultAsync(s => s.Id == request.SessionId, cancellationToken)
@@ -279,28 +280,31 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
 
         foreach (var order in salesOrders)
         {
+            decimal lineDiscountsSum = 0m;
             foreach (var line in order.Lines)
             {
                 var route = GetAccountsRoute(session.PosConfig.BranchId ?? 0, line.ItemId, line.Item?.CategoryId);
-                
-                var lineRevenue = (line.Quantity * line.UnitPrice) - line.DiscountAmount;
-                var lineTax = line.TaxAmount;
+
+                var lineGross = line.Quantity * line.UnitPrice;
                 var lineDiscount = line.DiscountAmount;
+                lineDiscountsSum += lineDiscount;
+                var lineTax = line.TaxAmount;
                 var lineCost = line.Quantity * line.UnitCost;
 
-                if (lineRevenue != 0)
+                // If a dedicated discount account exists, credit GROSS revenue and debit discount account.
+                // Otherwise credit NET revenue so there is no double-counting.
+                var creditedRev = discountAccountId > 0 ? lineGross : (lineGross - lineDiscount);
+                if (creditedRev != 0)
                 {
-                    revenueAmounts[route.RevenueAccountId] = revenueAmounts.GetValueOrDefault(route.RevenueAccountId) + lineRevenue;
+                    revenueAmounts[route.RevenueAccountId] = revenueAmounts.GetValueOrDefault(route.RevenueAccountId) + creditedRev;
                 }
                 if (lineTax != 0)
                 {
                     taxAmounts[route.TaxAccountId] = taxAmounts.GetValueOrDefault(route.TaxAccountId) + lineTax;
                 }
-                if (lineDiscount != 0)
+                if (lineDiscount != 0 && discountAccountId > 0)
                 {
-                    var discId = route.RevenueAccountId; // fallback
-                    var actualDiscId = discountAccountId > 0 ? discountAccountId : discId;
-                    discountAmounts[actualDiscId] = discountAmounts.GetValueOrDefault(actualDiscId) + lineDiscount;
+                    discountAmounts[discountAccountId] = discountAmounts.GetValueOrDefault(discountAccountId) + lineDiscount;
                 }
                 if (lineCost != 0)
                 {
@@ -308,37 +312,66 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
                     inventoryAmounts[route.InventoryAccountId] = inventoryAmounts.GetValueOrDefault(route.InventoryAccountId) + lineCost;
                 }
             }
+
+            var headerExtraDiscount = order.DiscountAmount - lineDiscountsSum;
+            if (headerExtraDiscount != 0)
+            {
+                if (discountAccountId > 0)
+                {
+                    discountAmounts[discountAccountId] = discountAmounts.GetValueOrDefault(discountAccountId) + headerExtraDiscount;
+                }
+                else
+                {
+                    var fallbackRevId = GetAccountsRoute(session.PosConfig.BranchId ?? 0, null, null).RevenueAccountId;
+                    revenueAmounts[fallbackRevId] = revenueAmounts.GetValueOrDefault(fallbackRevId) - headerExtraDiscount;
+                }
+            }
         }
 
         foreach (var order in refundOrders)
         {
+            decimal lineDiscountsSum = 0m;
             foreach (var line in order.Lines)
             {
                 var route = GetAccountsRoute(session.PosConfig.BranchId ?? 0, line.ItemId, line.Item?.CategoryId);
-                
-                var lineRevenue = (line.Quantity * line.UnitPrice) - line.DiscountAmount;
-                var lineTax = line.TaxAmount;
+
+                var lineGross = line.Quantity * line.UnitPrice;
                 var lineDiscount = line.DiscountAmount;
+                lineDiscountsSum += lineDiscount;
+                var lineTax = line.TaxAmount;
                 var lineCost = line.Quantity * line.UnitCost;
 
-                if (lineRevenue != 0)
+                var creditedRev = discountAccountId > 0 ? lineGross : (lineGross - lineDiscount);
+                if (creditedRev != 0)
                 {
-                    revenueAmounts[route.RevenueAccountId] = revenueAmounts.GetValueOrDefault(route.RevenueAccountId) - lineRevenue;
+                    revenueAmounts[route.RevenueAccountId] = revenueAmounts.GetValueOrDefault(route.RevenueAccountId) - creditedRev;
                 }
                 if (lineTax != 0)
                 {
                     taxAmounts[route.TaxAccountId] = taxAmounts.GetValueOrDefault(route.TaxAccountId) - lineTax;
                 }
-                if (lineDiscount != 0)
+                if (lineDiscount != 0 && discountAccountId > 0)
                 {
-                    var discId = route.RevenueAccountId;
-                    var actualDiscId = discountAccountId > 0 ? discountAccountId : discId;
-                    discountAmounts[actualDiscId] = discountAmounts.GetValueOrDefault(actualDiscId) - lineDiscount;
+                    discountAmounts[discountAccountId] = discountAmounts.GetValueOrDefault(discountAccountId) - lineDiscount;
                 }
                 if (lineCost != 0)
                 {
                     cogsAmounts[route.CostOfGoodsAccountId] = cogsAmounts.GetValueOrDefault(route.CostOfGoodsAccountId) - lineCost;
                     inventoryAmounts[route.InventoryAccountId] = inventoryAmounts.GetValueOrDefault(route.InventoryAccountId) - lineCost;
+                }
+            }
+
+            var headerExtraDiscount = order.DiscountAmount - lineDiscountsSum;
+            if (headerExtraDiscount != 0)
+            {
+                if (discountAccountId > 0)
+                {
+                    discountAmounts[discountAccountId] = discountAmounts.GetValueOrDefault(discountAccountId) - headerExtraDiscount;
+                }
+                else
+                {
+                    var fallbackRevId = GetAccountsRoute(session.PosConfig.BranchId ?? 0, null, null).RevenueAccountId;
+                    revenueAmounts[fallbackRevId] = revenueAmounts.GetValueOrDefault(fallbackRevId) + headerExtraDiscount;
                 }
             }
         }
@@ -351,7 +384,10 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
             .Where(p => p.SessionId == session.Id)
             .ToListAsync(cancellationToken);
 
-        // تجميع المدفوعات المستلمة بالوردية حسب الحساب المحاسبي للعمليات
+        // تجميع المدفوعات المستلمة بالوردية حسب الحساب المحاسبي مع احتساب AdjustmentRate عند وجود حساب عمولات بنكية
+        var bankFeesAccountId = ParseInt(systemSettings.GetValueOrDefault("BankFeesAccountId") ?? systemSettings.GetValueOrDefault("PaymentAdjustmentAccountId"));
+        var paymentAdjustmentFees = 0m;
+
         var allPayments = dbPayments
             .Where(p => p.PaymentMethod.Type != PaymentMethodType.Credit)
             .GroupBy(p => {
@@ -363,16 +399,34 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
                     return configMethod.Bank.AccountId;
                 }
 
+                if (p.PaymentMethod.UseIntermediaryAccount && p.PaymentMethod.IntermediaryAccountId.HasValue)
+                {
+                    return p.PaymentMethod.IntermediaryAccountId.Value;
+                }
                 if (p.PaymentMethod.AccountId.HasValue) return p.PaymentMethod.AccountId.Value;
                 if (p.PaymentMethod.Safe != null) return p.PaymentMethod.Safe.AccountId;
                 if (p.PaymentMethod.Bank != null) return p.PaymentMethod.Bank.AccountId;
                 if (session.PosConfig.Safe != null) return session.PosConfig.Safe.AccountId;
                 return 0;
             })
-            .Select(g => new
+            .Select(g =>
             {
-                AccountId = g.Key,
-                Amount = g.Sum(p => p.Type == PosPaymentType.Refund ? -p.Amount : p.Amount)
+                decimal netAmount = 0m;
+                foreach (var p in g)
+                {
+                    var signedAmt = p.Type == PosPaymentType.Refund ? -p.Amount : p.Amount;
+                    if (bankFeesAccountId > 0 && p.PaymentMethod.AdjustmentRate != 0)
+                    {
+                        var fee = Math.Round(signedAmt * (p.PaymentMethod.AdjustmentRate / 100m), 4, MidpointRounding.AwayFromZero);
+                        paymentAdjustmentFees += fee;
+                        netAmount += (signedAmt - fee);
+                    }
+                    else
+                    {
+                        netAmount += signedAmt;
+                    }
+                }
+                return new { AccountId = g.Key, Amount = netAmount };
             })
             .Where(g => g.Amount != 0)
             .ToList();
@@ -434,6 +488,106 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
             });
         }
 
+        if (bankFeesAccountId > 0 && paymentAdjustmentFees != 0)
+        {
+            journalEntry.Lines.Add(new JournalEntryLine
+            {
+                AccountId = bankFeesAccountId,
+                DebitAmount = paymentAdjustmentFees > 0 ? paymentAdjustmentFees : 0m,
+                CreditAmount = paymentAdjustmentFees < 0 ? Math.Abs(paymentAdjustmentFees) : 0m,
+                BaseDebitAmount = paymentAdjustmentFees > 0 ? paymentAdjustmentFees : 0m,
+                BaseCreditAmount = paymentAdjustmentFees < 0 ? Math.Abs(paymentAdjustmentFees) : 0m,
+                Description = $"عمولات تسوية طرق الدفع - الوردية {session.SessionNumber}",
+                CostCenterId = costCenterId,
+                LineOrder = lineOrder++
+            });
+        }
+
+        // حركات الصندوق وفارق الإغلاق (إن وجدت حساباتها في إعدادات النظام)
+        var posCashSafeAccountId = session.PosConfig.Safe?.AccountId ?? 0;
+        var cashDiffAccountId = ParseInt(systemSettings.GetValueOrDefault("CashDifferenceAccountId") ?? systemSettings.GetValueOrDefault("CashOverShortAccountId"));
+        if (posCashSafeAccountId > 0 && cashDiffAccountId > 0 && session.Difference.HasValue && session.Difference.Value != 0)
+        {
+            var diffAmt = session.Difference.Value; // > 0 زيادة، < 0 عجز
+            journalEntry.Lines.Add(new JournalEntryLine
+            {
+                AccountId = posCashSafeAccountId,
+                DebitAmount = diffAmt > 0 ? diffAmt : 0m,
+                CreditAmount = diffAmt < 0 ? Math.Abs(diffAmt) : 0m,
+                BaseDebitAmount = diffAmt > 0 ? diffAmt : 0m,
+                BaseCreditAmount = diffAmt < 0 ? Math.Abs(diffAmt) : 0m,
+                Description = $"{(diffAmt > 0 ? "زيادة" : "عجز")} جرد الصندوق - الوردية {session.SessionNumber}",
+                CostCenterId = costCenterId,
+                LineOrder = lineOrder++
+            });
+            journalEntry.Lines.Add(new JournalEntryLine
+            {
+                AccountId = cashDiffAccountId,
+                DebitAmount = diffAmt < 0 ? Math.Abs(diffAmt) : 0m,
+                CreditAmount = diffAmt > 0 ? diffAmt : 0m,
+                BaseDebitAmount = diffAmt < 0 ? Math.Abs(diffAmt) : 0m,
+                BaseCreditAmount = diffAmt > 0 ? diffAmt : 0m,
+                Description = $"تسوية {(diffAmt > 0 ? "زيادة" : "عجز")} الصندوق - الوردية {session.SessionNumber}",
+                CostCenterId = costCenterId,
+                LineOrder = lineOrder++
+            });
+        }
+
+        var pettyCashAccountId = ParseInt(systemSettings.GetValueOrDefault("PettyCashAccountId"));
+        var mainSafeAccountId = ParseInt(systemSettings.GetValueOrDefault("MainSafeAccountId"));
+        if (posCashSafeAccountId > 0 && session.CashMovements != null && session.CashMovements.Any())
+        {
+            var netCashOut = session.CashMovements
+                .Where(m => m.Type == PosCashMovementType.CashOut || m.Type == PosCashMovementType.PettyCash)
+                .Sum(m => m.Amount);
+            if (netCashOut > 0 && pettyCashAccountId > 0)
+            {
+                journalEntry.Lines.Add(new JournalEntryLine
+                {
+                    AccountId = pettyCashAccountId,
+                    DebitAmount = netCashOut,
+                    BaseDebitAmount = netCashOut,
+                    Description = $"مصروفات/نثريات صندوق الوردية {session.SessionNumber}",
+                    CostCenterId = costCenterId,
+                    LineOrder = lineOrder++
+                });
+                journalEntry.Lines.Add(new JournalEntryLine
+                {
+                    AccountId = posCashSafeAccountId,
+                    CreditAmount = netCashOut,
+                    BaseCreditAmount = netCashOut,
+                    Description = $"صرف نقدية من صندوق الوردية {session.SessionNumber}",
+                    CostCenterId = costCenterId,
+                    LineOrder = lineOrder++
+                });
+            }
+
+            var netDropAndIn = session.CashMovements.Where(m => m.Type == PosCashMovementType.CashDrop).Sum(m => m.Amount)
+                - session.CashMovements.Where(m => m.Type == PosCashMovementType.CashIn).Sum(m => m.Amount);
+            if (netDropAndIn != 0 && mainSafeAccountId > 0 && mainSafeAccountId != posCashSafeAccountId)
+            {
+                var absTransfer = Math.Abs(netDropAndIn);
+                journalEntry.Lines.Add(new JournalEntryLine
+                {
+                    AccountId = netDropAndIn > 0 ? mainSafeAccountId : posCashSafeAccountId,
+                    DebitAmount = absTransfer,
+                    BaseDebitAmount = absTransfer,
+                    Description = $"توريد/تغذية نقدية للوردية {session.SessionNumber}",
+                    CostCenterId = costCenterId,
+                    LineOrder = lineOrder++
+                });
+                journalEntry.Lines.Add(new JournalEntryLine
+                {
+                    AccountId = netDropAndIn > 0 ? posCashSafeAccountId : mainSafeAccountId,
+                    CreditAmount = absTransfer,
+                    BaseCreditAmount = absTransfer,
+                    Description = $"تحويل نقدية الوردية {session.SessionNumber}",
+                    CostCenterId = costCenterId,
+                    LineOrder = lineOrder++
+                });
+            }
+        }
+
         // 2. حساب ذمم العملاء لكل عميل بشكل منفصل
         var creditSalesByCustomer = salesOrders
             .Where(o => o.Type == PosOrderType.CreditSale && o.CustomerId.HasValue)
@@ -466,10 +620,11 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
             {
                 var customer = await _context.Customers.FindAsync(new object[] { custId }, cancellationToken);
                 var customerName = customer?.NameAr ?? $"العميل رقم {custId}";
+                var custAccId = (customer?.AccountId is > 0) ? customer.AccountId.Value : receivableAccountId;
 
                 journalEntry.Lines.Add(new JournalEntryLine
                 {
-                    AccountId = receivableAccountId,
+                    AccountId = custAccId,
                     CustomerId = custId,
                     DebitAmount = netCustReceivables > 0 ? netCustReceivables : 0m,
                     CreditAmount = netCustReceivables < 0 ? Math.Abs(netCustReceivables) : 0m,

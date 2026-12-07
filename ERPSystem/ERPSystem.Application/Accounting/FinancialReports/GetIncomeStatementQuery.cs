@@ -45,6 +45,7 @@ public class IncomeStatementSection
 
 public class IncomeStatementItem
 {
+    public int AccountId { get; set; }
     public string AccountCode { get; set; } = string.Empty;
     public string AccountNameAr { get; set; } = string.Empty;
     public string AccountNameEn { get; set; } = string.Empty;
@@ -215,6 +216,7 @@ public class GetIncomeStatementQueryHandler : IRequestHandler<GetIncomeStatement
             {
                 section.Items.Add(new IncomeStatementItem
                 {
+                    AccountId = acc.Id,
                     AccountCode = acc.AccountCode,
                     AccountNameAr = acc.AccountNameAr,
                     AccountNameEn = acc.AccountNameEn,

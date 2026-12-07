@@ -1,5 +1,6 @@
 @page "/settings"
 @attribute [Authorize(Policy = "Settings.View")]
+@using ERPSystem.Application.Accounting.Currencies
 @using ERPSystem.Application.System.Settings.Commands
 @using ERPSystem.Application.System.Settings.Queries
 @using ERPSystem.Domain.System.Entities
@@ -40,9 +41,23 @@
                 <MudGrid>
                     <MudItem xs="12" md="6">
                         <MudSelect T="string" @bind-Value="settingsModel.DefaultCurrency" Label="العملة الافتراضية" Variant="Variant.Outlined">
-                            <MudSelectItem Value="@("LYD")">دينار ليبي (LYD)</MudSelectItem>
-                            <MudSelectItem Value="@("USD")">دولار أمريكي (USD)</MudSelectItem>
-                            <MudSelectItem Value="@("SAR")">ريال سعودي (SAR)</MudSelectItem>
+                            @if (currencies.Any())
+                            {
+                                @foreach (var cur in currencies)
+                                {
+                                    <MudSelectItem Value="@cur.Code">@cur.NameAr (@cur.Code)</MudSelectItem>
+                                }
+                                @if (!currencies.Any(c => c.Code == settingsModel.DefaultCurrency) && !string.IsNullOrWhiteSpace(settingsModel.DefaultCurrency))
+                                {
+                                    <MudSelectItem Value="@settingsModel.DefaultCurrency">@settingsModel.DefaultCurrency</MudSelectItem>
+                                }
+                            }
+                            else
+                            {
+                                <MudSelectItem Value="@("LYD")">دينار ليبي (LYD)</MudSelectItem>
+                                <MudSelectItem Value="@("USD")">دولار أمريكي (USD)</MudSelectItem>
+                                <MudSelectItem Value="@("SAR")">ريال سعودي (SAR)</MudSelectItem>
+                            }
                         </MudSelect>
                     </MudItem>
                     <MudItem xs="12" md="6">
@@ -308,6 +323,7 @@
     private bool isSaving = false;
     private SettingsModel settingsModel = new();
     private List<AccountDto> accounts = new();
+    private List<CurrencyDto> currencies = new();
     
     private class SettingsModel
     {
@@ -362,6 +378,17 @@
             catch (Exception ex)
             {
                 Console.WriteLine($"Failed to load accounts: {ex.Message}");
+            }
+
+            try
+            {
+                var currenciesResult = await Http.GetFromJsonAsync<List<CurrencyDto>>("api/Currencies");
+                if (currenciesResult != null)
+                    currencies = currenciesResult.Where(c => c.IsActive || c.IsBaseCurrency).ToList();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Failed to load currencies: {ex.Message}");
             }
 
             var result = await Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings");

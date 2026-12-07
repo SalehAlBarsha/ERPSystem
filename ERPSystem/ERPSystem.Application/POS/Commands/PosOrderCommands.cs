@@ -78,13 +78,24 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Pos
 
         var config = session.PosConfig;
 
-        // 3. التحقق من متطلبات البيع الآجل
+        // 3. التحقق من متطلبات البيع الآجل والحد الائتماني
         if (request.Type == PosOrderType.CreditSale || request.RemainingAmount > 0)
         {
             if (!config.AllowCreditSale)
                 throw new Exception("البيع الآجل غير مسموح به في إعدادات نقطة البيع هذه.");
             if (config.RequireCustomerForCredit && !request.CustomerId.HasValue)
                 throw new Exception("يجب تحديد العميل عند إتمام عملية بيع آجل.");
+
+            if (request.CustomerId.HasValue)
+            {
+                var creditCustomer = await _context.Customers.FindAsync(new object[] { request.CustomerId.Value }, cancellationToken)
+                    ?? throw new Exception("العميل المحدد غير موجود.");
+
+                if (creditCustomer.CreditLimit > 0 && (creditCustomer.Balance + request.RemainingAmount) > creditCustomer.CreditLimit)
+                {
+                    throw new Exception($"لقد تجاوز العميل الحد الائتماني المسموح به ({creditCustomer.CreditLimit:N2}). المتاح حالياً: {Math.Max(0m, creditCustomer.CreditLimit - creditCustomer.Balance):N2}.");
+                }
+            }
         }
 
         // 4. توليد رقم الفاتورة

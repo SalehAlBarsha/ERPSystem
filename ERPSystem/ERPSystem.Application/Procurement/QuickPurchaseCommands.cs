@@ -41,6 +41,10 @@ public class CreateQuickPurchaseCommand : IRequest<int>
     public string PaymentMethod { get; set; } = "Cash"; // Cash, Credit, Bank
     public decimal PaidAmount { get; set; }
     public int? PosConfigId { get; set; }
+    public int? SafeId { get; set; }
+    public int? BankId { get; set; }
+    public string? CurrentUserId { get; set; }
+    public bool IsAdmin { get; set; } = true;
     public List<QuickPurchaseLineInput> Lines { get; set; } = new();
 }
 
@@ -54,6 +58,11 @@ public class CreateQuickPurchaseCommandHandler : IRequestHandler<CreateQuickPurc
         if (request.Lines == null || !request.Lines.Any())
             throw new Exception("يجب إضافة سطر واحد على الأقل للمشتريات السريعة.");
 
+        var useTx = _context.Database.ProviderName != "Microsoft.EntityFrameworkCore.InMemory";
+        await using var tx = useTx ? await _context.Database.BeginTransactionAsync(cancellationToken) : null;
+
+        try
+        {
         var vendor = await _context.Vendors.FindAsync(new object[] { request.VendorId }, cancellationToken)
             ?? throw new Exception("المورد غير موجود.");
 
@@ -375,15 +384,53 @@ public class CreateQuickPurchaseCommandHandler : IRequestHandler<CreateQuickPurc
             int payAccountId = 0;
             if (request.PaymentMethod == "Bank")
             {
-                var bank = await _context.Banks.FirstOrDefaultAsync(b => b.IsActive, cancellationToken);
+                Bank? bank;
+                if (request.BankId.HasValue)
+                {
+                    bank = await _context.Banks.FirstOrDefaultAsync(b => b.Id == request.BankId.Value && b.IsActive, cancellationToken)
+                        ?? throw new Exception("البنك المحدد غير موجود أو غير نشط.");
+                    if (!request.IsAdmin && !string.IsNullOrEmpty(request.CurrentUserId))
+                    {
+                        var hasBankAccess = await _context.UserBanks.AnyAsync(ub => ub.UserId == request.CurrentUserId && ub.BankId == bank.Id, cancellationToken);
+                        if (!hasBankAccess)
+                            throw new UnauthorizedAccessException("ليس لديك صلاحية الصرف من هذا البنك.");
+                    }
+                }
+                else
+                {
+                    IQueryable<Bank> bankQuery = _context.Banks.Where(b => b.IsActive);
+                    if (!request.IsAdmin && !string.IsNullOrEmpty(request.CurrentUserId))
+                        bankQuery = bankQuery.Where(b => _context.UserBanks.Any(ub => ub.UserId == request.CurrentUserId && ub.BankId == b.Id));
+                    bank = await bankQuery.FirstOrDefaultAsync(cancellationToken);
+                }
+
                 if (bank != null) payAccountId = bank.AccountId;
-                else throw new Exception("لا توجد بنوك نشطة لسداد المشتريات.");
+                else throw new Exception("لا توجد بنوك نشطة متاحة لسداد المشتريات.");
             }
             else // Cash
             {
-                var safe = await _context.Safes.FirstOrDefaultAsync(s => s.IsActive, cancellationToken);
+                Safe? safe;
+                if (request.SafeId.HasValue)
+                {
+                    safe = await _context.Safes.FirstOrDefaultAsync(s => s.Id == request.SafeId.Value && s.IsActive, cancellationToken)
+                        ?? throw new Exception("الخزينة المحددة غير موجودة أو غير نشطة.");
+                    if (!request.IsAdmin && !string.IsNullOrEmpty(request.CurrentUserId))
+                    {
+                        var hasSafeAccess = await _context.UserSafes.AnyAsync(us => us.UserId == request.CurrentUserId && us.SafeId == safe.Id, cancellationToken);
+                        if (!hasSafeAccess)
+                            throw new UnauthorizedAccessException("ليس لديك صلاحية الصرف من هذه الخزينة.");
+                    }
+                }
+                else
+                {
+                    IQueryable<Safe> safeQuery = _context.Safes.Where(s => s.IsActive);
+                    if (!request.IsAdmin && !string.IsNullOrEmpty(request.CurrentUserId))
+                        safeQuery = safeQuery.Where(s => _context.UserSafes.Any(us => us.UserId == request.CurrentUserId && us.SafeId == s.Id));
+                    safe = await safeQuery.FirstOrDefaultAsync(cancellationToken);
+                }
+
                 if (safe != null) payAccountId = safe.AccountId;
-                else throw new Exception("لا توجد خزائن نشطة لسداد المشتريات.");
+                else throw new Exception("لا توجد خزائن نشطة متاحة لسداد المشتريات.");
             }
 
             journalEntry.Lines.Add(new JournalEntryLine
@@ -403,6 +450,13 @@ public class CreateQuickPurchaseCommandHandler : IRequestHandler<CreateQuickPurc
         movement.JournalEntry = journalEntry;
 
         await _context.SaveChangesAsync(cancellationToken);
+        if (tx != null) await tx.CommitAsync(cancellationToken);
         return movement.Id;
+        }
+        catch
+        {
+            if (tx != null) await tx.RollbackAsync(cancellationToken);
+            throw;
+        }
     }
 }

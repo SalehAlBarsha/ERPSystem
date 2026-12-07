@@ -29,6 +29,7 @@ public class RevenueExpenseResult
 
 public class RevenueExpenseItem
 {
+    public int AccountId { get; set; }
     public string AccountCode { get; set; } = string.Empty;
     public string AccountNameAr { get; set; } = string.Empty;
     public string AccountNameEn { get; set; } = string.Empty;
@@ -163,6 +164,7 @@ public class GetRevenueExpenseQueryHandler : IRequestHandler<GetRevenueExpenseQu
             {
                 resultList.Add(new RevenueExpenseItem
                 {
+                    AccountId = acc.Id,
                     AccountCode = acc.AccountCode,
                     AccountNameAr = acc.AccountNameAr,
                     AccountNameEn = acc.AccountNameEn,

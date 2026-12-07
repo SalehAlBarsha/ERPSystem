@@ -588,8 +588,50 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
             LineOrder = recogOrder++
         });
 
+        // Debit Global Discount (Credit for return) when invoice has global discount
+        if (invoice.DiscountAmount > 0)
+        {
+            int globalDiscountAccountId = 0;
+            if (invoice.Lines.Any())
+            {
+                var firstLine = invoice.Lines.First();
+                var firstRoute = await GetAccountsRouteAsync(invoice.Branch, firstLine.ItemId, firstLine.Item?.CategoryId, invSettings, cancellationToken);
+                globalDiscountAccountId = firstRoute.DiscountAccountId;
+            }
+            if (globalDiscountAccountId <= 0)
+            {
+                globalDiscountAccountId = invoice.Branch?.DiscountAccountId ?? 0;
+            }
+            if (globalDiscountAccountId <= 0)
+            {
+                var discountAccStr = invSettings.GetValueOrDefault("DiscountAccountId") ?? invSettings.GetValueOrDefault("POSDiscountAccountId");
+                int.TryParse(discountAccStr, out globalDiscountAccountId);
+            }
+
+            if (globalDiscountAccountId <= 0)
+            {
+                throw new Exception("حساب خصم المبيعات غير محدد في قواعد التوجيه أو إعدادات الفرع/النظام.");
+            }
+
+            recogJE.Lines.Add(new JournalEntryLine
+            {
+                AccountId = globalDiscountAccountId,
+                DebitAmount = isReturn ? 0m : invoice.DiscountAmount,
+                CreditAmount = isReturn ? invoice.DiscountAmount : 0m,
+                BaseDebitAmount = isReturn ? 0m : invoice.DiscountAmount,
+                BaseCreditAmount = isReturn ? invoice.DiscountAmount : 0m,
+                Description = isReturn ? $"إلغاء خصم إجمالي الفاتورة {invoice.InvoiceNumber}" : $"خصم إجمالي الفاتورة {invoice.InvoiceNumber}",
+                CostCenterId = costCenterId,
+                LineOrder = recogOrder++
+            });
+        }
+
         // Credit Revenue & Tax lines (line by line routing) - reversed for Return
         decimal totalGoodsCost = 0m;
+        var totalLineTax = invoice.Lines.Sum(l => l.TaxAmount);
+        var lastTaxLine = invoice.Lines.LastOrDefault(l => l.TaxAmount > 0);
+        decimal allocatedTax = 0m;
+
         foreach (var line in invoice.Lines)
         {
             var categoryId = line.Item?.CategoryId;
@@ -614,24 +656,40 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
                 LineOrder = recogOrder++
             });
 
-            // Credit Tax (VAT) (Debit for return)
-            if (line.TaxAmount > 0)
+            // Credit Tax (VAT) aligned with invoice.TaxAmount after global discount - reversed for Return
+            if (line.TaxAmount > 0 && invoice.TaxAmount > 0)
             {
                 if (route.TaxAccountId <= 0)
                 {
                     throw new Exception($"حساب ضريبة المبيعات غير محدد للفرع {invoice.Branch?.NameAr}.");
                 }
-                recogJE.Lines.Add(new JournalEntryLine
+                decimal effectiveLineTax;
+                if (ReferenceEquals(line, lastTaxLine))
                 {
-                    AccountId = route.TaxAccountId,
-                    DebitAmount = isReturn ? line.TaxAmount : 0m,
-                    CreditAmount = isReturn ? 0m : line.TaxAmount,
-                    BaseDebitAmount = isReturn ? line.TaxAmount : 0m,
-                    BaseCreditAmount = isReturn ? 0m : line.TaxAmount,
-                    Description = isReturn ? $"مرتجع ضريبة مبيعات {line.Item?.NameAr ?? line.FreeTextDescription} - فاتورة {invoice.InvoiceNumber}" : $"ضريبة مبيعات {line.Item?.NameAr ?? line.FreeTextDescription} - فاتورة {invoice.InvoiceNumber}",
-                    CostCenterId = costCenterId,
-                    LineOrder = recogOrder++
-                });
+                    effectiveLineTax = invoice.TaxAmount - allocatedTax;
+                }
+                else
+                {
+                    effectiveLineTax = totalLineTax > 0
+                        ? Math.Round(invoice.TaxAmount * (line.TaxAmount / totalLineTax), 4, MidpointRounding.AwayFromZero)
+                        : line.TaxAmount;
+                    allocatedTax += effectiveLineTax;
+                }
+
+                if (effectiveLineTax > 0)
+                {
+                    recogJE.Lines.Add(new JournalEntryLine
+                    {
+                        AccountId = route.TaxAccountId,
+                        DebitAmount = isReturn ? effectiveLineTax : 0m,
+                        CreditAmount = isReturn ? 0m : effectiveLineTax,
+                        BaseDebitAmount = isReturn ? effectiveLineTax : 0m,
+                        BaseCreditAmount = isReturn ? 0m : effectiveLineTax,
+                        Description = isReturn ? $"مرتجع ضريبة مبيعات {line.Item?.NameAr ?? line.FreeTextDescription} - فاتورة {invoice.InvoiceNumber}" : $"ضريبة مبيعات {line.Item?.NameAr ?? line.FreeTextDescription} - فاتورة {invoice.InvoiceNumber}",
+                        CostCenterId = costCenterId,
+                        LineOrder = recogOrder++
+                    });
+                }
             }
 
             // Goods Issue (COGS vs Inventory) - reversed for Return
@@ -937,6 +995,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
         public int CostOfGoodsAccountId { get; set; }
         public int InventoryAccountId { get; set; }
         public int TaxAccountId { get; set; }
+        public int DiscountAccountId { get; set; }
     }
 
     private async Task<AccountsRoute> GetAccountsRouteAsync(
@@ -976,6 +1035,8 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
         int invId = branch?.InventoryAccountId ?? 0;
         int taxId = branch?.TaxAccountId ?? 0;
 
+        int discountId = branch?.DiscountAccountId ?? 0;
+
         // Fallbacks from SystemSettings
         if (revenueId == 0)
             revenueId = ParseInt(systemSettings.GetValueOrDefault("POSRevenueAccountId") ?? systemSettings.GetValueOrDefault("RevenueAccountId"));
@@ -985,13 +1046,16 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
             invId = ParseInt(systemSettings.GetValueOrDefault("InventoryAccountId"));
         if (taxId == 0)
             taxId = ParseInt(systemSettings.GetValueOrDefault("POSTaxAccountId") ?? systemSettings.GetValueOrDefault("TaxAccountId"));
+        if (discountId == 0)
+            discountId = ParseInt(systemSettings.GetValueOrDefault("DiscountAccountId") ?? systemSettings.GetValueOrDefault("POSDiscountAccountId"));
 
         return new AccountsRoute
         {
             RevenueAccountId = revenueId,
             CostOfGoodsAccountId = cogsId,
             InventoryAccountId = invId,
-            TaxAccountId = taxId
+            TaxAccountId = taxId,
+            DiscountAccountId = discountId
         };
     }
 
@@ -1002,7 +1066,8 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
             RevenueAccountId = rule.RevenueAccountId,
             CostOfGoodsAccountId = rule.CostOfGoodsAccountId,
             InventoryAccountId = rule.InventoryAccountId,
-            TaxAccountId = rule.TaxAccountId ?? rule.RevenueAccountId // fallback if tax not configured
+            TaxAccountId = rule.TaxAccountId ?? rule.RevenueAccountId, // fallback if tax not configured
+            DiscountAccountId = rule.DiscountAccountId ?? 0
         };
     }
 
@@ -1851,13 +1916,17 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                     });
                 }
 
+                var totalLineTaxUpd = invoice.Lines.Sum(l => l.TaxAmount);
+                var lastTaxLineUpd = invoice.Lines.LastOrDefault(l => l.TaxAmount > 0);
+                decimal allocatedTaxUpd = 0m;
+
                 foreach (var line in invoice.Lines)
                 {
                     var categoryId = line.Item?.CategoryId;
                     var route = GetAccountsRoute(rules, branch, line.ItemId, categoryId, invSettings);
                     if (route.RevenueAccountId <= 0)
                     {
-                        throw new Exception($"حساب إيرادات ط§ظ„مبيعات غير محدد للصنف {line.Item?.NameAr ?? line.FreeTextDescription} أو الفرع {branch?.NameAr}.");
+                        throw new Exception($"حساب إيرادات المبيعات غير محدد للصنف {line.Item?.NameAr ?? line.FreeTextDescription} أو الفرع {branch?.NameAr}.");
                     }
 
                     var lineNetPrice = (line.Quantity * line.UnitPrice) - line.DiscountAmount;
@@ -1876,25 +1945,41 @@ public class UpdateSalesInvoiceCommandHandler : IRequestHandler<UpdateSalesInvoi
                         LineOrder = recogOrder++
                     });
 
-                    if (line.TaxAmount > 0)
+                    if (line.TaxAmount > 0 && invoice.TaxAmount > 0)
                     {
                         if (route.TaxAccountId <= 0)
                         {
                             throw new Exception($"حساب ضريبة المبيعات غير محدد للفرع {branch?.NameAr}.");
                         }
-                        recogJE.Lines.Add(new JournalEntryLine
+                        decimal effectiveLineTax;
+                        if (ReferenceEquals(line, lastTaxLineUpd))
                         {
-                            AccountId = route.TaxAccountId,
-                            DebitAmount = isReturn ? line.TaxAmount : 0m,
-                            CreditAmount = isReturn ? 0m : line.TaxAmount,
-                            BaseDebitAmount = isReturn ? line.TaxAmount : 0m,
-                            BaseCreditAmount = isReturn ? 0m : line.TaxAmount,
-                            Description = isReturn 
-                                ? $"مرتجع ضريبة مبيعات {line.Item?.NameAr ?? line.FreeTextDescription} - فاتورة {invoice.InvoiceNumber}" 
-                                : $"ضريبة مبيعات {line.Item?.NameAr ?? line.FreeTextDescription} - فاتورة {invoice.InvoiceNumber}",
-                            CostCenterId = costCenterId,
-                            LineOrder = recogOrder++
-                        });
+                            effectiveLineTax = invoice.TaxAmount - allocatedTaxUpd;
+                        }
+                        else
+                        {
+                            effectiveLineTax = totalLineTaxUpd > 0
+                                ? Math.Round(invoice.TaxAmount * (line.TaxAmount / totalLineTaxUpd), 4, MidpointRounding.AwayFromZero)
+                                : line.TaxAmount;
+                            allocatedTaxUpd += effectiveLineTax;
+                        }
+
+                        if (effectiveLineTax > 0)
+                        {
+                            recogJE.Lines.Add(new JournalEntryLine
+                            {
+                                AccountId = route.TaxAccountId,
+                                DebitAmount = isReturn ? effectiveLineTax : 0m,
+                                CreditAmount = isReturn ? 0m : effectiveLineTax,
+                                BaseDebitAmount = isReturn ? effectiveLineTax : 0m,
+                                BaseCreditAmount = isReturn ? 0m : effectiveLineTax,
+                                Description = isReturn 
+                                    ? $"مرتجع ضريبة مبيعات {line.Item?.NameAr ?? line.FreeTextDescription} - فاتورة {invoice.InvoiceNumber}" 
+                                    : $"ضريبة مبيعات {line.Item?.NameAr ?? line.FreeTextDescription} - فاتورة {invoice.InvoiceNumber}",
+                                CostCenterId = costCenterId,
+                                LineOrder = recogOrder++
+                            });
+                        }
                     }
 
                     if (line.LineType == InvoiceLineType.Item && line.Item!.TrackInventory)

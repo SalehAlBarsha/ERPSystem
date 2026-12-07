@@ -220,4 +220,29 @@ public static class VoucherValidationHelper
 
         return (effectiveJeAccountId, checkStatus);
     }
+
+    public static async Task<string> GenerateNextVoucherNumberAsync(
+        IERPDbContext context,
+        VoucherType voucherType,
+        DateTime? voucherDate = null,
+        CancellationToken cancellationToken = default)
+    {
+        var date = (voucherDate ?? DateTime.Today).Date;
+        var prefix = voucherType == VoucherType.Receipt ? "RV-" : "PV-";
+        var dayPrefix = $"{prefix}{date:yyyyMMdd}-";
+
+        var numbers = await context.Vouchers
+            .AsNoTracking()
+            .Where(v => v.VoucherType == voucherType && v.VoucherNumber.StartsWith(dayPrefix))
+            .Select(v => v.VoucherNumber)
+            .ToListAsync(cancellationToken);
+
+        int maxSeq = 0;
+        foreach (var num in numbers)
+        {
+            var suffix = num.Length > dayPrefix.Length ? num.Substring(dayPrefix.Length) : "";
+            if (int.TryParse(suffix, out var seq) && seq > maxSeq) maxSeq = seq;
+        }
+        return $"{dayPrefix}{(maxSeq + 1):D4}";
+    }
 }

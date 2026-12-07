@@ -41,9 +41,9 @@ public class ApprovePayrollCommandHandler : IRequestHandler<ApprovePayrollComman
             throw new InvalidOperationException("مسير الرواتب المحدّد غير موجود.");
         }
 
-        if (payroll.Status == PayrollStatus.Approved)
+        if (payroll.Status != PayrollStatus.Draft)
         {
-            throw new InvalidOperationException("مسير الرواتب معتمد بالفعل مسبقاً.");
+            throw new InvalidOperationException("مسير الرواتب معتمد أو مدفوع بالفعل.");
         }
 
         if (payroll.Lines.Count == 0)
@@ -97,6 +97,28 @@ public class ApprovePayrollCommandHandler : IRequestHandler<ApprovePayrollComman
         if (payrollPeriod.IsClosed || payrollPeriod.FiscalYear.IsClosed)
         {
             throw new InvalidOperationException("الفترة المالية أو السنة المالية لمسير الرواتب مغلقة. لا يمكن اعتماد وترحيل المسير.");
+        }
+
+        // Validate CostCenters used in payroll lines (active & leaf)
+        var costCenterIds = payroll.Lines
+            .Where(l => l.Employee.CostCenterId.HasValue)
+            .Select(l => l.Employee.CostCenterId!.Value)
+            .Distinct()
+            .ToList();
+        if (costCenterIds.Any())
+        {
+            var ccs = await _context.CostCenters
+                .AsNoTracking()
+                .Where(c => costCenterIds.Contains(c.Id))
+                .ToListAsync(cancellationToken);
+            if (ccs.Count != costCenterIds.Count || ccs.Any(c => !c.IsActive))
+                throw new InvalidOperationException("أحد مراكز التكلفة المرتبطة بالموظفين غير موجود أو غير نشط.");
+
+            var hasChildren = await _context.CostCenters
+                .AsNoTracking()
+                .AnyAsync(c => c.ParentId.HasValue && costCenterIds.Contains(c.ParentId.Value), cancellationToken);
+            if (hasChildren)
+                throw new InvalidOperationException("أحد مراكز التكلفة المرتبطة بالموظفين مركز رئيسي (غير فرعي) ولا يجوز الترحيل عليه.");
         }
 
         // Get Base Currency
@@ -167,6 +189,13 @@ public class ApprovePayrollCommandHandler : IRequestHandler<ApprovePayrollComman
             LineOrder = lineOrder++
         });
 
+        var totalBaseDebit = entry.Lines.Sum(l => l.BaseDebitAmount);
+        var totalBaseCredit = entry.Lines.Sum(l => l.BaseCreditAmount);
+        if (Math.Abs(totalBaseDebit - totalBaseCredit) > 0.0001m)
+        {
+            throw new InvalidOperationException($"قيد استحقاق الرواتب غير متوازن (المدين: {totalBaseDebit:N4}، الدائن: {totalBaseCredit:N4}). يرجى مراجعة صافي الرواتب للموظفين.");
+        }
+
         // Add Journal Entry to database
         _context.JournalEntries.Add(entry);
         
@@ -178,5 +207,162 @@ public class ApprovePayrollCommandHandler : IRequestHandler<ApprovePayrollComman
 
         await _context.SaveChangesAsync(cancellationToken);
         return true;
+    }
+}
+
+public class PayPayrollCommand : IRequest<int>
+{
+    public int PayrollId { get; set; }
+    public ERPSystem.Domain.Accounting.Enums.PaymentMethod PaymentMethod { get; set; } = ERPSystem.Domain.Accounting.Enums.PaymentMethod.Safe;
+    public int? SafeId { get; set; }
+    public int? BankId { get; set; }
+    public DateTime? PaymentDate { get; set; }
+    public string Username { get; set; } = string.Empty;
+    public string? CurrentUserId { get; set; }
+    public bool IsAdmin { get; set; } = true;
+}
+
+public class PayPayrollCommandHandler : IRequestHandler<PayPayrollCommand, int>
+{
+    private readonly IERPDbContext _context;
+
+    public PayPayrollCommandHandler(IERPDbContext context) => _context = context;
+
+    public async Task<int> Handle(PayPayrollCommand request, CancellationToken cancellationToken)
+    {
+        var payroll = await _context.Payrolls
+            .FirstOrDefaultAsync(p => p.Id == request.PayrollId, cancellationToken)
+            ?? throw new InvalidOperationException("مسير الرواتب المحدّد غير موجود.");
+
+        if (payroll.Status == PayrollStatus.Draft)
+            throw new InvalidOperationException("يجب اعتماد مسير الرواتب وترحيل الاستحقاق أولاً قبل الصرف.");
+        if (payroll.Status == PayrollStatus.Paid)
+            throw new InvalidOperationException("تم صرف مسير الرواتب مسبقاً.");
+        if (payroll.TotalNetSalary <= 0)
+            throw new InvalidOperationException("صافي قيمة مسير الرواتب يجب أن يكون أكبر من الصفر.");
+
+        var payableSetting = await _context.SystemSettings
+            .FirstOrDefaultAsync(s => s.Key == "PayrollPayableAccountId", cancellationToken);
+        if (payableSetting == null || !int.TryParse(payableSetting.Value, out int payableAccountId) || payableAccountId <= 0)
+            throw new InvalidOperationException("يرجى ربط حساب الرواتب المستحقة أولاً من إعدادات النظام.");
+
+        var payableAccount = await _context.Accounts.FindAsync(new object[] { payableAccountId }, cancellationToken);
+        if (payableAccount == null || !payableAccount.IsActive || payableAccount.IsSummary)
+            throw new InvalidOperationException("حساب الرواتب المستحقة غير صالح أو غير نشط.");
+
+        var payDate = request.PaymentDate?.Date ?? DateTime.Today;
+        var fiscalPeriod = await AccountingTreeHelper.GetOpenFiscalPeriodAsync(_context, payDate, cancellationToken);
+        var baseCurr = await _context.Currencies.FirstOrDefaultAsync(c => c.IsBaseCurrency, cancellationToken)
+            ?? throw new InvalidOperationException("لم يتم تحديد عملة أساسية للنظام.");
+
+        int sourceAccountId;
+        int? usedSafeId = null;
+        int? usedBankId = null;
+
+        if (request.PaymentMethod == ERPSystem.Domain.Accounting.Enums.PaymentMethod.Bank || request.BankId.HasValue)
+        {
+            if (!request.BankId.HasValue)
+                throw new InvalidOperationException("يرجى تحديد البنك المصرف منه.");
+
+            var bank = await _context.Banks.FirstOrDefaultAsync(b => b.Id == request.BankId.Value && b.IsActive, cancellationToken)
+                ?? throw new InvalidOperationException("البنك المحدد غير موجود أو غير نشط.");
+            if (!request.IsAdmin && !string.IsNullOrEmpty(request.CurrentUserId))
+            {
+                var hasAccess = await _context.UserBanks.AnyAsync(ub => ub.UserId == request.CurrentUserId && ub.BankId == bank.Id, cancellationToken);
+                if (!hasAccess)
+                    throw new UnauthorizedAccessException("ليس لديك صلاحية الصرف من هذا البنك.");
+            }
+            sourceAccountId = bank.AccountId;
+            usedBankId = bank.Id;
+        }
+        else
+        {
+            if (!request.SafeId.HasValue)
+                throw new InvalidOperationException("يرجى تحديد الخزينة المصرف منها.");
+
+            var safe = await _context.Safes.FirstOrDefaultAsync(s => s.Id == request.SafeId.Value && s.IsActive, cancellationToken)
+                ?? throw new InvalidOperationException("الخزينة المحددة غير موجودة أو غير نشطة.");
+            if (!request.IsAdmin && !string.IsNullOrEmpty(request.CurrentUserId))
+            {
+                var hasAccess = await _context.UserSafes.AnyAsync(us => us.UserId == request.CurrentUserId && us.SafeId == safe.Id, cancellationToken);
+                if (!hasAccess)
+                    throw new UnauthorizedAccessException("ليس لديك صلاحية الصرف من هذه الخزينة.");
+            }
+            sourceAccountId = safe.AccountId;
+            usedSafeId = safe.Id;
+        }
+
+        var jeNumber = await AccountingTreeHelper.GetNextJournalEntryNumberAsync(_context, cancellationToken);
+        var je = new JournalEntry
+        {
+            EntryNumber = jeNumber,
+            EntryDate = payDate,
+            Description = $"سند صرف رواتب الموظفين - شهر {payroll.PeriodName}",
+            Reference = $"PR-PAY-{payroll.Id}",
+            Status = JournalEntryStatus.Posted,
+            PostedAt = DateTime.UtcNow,
+            PostedBy = request.Username,
+            FiscalPeriodId = fiscalPeriod.Id,
+            CurrencyId = baseCurr.Id,
+            ExchangeRate = 1m,
+            CreatedAt = DateTime.UtcNow,
+            CreatedBy = request.Username,
+            Lines =
+            {
+                new JournalEntryLine
+                {
+                    AccountId = payableAccountId,
+                    DebitAmount = payroll.TotalNetSalary,
+                    BaseDebitAmount = payroll.TotalNetSalary,
+                    Description = $"سداد رواتب مستحقة - {payroll.PeriodName}",
+                    LineOrder = 1
+                },
+                new JournalEntryLine
+                {
+                    AccountId = sourceAccountId,
+                    CreditAmount = payroll.TotalNetSalary,
+                    BaseCreditAmount = payroll.TotalNetSalary,
+                    Description = $"صرف رواتب - {payroll.PeriodName}",
+                    LineOrder = 2
+                }
+            }
+        };
+
+        var voucherNumber = await VoucherValidationHelper.GenerateNextVoucherNumberAsync(_context, VoucherType.Payment, payDate, cancellationToken);
+        var voucher = new Voucher
+        {
+            VoucherNumber = voucherNumber,
+            VoucherType = VoucherType.Payment,
+            VoucherDate = payDate,
+            TotalAmount = payroll.TotalNetSalary,
+            Description = $"صرف مسير رواتب شهر {payroll.PeriodName}",
+            Reference = $"PR-{payroll.Id}",
+            PaymentMethod = usedBankId.HasValue ? ERPSystem.Domain.Accounting.Enums.PaymentMethod.Bank : ERPSystem.Domain.Accounting.Enums.PaymentMethod.Safe,
+            AccountId = sourceAccountId,
+            SafeId = usedSafeId,
+            BankId = usedBankId,
+            JournalEntry = je,
+            CreatedAt = DateTime.UtcNow,
+            CreatedBy = request.Username,
+            Lines =
+            {
+                new VoucherLine
+                {
+                    AccountId = payableAccountId,
+                    Amount = payroll.TotalNetSalary,
+                    Description = $"سداد مستحقات مسير الرواتب - {payroll.PeriodName}"
+                }
+            }
+        };
+
+        _context.JournalEntries.Add(je);
+        _context.Vouchers.Add(voucher);
+
+        payroll.Status = PayrollStatus.Paid;
+        payroll.UpdatedAt = DateTime.UtcNow;
+        payroll.UpdatedBy = request.Username;
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return voucher.Id;
     }
 }

@@ -1,3 +1,4 @@
+using ERPSystem.Application.Common.Extensions;
 using ERPSystem.Application.HR.Payroll.Commands;
 using ERPSystem.Application.HR.Payroll.Queries;
 using ERPSystem.Domain.HR.Entities;
@@ -53,6 +54,28 @@ public class PayrollController : ControllerBase
             command.Username = User.Identity?.Name ?? "admin";
             var result = await _mediator.Send(command);
             return Ok(result);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    [HttpPost("pay")]
+    [Authorize(Policy = "Payroll.Post")]
+    public async Task<ActionResult<int>> Pay([FromBody] PayPayrollCommand command)
+    {
+        try
+        {
+            command.Username = User.Identity?.Name ?? "admin";
+            command.CurrentUserId = User.IsSystemAdmin() ? null : User.GetUserIdString();
+            command.IsAdmin = User.IsSystemAdmin();
+            var voucherId = await _mediator.Send(command);
+            return Ok(voucherId);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
         }
         catch (InvalidOperationException ex)
         {

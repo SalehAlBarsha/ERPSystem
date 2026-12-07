@@ -36,28 +36,13 @@ namespace ERPSystem.Infrastructure.Migrations
                 nullable: false,
                 defaultValue: 0);
 
-            migrationBuilder.AddColumn<int>(
-                name: "CostingMethod",
-                table: "Items",
-                type: "int",
-                nullable: false,
-                defaultValue: 0);
-
-            migrationBuilder.AddColumn<decimal>(
-                name: "MinStock",
-                table: "Items",
-                type: "decimal(18,4)",
-                precision: 18,
-                scale: 4,
-                nullable: false,
-                defaultValue: 0m);
-
-            migrationBuilder.AddColumn<bool>(
-                name: "IsShortage",
-                table: "InventoryMovementLines",
-                type: "bit",
-                nullable: false,
-                defaultValue: false);
+            migrationBuilder.Sql(@"
+IF COL_LENGTH(N'Items', N'CostingMethod') IS NULL
+    ALTER TABLE [Items] ADD [CostingMethod] int NOT NULL DEFAULT 0;
+IF COL_LENGTH(N'Items', N'MinStock') IS NULL
+    ALTER TABLE [Items] ADD [MinStock] decimal(18,4) NOT NULL DEFAULT 0;
+IF COL_LENGTH(N'InventoryMovementLines', N'IsShortage') IS NULL
+    ALTER TABLE [InventoryMovementLines] ADD [IsShortage] bit NOT NULL DEFAULT CAST(0 AS bit);");
 
             migrationBuilder.AddColumn<DateTime>(
                 name: "ClosedAt",
@@ -176,42 +161,32 @@ namespace ERPSystem.Infrastructure.Migrations
                         onDelete: ReferentialAction.Restrict);
                 });
 
-            migrationBuilder.CreateTable(
-                name: "PhysicalCounts",
-                columns: table => new
-                {
-                    Id = table.Column<int>(type: "int", nullable: false)
-                        .Annotation("SqlServer:Identity", "1, 1"),
-                    CountNumber = table.Column<string>(type: "nvarchar(50)", maxLength: 50, nullable: false),
-                    WarehouseId = table.Column<int>(type: "int", nullable: false),
-                    CountDate = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    Status = table.Column<int>(type: "int", nullable: false),
-                    Description = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true),
-                    Notes = table.Column<string>(type: "nvarchar(1000)", maxLength: 1000, nullable: true),
-                    ApprovedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
-                    ApprovedBy = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: true),
-                    AdjustmentMovementId = table.Column<int>(type: "int", nullable: true),
-                    CreatedBy = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: true),
-                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    UpdatedBy = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: true),
-                    UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_PhysicalCounts", x => x.Id);
-                    table.ForeignKey(
-                        name: "FK_PhysicalCounts_InventoryMovements_AdjustmentMovementId",
-                        column: x => x.AdjustmentMovementId,
-                        principalTable: "InventoryMovements",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.SetNull);
-                    table.ForeignKey(
-                        name: "FK_PhysicalCounts_Warehouses_WarehouseId",
-                        column: x => x.WarehouseId,
-                        principalTable: "Warehouses",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Restrict);
-                });
+            migrationBuilder.Sql(@"
+IF OBJECT_ID(N'[PhysicalCounts]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [PhysicalCounts] (
+        [Id] int NOT NULL IDENTITY(1,1),
+        [CountNumber] nvarchar(50) NOT NULL,
+        [WarehouseId] int NOT NULL,
+        [CountDate] datetime2 NOT NULL,
+        [Status] int NOT NULL,
+        [Description] nvarchar(500) NULL,
+        [Notes] nvarchar(1000) NULL,
+        [ApprovedAt] datetime2 NULL,
+        [ApprovedBy] nvarchar(100) NULL,
+        [AdjustmentMovementId] int NULL,
+        [CreatedBy] nvarchar(100) NULL,
+        [CreatedAt] datetime2 NOT NULL,
+        [UpdatedBy] nvarchar(100) NULL,
+        [UpdatedAt] datetime2 NULL,
+        CONSTRAINT [PK_PhysicalCounts] PRIMARY KEY ([Id]),
+        CONSTRAINT [FK_PhysicalCounts_InventoryMovements_AdjustmentMovementId] FOREIGN KEY ([AdjustmentMovementId]) REFERENCES [InventoryMovements] ([Id]) ON DELETE SET NULL,
+        CONSTRAINT [FK_PhysicalCounts_Warehouses_WarehouseId] FOREIGN KEY ([WarehouseId]) REFERENCES [Warehouses] ([Id]) ON DELETE NO ACTION
+    );
+    CREATE INDEX [IX_PhysicalCounts_AdjustmentMovementId] ON [PhysicalCounts] ([AdjustmentMovementId]);
+    CREATE UNIQUE INDEX [IX_PhysicalCounts_CountNumber] ON [PhysicalCounts] ([CountNumber]);
+    CREATE INDEX [IX_PhysicalCounts_WarehouseId] ON [PhysicalCounts] ([WarehouseId]);
+END");
 
             migrationBuilder.CreateTable(
                 name: "VendorLedgers",
@@ -244,42 +219,27 @@ namespace ERPSystem.Infrastructure.Migrations
                         onDelete: ReferentialAction.Restrict);
                 });
 
-            migrationBuilder.CreateTable(
-                name: "PhysicalCountLines",
-                columns: table => new
-                {
-                    Id = table.Column<int>(type: "int", nullable: false)
-                        .Annotation("SqlServer:Identity", "1, 1"),
-                    PhysicalCountId = table.Column<int>(type: "int", nullable: false),
-                    ItemId = table.Column<int>(type: "int", nullable: false),
-                    SystemQuantity = table.Column<decimal>(type: "decimal(18,4)", precision: 18, scale: 4, nullable: false),
-                    CountedQuantity = table.Column<decimal>(type: "decimal(18,4)", precision: 18, scale: 4, nullable: false),
-                    UnitCost = table.Column<decimal>(type: "decimal(18,4)", precision: 18, scale: 4, nullable: false),
-                    Notes = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true),
-                    ItemBatchId = table.Column<int>(type: "int", nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_PhysicalCountLines", x => x.Id);
-                    table.ForeignKey(
-                        name: "FK_PhysicalCountLines_ItemBatches_ItemBatchId",
-                        column: x => x.ItemBatchId,
-                        principalTable: "ItemBatches",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Restrict);
-                    table.ForeignKey(
-                        name: "FK_PhysicalCountLines_Items_ItemId",
-                        column: x => x.ItemId,
-                        principalTable: "Items",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Restrict);
-                    table.ForeignKey(
-                        name: "FK_PhysicalCountLines_PhysicalCounts_PhysicalCountId",
-                        column: x => x.PhysicalCountId,
-                        principalTable: "PhysicalCounts",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
-                });
+            migrationBuilder.Sql(@"
+IF OBJECT_ID(N'[PhysicalCountLines]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [PhysicalCountLines] (
+        [Id] int NOT NULL IDENTITY(1,1),
+        [PhysicalCountId] int NOT NULL,
+        [ItemId] int NOT NULL,
+        [SystemQuantity] decimal(18,4) NOT NULL,
+        [CountedQuantity] decimal(18,4) NOT NULL,
+        [UnitCost] decimal(18,4) NOT NULL,
+        [Notes] nvarchar(500) NULL,
+        [ItemBatchId] int NULL,
+        CONSTRAINT [PK_PhysicalCountLines] PRIMARY KEY ([Id]),
+        CONSTRAINT [FK_PhysicalCountLines_ItemBatches_ItemBatchId] FOREIGN KEY ([ItemBatchId]) REFERENCES [ItemBatches] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_PhysicalCountLines_Items_ItemId] FOREIGN KEY ([ItemId]) REFERENCES [Items] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_PhysicalCountLines_PhysicalCounts_PhysicalCountId] FOREIGN KEY ([PhysicalCountId]) REFERENCES [PhysicalCounts] ([Id]) ON DELETE CASCADE
+    );
+    CREATE INDEX [IX_PhysicalCountLines_ItemBatchId] ON [PhysicalCountLines] ([ItemBatchId]);
+    CREATE INDEX [IX_PhysicalCountLines_ItemId] ON [PhysicalCountLines] ([ItemId]);
+    CREATE INDEX [IX_PhysicalCountLines_PhysicalCountId] ON [PhysicalCountLines] ([PhysicalCountId]);
+END");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Vouchers_CheckClearingJournalEntryId",
@@ -321,36 +281,7 @@ namespace ERPSystem.Infrastructure.Migrations
                 table: "FiscalYearOpeningBalances",
                 column: "VendorId");
 
-            migrationBuilder.CreateIndex(
-                name: "IX_PhysicalCountLines_ItemBatchId",
-                table: "PhysicalCountLines",
-                column: "ItemBatchId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_PhysicalCountLines_ItemId",
-                table: "PhysicalCountLines",
-                column: "ItemId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_PhysicalCountLines_PhysicalCountId",
-                table: "PhysicalCountLines",
-                column: "PhysicalCountId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_PhysicalCounts_AdjustmentMovementId",
-                table: "PhysicalCounts",
-                column: "AdjustmentMovementId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_PhysicalCounts_CountNumber",
-                table: "PhysicalCounts",
-                column: "CountNumber",
-                unique: true);
-
-            migrationBuilder.CreateIndex(
-                name: "IX_PhysicalCounts_WarehouseId",
-                table: "PhysicalCounts",
-                column: "WarehouseId");
+            // PhysicalCountLines / PhysicalCounts indexes are created inside the conditional blocks above.
 
             migrationBuilder.CreateIndex(
                 name: "IX_VendorLedgers_VendorId",

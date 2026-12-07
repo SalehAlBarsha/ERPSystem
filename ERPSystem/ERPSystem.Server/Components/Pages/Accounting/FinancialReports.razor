@@ -8,10 +8,14 @@
 @using ERPSystem.Application.Accounting.Settings.Queries
 @using ERPSystem.Application.Accounting.CostCenters
 @using ERPSystem.Domain.Accounting.Enums
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject NavigationManager Nav
 @inject IJSRuntime JS
+@inject IAuthorizationService AuthService
+@inject AuthenticationStateProvider AuthStateProvider
 
 <MudText Typo="Typo.h4" Class="mb-4 font-weight-bold" Color="Color.Primary">التقارير المالية</MudText>
 
@@ -37,7 +41,7 @@
 
 <MudTabs Elevation="2" Rounded="true" ApplyEffectsToInnerViews="true" Color="Color.Primary" ActivePanelIndexChanged="OnTabChanged">
     <!-- Tab 1: Trial Balance -->
-    <MudTabPanel Text="ميزان المراجعة" Icon="@Icons.Material.Filled.AccountTree">
+    <MudTabPanel Text="ميزان المراجعة" Icon="@Icons.Material.Filled.AccountTree" Disabled="@(!_canTrialBalance)">
         <div class="d-flex align-center pa-4 gap-4">
             <MudSelect T="int?" @bind-Value="filterLevel" Label="مستوى الحساب" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 200px;">
                 <MudSelectItem Value="@((int?)null)">كل المستويات</MudSelectItem>
@@ -83,14 +87,23 @@
                             <tr class="@(line.IsSummary ? "summary-row" : "leaf-row")">
                                 <td style="text-align: right; padding-right: 12px;">@line.AccountCode</td>
                                 <td style="text-align: right; padding-right: @((line.Level * 12) + "px");">
-                                    @line.AccountNameAr
+                                    @if (_canAccountStatement)
+                                    {
+                                        <MudLink OnClick="@(() => DrillDownToStatement(line.AccountId))" Underline="Underline.Hover" Color="Color.Inherit" Style="cursor: pointer;">
+                                            @line.AccountNameAr
+                                        </MudLink>
+                                    }
+                                    else
+                                    {
+                                        @line.AccountNameAr
+                                    }
                                 </td>
-                                <td class="num">@(line.OpeningDebit > 0 ? line.OpeningDebit.ToString("N2") : "-")</td>
-                                <td class="num">@(line.OpeningCredit > 0 ? line.OpeningCredit.ToString("N2") : "-")</td>
-                                <td class="num">@(line.PeriodDebit > 0 ? line.PeriodDebit.ToString("N2") : "-")</td>
-                                <td class="num">@(line.PeriodCredit > 0 ? line.PeriodCredit.ToString("N2") : "-")</td>
-                                <td class="num font-weight-bold" style="color: var(--mud-palette-success);">@(line.ClosingDebit > 0 ? line.ClosingDebit.ToString("N2") : "-")</td>
-                                <td class="num font-weight-bold" style="color: var(--mud-palette-error);">@(line.ClosingCredit > 0 ? line.ClosingCredit.ToString("N2") : "-")</td>
+                                <td class="num">@(line.OpeningDebit > 0 ? line.OpeningDebit.ToString(AmountFormat) : "-")</td>
+                                <td class="num">@(line.OpeningCredit > 0 ? line.OpeningCredit.ToString(AmountFormat) : "-")</td>
+                                <td class="num">@(line.PeriodDebit > 0 ? line.PeriodDebit.ToString(AmountFormat) : "-")</td>
+                                <td class="num">@(line.PeriodCredit > 0 ? line.PeriodCredit.ToString(AmountFormat) : "-")</td>
+                                <td class="num font-weight-bold" style="color: var(--mud-palette-success);">@(line.ClosingDebit > 0 ? line.ClosingDebit.ToString(AmountFormat) : "-")</td>
+                                <td class="num font-weight-bold" style="color: var(--mud-palette-error);">@(line.ClosingCredit > 0 ? line.ClosingCredit.ToString(AmountFormat) : "-")</td>
                             </tr>
                         }
                         <tr class="total-row">
@@ -109,7 +122,7 @@
     </MudTabPanel>
 
     <!-- Tab 2: Income Statement -->
-    <MudTabPanel Text="قائمة الدخل" Icon="@Icons.Material.Filled.Description">
+    <MudTabPanel Text="قائمة الدخل" Icon="@Icons.Material.Filled.Description" Disabled="@(!_canFinancialStatements)">
         <div class="d-flex align-center pa-4 gap-4">
             <MudSpacer />
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="LoadIncomeStatement">عرض</MudButton>
@@ -144,8 +157,17 @@
                             @foreach (var item in section.Items)
                             {
                                 <div class="d-flex justify-between py-2 px-4 border-bottom">
-                                    <MudText>@item.AccountCode - @item.AccountNameAr</MudText>
-                                    <MudText Class="font-weight-bold">@item.Balance.ToString("N2")</MudText>
+                                    @if (_canAccountStatement && item.AccountId > 0)
+                                    {
+                                        <MudLink OnClick="@(() => DrillDownToStatement(item.AccountId))" Underline="Underline.Hover" Color="Color.Inherit" Style="cursor: pointer;">
+                                            @item.AccountCode - @item.AccountNameAr
+                                        </MudLink>
+                                    }
+                                    else
+                                    {
+                                        <MudText>@item.AccountCode - @item.AccountNameAr</MudText>
+                                    }
+                                    <MudText Class="font-weight-bold">@item.Balance.ToString(AmountFormat)</MudText>
                                 </div>
                             }
                             
@@ -178,7 +200,7 @@
     </MudTabPanel>
 
     <!-- Tab 3: Revenues & Expenses -->
-    <MudTabPanel Text="الإيرادات والمصروفات" Icon="@Icons.Material.Filled.PieChart">
+    <MudTabPanel Text="الإيرادات والمصروفات" Icon="@Icons.Material.Filled.PieChart" Disabled="@(!_canFinancialStatements)">
         <div class="d-flex align-center pa-4 gap-4">
             <MudSpacer />
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="LoadRevenueExpense">عرض</MudButton>
@@ -202,8 +224,19 @@
                                 <MudTh Style="text-align: left;">النسبة</MudTh>
                             </HeaderContent>
                             <RowTemplate>
-                                <MudTd>@context.AccountCode - @context.AccountNameAr</MudTd>
-                                <MudTd Style="text-align: left;" Class="font-weight-bold">@context.Balance.ToString("N2")</MudTd>
+                                <MudTd>
+                                    @if (_canAccountStatement && context.AccountId > 0)
+                                    {
+                                        <MudLink OnClick="@(() => DrillDownToStatement(context.AccountId))" Underline="Underline.Hover" Color="Color.Inherit" Style="cursor: pointer;">
+                                            @context.AccountCode - @context.AccountNameAr
+                                        </MudLink>
+                                    }
+                                    else
+                                    {
+                                        @($"{context.AccountCode} - {context.AccountNameAr}")
+                                    }
+                                </MudTd>
+                                <MudTd Style="text-align: left;" Class="font-weight-bold">@context.Balance.ToString(AmountFormat)</MudTd>
                                 <MudTd Style="text-align: left;"><MudChip T="string" Color="Color.Success" Size="Size.Small">@context.SharePercentage.ToString("F1")%</MudChip></MudTd>
                             </RowTemplate>
                         </MudTable>
@@ -224,8 +257,19 @@
                                 <MudTh Style="text-align: left;">النسبة</MudTh>
                             </HeaderContent>
                             <RowTemplate>
-                                <MudTd>@context.AccountCode - @context.AccountNameAr</MudTd>
-                                <MudTd Style="text-align: left;" Class="font-weight-bold">@context.Balance.ToString("N2")</MudTd>
+                                <MudTd>
+                                    @if (_canAccountStatement && context.AccountId > 0)
+                                    {
+                                        <MudLink OnClick="@(() => DrillDownToStatement(context.AccountId))" Underline="Underline.Hover" Color="Color.Inherit" Style="cursor: pointer;">
+                                            @context.AccountCode - @context.AccountNameAr
+                                        </MudLink>
+                                    }
+                                    else
+                                    {
+                                        @($"{context.AccountCode} - {context.AccountNameAr}")
+                                    }
+                                </MudTd>
+                                <MudTd Style="text-align: left;" Class="font-weight-bold">@context.Balance.ToString(AmountFormat)</MudTd>
                                 <MudTd Style="text-align: left;"><MudChip T="string" Color="Color.Error" Size="Size.Small">@context.SharePercentage.ToString("F1")%</MudChip></MudTd>
                             </RowTemplate>
                         </MudTable>
@@ -259,7 +303,7 @@
     </MudTabPanel>
 
     <!-- Tab 4: Balance Sheet -->
-    <MudTabPanel Text="الميزانية العمومية" Icon="@Icons.Material.Filled.AccountBalance">
+    <MudTabPanel Text="الميزانية العمومية" Icon="@Icons.Material.Filled.AccountBalance" Disabled="@(!_canFinancialStatements)">
         <div class="d-flex align-center pa-4 gap-4">
             <MudSelect T="int?" @bind-Value="balanceSheetFilterLevel" Label="مستوى الحساب" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 200px;">
                 <MudSelectItem Value="@((int?)null)">كل المستويات</MudSelectItem>
@@ -304,8 +348,17 @@
                                     @foreach (var item in GetFilteredBsAssets())
                                     {
                                         <div class="d-flex justify-between py-2 px-4 border-bottom @(item.IsSummary ? "font-weight-bold grey-bg" : "")" style="padding-right: @((item.Level * 12) + "px") !important;">
-                                            <MudText>@item.AccountCode - @item.AccountNameAr</MudText>
-                                            <MudText>@item.Balance.ToString("N2")</MudText>
+                                            @if (_canAccountStatement)
+                                            {
+                                                <MudLink OnClick="@(() => DrillDownToStatement(item.AccountId, true))" Underline="Underline.Hover" Color="Color.Inherit" Style="cursor: pointer;">
+                                                    @item.AccountCode - @item.AccountNameAr
+                                                </MudLink>
+                                            }
+                                            else
+                                            {
+                                                <MudText>@item.AccountCode - @item.AccountNameAr</MudText>
+                                            }
+                                            <MudText>@item.Balance.ToString(AmountFormat)</MudText>
                                         </div>
                                     }
                                 </div>
@@ -327,8 +380,17 @@
                                     @foreach (var item in GetFilteredBsLiabilities())
                                     {
                                         <div class="d-flex justify-between py-2 px-4 border-bottom @(item.IsSummary ? "font-weight-bold grey-bg" : "")" style="padding-right: @((item.Level * 12) + "px") !important;">
-                                            <MudText>@item.AccountCode - @item.AccountNameAr</MudText>
-                                            <MudText>@item.Balance.ToString("N2")</MudText>
+                                            @if (_canAccountStatement)
+                                            {
+                                                <MudLink OnClick="@(() => DrillDownToStatement(item.AccountId, true))" Underline="Underline.Hover" Color="Color.Inherit" Style="cursor: pointer;">
+                                                    @item.AccountCode - @item.AccountNameAr
+                                                </MudLink>
+                                            }
+                                            else
+                                            {
+                                                <MudText>@item.AccountCode - @item.AccountNameAr</MudText>
+                                            }
+                                            <MudText>@item.Balance.ToString(AmountFormat)</MudText>
                                         </div>
                                     }
                                 </div>
@@ -347,8 +409,17 @@
                                     @foreach (var item in GetFilteredBsEquity())
                                     {
                                         <div class="d-flex justify-between py-2 px-4 border-bottom @(item.IsSummary ? "font-weight-bold grey-bg" : "")" style="padding-right: @((item.Level * 12) + "px") !important;">
-                                            <MudText>@item.AccountCode - @item.AccountNameAr</MudText>
-                                            <MudText>@item.Balance.ToString("N2")</MudText>
+                                            @if (_canAccountStatement)
+                                            {
+                                                <MudLink OnClick="@(() => DrillDownToStatement(item.AccountId, true))" Underline="Underline.Hover" Color="Color.Inherit" Style="cursor: pointer;">
+                                                    @item.AccountCode - @item.AccountNameAr
+                                                </MudLink>
+                                            }
+                                            else
+                                            {
+                                                <MudText>@item.AccountCode - @item.AccountNameAr</MudText>
+                                            }
+                                            <MudText>@item.Balance.ToString(AmountFormat)</MudText>
                                         </div>
                                     }
                                     
@@ -386,7 +457,7 @@
     </MudTabPanel>
 
     <!-- Tab 5: Cash Flow Statement -->
-    <MudTabPanel Text="التدفقات النقدية" Icon="@Icons.Material.Filled.WaterfallChart">
+    <MudTabPanel Text="التدفقات النقدية" Icon="@Icons.Material.Filled.WaterfallChart" Disabled="@(!_canFinancialStatements)">
         <div class="d-flex align-center pa-4 gap-4">
             <MudSpacer />
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="LoadCashFlow">عرض</MudButton>
@@ -441,7 +512,7 @@
     </MudTabPanel>
 
     <!-- Tab 6: Equity Changes -->
-    <MudTabPanel Text="التغيرات في حقوق الملكية" Icon="@Icons.Material.Filled.ShowChart">
+    <MudTabPanel Text="التغيرات في حقوق الملكية" Icon="@Icons.Material.Filled.ShowChart" Disabled="@(!_canFinancialStatements)">
         <div class="d-flex align-center pa-4 gap-4">
             <MudSpacer />
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="LoadEquityChanges">عرض</MudButton>
@@ -499,7 +570,7 @@
     </MudTabPanel>
 
     <!-- Tab 7: Report & Accounting Settings -->
-    <MudTabPanel Text="إعدادات التقارير والمحاسبة" Icon="@Icons.Material.Filled.Settings">
+    <MudTabPanel Text="إعدادات التقارير والمحاسبة" Icon="@Icons.Material.Filled.Settings" Disabled="@(!_canSettingsView)">
         @if (loadingSettings)
         {
             <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-4" />
@@ -777,25 +848,61 @@
     private OpeningBalanceMode openingBalanceMode = OpeningBalanceMode.AccountField;
     private PartyBalanceSource partyBalanceSource = PartyBalanceSource.StoredLedger;
 
+    private bool _canTrialBalance = true;
+    private bool _canFinancialStatements = true;
+    private bool _canSettingsView = true;
+    private bool _canAccountStatement = true;
+    private int _fractionDigits = 2;
+    private string AmountFormat => $"N{_fractionDigits}";
+
     protected override async Task OnInitializedAsync()
     {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+        _canTrialBalance = (await AuthService.AuthorizeAsync(user, "Reports.TrialBalance")).Succeeded;
+        _canFinancialStatements = (await AuthService.AuthorizeAsync(user, "Reports.FinancialStatements")).Succeeded;
+        _canSettingsView = (await AuthService.AuthorizeAsync(user, "Settings.View")).Succeeded;
+        _canAccountStatement = (await AuthService.AuthorizeAsync(user, "Reports.AccountStatement")).Succeeded;
+
         int year = DateTime.Today.Year;
         fromDate = new DateTime(year, 1, 1);
         toDate = new DateTime(year, 12, 31);
 
+        try
+        {
+            var sysSettings = await Http.GetFromJsonAsync<List<ERPSystem.Domain.System.Entities.SystemSetting>>("api/SystemSettings");
+            var digitsStr = sysSettings?.FirstOrDefault(s => s.Key == "CurrencyFractionDigits")?.Value;
+            if (int.TryParse(digitsStr, out var d) && d >= 0 && d <= 4)
+                _fractionDigits = d;
+        }
+        catch { }
+
         await LoadAccounts();
-        await LoadTrialBalance();
+        if (_canTrialBalance)
+            await LoadTrialBalance();
     }
 
     private async Task OnTabChanged(int index)
     {
-        if (index == 0) await LoadTrialBalance();
-        else if (index == 1) await LoadIncomeStatement();
-        else if (index == 2) await LoadRevenueExpense();
-        else if (index == 3) await LoadBalanceSheet();
-        else if (index == 4) await LoadCashFlow();
-        else if (index == 5) await LoadEquityChanges();
-        else if (index == 6) await LoadReportSettings();
+        if (index == 0 && _canTrialBalance) await LoadTrialBalance();
+        else if (index == 1 && _canFinancialStatements) await LoadIncomeStatement();
+        else if (index == 2 && _canFinancialStatements) await LoadRevenueExpense();
+        else if (index == 3 && _canFinancialStatements) await LoadBalanceSheet();
+        else if (index == 4 && _canFinancialStatements) await LoadCashFlow();
+        else if (index == 5 && _canFinancialStatements) await LoadEquityChanges();
+        else if (index == 6 && _canSettingsView) await LoadReportSettings();
+    }
+
+    private void DrillDownToStatement(int accountId, bool useYearStart = false)
+    {
+        if (accountId <= 0 || !_canAccountStatement) return;
+        var effectiveTo = (toDate ?? DateTime.Today);
+        var effectiveFrom = useYearStart
+            ? new DateTime(effectiveTo.Year, 1, 1)
+            : (fromDate ?? new DateTime(effectiveTo.Year, 1, 1));
+        var url = $"/accounting/reports/account-statement?accountId={accountId}&fromDate={effectiveFrom:yyyy-MM-dd}&toDate={effectiveTo:yyyy-MM-dd}";
+        if (selectedCostCenter != null) url += $"&costCenterId={selectedCostCenter.Id}";
+        Nav.NavigateTo(url);
     }
 
     private async Task LoadAccounts()
