@@ -112,6 +112,11 @@
                     <MudTextField @bind-Value="userModel.Password" Label="@(isEditing ? "كلمة المرور (اتركه فارغاً لعدم التغيير)" : "كلمة المرور")" 
                                   InputType="InputType.Password" Required="@(!isEditing)" Variant="Variant.Outlined" />
                 </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="userModel.PosPin" Label="رمز مشرف نقاط البيع (POS PIN 4-8 أرقام)" 
+                                  InputType="InputType.Password" MaxLength="8" Variant="Variant.Outlined" 
+                                  HelperText="اختياري: يتيح للمشرف اعتماد الخصومات والمرتجعات في الكاشير" />
+                </MudItem>
 
                 <MudItem xs="12">
                     <MudSwitch @bind-Value="userModel.IsActive" Label="حساب نشط" Color="Color.Primary" />
@@ -152,6 +157,7 @@
         public string? FullNameEn { get; set; }
         public string Email { get; set; } = string.Empty;
         public string? Password { get; set; }
+        public string? PosPin { get; set; }
         public bool IsActive { get; set; } = true;
     }
 
@@ -261,6 +267,14 @@
                 var response = await Http.PutAsJsonAsync($"api/Users/{userModel.Id}", command);
                 if (response.IsSuccessStatusCode)
                 {
+                    if (!string.IsNullOrWhiteSpace(userModel.PosPin))
+                    {
+                        var pinResp = await Http.PostAsJsonAsync($"api/Users/{userModel.Id}/pos-pin", new ERPSystem.Application.POS.Commands.SetUserPosPinCommand { UserId = userModel.Id, Pin = userModel.PosPin });
+                        if (!pinResp.IsSuccessStatusCode)
+                        {
+                            Snackbar.Add("تم حفظ بيانات المستخدم لكن فشل تحديث رمز POS PIN (تأكد أنه 4-8 أرقام).", Severity.Warning);
+                        }
+                    }
                     Snackbar.Add("تم تعديل المستخدم بنجاح", Severity.Success);
                     await table.ReloadServerData();
                     CloseDialog();

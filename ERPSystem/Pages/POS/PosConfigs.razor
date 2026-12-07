@@ -128,16 +128,19 @@
                             </MudSelect>
                         </MudItem>
                         <MudItem xs="4">
-                            <MudNumericField @bind-Value="_editModel.TaxRate" Label="ضريبة القيمة المضافة (نسبة مثل 0.05)" Min="0m" Max="1m" Step="0.01m" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo" />
+                            <MudNumericField @bind-Value="_editModel.TaxRate" Disabled="!_editModel.EnableTax" Label="ضريبة القيمة المضافة (نسبة مثل 0.05)" Min="0m" Max="1m" Step="0.01m" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo" />
                         </MudItem>
                         <MudItem xs="4">
                             <MudNumericField @bind-Value="_editModel.RefundDaysLimit" Label="حد أيام الاسترجاع" Min="1" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo" />
                         </MudItem>
-                        <MudItem xs="6">
+                        <MudItem xs="4">
                             <MudNumericField @bind-Value="_editModel.CashDropThreshold" Label="حد تنبيه إيداع النقد (صندوق الكاشير)" Min="0m" Variant="Variant.Outlined" Margin="Margin.Dense" Class="font-cairo" />
                         </MudItem>
-                        <MudItem xs="6">
-                            <MudCheckBox T="bool" @bind-Value="_editModel.TaxInclusive" Label="الأسعار شاملة الضريبة" Class="font-cairo" />
+                        <MudItem xs="4" Class="d-flex align-center">
+                            <MudCheckBox T="bool" @bind-Value="_editModel.EnableTax" Label="تفعيل الضريبة على نقطة البيع" Color="Color.Primary" Class="font-cairo" />
+                        </MudItem>
+                        <MudItem xs="4" Class="d-flex align-center">
+                            <MudCheckBox T="bool" @bind-Value="_editModel.TaxInclusive" Disabled="!_editModel.EnableTax" Label="الأسعار شاملة الضريبة" Class="font-cairo" />
                         </MudItem>
                         <MudItem xs="3">
                             <MudCheckBox T="bool" @bind-Value="_editModel.IsActive" Label="نشط ومتاح للعمليات" Class="font-cairo" />
@@ -444,6 +447,7 @@
             _editModel = new CreatePosConfigCommand
             {
                 IsActive = true,
+                EnableTax = true,
                 BranchId = null,
                 AllowedWarehouseIds = _warehouses.Select(w => w.Id).ToList(),
                 AllowedPaymentMethods = _paymentMethods.Select(p => new PosConfigPaymentMethodInputDto
@@ -479,6 +483,7 @@
                 DefaultCustomerId = dto.DefaultCustomerId,
                 SafeId = dto.SafeId,
                 CostCenterId = dto.CostCenterId,
+                EnableTax = dto.EnableTax,
                 TaxRate = dto.TaxRate,
                 TaxInclusive = dto.TaxInclusive,
                 RefundDaysLimit = dto.RefundDaysLimit,
@@ -517,21 +522,34 @@
         await _form.Validate();
         if (!_isValid) return;
 
-        _editModel.AllowedWarehouseIds = _selectedWarehouseIds.ToList();
+        var whList = _selectedWarehouseIds.ToList();
+        if (_editModel.DefaultWarehouseId > 0 && !whList.Contains(_editModel.DefaultWarehouseId))
+        {
+            whList.Add(_editModel.DefaultWarehouseId);
+        }
+        _editModel.AllowedWarehouseIds = whList;
+
+        if (_editModel.CashPaymentMethodId > 0 && !_editModel.AllowedPaymentMethods.Any(pm => pm.PaymentMethodId == _editModel.CashPaymentMethodId))
+        {
+            var cashPm = _paymentMethods.FirstOrDefault(p => p.Id == _editModel.CashPaymentMethodId);
+            _editModel.AllowedPaymentMethods.Add(new PosConfigPaymentMethodInputDto
+            {
+                PaymentMethodId = _editModel.CashPaymentMethodId,
+                RequiresReference = cashPm?.RequiresReference ?? false,
+                BankId = cashPm?.BankId
+            });
+        }
 
         _submitting = true;
         try
         {
             if (_editId == 0)
             {
-                // إنشاء جديد
-                var response = await Http.PostAsJsonAsync("api/PosConfigs", _editModel);
-                response.EnsureSuccessStatusCode();
+                await ApiService.CreatePosConfigAsync(_editModel);
                 Snackbar.Add("تم إنشاء نقطة البيع بنجاح.", Severity.Success);
             }
             else
             {
-                // تعديل
                 var updateCmd = new UpdatePosConfigCommand
                 {
                     Id = _editId,
@@ -554,6 +572,7 @@
                     DefaultCustomerId = _editModel.DefaultCustomerId,
                     SafeId = _editModel.SafeId,
                     CostCenterId = _editModel.CostCenterId,
+                    EnableTax = _editModel.EnableTax,
                     TaxRate = _editModel.TaxRate,
                     TaxInclusive = _editModel.TaxInclusive,
                     RefundDaysLimit = _editModel.RefundDaysLimit,
@@ -570,12 +589,12 @@
                     AllowedPaymentMethods = _editModel.AllowedPaymentMethods
                 };
 
-                var response = await Http.PutAsJsonAsync($"api/PosConfigs/{_editId}", updateCmd);
-                response.EnsureSuccessStatusCode();
+                await ApiService.UpdatePosConfigAsync(_editId, updateCmd);
                 Snackbar.Add("تم تحديث إعدادات نقطة البيع بنجاح.", Severity.Success);
             }
 
             _dialogVisible = false;
+            _editId = 0;
             await LoadDataAsync();
         }
         catch (Exception ex)
@@ -585,7 +604,6 @@
         finally
         {
             _submitting = false;
-            _editId = 0;
         }
     }
 

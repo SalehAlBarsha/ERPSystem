@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using ERPSystem.Application.POS.Commands;
 using ERPSystem.Application.POS.DTOs;
@@ -16,6 +17,7 @@ public class PosSyncService
     private readonly PosLocalStorageService _localStorage;
     private readonly PosApiService _api;
     private readonly HttpClient _http;
+    private readonly SemaphoreSlim _syncLock = new(1, 1);
 
     public bool IsOnline { get; private set; } = true;
     public int PendingOrdersCount { get; private set; }
@@ -79,8 +81,11 @@ public class PosSyncService
     }
 
     // مزامنة الفواتير المخزنة محلياً بالدُفعة الواحدة (Bulk Sync)
-    public async Task SyncOfflineOrdersAsync()
+    public async Task SyncOfflineOrdersAsync(bool reassignToOpenSession = false)
     {
+        if (!await _syncLock.WaitAsync(0))
+            return;
+
         try
         {
             // 1. مزامنة العملاء المعلقين أوفلاين أولاً
@@ -161,10 +166,12 @@ public class PosSyncService
                 var syncCommand = new SyncOfflineOrdersCommand
                 {
                     SessionId = sessionId,
+                    ReassignToOpenSession = reassignToOpenSession,
                     Orders = group.Select(o => new CreatePosOrderRequest
                     {
                         LocalId = o.LocalId,
                         OrderNumber = o.OrderNumber,
+                        WarehouseId = o.WarehouseId,
                         CustomerId = o.CustomerId,
                         OrderDate = o.OrderDate,
                         SubTotal = o.SubTotal,
@@ -207,6 +214,7 @@ public class PosSyncService
         finally
         {
             await UpdatePendingCountAsync();
+            _syncLock.Release();
         }
     }
 

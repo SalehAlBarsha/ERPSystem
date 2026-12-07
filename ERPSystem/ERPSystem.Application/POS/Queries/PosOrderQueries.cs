@@ -32,9 +32,11 @@ public class GetOrderDetailsQueryHandler : IRequestHandler<GetOrderDetailsQuery,
     public async Task<PosOrderDto?> Handle(GetOrderDetailsQuery request, CancellationToken cancellationToken)
     {
         var query = _context.PosOrders
+            .AsNoTracking()
             .Include(o => o.Session).ThenInclude(s => s.OpenedByUser)
             .Include(o => o.Session).ThenInclude(s => s.PosConfig).ThenInclude(c => c.Branch)
             .Include(o => o.Session).ThenInclude(s => s.PosConfig).ThenInclude(c => c.DefaultWarehouse)
+            .Include(o => o.Warehouse)
             .Include(o => o.Customer)
             .Include(o => o.OriginalOrder)
             .Include(o => o.Lines).ThenInclude(l => l.Item)
@@ -74,9 +76,11 @@ public class GetSessionOrdersQueryHandler : IRequestHandler<GetSessionOrdersQuer
     public async Task<List<PosOrderDto>> Handle(GetSessionOrdersQuery request, CancellationToken cancellationToken)
     {
         var orders = await _context.PosOrders
+            .AsNoTracking()
             .Include(o => o.Session).ThenInclude(s => s.OpenedByUser)
             .Include(o => o.Session).ThenInclude(s => s.PosConfig).ThenInclude(c => c.Branch)
             .Include(o => o.Session).ThenInclude(s => s.PosConfig).ThenInclude(c => c.DefaultWarehouse)
+            .Include(o => o.Warehouse)
             .Include(o => o.Customer)
             .Include(o => o.OriginalOrder)
             .Include(o => o.Lines).ThenInclude(l => l.Item)
@@ -115,9 +119,11 @@ public class SearchOrdersQueryHandler : IRequestHandler<SearchOrdersQuery, List<
     public async Task<List<PosOrderDto>> Handle(SearchOrdersQuery request, CancellationToken cancellationToken)
     {
         var query = _context.PosOrders
+            .AsNoTracking()
             .Include(o => o.Session).ThenInclude(s => s.OpenedByUser)
             .Include(o => o.Session).ThenInclude(s => s.PosConfig).ThenInclude(c => c.DefaultWarehouse)
             .Include(o => o.Session).ThenInclude(s => s.PosConfig).ThenInclude(c => c.Branch)
+            .Include(o => o.Warehouse)
             .Include(o => o.Customer)
             .Include(o => o.OriginalOrder)
             .Include(o => o.Lines).ThenInclude(l => l.Item)
@@ -281,6 +287,7 @@ public class GetSessionSummaryQueryHandler : IRequestHandler<GetSessionSummaryQu
 public class GetPosProductsQuery : IRequest<List<PosProductDto>>
 {
     public int PosConfigId { get; set; }
+    public int? WarehouseId { get; set; }
 }
 
 public class GetPosProductsQueryHandler : IRequestHandler<GetPosProductsQuery, List<PosProductDto>>
@@ -291,24 +298,38 @@ public class GetPosProductsQueryHandler : IRequestHandler<GetPosProductsQuery, L
     public async Task<List<PosProductDto>> Handle(GetPosProductsQuery request, CancellationToken cancellationToken)
     {
         var config = await _context.PosConfigs
+            .AsNoTracking()
+            .Include(c => c.Warehouses)
             .FirstOrDefaultAsync(c => c.Id == request.PosConfigId, cancellationToken)
             ?? throw new Exception("إعدادات نقطة البيع غير موجودة.");
 
-        // جلب جميع الأصناف النشطة
+        var warehouseId = config.DefaultWarehouseId;
+        if (request.WarehouseId.HasValue && request.WarehouseId.Value > 0 && config.AllowMultipleWarehouses)
+        {
+            if (config.Warehouses.Any(w => w.WarehouseId == request.WarehouseId.Value))
+                warehouseId = request.WarehouseId.Value;
+        }
+
+        // جلب جميع الأصناف النشطة مع الوحدات والباركودات الإضافية
         var items = await _context.Items
+            .AsNoTracking()
             .Include(i => i.PrimaryUOM)
+            .Include(i => i.SecondaryUOM)
             .Include(i => i.Category)
+            .Include(i => i.Barcodes)
             .Where(i => i.IsActive)
             .ToListAsync(cancellationToken);
 
-        // جلب أرصدة المستودع الافتراضي لنقطة البيع
+        // جلب أرصدة المستودع المختار لنقطة البيع
         var balances = await _context.ItemWarehouseBalances
-            .Where(b => b.WarehouseId == config.DefaultWarehouseId)
+            .AsNoTracking()
+            .Where(b => b.WarehouseId == warehouseId)
             .ToListAsync(cancellationToken);
 
         // جلب قوائم الأسعار لتقييم السعر ديناميكياً مع المكونات وتفاصيل الأصناف المكونة لها
-        var priceLists = await _context.PriceLists.ToListAsync(cancellationToken);
+        var priceLists = await _context.PriceLists.AsNoTracking().ToListAsync(cancellationToken);
         var priceListItems = await _context.PriceListItems
+            .AsNoTracking()
             .Include(pi => pi.Components)
                 .ThenInclude(c => c.ComponentItem)
             .ToListAsync(cancellationToken);
@@ -370,11 +391,16 @@ public class GetPosProductsQueryHandler : IRequestHandler<GetPosProductsQuery, L
                 NameEn = item.NameEn,
                 Description = item.Description,
                 Barcode = item.Barcode,
+                AdditionalBarcodes = item.Barcodes.Select(b => b.Barcode).Where(b => !string.IsNullOrWhiteSpace(b)).ToList(),
                 CategoryId = item.CategoryId,
                 CategoryName = item.Category?.NameAr ?? string.Empty,
                 PrimaryUOMId = item.PrimaryUOMId,
                 PrimaryUOMCode = item.PrimaryUOM.Code,
                 PrimaryUOMName = item.PrimaryUOM.NameAr,
+                SecondaryUOMId = item.SecondaryUOMId,
+                SecondaryUOMCode = item.SecondaryUOM?.Code,
+                SecondaryUOMName = item.SecondaryUOM?.NameAr,
+                ConversionFactor = item.ConversionFactor > 0 ? item.ConversionFactor : 1m,
                 UnitPrice = price,
                 UnitCost = unitCost,
                 TrackInventory = trackInventory,
@@ -385,6 +411,45 @@ public class GetPosProductsQueryHandler : IRequestHandler<GetPosProductsQuery, L
         }
 
         return list;
+    }
+}
+
+// ========================================================
+// 6. استعلام جلب الحركات النقدية للوردية
+// ========================================================
+public class GetSessionCashMovementsQuery : IRequest<List<PosCashMovementDto>>
+{
+    public int SessionId { get; set; }
+}
+
+public class GetSessionCashMovementsQueryHandler : IRequestHandler<GetSessionCashMovementsQuery, List<PosCashMovementDto>>
+{
+    private readonly IERPDbContext _context;
+    public GetSessionCashMovementsQueryHandler(IERPDbContext context) => _context = context;
+
+    public async Task<List<PosCashMovementDto>> Handle(GetSessionCashMovementsQuery request, CancellationToken cancellationToken)
+    {
+        return await _context.PosCashMovements
+            .AsNoTracking()
+            .Include(m => m.Session)
+            .Include(m => m.PerformedByUser)
+            .Where(m => m.SessionId == request.SessionId)
+            .OrderByDescending(m => m.MovementDate)
+            .Select(m => new PosCashMovementDto
+            {
+                Id = m.Id,
+                SessionId = m.SessionId,
+                SessionNumber = m.Session.SessionNumber,
+                Type = m.Type,
+                Amount = m.Amount,
+                Reason = m.Reason,
+                Reference = m.Reference,
+                Notes = m.Notes,
+                MovementDate = m.MovementDate,
+                PerformedByUserId = m.PerformedByUserId,
+                PerformedByUserName = m.PerformedByUser.FullNameAr ?? m.PerformedByUser.Username
+            })
+            .ToListAsync(cancellationToken);
     }
 }
 

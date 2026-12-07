@@ -150,4 +150,23 @@ public class PosSessionsController : ControllerBase
             return BadRequest(new { Error = ex.Message });
         }
     }
+
+    [HttpGet("{id}/cash-movements")]
+    [Authorize(Policy = "PosOrder.Create")]
+    public async Task<ActionResult<List<PosCashMovementDto>>> GetCashMovements(int id)
+    {
+        return Ok(await _mediator.Send(new GetSessionCashMovementsQuery { SessionId = id }));
+    }
+
+    [HttpPost("verify-supervisor-pin")]
+    [Authorize(Policy = "PosOrder.Create")]
+    public async Task<ActionResult<VerifySupervisorPinResult>> VerifySupervisorPin([FromBody] VerifySupervisorPinCommand command)
+    {
+        var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
+        if (userIdClaim != null && int.TryParse(userIdClaim.Value, out int uid))
+            command.CurrentUserId = uid;
+
+        var result = await _mediator.Send(command);
+        return Ok(result);
+    }
 }

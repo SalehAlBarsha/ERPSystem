@@ -31,6 +31,11 @@ public class PosOrderConfiguration : IEntityTypeConfiguration<PosOrder>
                .HasForeignKey(e => e.SessionId)
                .OnDelete(DeleteBehavior.Restrict);
 
+        builder.HasOne(e => e.Warehouse)
+               .WithMany()
+               .HasForeignKey(e => e.WarehouseId)
+               .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasOne(e => e.Customer)
                .WithMany()
                .HasForeignKey(e => e.CustomerId)

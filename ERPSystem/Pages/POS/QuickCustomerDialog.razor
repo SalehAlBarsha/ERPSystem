@@ -128,15 +128,20 @@
             {
                 try
                 {
-                    // حفظ في السيرفر مباشرة دون اختبار اتصال زائد
+                    // حفظ في السيرفر مع التحقق من نوع الخطأ
                     var id = await SaveCustomerToApiDirectlyAsync(cmd);
                     customerDto.Id = id;
                     customerDto.Code = $"C{id:D6}";
                     isSavedOnline = true;
                 }
+                catch (ERPSystem.Services.PosApiException apiEx) when ((int)apiEx.StatusCode >= 400 && (int)apiEx.StatusCode < 500)
+                {
+                    Snackbar.Add($"خطأ من الخادم: {apiEx.Message}", Severity.Error);
+                    return;
+                }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"Failed online customer create, adding offline. Error: {ex.Message}");
+                    Console.WriteLine($"Network unreachable during online customer create, saving offline. Error: {ex.Message}");
                 }
             }
 
@@ -172,7 +177,11 @@
     private async Task<int> SaveCustomerToApiDirectlyAsync(ERPSystem.Application.Accounting.Customers.CreateCustomerCommand cmd)
     {
         var response = await Http.PostAsJsonAsync("api/Customers", cmd);
-        response.EnsureSuccessStatusCode();
+        if (!response.IsSuccessStatusCode)
+        {
+            var err = await response.GetErrorMessageAsync();
+            throw new ERPSystem.Services.PosApiException(response.StatusCode, err);
+        }
         var result = await response.Content.ReadFromJsonAsync<CustomerCreateResult>();
         return result?.Id ?? 0;
     }

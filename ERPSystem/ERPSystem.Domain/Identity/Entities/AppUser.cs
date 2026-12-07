@@ -10,6 +10,7 @@ public class AppUser : AuditableEntity
     public string? FullNameEn { get; set; }
     public string Email { get; set; } = string.Empty;
     public string PasswordHash { get; set; } = string.Empty;
+    public string? PosPinHash { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTime? LastLoginAt { get; set; }
     public int FailedLoginAttempts { get; set; } = 0;

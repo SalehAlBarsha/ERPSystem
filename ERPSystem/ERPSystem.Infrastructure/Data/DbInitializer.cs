@@ -110,7 +110,13 @@ public static class DbInitializer
             new SystemSetting { Key = "PayrollExpenseAccountId", Value = "", Group = "HR" },
             new SystemSetting { Key = "PayrollPayableAccountId", Value = "", Group = "HR" },
             new SystemSetting { Key = "HRAbsenceDeductionRate", Value = "1.0", Group = "HR" },
-            new SystemSetting { Key = "HRGracePeriodMinutes", Value = "15", Group = "HR" }
+            new SystemSetting { Key = "HRGracePeriodMinutes", Value = "15", Group = "HR" },
+            new SystemSetting { Key = "POSRevenueAccountId", Value = "", Group = "POS" },
+            new SystemSetting { Key = "POSTaxAccountId", Value = "", Group = "POS" },
+            new SystemSetting { Key = "CashDifferenceAccountId", Value = "", Group = "POS" },
+            new SystemSetting { Key = "PettyCashAccountId", Value = "", Group = "POS" },
+            new SystemSetting { Key = "MainSafeAccountId", Value = "", Group = "POS" },
+            new SystemSetting { Key = "BankFeesAccountId", Value = "", Group = "POS" }
         };
         var existingSettings = context.SystemSettings.ToDictionary(s => s.Key);
         foreach (var s in settings)
@@ -363,21 +369,6 @@ public static class DbInitializer
             // Inventory Module - Reports
             new Permission { Code = "InventoryReports.View", NameAr = "عرض تقارير المخزون", Module = "Inventory", Group = "InventoryReports" },
 
-            // POS Permissions
-            new Permission { Code = "POS.View", NameAr = "عرض إعدادات POS", Module = "POS", Group = "POSSettings" },
-            new Permission { Code = "POS.Manage", NameAr = "إدارة إعدادات POS", Module = "POS", Group = "POSSettings" },
-            new Permission { Code = "POS.Session.Open", NameAr = "فتح وردية", Module = "POS", Group = "POSSessions" },
-            new Permission { Code = "POS.Session.Close", NameAr = "إغلاق وردية", Module = "POS", Group = "POSSessions" },
-            new Permission { Code = "POS.Order.Create", NameAr = "إنشاء فاتورة بيع", Module = "POS", Group = "POSOrders" },
-            new Permission { Code = "POS.Order.Refund", NameAr = "إنشاء مرتجع", Module = "POS", Group = "POSOrders" },
-            new Permission { Code = "POS.Order.Cancel", NameAr = "إلغاء فاتورة", Module = "POS", Group = "POSOrders" },
-            new Permission { Code = "POS.Order.Discount", NameAr = "منح خصومات", Module = "POS", Group = "POSOrders" },
-            new Permission { Code = "POS.Cash.Movement", NameAr = "حركات نقدية", Module = "POS", Group = "POSCash" },
-            new Permission { Code = "POS.Cash.Drop", NameAr = "توريد نقدية", Module = "POS", Group = "POSCash" },
-            new Permission { Code = "POS.Report.View", NameAr = "عرض تقارير POS", Module = "POS", Group = "POSReports" },
-            new Permission { Code = "POS.Debt.Collect", NameAr = "تحصيل ديون للعميل", Module = "POS", Group = "POSPayments" },
-            new Permission { Code = "POS.CreditSale", NameAr = "بيع آجل", Module = "POS", Group = "POSOrders" },
-            
             // POS Controller Policies Permissions
             new Permission { Code = "PosConfig.View", NameAr = "عرض إعدادات نقاط البيع", Module = "POS", Group = "POSSettings" },
             new Permission { Code = "PosConfig.Create", NameAr = "إنشاء إعدادات نقاط البيع", Module = "POS", Group = "POSSettings" },
@@ -390,6 +381,8 @@ public static class DbInitializer
             new Permission { Code = "PosOrder.Create", NameAr = "إنشاء فاتورة نقاط البيع", Module = "POS", Group = "POSOrders" },
             new Permission { Code = "PosOrder.Refund", NameAr = "مرتجع فواتير نقاط البيع", Module = "POS", Group = "POSOrders" },
             new Permission { Code = "PosOrder.Edit", NameAr = "تعديل فواتير نقاط البيع", Module = "POS", Group = "POSOrders" },
+            new Permission { Code = "PosOrder.Cancel", NameAr = "إلغاء مسودات فواتير نقاط البيع", Module = "POS", Group = "POSOrders" },
+            new Permission { Code = "PosOrder.Discount", NameAr = "منح خصومات تتجاوز حد الكاشير", Module = "POS", Group = "POSOrders" },
             new Permission { Code = "PosCash.Move", NameAr = "تسجيل حركة نقدية بنقاط البيع", Module = "POS", Group = "POSCash" },
             new Permission { Code = "PosCash.Drop", NameAr = "تسجيل توريد نقدي بنقاط البيع", Module = "POS", Group = "POSCash" },
             new Permission { Code = "PosCash.Collect", NameAr = "تحصيل ديون بنقاط البيع", Module = "POS", Group = "POSCash" },
@@ -659,6 +652,17 @@ public static class DbInitializer
                 RequiresReference = true,
                 AllowRefund = true,
                 BankId = bank.Id,
+                CreatedAt = DateTime.UtcNow
+            },
+            new ERPSystem.Domain.POS.Entities.PaymentMethod
+            {
+                Code = "CLEARING",
+                NameAr = "مقاصة متقاطعة",
+                NameEn = "Cross Clearing",
+                Type = PaymentMethodType.Other,
+                IsActive = true,
+                RequiresReference = false,
+                AllowRefund = false,
                 CreatedAt = DateTime.UtcNow
             }
         };

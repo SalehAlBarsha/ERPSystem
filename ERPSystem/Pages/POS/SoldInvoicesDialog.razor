@@ -224,6 +224,8 @@
 @code {
     [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = null!;
     [Parameter] public int SessionId { get; set; }
+    [Parameter] public List<PosConfigPaymentMethodDto> AllowedPaymentMethods { get; set; } = new();
+    [Parameter] public PosConfigDto? Config { get; set; }
 
     private bool _loading = true;
     private string _searchTerm = string.Empty;
@@ -325,7 +327,7 @@
                             PaymentMethodId = p.PaymentMethodId,
                             Amount = p.Amount,
                             Type = p.Type,
-                            PaymentMethodName = "نقد/مختلط" // اسم مؤقت لحين الجلب
+                            PaymentMethodName = AllowedPaymentMethods.FirstOrDefault(pm => pm.PaymentMethodId == p.PaymentMethodId)?.PaymentMethodName ?? "غير محدد"
                         }).ToList()
                     };
 
@@ -402,10 +404,14 @@
     {
         try
         {
+            var headerText = string.IsNullOrWhiteSpace(Config?.ReceiptHeader) ? "نسخة إيصال مبيعات" : Config.ReceiptHeader;
+            var footerText = string.IsNullOrWhiteSpace(Config?.ReceiptFooter) ? "نسخة مكررة من الفاتورة" : Config.ReceiptFooter;
+            var printerWidth = Config?.PrinterWidth > 0 ? Config.PrinterWidth : 80;
+
             // توليد إيصال حراري HTML للطباعة
             var html = $@"
                 <div class='text-center'>
-                    <div class='header-title'>نسخة إيصال مبيعات</div>
+                    <div class='header-title'>{headerText}</div>
                     <div>رقم الإيصال: {order.OrderNumber}</div>
                     <div>التاريخ: {order.OrderDate.ToString("yyyy-MM-dd HH:mm")}</div>
                 </div>
@@ -455,10 +461,10 @@
                 </div>
                 <div class='divider'></div>
                 <div class='text-center bold' style='margin-top: 10px; font-size: 10px;'>
-                    نسخة مكررة من الفاتورة
+                    {footerText}
                 </div>";
 
-            await HardwareService.PrintReceiptAsync(html);
+            await HardwareService.PrintReceiptAsync(html, printerWidth);
             Snackbar.Add("تم إرسال نسخة الإيصال للطباعة بنجاح.", Severity.Success);
         }
         catch (Exception ex)

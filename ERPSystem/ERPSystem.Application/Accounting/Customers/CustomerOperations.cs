@@ -26,6 +26,8 @@ public class CustomerDto
     public string? SecondaryPhone { get; set; }
     public string? IdNumber { get; set; }
     public int? LinkedVendorId { get; set; }
+    public string? LinkedVendorName { get; set; }
+    public decimal LinkedVendorBalance { get; set; }
     public string? CategoryName { get; set; }
     public string? AccountCode { get; set; }
     public string? AccountName { get; set; }
@@ -47,6 +49,7 @@ public class GetCustomersQueryHandler : IRequestHandler<GetCustomersQuery, List<
             .AsNoTracking()
             .Include(c => c.Category)
             .Include(c => c.Account)
+            .Include(c => c.LinkedVendor)
             .AsQueryable();
 
         query = PartySubledgerHelper.ApplyCustomerRls(query, _context, request.UserId);
@@ -57,6 +60,10 @@ public class GetCustomersQueryHandler : IRequestHandler<GetCustomersQuery, List<
         var balanceSource = await PartyBalanceService.GetBalanceSourceAsync(_context, cancellationToken);
         Dictionary<int, decimal>? dynamicBalances = null;
         Dictionary<int, (decimal Debit, decimal Credit)>? openingMap = null;
+        Dictionary<int, decimal>? dynamicVendorBalances = null;
+        Dictionary<int, (decimal Debit, decimal Credit)>? vendorOpeningMap = null;
+
+        var linkedVendors = customers.Where(c => c.LinkedVendor != null).Select(c => c.LinkedVendor!).DistinctBy(v => v.Id).ToList();
 
         if (balanceSource == PartyBalanceSource.DynamicGL)
         {
@@ -64,7 +71,30 @@ public class GetCustomersQueryHandler : IRequestHandler<GetCustomersQuery, List<
                 _context, customers.Select(c => c.Id), cancellationToken);
             openingMap = await PartySubledgerHelper.GetDedicatedCustomerOpeningBalancesAsync(
                 _context, customers, DateTime.Today, null, cancellationToken);
+
+            if (linkedVendors.Any())
+            {
+                dynamicVendorBalances = await PartyBalanceService.ComputeDynamicVendorBalancesAsync(
+                    _context, linkedVendors.Select(v => v.Id), cancellationToken);
+                vendorOpeningMap = await PartySubledgerHelper.GetDedicatedVendorOpeningBalancesAsync(
+                    _context, linkedVendors, DateTime.Today, null, cancellationToken);
+            }
         }
+
+        // احتساب مقاصات نقاط البيع المفتوحة/غير المرحلة لتعكس الرصيد المتاح بدقة
+        var linkedCustomerIds = customers.Where(c => c.LinkedVendorId.HasValue).Select(c => c.Id).ToList();
+        var pendingPosClearings = linkedCustomerIds.Any()
+            ? await _context.PosPayments
+                .AsNoTracking()
+                .Where(p => p.Order.CustomerId.HasValue
+                         && linkedCustomerIds.Contains(p.Order.CustomerId.Value)
+                         && p.PaymentMethod.Code == "CLEARING"
+                         && p.Order.Status == Domain.POS.Enums.PosOrderStatus.Completed
+                         && p.Order.Session.Status != Domain.POS.Enums.PosSessionStatus.HardClosed)
+                .GroupBy(p => p.Order.CustomerId!.Value)
+                .Select(g => new { CustomerId = g.Key, Amount = g.Sum(x => x.Amount) })
+                .ToDictionaryAsync(x => x.CustomerId, x => x.Amount, cancellationToken)
+            : new Dictionary<int, decimal>();
 
         return customers.Select(c =>
         {
@@ -74,6 +104,18 @@ public class GetCustomersQueryHandler : IRequestHandler<GetCustomersQuery, List<
                 decimal txBal = dynamicBalances != null && dynamicBalances.TryGetValue(c.Id, out var d) ? d : 0m;
                 decimal obBal = openingMap != null && openingMap.TryGetValue(c.Id, out var o) ? (o.Debit - o.Credit) : 0m;
                 bal = txBal + obBal;
+            }
+
+            decimal linkedVendorBal = c.LinkedVendor?.Balance ?? 0m;
+            if (c.LinkedVendor != null && balanceSource == PartyBalanceSource.DynamicGL)
+            {
+                decimal vTx = dynamicVendorBalances != null && dynamicVendorBalances.TryGetValue(c.LinkedVendor.Id, out var vd) ? vd : 0m;
+                decimal vOb = vendorOpeningMap != null && vendorOpeningMap.TryGetValue(c.LinkedVendor.Id, out var vo) ? (vo.Credit - vo.Debit) : 0m;
+                linkedVendorBal = vTx + vOb;
+            }
+            if (pendingPosClearings.TryGetValue(c.Id, out var pendingClr))
+            {
+                linkedVendorBal -= pendingClr;
             }
 
             return new CustomerDto
@@ -95,6 +137,8 @@ public class GetCustomersQueryHandler : IRequestHandler<GetCustomersQuery, List<
                 SecondaryPhone = c.SecondaryPhone,
                 IdNumber = c.IdNumber,
                 LinkedVendorId = c.LinkedVendorId,
+                LinkedVendorName = c.LinkedVendor?.NameAr,
+                LinkedVendorBalance = linkedVendorBal,
                 CategoryName = c.Category?.NameAr,
                 AccountCode = c.Account?.AccountCode,
                 AccountName = c.Account?.AccountNameAr

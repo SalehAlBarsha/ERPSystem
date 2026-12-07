@@ -18,6 +18,8 @@ public static class PosOrderMapper
             SessionNumber = order.Session?.SessionNumber ?? string.Empty,
             CashierName = order.Session?.OpenedByUser?.FullNameAr ?? order.Session?.OpenedByUser?.Username ?? string.Empty,
             BranchName = order.Session?.PosConfig?.Branch?.NameAr ?? order.Session?.PosConfig?.DefaultWarehouse?.NameAr ?? string.Empty,
+            WarehouseId = order.WarehouseId ?? order.Session?.PosConfig?.DefaultWarehouseId,
+            WarehouseName = order.Warehouse?.NameAr ?? order.Session?.PosConfig?.DefaultWarehouse?.NameAr,
             CustomerId = order.CustomerId,
             CustomerName = order.Customer?.NameAr ?? order.Customer?.NameEn,
             CustomerPhone = order.Customer?.Phone,

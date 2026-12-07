@@ -8,6 +8,7 @@ public class CreatePosOrderRequest
 {
     public string? LocalId { get; set; }
     public string? OrderNumber { get; set; }
+    public int? WarehouseId { get; set; }
     public int? CustomerId { get; set; }
     public DateTime OrderDate { get; set; }
 
@@ -42,6 +43,8 @@ public class CreatePosOrderLineRequest
     public decimal LineTotal { get; set; }
     public int LineOrder { get; set; }
     public string? Notes { get; set; }
+    public List<string>? SerialNumbers { get; set; }
+    public int? ItemBatchId { get; set; }
 }
 
 public class CreatePosPaymentRequest

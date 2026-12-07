@@ -61,7 +61,7 @@
                         <MudPaper Elevation="3" Class="pa-5 rounded-lg border-l-4 border-primary d-flex align-center justify-space-between">
                             <div>
                                 <MudText Typo="Typo.caption" Class="mud-text-secondary bold">إجمالي المبيعات اليوم</MudText>
-                                <MudText Typo="Typo.h5" Class="bold mt-1" Color="Color.Primary">@_dashboardData.TotalSalesToday.ToString("N2") د.ل</MudText>
+                                <MudText Typo="Typo.h5" Class="bold mt-1" Color="Color.Primary">@_dashboardData.TotalSalesToday.ToString($"N{_fractionDigits}") @_currencyLabel</MudText>
                             </div>
                             <MudAvatar Color="Color.Primary" Variant="Variant.Filled" Size="Size.Large">
                                 <MudIcon Icon="@Icons.Material.Filled.TrendingUp" />
@@ -94,7 +94,7 @@
                         <MudPaper Elevation="3" Class="pa-5 rounded-lg border-l-4 border-warning d-flex align-center justify-space-between">
                             <div>
                                 <MudText Typo="Typo.caption" Class="mud-text-secondary bold">النقدية المتوقعة بالصناديق</MudText>
-                                <MudText Typo="Typo.h5" Class="bold mt-1" Color="Color.Warning">@_dashboardData.CashInDrawersTotal.ToString("N2") د.ل</MudText>
+                                <MudText Typo="Typo.h5" Class="bold mt-1" Color="Color.Warning">@_dashboardData.CashInDrawersTotal.ToString($"N{_fractionDigits}") @_currencyLabel</MudText>
                             </div>
                             <MudAvatar Color="Color.Warning" Variant="Variant.Filled" Size="Size.Large">
                                 <MudIcon Icon="@Icons.Material.Filled.AccountBalanceWallet" />
@@ -293,7 +293,79 @@
             }
             else
             {
-                <MudTable Items="_periodOrders" GroupBy="@_ordersGroupDefinition" Hover="true" Striped="true" Elevation="2" Class="rounded-lg mt-4">
+                @if (_periodOrders.Any())
+                {
+                    var periodNetSales = _periodOrders.Sum(o => o.Type == PosOrderType.Refund ? -o.TotalAmount : o.TotalAmount);
+                    var periodCost = _itemSales.Sum(r => r.TotalCost);
+                    var periodProfit = _itemSales.Sum(r => r.TotalProfit);
+                    var marginPct = periodNetSales != 0 ? (periodProfit / periodNetSales * 100m) : 0m;
+                    var cashierRows = _periodOrders
+                        .GroupBy(o => string.IsNullOrWhiteSpace(o.CashierName) ? "غير محدد" : o.CashierName)
+                        .Select(g => new
+                        {
+                            Cashier = g.Key,
+                            SalesCount = g.Count(x => x.Type != PosOrderType.Refund),
+                            RefundCount = g.Count(x => x.Type == PosOrderType.Refund),
+                            NetAmount = g.Sum(x => x.Type == PosOrderType.Refund ? -x.TotalAmount : x.TotalAmount)
+                        })
+                        .OrderByDescending(x => x.NetAmount)
+                        .ToList();
+
+                    <MudGrid Class="mt-4 mb-2">
+                        <MudItem xs="12" sm="3">
+                            <MudPaper Elevation="2" Class="pa-4 rounded-lg border-l-4 border-primary">
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary bold">صافي مبيعات الفترة</MudText>
+                                <MudText Typo="Typo.h6" Class="bold" Color="Color.Primary">@periodNetSales.ToString($"N{_fractionDigits}") @_currencyLabel</MudText>
+                            </MudPaper>
+                        </MudItem>
+                        <MudItem xs="12" sm="3">
+                            <MudPaper Elevation="2" Class="pa-4 rounded-lg border-l-4 border-warning">
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary bold">تكلفة البضاعة المباعة (COGS)</MudText>
+                                <MudText Typo="Typo.h6" Class="bold" Color="Color.Warning">@periodCost.ToString($"N{_fractionDigits}") @_currencyLabel</MudText>
+                            </MudPaper>
+                        </MudItem>
+                        <MudItem xs="12" sm="3">
+                            <MudPaper Elevation="2" Class="pa-4 rounded-lg border-l-4 border-success">
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary bold">إجمالي الربح (Gross Profit)</MudText>
+                                <MudText Typo="Typo.h6" Class="bold" Color="Color.Success">@periodProfit.ToString($"N{_fractionDigits}") @_currencyLabel</MudText>
+                            </MudPaper>
+                        </MudItem>
+                        <MudItem xs="12" sm="3">
+                            <MudPaper Elevation="2" Class="pa-4 rounded-lg border-l-4 border-info">
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary bold">هامش الربح الإجمالي</MudText>
+                                <MudText Typo="Typo.h6" Class="bold" Color="Color.Info">@marginPct.ToString("N1")%</MudText>
+                            </MudPaper>
+                        </MudItem>
+                    </MudGrid>
+
+                    <MudExpansionPanels Elevation="1" Class="mb-3">
+                        <MudExpansionPanel Text="ملخص أداء الكاشيرين للفترة">
+                            <MudSimpleTable Dense="true" Hover="true" Class="font-cairo">
+                                <thead>
+                                    <tr>
+                                        <th class="text-right bold">الكاشير</th>
+                                        <th class="text-center bold">فواتير البيع</th>
+                                        <th class="text-center bold">فواتير المرتجع</th>
+                                        <th class="text-left bold">صافي المبيعات</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var cr in cashierRows)
+                                    {
+                                        <tr>
+                                            <td class="text-right bold">@cr.Cashier</td>
+                                            <td class="text-center">@cr.SalesCount</td>
+                                            <td class="text-center text-danger">@cr.RefundCount</td>
+                                            <td class="text-left bold text-success">@cr.NetAmount.ToString($"N{_fractionDigits}") @_currencyLabel</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </MudSimpleTable>
+                        </MudExpansionPanel>
+                    </MudExpansionPanels>
+                }
+
+                <MudTable Items="_periodOrders" GroupBy="@_ordersGroupDefinition" RowsPerPage="25" Hover="true" Striped="true" Elevation="2" Class="rounded-lg mt-4">
                     <ToolBarContent>
                         <MudText Typo="Typo.subtitle1" Class="bold" Color="Color.Primary">سجل مبيعات الفترة المقارنة</MudText>
                         <MudSpacer />
@@ -404,6 +476,9 @@
                     <NoRecordsContent>
                         <div class="pa-4 text-center mud-text-secondary">لا توجد عمليات مبيعات للفترة المحددة.</div>
                     </NoRecordsContent>
+                    <PagerContent>
+                        <MudTablePager RowsPerPageString="صفوف بالصفحة:" InfoFormat="{first_item}-{last_item} من {all_items}" />
+                    </PagerContent>
                 </MudTable>
             }
         </MudTabPanel>
@@ -421,7 +496,7 @@
             }
             else
             {
-                <MudTable Items="_itemSales" GroupBy="@_itemsGroupDefinition" Hover="true" Striped="true" Elevation="2" Class="rounded-lg mt-4">
+                <MudTable Items="_itemSales" GroupBy="@_itemsGroupDefinition" RowsPerPage="25" Hover="true" Striped="true" Elevation="2" Class="rounded-lg mt-4">
                     <ToolBarContent>
                         <MudText Typo="Typo.subtitle1" Class="bold" Color="Color.Primary">التقرير التفصيلي لحركة بيع الأصناف</MudText>
                         <MudSpacer />
@@ -479,6 +554,9 @@
                     <NoRecordsContent>
                         <div class="pa-4 text-center mud-text-secondary">لا توجد حركة للأصناف في هذه الفترة.</div>
                     </NoRecordsContent>
+                    <PagerContent>
+                        <MudTablePager RowsPerPageString="صفوف بالصفحة:" InfoFormat="{first_item}-{last_item} من {all_items}" />
+                    </PagerContent>
                 </MudTable>
             }
         </MudTabPanel>
@@ -703,6 +781,8 @@
     private bool _loadingPeriod = false;
     private int _activeTabIdx = 0;
     private bool _includeItemsInExport = true;
+    private string _currencyLabel = "د.ل";
+    private int _fractionDigits = 3;
 
     private DateTime? _selectedDate = DateTime.Today;
     private PosDashboardDto? _dashboardData;
@@ -761,6 +841,16 @@
 
     protected override async Task OnInitializedAsync()
     {
+        try
+        {
+            var settings = await ApiService.GetSystemSettingsDictAsync();
+            if (settings.TryGetValue("DefaultCurrency", out var curr) && !string.IsNullOrWhiteSpace(curr))
+                _currencyLabel = curr.Equals("LYD", StringComparison.OrdinalIgnoreCase) ? "د.ل" : curr;
+            if (settings.TryGetValue("CurrencyFractionDigits", out var frac) && int.TryParse(frac, out var f))
+                _fractionDigits = Math.Clamp(f, 0, 4);
+        }
+        catch { }
+
         await LoadDashboardDataAsync();
         await LoadFiltersAsync();
     }

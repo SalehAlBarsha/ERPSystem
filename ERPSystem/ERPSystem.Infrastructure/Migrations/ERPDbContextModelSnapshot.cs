@@ -2219,6 +2219,9 @@ namespace ERPSystem.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("PosPinHash")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 
@@ -3575,6 +3578,9 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Property<int?>("DiscountAccountId")
                         .HasColumnType("int");
 
+                    b.Property<bool>("EnableTax")
+                        .HasColumnType("bit");
+
                     b.Property<int?>("InventoryAccountId")
                         .HasColumnType("int");
 
@@ -3831,6 +3837,9 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Property<string>("UpdatedBy")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int?>("WarehouseId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CustomerId");
@@ -3843,6 +3852,8 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.HasIndex("OriginalOrderId");
 
                     b.HasIndex("SessionId");
+
+                    b.HasIndex("WarehouseId");
 
                     b.ToTable("PosOrders");
                 });
@@ -6678,11 +6689,18 @@ namespace ERPSystem.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ERPSystem.Domain.Inventory.Entities.Warehouse", "Warehouse")
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Customer");
 
                     b.Navigation("OriginalOrder");
 
                     b.Navigation("Session");
+
+                    b.Navigation("Warehouse");
                 });
 
             modelBuilder.Entity("ERPSystem.Domain.POS.Entities.PosOrderLine", b =>

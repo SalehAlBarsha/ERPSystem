@@ -1,6 +1,7 @@
 @inject ISnackbar Snackbar
-@inject HttpClient Http
-@using System.Net.Http.Json
+@inject ERPSystem.Services.PosApiService ApiService
+@inject ERPSystem.Services.PosOfflineService OfflineService
+@using ERPSystem.Application.Accounting.Customers
 @using ERPSystem.Application.POS.DTOs
 @using ERPSystem.Domain.POS.Enums
 
@@ -61,16 +62,17 @@
                         }
                         @if (IsModeAllowed(PaymentMode.Credit))
                         {
+                            var creditDisabled = RequireCustomerForCredit && !CustomerId.HasValue;
                             <MudItem xs="6">
                                 <MudButton Variant="Variant.Filled" 
                                            FullWidth="true"
-                                           Disabled="@(!CustomerId.HasValue)"
+                                           Disabled="@creditDisabled"
                                            OnClick="@(() => SelectMode(PaymentMode.Credit))"
-                                           Style="@($"background-color: #1f2937; color: #f8fafc; border: 1px solid {(CustomerId.HasValue ? "#fbbf24" : "#4b5563")}; border-radius: 12px; height: 100px;")"
+                                           Style="@($"background-color: #1f2937; color: #f8fafc; border: 1px solid {(!creditDisabled ? "#fbbf24" : "#4b5563")}; border-radius: 12px; height: 100px;")"
                                            Class="font-cairo bold flex-column justify-center align-center">
-                                    <MudIcon Icon="@Icons.Material.Filled.Person" Style="@($"font-size: 32px; color: {(CustomerId.HasValue ? "#fbbf24" : "#6b7280")};")" Class="mb-1" />
+                                    <MudIcon Icon="@Icons.Material.Filled.Person" Style="@($"font-size: 32px; color: {(!creditDisabled ? "#fbbf24" : "#6b7280")};")" Class="mb-1" />
                                     بيع آجل (Credit)
-                                    @if (!CustomerId.HasValue)
+                                    @if (creditDisabled)
                                     {
                                         <span style="font-size: 9px; color: #f87171;" class="font-cairo mt-1">(يتطلب تحديد العميل)</span>
                                     }
@@ -107,10 +109,20 @@
             else if (_activeMode == PaymentMode.Cash)
             {
                 <!-- واجهة الدفع النقدي -->
-                <MudItem xs="12" Class="d-flex flex-column gap-4 py-2">
+                <MudItem xs="12" Class="d-flex flex-column gap-3 py-2">
                     <div class="d-flex justify-space-between align-center p-3 rounded" style="background-color: #1f2937; border: 1px solid #334155;">
                         <MudText Typo="Typo.subtitle2" Class="font-cairo" Style="color: #94a3b8;">المطلوب للفاتورة</MudText>
-                        <MudText Typo="Typo.h5" Class="bold" Style="color: #60a5fa;">@TotalAmount.ToString("N2") د.ل</MudText>
+                        <MudText Typo="Typo.h5" Class="bold" Style="color: #60a5fa;">@TotalAmount.ToString($"N{FractionDigits}") @CurrencyLabel</MudText>
+                    </div>
+
+                    <div class="d-flex flex-wrap gap-2">
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Info" OnClick="@(() => { _singleCashAmount = TotalAmount; })" Class="font-cairo">مطابق (@TotalAmount.ToString($"N{FractionDigits}"))</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Success" OnClick="@(() => { _singleCashAmount += 5m; })" Class="font-cairo">+5</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Success" OnClick="@(() => { _singleCashAmount += 10m; })" Class="font-cairo">+10</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Success" OnClick="@(() => { _singleCashAmount += 20m; })" Class="font-cairo">+20</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Success" OnClick="@(() => { _singleCashAmount += 50m; })" Class="font-cairo">+50</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Success" OnClick="@(() => { _singleCashAmount += 100m; })" Class="font-cairo">+100</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" OnClick="@(() => { _singleCashAmount = 0m; })" Class="font-cairo">تصفير</MudButton>
                     </div>
 
                     <MudNumericField Value="_singleCashAmount" 
@@ -119,14 +131,14 @@
                                      Min="0m" 
                                      Variant="Variant.Outlined" 
                                      Margin="Margin.Dense" 
-                                     Class="font-cairo mt-2" 
+                                     Class="font-cairo mt-1" 
                                      Immediate="true"
                                      Style="color: #fff; font-size: 1.2em;" />
 
-                    <div class="d-flex justify-space-between align-center mt-2 p-2 rounded" style="background-color: #0b0f19;">
+                    <div class="d-flex justify-space-between align-center mt-1 p-2 rounded" style="background-color: #0b0f19;">
                         <MudText Typo="Typo.body1" Class="font-cairo" Style="color: #94a3b8;">الباقي للعميل (الفكة):</MudText>
                         <MudText Typo="Typo.h5" Class="bold" Style="@(_singleCashChange > 0 ? "color: #34d399;" : "color: #94a3b8;")">
-                            @_singleCashChange.ToString("N2") د.ل
+                            @_singleCashChange.ToString($"N{FractionDigits}") @CurrencyLabel
                         </MudText>
                     </div>
                 </MudItem>
@@ -147,7 +159,7 @@
                                Variant="Variant.Outlined" 
                                Margin="Margin.Dense" 
                                Class="font-cairo mt-1">
-                        @foreach (var pm in _paymentList.Where(p => p.Code != "CASH" && p.Code != "CREDIT" && p.Code != "CHECK" && !p.Name.Contains("شيك")))
+                        @foreach (var pm in _paymentList.Where(p => p.Code != "CASH" && p.Code != "CREDIT" && p.Code != "CHECK" && p.Code != "CLEARING" && !p.Name.Contains("شيك")))
                         {
                             <MudSelectItem T="int" Value="pm.PaymentMethodId">@pm.Name</MudSelectItem>
                         }
@@ -219,8 +231,18 @@
                     <MudIcon Icon="@Icons.Material.Filled.PersonOutline" Style="font-size: 64px; color: #fbbf24;" />
                     <MudText Typo="Typo.h6" Class="bold font-cairo mt-2" Style="color: #f8fafc;">تأكيد البيع الآجل للعميل</MudText>
                     <MudText Typo="Typo.body1" Class="font-cairo mt-1" Style="color: #94a3b8;">
-                        سيتم ترحيل كامل قيمة الفاتورة <span class="bold" style="color: #fbbf24;">@TotalAmount.ToString("N2") د.ل</span> إلى حساب العميل الجاري.
+                        سيتم ترحيل كامل قيمة الفاتورة <span class="bold" style="color: #fbbf24;">@TotalAmount.ToString($"N{FractionDigits}") @CurrencyLabel</span> إلى حساب العميل الجاري.
                     </MudText>
+                    @if (_customer != null)
+                    {
+                        <MudText Typo="Typo.body2" Class="font-cairo mt-2" Style="color: #cbd5e1;">
+                            الرصيد الحالي: @_customer.Balance.ToString($"N{FractionDigits}") @CurrencyLabel
+                            @if (_customer.CreditLimit > 0)
+                            {
+                                <span> | الحد الائتماني: @_customer.CreditLimit.ToString($"N{FractionDigits}") @CurrencyLabel</span>
+                            }
+                        </MudText>
+                    }
                 </MudItem>
             }
             else if (_activeMode == PaymentMode.Clearing)
@@ -376,6 +398,10 @@
     [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = null!;
     [Parameter] public decimal TotalAmount { get; set; }
     [Parameter] public int? CustomerId { get; set; }
+    [Parameter] public bool AllowCreditSale { get; set; } = true;
+    [Parameter] public bool RequireCustomerForCredit { get; set; } = true;
+    [Parameter] public string CurrencyLabel { get; set; } = "د.ل";
+    [Parameter] public int FractionDigits { get; set; } = 3;
     [Parameter] public List<PosConfigPaymentMethodDto> AllowedPaymentMethods { get; set; } = new();
 
     private List<PaymentInputLine> _paymentList = new();
@@ -418,16 +444,6 @@
     private decimal MultiRemainingToPay => Math.Max(0, TotalAmount - MultiTotalPaid);
     private decimal MultiChangeAmount { get; set; }
 
-    private class CustomerDto
-    {
-        public int Id { get; set; }
-        public string NameAr { get; set; } = string.Empty;
-        public decimal Balance { get; set; }
-        public int? LinkedVendorId { get; set; }
-        public string? LinkedVendorName { get; set; }
-        public decimal LinkedVendorBalance { get; set; }
-    }
-
     private CustomerDto? _customer;
     private bool _showClearingOption = false;
     private int? _clearingMethodId;
@@ -446,28 +462,31 @@
             });
         }
 
-        // تحديد معرف طريقة الدفع للمقاصة
-        var clearingMethod = _paymentList.FirstOrDefault(p => p.Code.Contains("CLEARING") || p.Code.Contains("CROSS") || p.Name.Contains("مقاصة"));
+        // تحديد معرف طريقة الدفع للمقاصة من نقطة البيع أو من قائمة طرق الدفع العامة بالنظام
+        var clearingMethod = _paymentList.FirstOrDefault(p => p.Code.Equals("CLEARING", StringComparison.OrdinalIgnoreCase) || p.Code.Contains("CROSS") || p.Name.Contains("مقاصة"));
         if (clearingMethod != null)
         {
             _clearingMethodId = clearingMethod.PaymentMethodId;
         }
         else
         {
-            var fallback = _paymentList.FirstOrDefault(p => p.Code != "CASH");
-            if (fallback != null)
+            try
             {
-                _clearingMethodId = fallback.PaymentMethodId;
+                var allPms = await ApiService.GetPaymentMethodsAsync();
+                var sysClearing = allPms.FirstOrDefault(p => p.Code.Equals("CLEARING", StringComparison.OrdinalIgnoreCase));
+                if (sysClearing != null)
+                    _clearingMethodId = sysClearing.Id;
             }
+            catch { }
         }
 
         if (CustomerId.HasValue)
         {
             try
             {
-                var customers = await Http.GetFromJsonAsync<List<CustomerDto>>("api/customers");
+                var customers = await OfflineService.GetCustomersCatalogAsync();
                 _customer = customers?.FirstOrDefault(c => c.Id == CustomerId.Value);
-                if (_customer != null && _customer.LinkedVendorId.HasValue)
+                if (_customer != null && _customer.LinkedVendorId.HasValue && _clearingMethodId.HasValue)
                 {
                     _showClearingOption = true;
                 }
@@ -481,9 +500,9 @@
         return mode switch
         {
             PaymentMode.Cash => _paymentList.Any(p => p.Code == "CASH"),
-            PaymentMode.Bank => _paymentList.Any(p => p.Code != "CASH" && p.Code != "CREDIT" && p.Code != "CHECK" && !p.Name.Contains("شيك")),
+            PaymentMode.Bank => _paymentList.Any(p => p.Code != "CASH" && p.Code != "CREDIT" && p.Code != "CHECK" && p.Code != "CLEARING" && !p.Name.Contains("شيك")),
             PaymentMode.Check => _paymentList.Any(p => p.Code == "CHECK" || p.Name.Contains("شيك")),
-            PaymentMode.Credit => _paymentList.Any(p => p.Code == "CREDIT"),
+            PaymentMode.Credit => AllowCreditSale || _paymentList.Any(p => p.Code == "CREDIT"),
             _ => false
         };
     }
@@ -493,21 +512,21 @@
         _activeMode = mode;
         if (mode == PaymentMode.Cash)
         {
-            _singleCashAmount = 0m;
+            _singleCashAmount = TotalAmount;
             RecalculateAmounts();
         }
         else if (mode == PaymentMode.Bank)
         {
-            var firstBank = _paymentList.FirstOrDefault(p => p.Code != "CASH" && p.Code != "CREDIT" && p.Code != "CHECK" && !p.Name.Contains("شيك"));
+            var firstBank = _paymentList.FirstOrDefault(p => p.Code != "CASH" && p.Code != "CREDIT" && p.Code != "CHECK" && p.Code != "CLEARING" && !p.Name.Contains("شيك"));
             if (firstBank != null)
             {
                 OnSelectedBankMethodChanged(firstBank.PaymentMethodId);
             }
-            _singleBankAmount = 0m;
+            _singleBankAmount = TotalAmount;
         }
         else if (mode == PaymentMode.Check)
         {
-            _singleCheckAmount = 0m;
+            _singleCheckAmount = TotalAmount;
             _singleCheckNumber = string.Empty;
             _singleCheckBank = string.Empty;
         }
@@ -623,7 +642,7 @@
         }
         else if (_activeMode == PaymentMode.Credit)
         {
-            return CustomerId.HasValue;
+            return AllowCreditSale && (!RequireCustomerForCredit || CustomerId.HasValue);
         }
         else if (_activeMode == PaymentMode.Clearing)
         {

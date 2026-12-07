@@ -256,6 +256,83 @@
                     </MudItem>
                 </MudGrid>
             </MudTabPanel>
+            <MudTabPanel Text="نقاط البيع (POS)" PanelClass="pa-6">
+                <MudText Typo="Typo.subtitle1" Color="Color.Primary" Class="mb-3">الحسابات المحاسبية الافتراضية لنقاط البيع</MudText>
+                <MudGrid>
+                    <MudItem xs="12" md="6">
+                        <MudAutocomplete T="AccountDto"
+                                         Value="@(accounts.FirstOrDefault(a => a.Id.ToString() == settingsModel.POSRevenueAccountId))"
+                                         ValueChanged="@(a => settingsModel.POSRevenueAccountId = a?.Id.ToString() ?? string.Empty)"
+                                         SearchFunc="@SearchAccounts"
+                                         ToStringFunc="@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                         Label="حساب إيرادات نقاط البيع الافتراضي"
+                                         Variant="Variant.Outlined"
+                                         ResetValueOnEmptyText="true"
+                                         CoerceText="true"
+                                         CoerceValue="true" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudAutocomplete T="AccountDto"
+                                         Value="@(accounts.FirstOrDefault(a => a.Id.ToString() == settingsModel.POSTaxAccountId))"
+                                         ValueChanged="@(a => settingsModel.POSTaxAccountId = a?.Id.ToString() ?? string.Empty)"
+                                         SearchFunc="@SearchAccounts"
+                                         ToStringFunc="@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                         Label="حساب ضريبة مبيعات نقاط البيع"
+                                         Variant="Variant.Outlined"
+                                         ResetValueOnEmptyText="true"
+                                         CoerceText="true"
+                                         CoerceValue="true" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudAutocomplete T="AccountDto"
+                                         Value="@(accounts.FirstOrDefault(a => a.Id.ToString() == settingsModel.CashDifferenceAccountId))"
+                                         ValueChanged="@(a => settingsModel.CashDifferenceAccountId = a?.Id.ToString() ?? string.Empty)"
+                                         SearchFunc="@SearchAccounts"
+                                         ToStringFunc="@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                         Label="حساب عجز وزيادة الصندوق"
+                                         Variant="Variant.Outlined"
+                                         ResetValueOnEmptyText="true"
+                                         CoerceText="true"
+                                         CoerceValue="true" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudAutocomplete T="AccountDto"
+                                         Value="@(accounts.FirstOrDefault(a => a.Id.ToString() == settingsModel.PettyCashAccountId))"
+                                         ValueChanged="@(a => settingsModel.PettyCashAccountId = a?.Id.ToString() ?? string.Empty)"
+                                         SearchFunc="@SearchAccounts"
+                                         ToStringFunc="@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                         Label="حساب النثريات ومصروفات الكاشير"
+                                         Variant="Variant.Outlined"
+                                         ResetValueOnEmptyText="true"
+                                         CoerceText="true"
+                                         CoerceValue="true" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudAutocomplete T="AccountDto"
+                                         Value="@(accounts.FirstOrDefault(a => a.Id.ToString() == settingsModel.MainSafeAccountId))"
+                                         ValueChanged="@(a => settingsModel.MainSafeAccountId = a?.Id.ToString() ?? string.Empty)"
+                                         SearchFunc="@SearchAccounts"
+                                         ToStringFunc="@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                         Label="حساب الخزينة الرئيسية (لتوريد Cash Drop)"
+                                         Variant="Variant.Outlined"
+                                         ResetValueOnEmptyText="true"
+                                         CoerceText="true"
+                                         CoerceValue="true" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudAutocomplete T="AccountDto"
+                                         Value="@(accounts.FirstOrDefault(a => a.Id.ToString() == settingsModel.BankFeesAccountId))"
+                                         ValueChanged="@(a => settingsModel.BankFeesAccountId = a?.Id.ToString() ?? string.Empty)"
+                                         SearchFunc="@SearchAccounts"
+                                         ToStringFunc="@(a => a == null ? string.Empty : $"{a.AccountCode} - {a.AccountNameAr}")"
+                                         Label="حساب عمولات البطاقات المصرفية"
+                                         Variant="Variant.Outlined"
+                                         ResetValueOnEmptyText="true"
+                                         CoerceText="true"
+                                         CoerceValue="true" />
+                    </MudItem>
+                </MudGrid>
+            </MudTabPanel>
             <MudTabPanel Text="الشريط السفلي" PanelClass="pa-6">
                 <MudText Typo="Typo.subtitle1" Color="Color.Primary" Class="mb-3">تخصيص وترتيب أيقونات الشريط السفلي</MudText>
                 <MudText Typo="Typo.body2" Class="mud-text-secondary mb-6">يمكنك إعادة ترتيب التطبيقات بالضغط على الأسهم، أو حذف البرامج التي لا ترغب في ظهورها في الشريط، أو إضافة برامج أخرى من القائمة المتاحة.</MudText>
@@ -355,6 +432,12 @@
         public string OpeningBalanceEquityAccountId { get; set; } = string.Empty;
         public string DefaultCustomerAccountId { get; set; } = string.Empty;
         public string DefaultVendorAccountId { get; set; } = string.Empty;
+        public string POSRevenueAccountId { get; set; } = string.Empty;
+        public string POSTaxAccountId { get; set; } = string.Empty;
+        public string CashDifferenceAccountId { get; set; } = string.Empty;
+        public string PettyCashAccountId { get; set; } = string.Empty;
+        public string MainSafeAccountId { get; set; } = string.Empty;
+        public string BankFeesAccountId { get; set; } = string.Empty;
         
         // Dock Apps List
         public List<string> DockAppsList { get; set; } = new();
@@ -433,6 +516,12 @@
                 settingsModel.PurchaseReturnAccountId = dict.GetValueOrDefault("PurchaseReturnAccountId", "");
                 settingsModel.SalesReturnAccountId = dict.GetValueOrDefault("SalesReturnAccountId", "");
                 settingsModel.OpeningBalanceEquityAccountId = dict.GetValueOrDefault("OpeningBalanceEquityAccountId", "");
+                settingsModel.POSRevenueAccountId = dict.GetValueOrDefault("POSRevenueAccountId", "");
+                settingsModel.POSTaxAccountId = dict.GetValueOrDefault("POSTaxAccountId", "");
+                settingsModel.CashDifferenceAccountId = dict.GetValueOrDefault("CashDifferenceAccountId", "");
+                settingsModel.PettyCashAccountId = dict.GetValueOrDefault("PettyCashAccountId", "");
+                settingsModel.MainSafeAccountId = dict.GetValueOrDefault("MainSafeAccountId", "");
+                settingsModel.BankFeesAccountId = dict.GetValueOrDefault("BankFeesAccountId", "");
 
                 // Dock Apps List
                 var dockOrderStr = dict.GetValueOrDefault("Dock_Apps_Order", "Sales,Accounting,Finance,Inventory,Procurement,Reports,Employees,Attendance,Payroll,Settings");
@@ -495,6 +584,12 @@
                 { "PurchaseReturnAccountId", settingsModel.PurchaseReturnAccountId ?? string.Empty },
                 { "SalesReturnAccountId", settingsModel.SalesReturnAccountId ?? string.Empty },
                 { "OpeningBalanceEquityAccountId", settingsModel.OpeningBalanceEquityAccountId ?? string.Empty },
+                { "POSRevenueAccountId", settingsModel.POSRevenueAccountId ?? string.Empty },
+                { "POSTaxAccountId", settingsModel.POSTaxAccountId ?? string.Empty },
+                { "CashDifferenceAccountId", settingsModel.CashDifferenceAccountId ?? string.Empty },
+                { "PettyCashAccountId", settingsModel.PettyCashAccountId ?? string.Empty },
+                { "MainSafeAccountId", settingsModel.MainSafeAccountId ?? string.Empty },
+                { "BankFeesAccountId", settingsModel.BankFeesAccountId ?? string.Empty },
                 
                 // Dock Apps List
                 { "Dock_Apps_Order", string.Join(",", settingsModel.DockAppsList) }

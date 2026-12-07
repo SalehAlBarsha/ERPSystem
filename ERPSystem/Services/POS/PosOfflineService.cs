@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 using System.Threading.Tasks;
 using ERPSystem.Application.POS.DTOs;
 using ERPSystem.Application.POS.Commands;
@@ -22,14 +24,14 @@ public class PosOfflineService
         _sync = sync;
     }
 
-    // 1. جلب كتالوج المنتجات مع دعم الكاش المحلي
-    public async Task<List<PosProductDto>> GetProductsCatalogAsync(int configId, bool forceRefresh = false)
+    // 1. جلب كتالوج المنتجات مع دعم الكاش المحلي وتعدد المستودعات
+    public async Task<List<PosProductDto>> GetProductsCatalogAsync(int configId, bool forceRefresh = false, int? warehouseId = null)
     {
         if (_sync.IsOnline && forceRefresh)
         {
             try
             {
-                var catalog = await _api.GetCatalogAsync(configId);
+                var catalog = await _api.GetCatalogAsync(configId, warehouseId);
                 await _local.SaveProductsAsync(catalog);
                 return catalog;
             }
@@ -44,7 +46,7 @@ public class PosOfflineService
         {
             try
             {
-                var catalog = await _api.GetCatalogAsync(configId);
+                var catalog = await _api.GetCatalogAsync(configId, warehouseId);
                 await _local.SaveProductsAsync(catalog);
                 return catalog;
             }
@@ -107,9 +109,14 @@ public class PosOfflineService
                 var dto = await _api.CreateOrderAsync(command);
                 if (dto != null) return dto;
             }
-            catch (Exception ex)
+            catch (PosApiException apiEx) when ((int)apiEx.StatusCode >= 400 && (int)apiEx.StatusCode < 500)
             {
-                Console.WriteLine($"Direct order submission failed. Falling back to offline. Error: {ex.Message}");
+                // أخطاء التحقق ومنطق الأعمال والصلاحيات (4xx) يجب إظهارها للكاشير فوراً وعدم حفظها كأوفلاين
+                throw;
+            }
+            catch (Exception ex) when (ex is HttpRequestException || ex is TaskCanceledException || (ex is PosApiException pe && (int)pe.StatusCode >= 500))
+            {
+                Console.WriteLine($"Network/Server unreachable. Falling back to offline. Error: {ex.Message}");
             }
         }
 

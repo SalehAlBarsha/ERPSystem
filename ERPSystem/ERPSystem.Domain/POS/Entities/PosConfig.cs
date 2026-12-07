@@ -52,6 +52,7 @@ public class PosConfig : AuditableEntity
     public CostCenter? CostCenter { get; set; }
 
     // إعدادات التشغيل
+    public bool EnableTax { get; set; } = true;         // تفعيل / إلغاء الضريبة على نقطة البيع
     public decimal TaxRate { get; set; }                // نسبة الضريبة % (حالياً 0)
     public bool TaxInclusive { get; set; }              // الأسعار شاملة الضريبة
     public int RefundDaysLimit { get; set; } = 30;      // مدة صلاحية المرتجع بالأيام

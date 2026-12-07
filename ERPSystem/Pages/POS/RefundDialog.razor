@@ -70,20 +70,29 @@
 
             <MudGrid>
                 <!-- طريقة رد الأموال -->
+                <MudItem xs="12">
+                    @if (_originalOrder.RemainingAmount > 0)
+                    {
+                        <MudCheckBox T="bool" @bind-Value="_refundToCredit" Color="Color.Warning" Class="font-cairo mb-2">
+                            تخفيض مبلغ المرتجع من ذمة الفاتورة الآجلة (المتبقي: @_originalOrder.RemainingAmount.ToString("N2")) بدلاً من الرد النقدي
+                        </MudCheckBox>
+                    }
+                </MudItem>
                 <MudItem xs="6">
                     <MudSelect @bind-Value="_paymentMethodId" 
                                Label="طريقة رد المبلغ" 
+                               Disabled="_refundToCredit && RefundTotal <= _originalOrder.RemainingAmount"
                                Variant="Variant.Outlined" 
                                Margin="Margin.Dense" 
                                Class="font-cairo">
-                        @foreach (var pm in AllowedPaymentMethods.Where(p => p.PaymentMethodCode != "CREDIT"))
+                        @foreach (var pm in AllowedPaymentMethods.Where(p => p.PaymentMethodCode != "CREDIT" && p.PaymentMethodCode != "CLEARING"))
                         {
                             <MudSelectItem Value="pm.PaymentMethodId">@pm.PaymentMethodName</MudSelectItem>
                         }
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="6">
-                    <MudTextField Label="إجمالي مبلغ الرد" 
+                    <MudTextField Label="إجمالي مبلغ الرد (الصافي بعد الخصم)" 
                                   Value="@RefundTotal.ToString("N2")" 
                                   ReadOnly="true" 
                                   Suffix="د.ل"
@@ -125,12 +134,18 @@
     private PosOrderDto? _originalOrder;
     private List<RefundLineInput> _refundItems = new();
     private int _paymentMethodId;
+    private bool _refundToCredit;
 
-    // حساب المبلغ الإجمالي للمرتجع بناء على الكميات المختارة
+    // حساب المبلغ الإجمالي للمرتجع مع مراعاة الخصم النسبي والضريبة
     private decimal RefundSubTotal => _refundItems.Sum(i => i.RefundQty * i.UnitPrice);
+    private decimal RefundDiscount => _originalOrder != null && _originalOrder.SubTotal > 0m
+        ? Math.Round(_originalOrder.DiscountAmount * Math.Min(1m, RefundSubTotal / _originalOrder.SubTotal), 3, MidpointRounding.AwayFromZero)
+        : 0m;
     private decimal RefundTax => _refundItems.Sum(i => i.RefundQty * (i.OriginalQty > 0 ? i.OriginalTaxAmount / i.OriginalQty : 0m));
-    private bool IsOriginalTaxInclusive => _originalOrder != null && Math.Abs(_originalOrder.SubTotal - _originalOrder.DiscountAmount - _originalOrder.TotalAmount) < 0.05m;
-    private decimal RefundTotal => IsOriginalTaxInclusive ? RefundSubTotal : (RefundSubTotal + RefundTax);
+    private bool IsOriginalTaxInclusive => _originalOrder != null && _originalOrder.TaxAmount > 0m && Math.Abs(_originalOrder.SubTotal - _originalOrder.DiscountAmount - _originalOrder.TotalAmount) < 0.05m;
+    private decimal RefundTotal => IsOriginalTaxInclusive
+        ? Math.Max(0m, RefundSubTotal - RefundDiscount)
+        : Math.Max(0m, RefundSubTotal - RefundDiscount + RefundTax);
 
     protected override void OnInitialized()
     {
@@ -155,16 +170,15 @@
         _searching = true;
         try
         {
-            // جلب تفاصيل الفاتورة عبر رقمها
-            var order = await ApiService.GetSessionOrdersAsync(0); // Dummy fallback call
-            // سنبحث عن الفاتورة المحددة بدقة
-            _originalOrder = await GetOrderDetailsDirectlyAsync(_searchOrderNumber);
+            _originalOrder = await ApiService.GetOrderByNumberAsync(_searchOrderNumber.Trim());
 
             if (_originalOrder == null)
             {
                 Snackbar.Add("الفاتورة غير موجودة أو ليست مكتملة.", Severity.Error);
                 return;
             }
+
+            _refundToCredit = _originalOrder.RemainingAmount > 0m;
 
             // التحضير لبنود الإرجاع
             _refundItems = _originalOrder.Lines.Select(l => new RefundLineInput
@@ -177,7 +191,8 @@
                 OriginalQty = l.Quantity,
                 ReturnedQty = l.ReturnedQuantity ?? 0m,
                 UnitOfMeasureId = l.UnitOfMeasureId,
-                OriginalTaxAmount = l.TaxAmount
+                OriginalTaxAmount = l.TaxAmount,
+                OriginalDiscountAmount = l.DiscountAmount
             }).Where(i => i.MaxRefundableQty > 0).ToList();
 
             if (!_refundItems.Any())
@@ -196,20 +211,6 @@
         }
     }
 
-    // جلب الفاتورة عن طريق HttpClient مباشر
-    [Inject] private HttpClient Http { get; set; } = null!;
-    private async Task<PosOrderDto?> GetOrderDetailsDirectlyAsync(string number)
-    {
-        try
-        {
-            return await Http.GetFromJsonAsync<PosOrderDto>($"api/PosOrders/number/{number}");
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
     private async Task SubmitRefund()
     {
         if (_originalOrder == null || RefundTotal <= 0) return;
@@ -217,6 +218,21 @@
         _submitting = true;
         try
         {
+            var cashRefundAmount = _refundToCredit
+                ? Math.Max(0m, RefundTotal - _originalOrder.RemainingAmount)
+                : RefundTotal;
+
+            var payments = new List<CreatePosPaymentRequest>();
+            if (cashRefundAmount > 0m)
+            {
+                payments.Add(new CreatePosPaymentRequest
+                {
+                    PaymentMethodId = _paymentMethodId,
+                    Amount = cashRefundAmount,
+                    Type = ERPSystem.Domain.POS.Enums.PosPaymentType.Refund
+                });
+            }
+
             // صياغة أمر إنشاء المرتجع
             var cmd = new CreateRefundOrderCommand
             {
@@ -224,11 +240,11 @@
                 OriginalOrderId = _originalOrder.Id,
                 OrderDate = DateTime.UtcNow,
                 SubTotal = RefundSubTotal,
-                DiscountAmount = 0, // لا خصومات إضافية على المرتجع
-                DiscountPercentage = 0,
+                DiscountAmount = RefundDiscount,
+                DiscountPercentage = RefundSubTotal > 0 ? Math.Round(RefundDiscount / RefundSubTotal * 100m, 2) : 0m,
                 TaxAmount = RefundTax,
                 TotalAmount = RefundTotal,
-                PaidAmount = RefundTotal,
+                PaidAmount = cashRefundAmount,
                 ChangeAmount = 0,
                 Notes = $"مرتجع فاتورة نقاط البيع رقم {_originalOrder.OrderNumber}",
                 Lines = _refundItems.Where(i => i.RefundQty > 0).Select(i => new CreatePosOrderLineRequest
@@ -239,17 +255,11 @@
                     UnitPrice = i.UnitPrice,
                     UnitCost = i.UnitCost,
                     UnitOfMeasureId = i.UnitOfMeasureId,
+                    DiscountAmount = i.OriginalQty > 0 ? Math.Round(i.OriginalDiscountAmount * (i.RefundQty / i.OriginalQty), 3) : 0m,
+                    TaxAmount = i.OriginalQty > 0 ? Math.Round(i.OriginalTaxAmount * (i.RefundQty / i.OriginalQty), 3) : 0m,
                     LineTotal = i.RefundQty * i.UnitPrice
                 }).ToList(),
-                Payments = new List<CreatePosPaymentRequest>
-                {
-                    new CreatePosPaymentRequest
-                    {
-                        PaymentMethodId = _paymentMethodId,
-                        Amount = RefundTotal,
-                        Type = ERPSystem.Domain.POS.Enums.PosPaymentType.Refund
-                    }
-                }
+                Payments = payments
             };
 
             var refundDto = await ApiService.CreateRefundOrderAsync(cmd);
@@ -283,6 +293,7 @@
         public decimal ReturnedQty { get; set; }
         public int UnitOfMeasureId { get; set; }
         public decimal OriginalTaxAmount { get; set; }
+        public decimal OriginalDiscountAmount { get; set; }
 
         public decimal MaxRefundableQty => OriginalQty - ReturnedQty;
         public decimal RefundQty { get; set; }

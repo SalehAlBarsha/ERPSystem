@@ -60,8 +60,14 @@
                 }
 
                 <!-- أزرار الاختصارات السريعة -->
-                <MudIconButton Icon="@Icons.Material.Filled.Lock" Color="Color.Inherit" Tooltip="فتح درج النقدية" OnClick="OpenCashDrawer" Class="mr-2" />
-                <MudIconButton Icon="@Icons.Material.Filled.Refresh" Color="Color.Inherit" Tooltip="تحديث البيانات يدوياً" OnClick="ForceRefreshCatalog" Class="mr-2" />
+                <MudTooltip Text="ربط طابعة حرارية (WebSerial)">
+                    <MudIconButton Icon="@Icons.Material.Filled.Print" Color="@(_printerConnected ? Color.Success : Color.Inherit)" OnClick="ConnectSerialPrinter" Class="mr-1" />
+                </MudTooltip>
+                <MudTooltip Text="المشتريات السريعة">
+                    <MudIconButton Icon="@Icons.Material.Filled.AddShoppingCart" Color="Color.Inherit" Href="/pos/quick-purchase" Class="mr-1" />
+                </MudTooltip>
+                <MudIconButton Icon="@Icons.Material.Filled.Lock" Color="Color.Inherit" Tooltip="فتح درج النقدية" OnClick="OpenCashDrawer" Class="mr-1" />
+                <MudIconButton Icon="@Icons.Material.Filled.Refresh" Color="Color.Inherit" Tooltip="تحديث البيانات يدوياً" OnClick="ForceRefreshCatalog" Class="mr-1" />
                 
                 <MudDivider Vertical="true" FlexItem="true" Class="mx-3" Style="border-color: #334155;" />
 
@@ -102,6 +108,7 @@
     private bool _isOnline = true;
     private int _pendingCount;
     private bool _syncing;
+    private bool _printerConnected;
     private ERPSystem.Application.POS.DTOs.PosSessionDto? _activeSession;
     private string _cashierName = string.Empty;
 
@@ -157,6 +164,28 @@
         Snackbar.Add("تم إرسال أمر فتح درج النقدية.", Severity.Info);
     }
 
+    private async Task ConnectSerialPrinter()
+    {
+        try
+        {
+            var supported = await HardwareService.IsWebSerialSupportedAsync();
+            if (!supported)
+            {
+                Snackbar.Add("المتصفح الحالي لا يدعم WebSerial. سيتم استخدام طباعة المتصفح الافتراضية.", Severity.Warning);
+                return;
+            }
+            _printerConnected = await HardwareService.ConnectSerialPrinterAsync();
+            if (_printerConnected)
+            {
+                Snackbar.Add("تم ربط الطابعة الحرارية عبر WebSerial بنجاح.", Severity.Success);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"تعذر ربط الطابعة: {ex.Message}", Severity.Warning);
+        }
+    }
+
     private void ForceRefreshCatalog()
     {
         Snackbar.Add("جاري تحديث كتالوج المنتجات...", Severity.Info);
@@ -203,8 +232,20 @@
         Snackbar.Add("جاري تشغيل المزامنة اليدوية المعلقة...", Severity.Info);
         try
         {
-            await SyncService.SyncOfflineOrdersAsync();
-            Snackbar.Add("اكتملت محاولة المزامنة المعلقة بنجاح.", Severity.Success);
+            await SyncService.SyncOfflineOrdersAsync(reassignToOpenSession: false);
+            if (SyncService.PendingOrdersCount > 0)
+            {
+                var confirm = await DialogService.ShowMessageBoxAsync(
+                    "فواتير معلقة",
+                    $"لا تزال هناك {SyncService.PendingOrdersCount} عمليات معلقة (قد تكون مرتبطة بوردية مغلقة). هل تريد محاولة ترحيلها إلى الوردية المفتوحة الحالية؟",
+                    yesText: "نعم، ترحيل للمفتوحة",
+                    cancelText: "إلغاء");
+                if (confirm == true)
+                {
+                    await SyncService.SyncOfflineOrdersAsync(reassignToOpenSession: true);
+                }
+            }
+            Snackbar.Add("اكتملت عملية المزامنة.", Severity.Success);
         }
         catch (Exception ex)
         {

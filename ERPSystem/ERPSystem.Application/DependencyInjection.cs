@@ -1,9 +1,11 @@
+using ERPSystem.Application.Common.Behaviors;
 using ERPSystem.Application.Identity.Auth.Services;
 using ERPSystem.Application.Inventory.Items.Commands;
 using ERPSystem.Application.Inventory.ItemCategories.Commands;
 using ERPSystem.Application.Accounting.Accounts.Commands;
 using ERPSystem.Application.HR.Employees.Commands;
 using FluentValidation;
+using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using ERPSystem.Application.Common.Interfaces;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -17,7 +19,11 @@ public static class DependencyInjection
     {
         var assembly = Assembly.GetExecutingAssembly();
 
-        services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(assembly));
+        services.AddMediatR(cfg =>
+        {
+            cfg.RegisterServicesFromAssembly(assembly);
+            cfg.AddOpenBehavior(typeof(ValidationBehavior<,>));
+        });
         services.AddValidatorsFromAssembly(assembly);
         services.TryAddScoped<ICurrentUserService, DefaultCurrentUserService>();
         

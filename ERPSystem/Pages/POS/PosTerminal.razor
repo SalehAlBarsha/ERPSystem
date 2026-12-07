@@ -180,35 +180,54 @@
 else
 {
     <!-- شاشة البيع الرئيسية (PosTerminal) -->
-    <div class="d-flex flex-row" style="height: calc(100vh - 56px); overflow: hidden; direction: rtl;">
+    <div class="d-flex flex-row" style="height: calc(100vh - 56px); overflow: hidden; direction: rtl;" tabindex="0" @onkeydown="HandleGlobalTerminalKey">
         
         <!-- القسم الأيمن: الكتالوج والبحث والتصنيفات (65% من العرض) -->
         <div class="d-flex flex-column" style="width: 63%; border-left: 1px solid #1e293b; background-color: #0b0f19; padding: 12px; height: 100%;">
             
-            <!-- شريط البحث والباركود السريع -->
+            <!-- شريط البحث والباركود والمستودع -->
             <div class="d-flex align-center gap-2 mb-3">
-                <MudTextField @bind-Value="_searchTerm"
-                              Placeholder="ابحث باسم المنتج أو كوده..."
+                <MudTextField @ref="_searchInput"
+                              @bind-Value="_searchTerm"
+                              Placeholder="ابحث باسم المنتج أو كوده (F1)..."
                               Variant="Variant.Outlined"
                               Margin="Margin.Dense"
                               Adornment="Adornment.Start"
                               AdornmentIcon="@Icons.Material.Filled.Search"
                               OnKeyDown="HandleSearchKey"
-                              Class="font-cairo"
+                              Class="font-cairo flex-grow-1"
                               Style="background-color: #111827;"
                               Immediate="true" />
 
                 <MudTextField @ref="_barcodeInput"
                               @bind-Value="_barcodeScanTerm"
-                              Placeholder="مسح باركود (قارئ باركود)..."
+                              Placeholder="مسح باركود (F2)..."
                               Variant="Variant.Outlined"
                               Margin="Margin.Dense"
                               Adornment="Adornment.Start"
                               AdornmentIcon="@Icons.Material.Filled.QrCodeScanner"
                               OnKeyDown="HandleBarcodeKey"
                               Class="font-cairo"
-                              Style="background-color: #111827; max-width: 200px;"
+                              Style="background-color: #111827; max-width: 210px;"
                               Immediate="true" />
+
+                @if (_config != null && _config.AllowMultipleWarehouses && _config.Warehouses.Any())
+                {
+                    <MudSelect T="int"
+                               Value="_selectedWarehouseId"
+                               ValueChanged="OnSelectedWarehouseChanged"
+                               Label="المستودع"
+                               Variant="Variant.Outlined"
+                               Margin="Margin.Dense"
+                               Dense="true"
+                               Class="font-cairo"
+                               Style="background-color: #111827; max-width: 190px;">
+                        @foreach (var wh in _config.Warehouses)
+                        {
+                            <MudSelectItem T="int" Value="wh.WarehouseId">@wh.WarehouseName</MudSelectItem>
+                        }
+                    </MudSelect>
+                }
             </div>
 
             <!-- قائمة التصنيفات الأفقية -->
@@ -248,7 +267,7 @@ else
                                         <MudText Typo="Typo.caption" Style="color: #64748b;">@p.ItemCode</MudText>
                                     </div>
                                     <div class="d-flex justify-space-between align-end">
-                                        <MudText Typo="Typo.subtitle2" Class="bold" Style="color: #60a5fa;">@p.UnitPrice.ToString("N2") د.ل</MudText>
+                                        <MudText Typo="Typo.subtitle2" Class="bold" Style="color: #60a5fa;">@p.UnitPrice.ToString($"N{_fractionDigits}") @_currencyLabel</MudText>
                                         @if (p.TrackInventory)
                                         {
                                             var availableStock = GetAvailableStock(p);
@@ -257,7 +276,7 @@ else
                                                      Variant="Variant.Text" 
                                                      Class="px-1"
                                                      Style="font-size: 10px;">
-                                                رصيد: @availableStock.ToString("N0")
+                                                رصيد: @FormatQuantity(availableStock)
                                             </MudChip>
                                         }
                                         else
@@ -326,14 +345,25 @@ else
                         <tbody>
                             @foreach (var item in _cart)
                             {
+                                var prod = _products.FirstOrDefault(p => p.Id == item.ItemId);
                                 <tr style="border-bottom: 1px solid #1e293b;">
                                     <td class="p-2 text-right">
                                         <MudText Typo="Typo.body2" Class="bold truncate-1" Style="font-size: 12px;">@item.Name</MudText>
-                                        <MudText Typo="Typo.caption" Style="color: #64748b;">@item.UnitPrice.ToString("N2") د.ل</MudText>
-                                        @if (_products.FirstOrDefault(p => p.Id == item.ItemId)?.IsSerialTracked ?? false)
+                                        <div class="d-flex align-center gap-2">
+                                            <MudText Typo="Typo.caption" Style="color: #64748b;">@item.UnitPrice.ToString($"N{_fractionDigits}") @_currencyLabel</MudText>
+                                            @if (prod?.SecondaryUOMId != null && !string.IsNullOrEmpty(prod.SecondaryUOMName))
+                                            {
+                                                <MudSelect T="int" Value="item.UnitOfMeasureId" ValueChanged="@((int uomId) => ChangeCartItemUom(item, prod, uomId))" Variant="Variant.Text" Margin="Margin.None" Dense="true" Style="font-size: 11px; max-width: 85px; color: #60a5fa;">
+                                                    <MudSelectItem T="int" Value="prod.PrimaryUOMId">@prod.PrimaryUOMName</MudSelectItem>
+                                                    <MudSelectItem T="int" Value="prod.SecondaryUOMId.Value">@prod.SecondaryUOMName</MudSelectItem>
+                                                </MudSelect>
+                                            }
+                                            <MudNumericField T="decimal" Value="item.DiscountPercentage" ValueChanged="@((decimal d) => SetLineDiscount(item, d))" Min="0m" Max="100m" HideSpinButtons="true" Variant="Variant.Text" Margin="Margin.None" Adornment="Adornment.End" AdornmentText="%" Style="max-width: 55px; font-size: 10px; color: #f87171;" title="خصم البند %" />
+                                        </div>
+                                        @if (prod?.IsSerialTracked ?? false)
                                         {
                                             <MudTextField T="string" @bind-Value="item.SerialNumber" 
-                                                          Placeholder="أدخل الرقم التسلسلي (سيريال)" 
+                                                          Placeholder="@(item.Quantity > 1 ? $"أدخل {Math.Ceiling(item.Quantity)} سيريال مفصولة بفاصلة" : "أدخل الرقم التسلسلي (سيريال)")" 
                                                           Variant="Variant.Outlined" 
                                                           Margin="Margin.Dense" 
                                                           Style="color: #fbbf24; font-size: 11px;" 
@@ -356,7 +386,7 @@ else
                                         </div>
                                     </td>
                                     <td class="p-2 text-left bold" style="color: #60a5fa; font-size: 13px;">
-                                        @item.LineTotal.ToString("N2")
+                                        @item.LineTotal.ToString($"N{_fractionDigits}")
                                     </td>
                                     <td class="p-1 text-center">
                                         <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => RemoveFromCart(item))" />
@@ -372,7 +402,7 @@ else
             <div class="p-3 rounded mb-3" style="background-color: #0b0f19; border: 1px solid #1e293b;">
                 <div class="d-flex justify-space-between mb-1">
                     <MudText Typo="Typo.body2" Class="font-cairo" Style="color: #64748b;">الإجمالي قبل الخصم</MudText>
-                    <MudText Typo="Typo.body2" Class="bold">@CartSubTotal.ToString("N2") د.ل</MudText>
+                    <MudText Typo="Typo.body2" Class="bold">@CartSubTotal.ToString($"N{_fractionDigits}") @_currencyLabel</MudText>
                 </div>
                 <div class="d-flex justify-space-between align-center mb-1">
                     <MudText Typo="Typo.body2" Class="font-cairo" Style="color: #64748b;">الخصم الممنوح</MudText>
@@ -391,17 +421,26 @@ else
                                    Margin="Margin.Dense" 
                                    Class="font-cairo">
                             <MudSelectItem Value="0">%</MudSelectItem>
-                            <MudSelectItem Value="1">د.ل</MudSelectItem>
+                            <MudSelectItem Value="1">@_currencyLabel</MudSelectItem>
                         </MudSelect>
                     </div>
                 </div>
                 <div class="d-flex justify-space-between mb-1">
-                    <MudText Typo="Typo.body2" Class="font-cairo" Style="color: #64748b;">ضريبة القيمة المضافة (@(_taxRate * 100)%)</MudText>
-                    <MudText Typo="Typo.body2" Class="bold">@CartTax.ToString("N2") د.ل</MudText>
+                    <MudText Typo="Typo.body2" Class="font-cairo" Style="color: #64748b;">
+                        @if (!_enableTax)
+                        {
+                            <span>الضريبة (معطلة)</span>
+                        }
+                        else
+                        {
+                            <span>ضريبة القيمة المضافة (@((_taxRate * 100m).ToString("0.##"))% @(_taxInclusive ? "- شامل" : ""))</span>
+                        }
+                    </MudText>
+                    <MudText Typo="Typo.body2" Class="bold">@CartTax.ToString($"N{_fractionDigits}") @_currencyLabel</MudText>
                 </div>
                 <div class="d-flex justify-space-between align-center mt-2 pt-2" style="border-top: 1px dashed #1e293b;">
                     <MudText Typo="Typo.subtitle1" Class="font-cairo bold" Style="color: #f8fafc;">إجمالي الحساب</MudText>
-                    <MudText Typo="Typo.h5" Class="bold" Style="color: #10b981;">@CartTotal.ToString("N2") د.ل</MudText>
+                    <MudText Typo="Typo.h5" Class="bold" Style="color: #10b981;">@CartTotal.ToString($"N{_fractionDigits}") @_currencyLabel</MudText>
                 </div>
             </div>
 
@@ -439,41 +478,66 @@ else
                 </MudItem>
                 
                 <!-- أزرار تعليق واسترجاع السلة -->
-                <MudItem xs="6">
+                <MudItem xs="4">
                     <MudButton Variant="Variant.Outlined" 
                                Color="Color.Primary" 
                                FullWidth="true" 
                                StartIcon="@Icons.Material.Filled.PauseCircle"
                                OnClick="OpenHoldCartDialog"
                                Class="font-cairo py-2" 
-                               Style="border-color: #3b82f6; color: #60a5fa; font-size: 12px; border-radius: 6px;">
-                        تعليق السلة
+                               Style="border-color: #3b82f6; color: #60a5fa; font-size: 11px; border-radius: 6px;">
+                        تعليق (F8)
                     </MudButton>
                 </MudItem>
-                <MudItem xs="6">
+                <MudItem xs="4">
                     <MudButton Variant="Variant.Outlined" 
                                Color="Color.Info" 
                                FullWidth="true" 
                                StartIcon="@Icons.Material.Filled.History"
                                OnClick="OpenRecallCartsDialog"
                                Class="font-cairo py-2" 
-                               Style="border-color: #06b6d4; color: #22d3ee; font-size: 12px; border-radius: 6px;">
-                        استرجاع السلال
+                               Style="border-color: #06b6d4; color: #22d3ee; font-size: 11px; border-radius: 6px;">
+                        استرجاع (F9)
+                    </MudButton>
+                </MudItem>
+                <MudItem xs="4">
+                    <MudButton Variant="Variant.Outlined" 
+                               Color="Color.Warning" 
+                               FullWidth="true" 
+                               StartIcon="@Icons.Material.Filled.Summarize"
+                               OnClick="@(() => ViewZReport(_activeSession.Id))"
+                               Class="font-cairo py-2" 
+                               Style="border-color: #f59e0b; color: #fbbf24; font-size: 11px; border-radius: 6px;">
+                        تقرير X
                     </MudButton>
                 </MudItem>
 
-                <!-- زر الفواتير المباعة -->
-                <MudItem xs="12">
+                <!-- أزرار الفواتير المباعة وطباعة A4 -->
+                <MudItem xs="@(_lastCompletedOrder != null ? 6 : 12)">
                     <MudButton Variant="Variant.Outlined" 
                                Color="Color.Default" 
                                FullWidth="true" 
                                StartIcon="@Icons.Material.Filled.ReceiptLong"
                                OnClick="OpenSoldInvoicesDialog"
                                Class="font-cairo py-2" 
-                               Style="border-color: #334155; color: #94a3b8; font-size: 12px; border-radius: 6px;">
-                        سجل الفواتير المباعة (المبيعات)
+                               Style="border-color: #334155; color: #94a3b8; font-size: 11px; border-radius: 6px;">
+                        سجل الفواتير
                     </MudButton>
                 </MudItem>
+                @if (_lastCompletedOrder != null)
+                {
+                    <MudItem xs="6">
+                        <MudButton Variant="Variant.Outlined" 
+                                   Color="Color.Secondary" 
+                                   FullWidth="true" 
+                                   StartIcon="@Icons.Material.Filled.Print"
+                                   OnClick="PrintLastOrderA4"
+                                   Class="font-cairo py-2" 
+                                   Style="border-color: #10b981; color: #34d399; font-size: 11px; border-radius: 6px;">
+                            طباعة A4 لآخر فاتورة
+                        </MudButton>
+                    </MudItem>
+                }
 
                 <MudItem xs="12">
                     <MudButton Variant="Variant.Filled" 
@@ -484,7 +548,7 @@ else
                                Disabled="!_cart.Any()"
                                Class="bold font-cairo py-3" 
                                Style="background-color: #10b981; color: #fff; font-size: 15px; border-radius: 8px;">
-                        تأكيد ودفع الفاتورة
+                        تأكيد ودفع الفاتورة (F12)
                     </MudButton>
                 </MudItem>
             </MudGrid>
@@ -719,7 +783,7 @@ else
         <MudTextField @bind-Value="_managerPinInput"
                       Label="رمز المشرف (PIN)"
                       InputType="InputType.Password"
-                      MaxLength="4"
+                      MaxLength="8"
                       Variant="Variant.Outlined"
                       Class="font-cairo"
                       Style="color: #fff;"
@@ -728,7 +792,9 @@ else
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="CancelManagerApproval" Color="Color.Default" Variant="Variant.Text" Class="font-cairo">إلغاء</MudButton>
-        <MudButton OnClick="SubmitManagerApproval" Color="Color.Error" Variant="Variant.Filled" Class="font-cairo">تأكيد الإذن</MudButton>
+        <MudButton OnClick="SubmitManagerApproval" Color="Color.Error" Variant="Variant.Filled" Disabled="_verifyingPin" Class="font-cairo">
+            @(_verifyingPin ? "جاري التحقق..." : "تأكيد الإذن")
+        </MudButton>
     </DialogActions>
 </MudDialog>
 
@@ -736,6 +802,7 @@ else
     private bool _isOpenValid;
     private bool _openingSession;
     private int _selectedConfigId;
+    private int _selectedWarehouseId;
     private decimal _openingBalance = 100m; // قيمة افتراضية للعهدة
     private MudForm _openForm = null!;
 
@@ -746,6 +813,7 @@ else
 
     private string _searchTerm = string.Empty;
     private string _barcodeScanTerm = string.Empty;
+    private MudTextField<string> _searchInput = null!;
     private MudTextField<string> _barcodeInput = null!;
     private string? _selectedCategory;
 
@@ -758,11 +826,17 @@ else
     private List<string> _categories = new();
     private List<CartItem> _cart = new();
     private CustomerDto? _selectedCustomer;
+    private PosOrderDto? _lastCompletedOrder;
 
     private decimal _discountValue;
-    private int _discountType; // 0 = %, 1 = Fixed LYD
+    private int _discountType; // 0 = %, 1 = Fixed
     private decimal _taxRate;
     private bool _taxInclusive;
+    private bool _enableTax = true;
+    private bool _globalEnableTax = true;
+    private string _currencyLabel = "د.ل";
+    private int _fractionDigits = 3;
+    private string _companyName = "محطة المبيعات السريعة";
 
     private decimal _previousDiscountValue = 0m;
     private int _previousDiscountType = 0;
@@ -775,15 +849,40 @@ else
 
     // موافقة المدير
     private bool _managerApprovalVisible;
+    private bool _verifyingPin;
     private string _managerPinInput = string.Empty;
+    private string _pendingApprovalAction = "PosOrder.Edit";
     private TaskCompletionSource<bool>? _managerApprovalTcs;
 
     // المجاميع
     private decimal CartSubTotal => _cart.Sum(i => i.LineTotal);
-    private decimal DiscountAmount => _discountType == 0 ? (CartSubTotal * (_discountValue / 100m)) : _discountValue;
-    private decimal TaxableAmount => Math.Max(0, CartSubTotal - DiscountAmount);
-    private decimal CartTax => _taxInclusive ? 0m : (TaxableAmount * _taxRate);
-    private decimal CartTotal => TaxableAmount + CartTax;
+    private decimal DiscountAmount => _discountType == 0
+        ? Math.Round(CartSubTotal * (_discountValue / 100m), _fractionDigits, MidpointRounding.AwayFromZero)
+        : Math.Min(_discountValue, CartSubTotal);
+    private decimal TaxableAmount => Math.Max(0m, CartSubTotal - DiscountAmount);
+    private decimal CartTax
+    {
+        get
+        {
+            if (!_enableTax || _taxRate <= 0m || TaxableAmount <= 0m) return 0m;
+            if (_taxInclusive)
+            {
+                var netBeforeTax = Math.Round(TaxableAmount / (1m + _taxRate), _fractionDigits, MidpointRounding.AwayFromZero);
+                return Math.Max(0m, TaxableAmount - netBeforeTax);
+            }
+            return Math.Round(TaxableAmount * _taxRate, _fractionDigits, MidpointRounding.AwayFromZero);
+        }
+    }
+    private decimal CartTotal => (!_enableTax || _taxInclusive) ? TaxableAmount : TaxableAmount + CartTax;
+
+    private string FormatQuantity(decimal qty) => qty == Math.Truncate(qty) ? qty.ToString("N0") : qty.ToString("N3");
+
+    private decimal ConvertToPrimaryQty(CartItem item, PosProductDto? prod)
+    {
+        if (prod != null && prod.SecondaryUOMId.HasValue && item.UnitOfMeasureId == prod.SecondaryUOMId.Value && prod.ConversionFactor > 0m)
+            return item.Quantity * prod.ConversionFactor;
+        return item.Quantity;
+    }
 
     // فلترة المنتجات حسب فئة الفلتر والبحث
     private IEnumerable<PosProductDto> FilteredProducts
@@ -799,7 +898,10 @@ else
             if (!string.IsNullOrEmpty(_searchTerm))
             {
                 var term = _searchTerm.Trim().ToLower();
-                query = query.Where(p => (p.NameAr != null && p.NameAr.ToLower().Contains(term)) || (p.ItemCode != null && p.ItemCode.ToLower().Contains(term)));
+                query = query.Where(p =>
+                    (p.NameAr != null && p.NameAr.ToLower().Contains(term)) ||
+                    (p.ItemCode != null && p.ItemCode.ToLower().Contains(term)) ||
+                    (p.Barcode != null && p.Barcode.ToLower().Contains(term)));
             }
             return query;
         }
@@ -808,9 +910,10 @@ else
     protected override async Task OnInitializedAsync()
     {
         SyncService.CatalogRefreshRequested += HandleCatalogRefresh;
-        // 1. جلب إعدادات نقاط البيع
         try
         {
+            await LoadSystemSettingsAsync();
+
             _posConfigs = await ApiService.GetConfigsAsync();
             if (_posConfigs.Any())
             {
@@ -818,14 +921,33 @@ else
                 _selectedConfigId = master.Id;
             }
 
-            // 2. التحقق من وجود جلسة مخزنة محلياً
             await LocalStorage.InitializeAsync();
             _activeSession = await LocalStorage.GetSessionStateAsync();
             if (_activeSession != null)
             {
-                await LoadSessionConfigAndCatalogAsync(_activeSession.PosConfigId);
+                if (SyncService.IsOnline)
+                {
+                    var serverSession = await ApiService.GetActiveSessionAsync(_activeSession.PosConfigId);
+                    if (serverSession == null)
+                    {
+                        _activeSession = null;
+                        await LocalStorage.SaveSessionStateAsync(null);
+                    }
+                    else
+                    {
+                        _activeSession = serverSession;
+                        await LocalStorage.SaveSessionStateAsync(serverSession);
+                    }
+                }
+
+                if (_activeSession != null)
+                {
+                    await LoadSessionConfigAndCatalogAsync(_activeSession.PosConfigId);
+                    return;
+                }
             }
-            else if (_selectedConfigId > 0)
+
+            if (_selectedConfigId > 0)
             {
                 await CheckActiveSessionOnServerAsync(_selectedConfigId);
                 if (_activeSession == null)
@@ -837,6 +959,29 @@ else
         catch (Exception ex)
         {
             Snackbar.Add($"حدث خطأ أثناء تحميل التهيئة: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task LoadSystemSettingsAsync()
+    {
+        try
+        {
+            var settings = await ApiService.GetSystemSettingsDictAsync();
+            if (settings.TryGetValue("DefaultCurrency", out var curr) && !string.IsNullOrWhiteSpace(curr))
+                _currencyLabel = curr.Equals("LYD", StringComparison.OrdinalIgnoreCase) ? "د.ل" : curr;
+
+            if (settings.TryGetValue("CurrencyFractionDigits", out var frac) && int.TryParse(frac, out var f))
+                _fractionDigits = Math.Clamp(f, 0, 4);
+
+            if (settings.TryGetValue("CompanyNameAr", out var comp) && !string.IsNullOrWhiteSpace(comp))
+                _companyName = comp;
+
+            if (settings.TryGetValue("EnableTax", out var enableTaxStr) && bool.TryParse(enableTaxStr, out var enableTax))
+                _globalEnableTax = enableTax;
+        }
+        catch
+        {
+            // الاحتفاظ بالإعدادات الافتراضية عند انقطاع الشبكة
         }
     }
 
@@ -858,8 +1003,8 @@ else
                 OpeningBalance = _openingBalance
             };
 
-            var sessionId = await ApiService.OpenSessionAsync(cmd);
-            
+            await ApiService.OpenSessionAsync(cmd);
+
             // جلب تفاصيل الجلسة النشطة
             _activeSession = await ApiService.GetActiveSessionAsync(_selectedConfigId);
             if (_activeSession != null)
@@ -879,26 +1024,30 @@ else
         }
     }
 
-    private async Task LoadSessionConfigAndCatalogAsync(int configId)
+    private async Task LoadSessionConfigAndCatalogAsync(int configId, int? warehouseId = null)
     {
-        // جلب الإعدادات المحددة
         _config = await ApiService.GetConfigByIdAsync(configId);
         if (_config != null)
         {
             _taxRate = _config.TaxRate;
             _taxInclusive = _config.TaxInclusive;
+            _enableTax = _globalEnableTax && _config.EnableTax;
+
+            if (warehouseId.HasValue && warehouseId.Value > 0)
+                _selectedWarehouseId = warehouseId.Value;
+            else if (_selectedWarehouseId <= 0 || (!_config.AllowMultipleWarehouses && _selectedWarehouseId != _config.DefaultWarehouseId))
+                _selectedWarehouseId = _config.DefaultWarehouseId;
         }
 
-        // تحميل الكتالوج والعملاء
-        _products = await OfflineService.GetProductsCatalogAsync(configId, forceRefresh: true);
+        int? queryWarehouseId = _selectedWarehouseId > 0 ? _selectedWarehouseId : null;
+        _products = await OfflineService.GetProductsCatalogAsync(configId, forceRefresh: true, warehouseId: queryWarehouseId);
         _customers = await OfflineService.GetCustomersCatalogAsync();
 
-        if (_config != null && _config.DefaultCustomerId.HasValue && _customers != null)
+        if (_config != null && _config.DefaultCustomerId.HasValue && _customers != null && _selectedCustomer == null)
         {
             _selectedCustomer = _customers.FirstOrDefault(c => c.Id == _config.DefaultCustomerId.Value);
         }
 
-        // استخراج التصنيفات
         _categories = _products
             .Select(p => p.CategoryName)
             .Where(name => !string.IsNullOrEmpty(name))
@@ -906,28 +1055,35 @@ else
             .ToList();
     }
 
+    private async Task OnSelectedWarehouseChanged(int warehouseId)
+    {
+        if (_config == null || warehouseId <= 0 || warehouseId == _selectedWarehouseId) return;
+        _selectedWarehouseId = warehouseId;
+        await LoadSessionConfigAndCatalogAsync(_config.Id, warehouseId);
+        Snackbar.Add("تم تبديل المستودع وتحديث أرصدة الأصناف.", Severity.Info);
+    }
+
     private void SetCategory(string? cat) => _selectedCategory = cat;
 
     // إضافة منتج للسلة
     private void AddToCart(PosProductDto product, decimal quantity = 1m)
     {
-        var existing = _cart.FirstOrDefault(i => i.ItemId == product.Id);
+        var existing = _cart.FirstOrDefault(i => i.ItemId == product.Id && i.UnitOfMeasureId == product.PrimaryUOMId);
         if (existing != null)
         {
-            var targetQty = existing.Quantity + quantity;
-            if (!CheckStockAvailability(product.Id, targetQty, out decimal available, out string itemName))
+            var targetPrimaryQty = ConvertToPrimaryQty(existing, product) + quantity;
+            if (!CheckStockAvailability(product.Id, targetPrimaryQty, out decimal available, out string itemName))
             {
-                Snackbar.Add($"الكمية المطلوبة ({targetQty:N3}) تتجاوز الرصيد المتاح ({available:N3}) للمنتج '{itemName}'.", Severity.Warning);
+                Snackbar.Add($"الكمية المطلوبة ({FormatQuantity(targetPrimaryQty)}) تتجاوز الرصيد المتاح ({FormatQuantity(available)}) للمنتج '{itemName}'.", Severity.Warning);
                 return;
             }
-            existing.Quantity = targetQty;
-            existing.LineTotal = existing.Quantity * existing.UnitPrice;
+            existing.Quantity += quantity;
         }
         else
         {
             if (!CheckStockAvailability(product.Id, quantity, out decimal available, out string itemName))
             {
-                Snackbar.Add($"الكمية المطلوبة ({quantity:N3}) تتجاوز الرصيد المتاح ({available:N3}) للمنتج '{itemName}'.", Severity.Warning);
+                Snackbar.Add($"الكمية المطلوبة ({FormatQuantity(quantity)}) تتجاوز الرصيد المتاح ({FormatQuantity(available)}) للمنتج '{itemName}'.", Severity.Warning);
                 return;
             }
             _cart.Add(new CartItem
@@ -936,12 +1092,52 @@ else
                 Name = product.NameAr,
                 UnitPrice = product.UnitPrice,
                 OriginalUnitPrice = product.UnitPrice,
+                PrimaryUnitPrice = product.UnitPrice,
                 Quantity = quantity,
                 UnitOfMeasureId = product.PrimaryUOMId,
-                LineTotal = product.UnitPrice * quantity,
-                UnitCost = product.UnitCost
+                UnitCost = product.UnitCost,
+                PrimaryUnitCost = product.UnitCost,
+                LineTotal = Math.Round(product.UnitPrice * quantity, _fractionDigits, MidpointRounding.AwayFromZero)
             });
         }
+        RecalculateCartTotals();
+    }
+
+    private void ChangeCartItemUom(CartItem item, PosProductDto prod, int newUomId)
+    {
+        if (item.UnitOfMeasureId == newUomId) return;
+
+        decimal factor = 1m;
+        if (prod.SecondaryUOMId.HasValue && newUomId == prod.SecondaryUOMId.Value && prod.ConversionFactor > 0m)
+            factor = prod.ConversionFactor;
+
+        decimal requiredPrimary = item.Quantity * factor;
+        if (!CheckStockAvailability(item.ItemId, requiredPrimary, out decimal available, out string itemName, excludeItem: item))
+        {
+            Snackbar.Add($"الكمية بالوحدة المختارة ({FormatQuantity(requiredPrimary)}) تتجاوز الرصيد المتاح ({FormatQuantity(available)}) للمنتج '{itemName}'.", Severity.Warning);
+            return;
+        }
+
+        item.UnitOfMeasureId = newUomId;
+        item.UnitPrice = Math.Round(item.PrimaryUnitPrice * factor, _fractionDigits, MidpointRounding.AwayFromZero);
+        item.OriginalUnitPrice = item.UnitPrice;
+        item.UnitCost = Math.Round(item.PrimaryUnitCost * factor, _fractionDigits, MidpointRounding.AwayFromZero);
+        RecalculateCartTotals();
+    }
+
+    private async Task SetLineDiscount(CartItem item, decimal newPct)
+    {
+        newPct = Math.Clamp(newPct, 0m, 100m);
+        if (newPct >= 10m && newPct > item.DiscountPercentage)
+        {
+            var approved = await RequestManagerApprovalAsync("PosOrder.Discount");
+            if (!approved)
+            {
+                StateHasChanged();
+                return;
+            }
+        }
+        item.DiscountPercentage = newPct;
         RecalculateCartTotals();
     }
 
@@ -949,7 +1145,7 @@ else
     {
         if (qtyChange < 0)
         {
-            var approved = await RequestManagerApprovalAsync();
+            var approved = await RequestManagerApprovalAsync("PosOrder.Edit");
             if (!approved) return;
         }
 
@@ -961,14 +1157,18 @@ else
             return;
         }
 
-        if (!CheckStockAvailability(item.ItemId, targetQty, out decimal available, out string itemName))
+        var prod = _products.FirstOrDefault(p => p.Id == item.ItemId);
+        decimal factor = (prod?.SecondaryUOMId != null && item.UnitOfMeasureId == prod.SecondaryUOMId.Value && prod.ConversionFactor > 0m)
+            ? prod.ConversionFactor : 1m;
+        decimal requiredPrimary = targetQty * factor;
+
+        if (!CheckStockAvailability(item.ItemId, requiredPrimary, out decimal available, out string itemName, excludeItem: item))
         {
-            Snackbar.Add($"الكمية المطلوبة ({targetQty:N3}) تتجاوز الرصيد المتاح ({available:N3}) للمنتج '{itemName}'.", Severity.Warning);
+            Snackbar.Add($"الكمية المطلوبة ({FormatQuantity(requiredPrimary)}) تتجاوز الرصيد المتاح ({FormatQuantity(available)}) للمنتج '{itemName}'.", Severity.Warning);
             return;
         }
 
         item.Quantity = targetQty;
-        item.LineTotal = item.Quantity * item.UnitPrice;
         RecalculateCartTotals();
     }
 
@@ -976,7 +1176,7 @@ else
     {
         if (newQty < item.Quantity)
         {
-            var approved = await RequestManagerApprovalAsync();
+            var approved = await RequestManagerApprovalAsync("PosOrder.Edit");
             if (!approved)
             {
                 StateHasChanged();
@@ -991,26 +1191,31 @@ else
             return;
         }
 
-        if (!CheckStockAvailability(item.ItemId, newQty, out decimal available, out string itemName))
+        var prod = _products.FirstOrDefault(p => p.Id == item.ItemId);
+        decimal factor = (prod?.SecondaryUOMId != null && item.UnitOfMeasureId == prod.SecondaryUOMId.Value && prod.ConversionFactor > 0m)
+            ? prod.ConversionFactor : 1m;
+        decimal requiredPrimary = newQty * factor;
+
+        if (!CheckStockAvailability(item.ItemId, requiredPrimary, out decimal available, out string itemName, excludeItem: item))
         {
-            Snackbar.Add($"الكمية المطلوبة ({newQty:N3}) تتجاوز الرصيد المتاح ({available:N3}) للمنتج '{itemName}'.", Severity.Warning);
+            Snackbar.Add($"الكمية المطلوبة ({FormatQuantity(requiredPrimary)}) تتجاوز الرصيد المتاح ({FormatQuantity(available)}) للمنتج '{itemName}'.", Severity.Warning);
             StateHasChanged();
             return;
         }
 
         item.Quantity = newQty;
-        item.LineTotal = item.Quantity * item.UnitPrice;
         RecalculateCartTotals();
     }
 
     private decimal GetAvailableStock(PosProductDto product)
     {
-        var cartItem = _cart.FirstOrDefault(i => i.ItemId == product.Id);
-        var inCart = cartItem?.Quantity ?? 0m;
-        return product.AvailableQuantity - inCart;
+        var inCartPrimary = _cart
+            .Where(i => i.ItemId == product.Id)
+            .Sum(i => ConvertToPrimaryQty(i, product));
+        return product.AvailableQuantity - inCartPrimary;
     }
 
-    private bool CheckStockAvailability(int productId, decimal targetQty, out decimal availableQty, out string itemName)
+    private bool CheckStockAvailability(int productId, decimal targetPrimaryQty, out decimal availableQty, out string itemName, CartItem? excludeItem = null)
     {
         availableQty = 0;
         itemName = string.Empty;
@@ -1026,12 +1231,16 @@ else
             return true;
         }
 
-        return targetQty <= product.AvailableQuantity;
+        var otherInCartPrimary = _cart
+            .Where(i => i.ItemId == productId && !ReferenceEquals(i, excludeItem))
+            .Sum(i => ConvertToPrimaryQty(i, product));
+
+        return (targetPrimaryQty + otherInCartPrimary) <= product.AvailableQuantity;
     }
 
     private async Task RemoveFromCart(CartItem item)
     {
-        var approved = await RequestManagerApprovalAsync();
+        var approved = await RequestManagerApprovalAsync("PosOrder.Edit");
         if (!approved) return;
 
         _cart.Remove(item);
@@ -1042,31 +1251,9 @@ else
     {
         foreach (var item in _cart)
         {
-            // Reset to original price first
-            item.UnitPrice = item.OriginalUnitPrice;
-            item.LineTotal = item.Quantity * item.UnitPrice;
-
-            // 1. Wholesale rule: if quantity >= 10, unit price gets 10% discount
-            if (item.Quantity >= 10)
-            {
-                item.UnitPrice = item.OriginalUnitPrice * 0.9m; // 10% discount
-                item.LineTotal = item.Quantity * item.UnitPrice;
-            }
-
-            // 2. BOGO rule: Buy 2 Get 1 Free (we treat it as for every 2 items, 1 is free)
-            var prod = _products.FirstOrDefault(p => p.Id == item.ItemId);
-            if (prod != null)
-            {
-                bool isBogo = (prod.NameAr != null && (prod.NameAr.Contains("BOGO", StringComparison.OrdinalIgnoreCase) || prod.NameAr.Contains("عرض"))) 
-                              || (prod.ItemCode != null && prod.ItemCode.Contains("BOGO", StringComparison.OrdinalIgnoreCase))
-                              || (prod.Barcode != null && prod.Barcode.Contains("BOGO", StringComparison.OrdinalIgnoreCase));
-
-                if (isBogo && item.Quantity >= 2)
-                {
-                    decimal freeItems = Math.Floor(item.Quantity / 2m);
-                    item.LineTotal = (item.Quantity - freeItems) * item.UnitPrice;
-                }
-            }
+            decimal gross = Math.Round(item.Quantity * item.UnitPrice, _fractionDigits, MidpointRounding.AwayFromZero);
+            item.DiscountAmount = Math.Round(gross * (item.DiscountPercentage / 100m), _fractionDigits, MidpointRounding.AwayFromZero);
+            item.LineTotal = Math.Max(0m, gross - item.DiscountAmount);
         }
     }
 
@@ -1076,12 +1263,33 @@ else
         StateHasChanged();
     }
 
+    private async Task HandleGlobalTerminalKey(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "F1":
+                if (_searchInput != null) await _searchInput.FocusAsync();
+                break;
+            case "F2":
+                if (_barcodeInput != null) await _barcodeInput.FocusAsync();
+                break;
+            case "F8":
+                OpenHoldCartDialog();
+                break;
+            case "F9":
+                await OpenRecallCartsDialog();
+                break;
+            case "F12":
+                if (_cart.Any()) await Checkout();
+                break;
+        }
+    }
+
     // إدارة قراء الباركود والبحث
     private void HandleSearchKey(KeyboardEventArgs e)
     {
         if (e.Key == "Enter")
         {
-            // عند الضغط على Enter، إذا كان هناك منتج وحيد مطابق، أضفه تلقائياً
             var matched = FilteredProducts.ToList();
             if (matched.Count == 1)
             {
@@ -1097,7 +1305,7 @@ else
         {
             var barcode = _barcodeScanTerm.Trim();
 
-            // Check if it is a weight barcode (EAN-13 starting with 20)
+            // باركود الميزان (EAN-13 يبدأ بـ 20)
             if (barcode.StartsWith("20") && barcode.Length == 13)
             {
                 var productCode = barcode.Substring(2, 5);
@@ -1106,9 +1314,8 @@ else
                 if (decimal.TryParse(weightStr, out decimal grams))
                 {
                     decimal weightKg = grams / 1000m;
-                    var product = _products.FirstOrDefault(p => 
-                        p.ItemCode != null && (p.ItemCode == productCode || p.ItemCode.PadLeft(5, '0') == productCode || p.ItemCode.TrimStart('0') == productCode.TrimStart('0'))
-                    );
+                    var product = _products.FirstOrDefault(p =>
+                        p.ItemCode != null && (p.ItemCode == productCode || p.ItemCode.PadLeft(5, '0') == productCode || p.ItemCode.TrimStart('0') == productCode.TrimStart('0')));
 
                     if (product != null)
                     {
@@ -1127,7 +1334,9 @@ else
             }
             else
             {
-                var product = _products.FirstOrDefault(p => p.Barcode == barcode);
+                var product = _products.FirstOrDefault(p =>
+                    string.Equals(p.Barcode, barcode, StringComparison.OrdinalIgnoreCase) ||
+                    (p.AdditionalBarcodes != null && p.AdditionalBarcodes.Any(b => string.Equals(b, barcode, StringComparison.OrdinalIgnoreCase))));
                 if (product != null)
                 {
                     AddToCart(product);
@@ -1138,7 +1347,7 @@ else
                     Snackbar.Add("المنتج غير موجود بالباركود المدخل.", Severity.Warning);
                 }
             }
-            
+
             _barcodeScanTerm = string.Empty;
             _barcodeInput.FocusAsync();
         }
@@ -1147,19 +1356,13 @@ else
     // منطق التحقق من الخصم والطلب
     private async Task OnDiscountValueChanged(decimal newVal)
     {
-        decimal currentPct = 0m;
-        if (_discountType == 0) // %
-        {
-            currentPct = newVal;
-        }
-        else // Fixed
-        {
-            currentPct = (CartSubTotal > 0) ? (newVal / CartSubTotal * 100m) : 0m;
-        }
+        decimal currentPct = _discountType == 0
+            ? newVal
+            : (CartSubTotal > 0 ? (newVal / CartSubTotal * 100m) : 0m);
 
         if (currentPct >= 10m)
         {
-            var approved = await RequestManagerApprovalAsync();
+            var approved = await RequestManagerApprovalAsync("PosOrder.Discount");
             if (approved)
             {
                 _discountValue = newVal;
@@ -1168,7 +1371,6 @@ else
             }
             else
             {
-                // Keep old value - trigger UI refresh
                 StateHasChanged();
             }
         }
@@ -1183,19 +1385,13 @@ else
 
     private async Task OnDiscountTypeValueChanged(int newType)
     {
-        decimal currentPct = 0m;
-        if (newType == 0) // %
-        {
-            currentPct = _discountValue;
-        }
-        else // Fixed
-        {
-            currentPct = (CartSubTotal > 0) ? (_discountValue / CartSubTotal * 100m) : 0m;
-        }
+        decimal currentPct = newType == 0
+            ? _discountValue
+            : (CartSubTotal > 0 ? (_discountValue / CartSubTotal * 100m) : 0m);
 
         if (currentPct >= 10m)
         {
-            var approved = await RequestManagerApprovalAsync();
+            var approved = await RequestManagerApprovalAsync("PosOrder.Discount");
             if (approved)
             {
                 _discountType = newType;
@@ -1204,7 +1400,6 @@ else
             }
             else
             {
-                // Keep old type - trigger UI refresh
                 StateHasChanged();
             }
         }
@@ -1262,6 +1457,8 @@ else
                     UnitPrice = i.UnitPrice,
                     Quantity = i.Quantity,
                     UnitOfMeasureId = i.UnitOfMeasureId,
+                    DiscountPercentage = i.DiscountPercentage,
+                    Notes = i.SerialNumber,
                     LineTotal = i.LineTotal,
                     UnitCost = i.UnitCost
                 }).ToList()
@@ -1270,7 +1467,9 @@ else
             await LocalStorage.SaveSuspendedCartAsync(cart);
 
             _cart.Clear();
-            _selectedCustomer = null;
+            _selectedCustomer = _config?.DefaultCustomerId.HasValue == true
+                ? _customers.FirstOrDefault(c => c.Id == _config.DefaultCustomerId.Value)
+                : null;
             _discountValue = 0;
             _holdCartDialogVisible = false;
 
@@ -1317,16 +1516,24 @@ else
 
         try
         {
-            _cart = cart.Lines.Select(i => new CartItem
+            _cart = cart.Lines.Select(i =>
             {
-                ItemId = i.ItemId,
-                Name = i.Name,
-                UnitPrice = i.UnitPrice,
-                OriginalUnitPrice = _products.FirstOrDefault(p => p.Id == i.ItemId)?.UnitPrice ?? i.UnitPrice,
-                Quantity = i.Quantity,
-                UnitOfMeasureId = i.UnitOfMeasureId,
-                LineTotal = i.LineTotal,
-                UnitCost = i.UnitCost
+                var prod = _products.FirstOrDefault(p => p.Id == i.ItemId);
+                return new CartItem
+                {
+                    ItemId = i.ItemId,
+                    Name = i.Name,
+                    UnitPrice = i.UnitPrice,
+                    OriginalUnitPrice = i.UnitPrice,
+                    PrimaryUnitPrice = prod?.UnitPrice ?? i.UnitPrice,
+                    Quantity = i.Quantity,
+                    UnitOfMeasureId = i.UnitOfMeasureId,
+                    DiscountPercentage = i.DiscountPercentage,
+                    SerialNumber = i.Notes,
+                    LineTotal = i.LineTotal,
+                    UnitCost = i.UnitCost,
+                    PrimaryUnitCost = prod?.UnitCost ?? i.UnitCost
+                };
             }).ToList();
 
             if (cart.CustomerId.HasValue && _customers != null)
@@ -1381,8 +1588,9 @@ else
     }
 
     // صلاحيات الكاشير وإذن المشرف
-    private async Task<bool> RequestManagerApprovalAsync()
+    private async Task<bool> RequestManagerApprovalAsync(string requiredAction = "PosOrder.Edit")
     {
+        _pendingApprovalAction = requiredAction;
         _managerPinInput = string.Empty;
         _managerApprovalVisible = true;
         _managerApprovalTcs = new TaskCompletionSource<bool>();
@@ -1395,16 +1603,51 @@ else
         return result;
     }
 
-    private void SubmitManagerApproval()
+    private async Task SubmitManagerApproval()
     {
-        if (_managerPinInput == "1234")
+        if (string.IsNullOrWhiteSpace(_managerPinInput))
         {
-            _managerApprovalTcs?.TrySetResult(true);
+            Snackbar.Add("يرجى إدخال رمز المشرف.", Severity.Warning);
+            return;
         }
-        else
+
+        if (!SyncService.IsOnline)
         {
-            Snackbar.Add("رمز المشرف غير صحيح!", Severity.Error);
+            Snackbar.Add("يتطلب التحقق من صلاحية المشرف اتصالاً فعالاً بالشبكة.", Severity.Warning);
             _managerApprovalTcs?.TrySetResult(false);
+            return;
+        }
+
+        _verifyingPin = true;
+        try
+        {
+            var res = await ApiService.VerifySupervisorPinAsync(new VerifySupervisorPinCommand
+            {
+                Pin = _managerPinInput.Trim(),
+                ActionName = _pendingApprovalAction,
+                SessionId = _activeSession?.Id
+            });
+
+            if (res.Approved)
+            {
+                if (!string.IsNullOrEmpty(res.SupervisorName))
+                    Snackbar.Add($"تم اعتماد الإجراء بواسطة المشرف: {res.SupervisorName}", Severity.Info);
+                _managerApprovalTcs?.TrySetResult(true);
+            }
+            else
+            {
+                Snackbar.Add(res.Message, Severity.Error);
+                _managerApprovalTcs?.TrySetResult(false);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"فشل التحقق من رمز المشرف: {ex.Message}", Severity.Error);
+            _managerApprovalTcs?.TrySetResult(false);
+        }
+        finally
+        {
+            _verifyingPin = false;
         }
     }
 
@@ -1413,11 +1656,11 @@ else
         _managerApprovalTcs?.TrySetResult(false);
     }
 
-    private void HandleManagerPinKeyDown(KeyboardEventArgs e)
+    private async Task HandleManagerPinKeyDown(KeyboardEventArgs e)
     {
-        if (e.Key == "Enter")
+        if (e.Key == "Enter" && !_verifyingPin)
         {
-            SubmitManagerApproval();
+            await SubmitManagerApproval();
         }
     }
 
@@ -1444,8 +1687,8 @@ else
     private async Task OpenDebtCollectionDialog()
     {
         if (_activeSession == null || _config == null) return;
-        var parameters = new DialogParameters 
-        { 
+        var parameters = new DialogParameters
+        {
             ["SessionId"] = _activeSession.Id,
             ["AllowedPaymentMethods"] = _config.PaymentMethods
         };
@@ -1455,8 +1698,8 @@ else
     private async Task OpenRefundDialog()
     {
         if (_activeSession == null || _config == null) return;
-        var parameters = new DialogParameters 
-        { 
+        var parameters = new DialogParameters
+        {
             ["SessionId"] = _activeSession.Id,
             ["AllowedPaymentMethods"] = _config.PaymentMethods
         };
@@ -1483,6 +1726,10 @@ else
         {
             ["TotalAmount"] = CartTotal,
             ["CustomerId"] = _selectedCustomer?.Id,
+            ["AllowCreditSale"] = _config.AllowCreditSale,
+            ["RequireCustomerForCredit"] = _config.RequireCustomerForCredit,
+            ["CurrencyLabel"] = _currencyLabel,
+            ["FractionDigits"] = _fractionDigits,
             ["AllowedPaymentMethods"] = _config.PaymentMethods
         };
 
@@ -1493,40 +1740,92 @@ else
         {
             try
             {
-                // حساب رقم الفاتورة الموحد المتسلسل
-                int syncedCount = 0;
+                // حساب رقم الفاتورة المتسلسل بأمان بالاعتماد على أعلى لاحقة رقمية
+                int maxSeq = 0;
+                var prefix = $"ORD-{_activeSession.SessionNumber}-";
                 try
                 {
                     if (SyncService.IsOnline)
                     {
                         var serverInvoices = await ApiService.GetSessionOrdersAsync(_activeSession.Id);
-                        syncedCount = serverInvoices?.Count ?? 0;
+                        if (serverInvoices != null)
+                        {
+                            maxSeq = Math.Max(maxSeq, serverInvoices.Count);
+                            foreach (var inv in serverInvoices)
+                            {
+                                if (inv.OrderNumber != null && inv.OrderNumber.StartsWith(prefix)
+                                    && int.TryParse(inv.OrderNumber.Substring(prefix.Length), out var n))
+                                    maxSeq = Math.Max(maxSeq, n);
+                            }
+                        }
                     }
                 }
-                catch
-                {
-                    // تجاهل الخطأ
-                }
+                catch { }
 
-                int offlineCount = 0;
                 try
                 {
                     var offlineOrders = await LocalStorage.GetOfflineOrdersAsync();
-                    offlineCount = offlineOrders?.Count(o => o.SessionId == _activeSession.Id) ?? 0;
+                    var sessOffline = offlineOrders?.Where(o => o.SessionId == _activeSession.Id).ToList() ?? new();
+                    maxSeq = Math.Max(maxSeq, sessOffline.Count);
+                    foreach (var off in sessOffline)
+                    {
+                        if (off.OrderNumber != null && off.OrderNumber.StartsWith(prefix)
+                            && int.TryParse(off.OrderNumber.Substring(prefix.Length), out var n))
+                            maxSeq = Math.Max(maxSeq, n);
+                    }
                 }
-                catch
+                catch { }
+
+                string unifiedOrderNumber = $"{prefix}{(maxSeq + 1):D4}";
+
+                // توزيع الضريبة على البنود بدقة لتطابق إجمالي الضريبة المستخلصة أو المضافة
+                decimal totalLinesSum = CartSubTotal;
+                decimal remainingTaxToAllocate = CartTax;
+                var lineRequests = new List<CreatePosOrderLineRequest>(_cart.Count);
+
+                for (int idx = 0; idx < _cart.Count; idx++)
                 {
-                    // تجاهل الخطأ
+                    var i = _cart[idx];
+                    decimal lineTax = 0m;
+                    if (CartTax > 0m)
+                    {
+                        if (idx == _cart.Count - 1)
+                            lineTax = Math.Max(0m, remainingTaxToAllocate);
+                        else if (totalLinesSum > 0m)
+                        {
+                            lineTax = Math.Round(CartTax * (i.LineTotal / totalLinesSum), _fractionDigits, MidpointRounding.AwayFromZero);
+                            lineTax = Math.Min(lineTax, remainingTaxToAllocate);
+                            remainingTaxToAllocate -= lineTax;
+                        }
+                    }
+
+                    var serialList = !string.IsNullOrWhiteSpace(i.SerialNumber)
+                        ? i.SerialNumber.Split(new[] { ',', ';', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList()
+                        : null;
+
+                    lineRequests.Add(new CreatePosOrderLineRequest
+                    {
+                        ItemId = i.ItemId,
+                        ItemNameAr = i.Name,
+                        Quantity = i.Quantity,
+                        UnitOfMeasureId = i.UnitOfMeasureId,
+                        UnitPrice = i.UnitPrice,
+                        UnitCost = i.UnitCost,
+                        DiscountPercentage = i.DiscountPercentage,
+                        DiscountAmount = i.DiscountAmount,
+                        TaxAmount = lineTax,
+                        LineTotal = i.LineTotal,
+                        LineOrder = idx + 1,
+                        Notes = i.SerialNumber,
+                        SerialNumbers = serialList
+                    });
                 }
 
-                int nextSeq = syncedCount + offlineCount + 1;
-                string unifiedOrderNumber = $"ORD-{_activeSession.SessionNumber}-{nextSeq:D4}";
-
-                // بناء أمر الإرسال
                 var cmd = new CreateOrderCommand
                 {
                     SessionId = _activeSession.Id,
                     OrderNumber = unifiedOrderNumber,
+                    WarehouseId = _selectedWarehouseId > 0 ? _selectedWarehouseId : null,
                     CustomerId = _selectedCustomer?.Id,
                     OrderDate = DateTime.UtcNow,
                     SubTotal = CartSubTotal,
@@ -1538,42 +1837,51 @@ else
                     ChangeAmount = payRes.ChangeAmount,
                     RemainingAmount = payRes.RemainingAmount,
                     Type = payRes.RemainingAmount > 0 ? PosOrderType.CreditSale : PosOrderType.Sale,
-                    Lines = _cart.Select(i => new CreatePosOrderLineRequest
-                    {
-                        ItemId = i.ItemId,
-                        ItemNameAr = i.Name,
-                        Quantity = i.Quantity,
-                        UnitOfMeasureId = i.UnitOfMeasureId,
-                        UnitPrice = i.UnitPrice,
-                        UnitCost = i.UnitCost,
-                        LineTotal = i.LineTotal,
-                        Notes = i.SerialNumber
-                    }).ToList(),
+                    Lines = lineRequests,
                     Payments = payRes.Payments
                 };
 
-                // إتمام الطلب مع دعم الأوفلاين التلقائي
                 var completedOrder = await OfflineService.SubmitOrderAsync(cmd);
+                _lastCompletedOrder = completedOrder;
 
-                // تحديث رصيد المنتجات في الذاكرة لتحديث العرض فوراً
-                foreach (var line in cmd.Lines)
+                // تحديث رصيد المنتجات في الذاكرة فوراً مع مراعاة معامل تحويل الوحدة
+                foreach (var item in _cart)
                 {
-                    var prod = _products.FirstOrDefault(p => p.Id == line.ItemId);
+                    var prod = _products.FirstOrDefault(p => p.Id == item.ItemId);
                     if (prod != null && prod.TrackInventory)
                     {
-                        prod.AvailableQuantity = Math.Max(0m, prod.AvailableQuantity - line.Quantity);
+                        var primaryUsed = ConvertToPrimaryQty(item, prod);
+                        prod.AvailableQuantity = Math.Max(0m, prod.AvailableQuantity - primaryUsed);
                     }
                 }
 
-                // طباعة الإيصال محلياً
                 await PrintReceiptLocalAsync(completedOrder);
 
                 Snackbar.Add($"تم إتمام الفاتورة بنجاح. رقم الفاتورة: {completedOrder.OrderNumber}", Severity.Success);
-                
+
+                // تنبيه حد السحب النقدي (Cash Drop Threshold)
+                if (_config.CashDropThreshold > 0m && SyncService.IsOnline)
+                {
+                    try
+                    {
+                        var summary = await ApiService.GetSessionSummaryAsync(_activeSession.Id);
+                        if (summary != null && summary.ExpectedBalance >= _config.CashDropThreshold)
+                        {
+                            Snackbar.Add(
+                                $"تنبيه خزينة: الرصيد النقدي المتوقع ({summary.ExpectedBalance.ToString($"N{_fractionDigits}")} {_currencyLabel}) تجاوز الحد الأعلى ({_config.CashDropThreshold.ToString($"N{_fractionDigits}")} {_currencyLabel}). يرجى تنفيذ عملية سحب/توريد نقدي.",
+                                Severity.Warning);
+                        }
+                    }
+                    catch { }
+                }
+
                 // تصفير سلة المبيعات
                 _cart.Clear();
-                _selectedCustomer = null;
+                _selectedCustomer = _config.DefaultCustomerId.HasValue
+                    ? _customers.FirstOrDefault(c => c.Id == _config.DefaultCustomerId.Value)
+                    : null;
                 _discountValue = 0;
+                _previousDiscountValue = 0;
                 StateHasChanged();
             }
             catch (Exception ex)
@@ -1583,14 +1891,26 @@ else
         }
     }
 
+    private void PrintLastOrderA4()
+    {
+        if (_lastCompletedOrder == null) return;
+        if (_lastCompletedOrder.Id > 0)
+            NavManager.NavigateTo($"/pos/orders/{_lastCompletedOrder.Id}/print?returnUrl=/pos");
+        else if (!string.IsNullOrEmpty(_lastCompletedOrder.LocalId))
+            NavManager.NavigateTo($"/pos/orders/offline/{_lastCompletedOrder.LocalId}/print?returnUrl=/pos");
+    }
+
     private async Task PrintReceiptLocalAsync(PosOrderDto order)
     {
-        // توليد قالب الإيصال الحراري HTML
+        var headerText = !string.IsNullOrWhiteSpace(_config?.ReceiptHeader) ? _config.ReceiptHeader : _companyName;
+        var footerText = !string.IsNullOrWhiteSpace(_config?.ReceiptFooter) ? _config.ReceiptFooter : "شكرًا لزيارتكم! يرجى الاحتفاظ بالإيصال";
+        int widthMm = (_config?.PrinterWidth is > 0) ? _config.PrinterWidth : (_config?.PrinterType == ERPSystem.Domain.POS.Enums.PrinterType.EscPos58mm ? 58 : 80);
+
         var html = $@"
             <div class='text-center'>
-                <div class='header-title'>محطة المبيعات السريعة</div>
+                <div class='header-title'>{headerText}</div>
                 <div>رقم الإيصال: {order.OrderNumber}</div>
-                <div>التاريخ: {order.OrderDate.ToString("yyyy-MM-dd HH:mm")}</div>
+                <div>التاريخ: {order.OrderDate.ToLocalTime():yyyy-MM-dd HH:mm}</div>
                 <div>الكاشير: {order.CashierName}</div>
             </div>
             <div class='divider'></div>
@@ -1604,14 +1924,24 @@ else
                 </thead>
                 <tbody>";
 
+        var escLines = new List<string>
+        {
+            headerText,
+            $"Order: {order.OrderNumber}",
+            $"Date: {order.OrderDate.ToLocalTime():yyyy-MM-dd HH:mm}",
+            $"Cashier: {order.CashierName}",
+            new string('-', 32)
+        };
+
         foreach (var line in order.Lines)
         {
             html += $@"
                 <tr>
                     <td class='text-right'>{line.ItemNameAr}</td>
-                    <td class='text-center'>{line.Quantity:N0}</td>
-                    <td class='text-left'>{line.LineTotal:N2}</td>
+                    <td class='text-center'>{FormatQuantity(line.Quantity)}</td>
+                    <td class='text-left'>{line.LineTotal.ToString($"N{_fractionDigits}")}</td>
                 </tr>";
+            escLines.Add($"{line.ItemNameAr} x{FormatQuantity(line.Quantity)} = {line.LineTotal.ToString($"N{_fractionDigits}")}");
         }
 
         html += $@"
@@ -1621,25 +1951,25 @@ else
             <div class='bold'>
                 <div class='d-flex justify-space-between'>
                     <span>المجموع الفرعي:</span>
-                    <span>{order.SubTotal:N2} د.ل</span>
+                    <span>{order.SubTotal.ToString($"N{_fractionDigits}")} {_currencyLabel}</span>
                 </div>
                 <div class='d-flex justify-space-between'>
                     <span>الخصم الممنوح:</span>
-                    <span>{order.DiscountAmount:N2} د.ل</span>
+                    <span>{order.DiscountAmount.ToString($"N{_fractionDigits}")} {_currencyLabel}</span>
                 </div>
                 <div class='d-flex justify-space-between'>
                     <span>ضريبة القيمة المضافة:</span>
-                    <span>{order.TaxAmount:N2} د.ل</span>
+                    <span>{order.TaxAmount.ToString($"N{_fractionDigits}")} {_currencyLabel}</span>
                 </div>
                 <div class='divider'></div>
                 <div class='d-flex justify-space-between' style='font-size: 14px;'>
                     <span>المطلوب الكلي:</span>
-                    <span>{order.TotalAmount:N2} د.ل</span>
+                    <span>{order.TotalAmount.ToString($"N{_fractionDigits}")} {_currencyLabel}</span>
                 </div>
                 <div class='divider'></div>
                 <div class='d-flex justify-space-between' style='color: #10b981;'>
                     <span>المدفوع:</span>
-                    <span>{order.PaidAmount:N2} د.ل</span>
+                    <span>{order.PaidAmount.ToString($"N{_fractionDigits}")} {_currencyLabel}</span>
                 </div>";
 
         if (order.ChangeAmount > 0)
@@ -1647,7 +1977,7 @@ else
             html += $@"
                 <div class='d-flex justify-space-between' style='color: #3b82f6;'>
                     <span>الباقي (الفكة):</span>
-                    <span>{order.ChangeAmount:N2} د.ل</span>
+                    <span>{order.ChangeAmount.ToString($"N{_fractionDigits}")} {_currencyLabel}</span>
                 </div>";
         }
 
@@ -1656,7 +1986,7 @@ else
             html += $@"
                 <div class='d-flex justify-space-between' style='color: #ef4444;'>
                     <span>المتبقي (الذمة):</span>
-                    <span>{order.RemainingAmount:N2} د.ل</span>
+                    <span>{order.RemainingAmount.ToString($"N{_fractionDigits}")} {_currencyLabel}</span>
                 </div>";
         }
 
@@ -1664,16 +1994,22 @@ else
             </div>
             <div class='divider'></div>
             <div class='text-center bold' style='margin-top: 10px; font-size: 10px;'>
-                شكرًا لزيارتكم! يرجى الاحتفاظ بالإيصال
+                {footerText}
             </div>";
 
-        // إرسال للطباعة الفورية
-        await HardwareService.PrintReceiptAsync(html);
-        // فتح درج النقدية
+        escLines.Add(new string('-', 32));
+        escLines.Add($"SubTotal: {order.SubTotal.ToString($"N{_fractionDigits}")}");
+        if (order.DiscountAmount > 0) escLines.Add($"Discount: {order.DiscountAmount.ToString($"N{_fractionDigits}")}");
+        if (order.TaxAmount > 0) escLines.Add($"Tax: {order.TaxAmount.ToString($"N{_fractionDigits}")}");
+        escLines.Add($"TOTAL: {order.TotalAmount.ToString($"N{_fractionDigits}")} {_currencyLabel}");
+        escLines.Add($"PAID: {order.PaidAmount.ToString($"N{_fractionDigits}")}");
+        escLines.Add(footerText);
+
+        await HardwareService.PrintEscPosOrHtmlAsync(escLines, html, widthMm);
         await HardwareService.OpenCashDrawerAsync();
     }
 
-        private Task<IEnumerable<CustomerDto>> SearchCustomers(string value, CancellationToken token)
+    private Task<IEnumerable<CustomerDto>> SearchCustomers(string value, CancellationToken token)
     {
         if (_customers == null)
             return Task.FromResult<IEnumerable<CustomerDto>>(Enumerable.Empty<CustomerDto>());
@@ -1683,9 +2019,9 @@ else
 
         var term = value.Trim().ToLower();
         var result = _customers
-            .Where(c => (c.NameAr != null && c.NameAr.ToLower().Contains(term)) || 
-                          (c.Code != null && c.Code.ToLower().Contains(term)) || 
-                          (c.Phone != null && c.Phone.Contains(term)))
+            .Where(c => (c.NameAr != null && c.NameAr.ToLower().Contains(term)) ||
+                        (c.Code != null && c.Code.ToLower().Contains(term)) ||
+                        (c.Phone != null && c.Phone.Contains(term)))
             .Take(15);
 
         return Task.FromResult(result);
@@ -1746,8 +2082,8 @@ else
         _loadingRecentSessions = true;
         try
         {
-            var sessions = await Http.GetFromJsonAsync<List<PosSessionDto>>($"api/PosSessions?posConfigId={_selectedConfigId}");
-            _recentSessions = sessions?.Take(5).ToList() ?? new();
+            var sessions = await ApiService.GetSessionsAsync(_selectedConfigId);
+            _recentSessions = sessions.Take(5).ToList();
         }
         catch (Exception ex)
         {
@@ -1874,8 +2210,13 @@ else
 
     private async Task OpenSoldInvoicesDialog()
     {
-        if (_activeSession == null) return;
-        var parameters = new DialogParameters { ["SessionId"] = _activeSession.Id };
+        if (_activeSession == null || _config == null) return;
+        var parameters = new DialogParameters
+        {
+            ["SessionId"] = _activeSession.Id,
+            ["AllowedPaymentMethods"] = _config.PaymentMethods,
+            ["Config"] = _config
+        };
         await DialogService.ShowAsync<SoldInvoicesDialog>("", parameters);
     }
 
@@ -1886,10 +2227,14 @@ else
         public string Name { get; set; } = string.Empty;
         public decimal UnitPrice { get; set; }
         public decimal OriginalUnitPrice { get; set; }
+        public decimal PrimaryUnitPrice { get; set; }
         public decimal Quantity { get; set; }
         public int UnitOfMeasureId { get; set; }
+        public decimal DiscountPercentage { get; set; }
+        public decimal DiscountAmount { get; set; }
         public decimal LineTotal { get; set; }
         public decimal UnitCost { get; set; }
+        public decimal PrimaryUnitCost { get; set; }
         public string? SerialNumber { get; set; }
     }
 }

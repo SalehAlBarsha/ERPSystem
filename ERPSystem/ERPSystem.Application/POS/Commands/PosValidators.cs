@@ -1,3 +1,4 @@
+using ERPSystem.Domain.POS.Enums;
 using FluentValidation;
 using System.Linq;
 
@@ -185,7 +186,9 @@ public class CreateOrderCommandValidator : AbstractValidator<CreateOrderCommand>
         });
 
         RuleFor(o => o.Payments)
-            .NotEmpty().WithMessage("يجب إضافة طريقة دفع واحدة على الأقل لتسوية الفاتورة.");
+            .NotEmpty()
+            .When(o => o.Type != PosOrderType.CreditSale && o.PaidAmount > 0)
+            .WithMessage("يجب إضافة طريقة دفع واحدة على الأقل لتسوية الفاتورة.");
 
         RuleForEach(o => o.Payments).ChildRules(pay =>
         {
@@ -224,7 +227,9 @@ public class CreateRefundOrderCommandValidator : AbstractValidator<CreateRefundO
         });
 
         RuleFor(o => o.Payments)
-            .NotEmpty().WithMessage("يجب إضافة طريقة دفع لرد المبلغ للعميل.");
+            .NotEmpty()
+            .When(o => o.PaidAmount > 0)
+            .WithMessage("يجب إضافة طريقة دفع لرد المبلغ للعميل.");
 
         RuleForEach(o => o.Payments).ChildRules(pay =>
         {

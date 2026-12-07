@@ -50,6 +50,10 @@ public class UpdateSystemSettingsCommandHandler : IRequestHandler<UpdateSystemSe
                 {
                     group = "Accounting";
                 }
+                else if (key == "POSRevenueAccountId" || key == "POSTaxAccountId" || key == "CashDifferenceAccountId" || key == "PettyCashAccountId" || key == "MainSafeAccountId" || key == "BankFeesAccountId")
+                {
+                    group = "POS";
+                }
                 else if (key.StartsWith("Inventory") || key.EndsWith("AccountId") || key == "COGSAccountId")
                 {
                     group = "Inventory";

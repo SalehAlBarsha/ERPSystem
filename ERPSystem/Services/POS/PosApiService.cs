@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Threading.Tasks;
@@ -13,8 +14,19 @@ using ERPSystem.Application.Inventory.PriceLists.Commands;
 using ERPSystem.Application.Inventory.PriceLists.Queries;
 using ERPSystem.Application.System.DTOs;
 using ERPSystem.Application.System.Commands;
+using ERPSystem.Domain.POS.Enums;
+using ERPSystem.Domain.System.Entities;
 
 namespace ERPSystem.Services;
+
+public class PosApiException : Exception
+{
+    public HttpStatusCode StatusCode { get; }
+    public PosApiException(HttpStatusCode statusCode, string message) : base(message)
+    {
+        StatusCode = statusCode;
+    }
+}
 
 public class PosApiService
 {
@@ -69,7 +81,62 @@ public class PosApiService
         return await _http.GetFromJsonAsync<PosConfigDto>($"api/PosConfigs/{id}");
     }
 
+    public async Task<int> CreatePosConfigAsync(CreatePosConfigCommand command)
+    {
+        var response = await _http.PostAsJsonAsync("api/PosConfigs", command);
+        await EnsureSuccessAsync(response);
+        var result = await response.Content.ReadFromJsonAsync<CreateResult>();
+        return result?.Id ?? 0;
+    }
+
+    public async Task<bool> UpdatePosConfigAsync(int id, UpdatePosConfigCommand command)
+    {
+        var response = await _http.PutAsJsonAsync($"api/PosConfigs/{id}", command);
+        await EnsureSuccessAsync(response);
+        var result = await response.Content.ReadFromJsonAsync<SuccessResponse>();
+        return result?.Success ?? false;
+    }
+
     // --- إدارة الورديات والجلسات (PosSessions) ---
+    public async Task<List<PosSessionDto>> GetSessionsAsync(int? posConfigId = null, PosSessionStatus? status = null)
+    {
+        var parts = new List<string>();
+        if (posConfigId.HasValue && posConfigId.Value > 0) parts.Add($"posConfigId={posConfigId.Value}");
+        if (status.HasValue) parts.Add($"status={status.Value}");
+        var url = "api/PosSessions" + (parts.Count > 0 ? "?" + string.Join("&", parts) : "");
+        return await _http.GetFromJsonAsync<List<PosSessionDto>>(url) ?? new List<PosSessionDto>();
+    }
+
+    public async Task<List<PosCashMovementDto>> GetSessionCashMovementsAsync(int sessionId)
+    {
+        return await _http.GetFromJsonAsync<List<PosCashMovementDto>>($"api/PosSessions/{sessionId}/cash-movements")
+            ?? new List<PosCashMovementDto>();
+    }
+
+    public async Task<VerifySupervisorPinResult> VerifySupervisorPinAsync(VerifySupervisorPinCommand command)
+    {
+        var response = await _http.PostAsJsonAsync("api/PosSessions/verify-supervisor-pin", command);
+        await EnsureSuccessAsync(response);
+        return await response.Content.ReadFromJsonAsync<VerifySupervisorPinResult>()
+            ?? new VerifySupervisorPinResult { Approved = false, Message = "فشل التحقق من الرمز." };
+    }
+
+    public async Task<Dictionary<string, string>> GetSystemSettingsDictAsync()
+    {
+        try
+        {
+            var list = await _http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings");
+            if (list == null) return new Dictionary<string, string>();
+            var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var s in list)
+                dict[s.Key] = s.Value;
+            return dict;
+        }
+        catch
+        {
+            return new Dictionary<string, string>();
+        }
+    }
     public async Task<PosSessionDto?> GetActiveSessionAsync(int configId)
     {
         try
@@ -228,10 +295,21 @@ public class PosApiService
         return result?.Success ?? false;
     }
 
-    // --- المزامنة والكتالوج والعملاء (PosSync) ---
-    public async Task<List<PosProductDto>> GetCatalogAsync(int configId)
+    public async Task<bool> ProcessPaymentAsync(ProcessPaymentCommand command)
     {
-        return await _http.GetFromJsonAsync<List<PosProductDto>>($"api/PosSync/catalog/{configId}") 
+        var response = await _http.PostAsJsonAsync("api/PosPayments", command);
+        await EnsureSuccessAsync(response);
+        var result = await response.Content.ReadFromJsonAsync<SuccessResponse>();
+        return result?.Success ?? false;
+    }
+
+    // --- المزامنة والكتالوج والعملاء (PosSync) ---
+    public async Task<List<PosProductDto>> GetCatalogAsync(int configId, int? warehouseId = null)
+    {
+        var url = $"api/PosSync/catalog/{configId}";
+        if (warehouseId.HasValue && warehouseId.Value > 0)
+            url += $"?warehouseId={warehouseId.Value}";
+        return await _http.GetFromJsonAsync<List<PosProductDto>>(url)
             ?? new List<PosProductDto>();
     }
 
@@ -316,7 +394,7 @@ public class PosApiService
         if (!response.IsSuccessStatusCode)
         {
             var errorMsg = await response.GetErrorMessageAsync();
-            throw new Exception(errorMsg);
+            throw new PosApiException(response.StatusCode, errorMsg);
         }
     }
 }

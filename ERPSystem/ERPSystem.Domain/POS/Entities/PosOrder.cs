@@ -1,5 +1,6 @@
 using ERPSystem.Domain.Common;
 using ERPSystem.Domain.Accounting.Entities;
+using ERPSystem.Domain.Inventory.Entities;
 using ERPSystem.Domain.POS.Enums;
 
 namespace ERPSystem.Domain.POS.Entities;
@@ -9,6 +10,10 @@ public class PosOrder : AuditableEntity
     public string OrderNumber { get; set; } = string.Empty;             // رقم فريد
     public int SessionId { get; set; }
     public PosSession Session { get; set; } = null!;
+
+    // المستودع المستخدم للصرف/الإرجاع (عند تفعيل تعدد المستودعات)
+    public int? WarehouseId { get; set; }
+    public Warehouse? Warehouse { get; set; }
 
     // العميل (اختياري)
     public int? CustomerId { get; set; }

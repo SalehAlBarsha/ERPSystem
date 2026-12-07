@@ -23,11 +23,11 @@ public class PosSyncController : ControllerBase
 
     [HttpGet("catalog/{configId}")]
     [Authorize(Policy = "PosOrder.View")]
-    public async Task<ActionResult<List<PosProductDto>>> GetCatalog(int configId)
+    public async Task<ActionResult<List<PosProductDto>>> GetCatalog(int configId, [FromQuery] int? warehouseId = null)
     {
         try
         {
-            var result = await _mediator.Send(new GetPosProductsQuery { PosConfigId = configId });
+            var result = await _mediator.Send(new GetPosProductsQuery { PosConfigId = configId, WarehouseId = warehouseId });
             return Ok(result);
         }
         catch (Exception ex)

@@ -9,6 +9,7 @@
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject ERPSystem.Services.PosLocalStorageService LocalStorage
+@inject ERPSystem.Services.PosApiService ApiService
 
 <style>
     /* ===== SCREEN PREVIEW STYLES ===== */
@@ -183,8 +184,12 @@ else
     <div class="print-page">
         <!-- Logo and Header -->
         <div class="doc-header">
-            <div class="company-logo">نظام إدارة الموارد المؤسسية (ERP)</div>
+            <div class="company-logo">@_companyName</div>
             <div style="text-align: left; font-size: 11px; color: #555;">
+                @if (!string.IsNullOrWhiteSpace(_taxNumber))
+                {
+                    <div>الرقم الضريبي: @_taxNumber</div>
+                }
                 <div>تاريخ الطباعة: @DateTime.Today.ToShortDateString()</div>
                 <div>وقت الطباعة: @DateTime.Now.ToString("HH:mm")</div>
             </div>
@@ -200,8 +205,8 @@ else
             <tr>
                 <td>
                     <strong>بيانات المؤسسة (البائع):</strong><br />
-                    الشركة العامة للتجارة والخدمات<br />
-                    الفرع / الموقع: @order.BranchName<br />
+                    @_companyName<br />
+                    الفرع / الموقع: @order.BranchName (@(order.WarehouseName ?? "-"))<br />
                     الكاشير: @order.CashierName
                 </td>
                 <td>
@@ -345,9 +350,26 @@ else
     [Parameter] public string? LocalId { get; set; }
     private PosOrderDto? order;
     private string returnUrl = "/pos";
+    private string _companyName = "نظام إدارة الموارد المؤسسية (ERP)";
+    private string? _taxNumber;
+    private string _currencyLabel = "د.ل";
+    private int _fractionDigits = 3;
 
     protected override async Task OnInitializedAsync()
     {
+        try
+        {
+            var settings = await ApiService.GetSystemSettingsDictAsync();
+            if (settings.TryGetValue("CompanyNameAr", out var comp) && !string.IsNullOrWhiteSpace(comp))
+                _companyName = comp;
+            if (settings.TryGetValue("TaxNumber", out var taxNo) && !string.IsNullOrWhiteSpace(taxNo))
+                _taxNumber = taxNo;
+            if (settings.TryGetValue("DefaultCurrency", out var curr) && !string.IsNullOrWhiteSpace(curr))
+                _currencyLabel = curr == "LYD" ? "د.ل" : curr;
+            if (settings.TryGetValue("CurrencyFractionDigits", out var fd) && int.TryParse(fd, out var f))
+                _fractionDigits = f;
+        }
+        catch { }
         var uri = Navigation.ToAbsoluteUri(Navigation.Uri);
         var queryStrings = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
         if (queryStrings.TryGetValue("returnUrl", out var url))

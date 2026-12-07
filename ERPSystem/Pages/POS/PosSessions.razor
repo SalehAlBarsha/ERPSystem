@@ -1,5 +1,6 @@
 @page "/pos/sessions"
 @attribute [Authorize(Policy = "PosSession.View")]
+@using ERPSystem.Application.POS.DTOs
 @inject ERPSystem.Services.PosApiService ApiService
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
@@ -70,6 +71,12 @@
                                    Color="Color.Info"
                                    OnClick="@(() => ViewZReport(context.Id))">
                             تقرير Z
+                        </MudButton>
+                        <MudButton Size="Size.Small" 
+                                   Variant="Variant.Outlined" 
+                                   Color="Color.Default"
+                                   OnClick="@(() => ViewCashMovements(context.Id))">
+                            حركات الصندوق
                         </MudButton>
                         
                         @if (context.Status == ERPSystem.Domain.POS.Enums.PosSessionStatus.SoftClosed)
@@ -278,14 +285,55 @@
     </DialogActions>
 </MudDialog>
 
+<!-- سجل الحركات النقدية للوردية -->
+<MudDialog @bind-Visible="_cashMovementsVisible" Style="direction: rtl; min-width: 600px;">
+    <TitleContent>
+        <MudText Typo="Typo.h6" Class="bold font-cairo" Color="Color.Primary">سجل الحركات النقدية بالصندوق</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_cashMovements == null || !_cashMovements.Any())
+        {
+            <MudText Typo="Typo.body2" Class="font-cairo mud-text-secondary py-6 text-center">لا توجد حركات نقدية مسجلة في هذه الوردية.</MudText>
+        }
+        else
+        {
+            <MudSimpleTable Dense="true" Hover="true" Class="font-cairo">
+                <thead>
+                    <tr>
+                        <th class="text-right">النوع</th>
+                        <th class="text-left">المبلغ</th>
+                        <th class="text-right">السبب</th>
+                        <th class="text-right">الموظف</th>
+                        <th class="text-right">التاريخ</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var m in _cashMovements)
+                    {
+                        <tr>
+                            <td>@m.TypeName</td>
+                            <td class="text-left bold">@m.Amount.ToString("N2")</td>
+                            <td>@m.Reason</td>
+                            <td>@m.PerformedByUserName</td>
+                            <td>@m.MovementDate.ToString("yyyy-MM-dd HH:mm")</td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _cashMovementsVisible = false)" Color="Color.Primary" Variant="Variant.Filled" Class="font-cairo">إغلاق</MudButton>
+    </DialogActions>
+</MudDialog>
+
 @code {
     private bool _loading = true;
     private bool _zReportVisible;
+    private bool _cashMovementsVisible;
     private List<PosSessionDto> _sessions = new();
     private PosSessionSummaryDto? _zReport;
-
-    // حقن الـ HttpClient للوصول المباشر إلى API
-    [Inject] private HttpClient Http { get; set; } = null!;
+    private List<PosCashMovementDto> _cashMovements = new();
 
     protected override async Task OnInitializedAsync()
     {
@@ -297,8 +345,7 @@
         _loading = true;
         try
         {
-            // جلب قائمة الورديات من الـ API الجديد
-            _sessions = await Http.GetFromJsonAsync<List<PosSessionDto>>("api/PosSessions") ?? new();
+            _sessions = await ApiService.GetSessionsAsync();
         }
         catch (Exception ex)
         {
@@ -328,6 +375,19 @@
         catch (Exception ex)
         {
             Snackbar.Add($"خطأ أثناء استخراج تقرير الوردية: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task ViewCashMovements(int sessionId)
+    {
+        try
+        {
+            _cashMovements = await ApiService.GetSessionCashMovementsAsync(sessionId);
+            _cashMovementsVisible = true;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ أثناء جلب الحركات النقدية: {ex.Message}", Severity.Error);
         }
     }
 

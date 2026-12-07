@@ -49,6 +49,7 @@ public class PosConfigDto
     public string? CostCenterName { get; set; }
 
     // إعدادات التشغيل
+    public bool EnableTax { get; set; } = true;
     public decimal TaxRate { get; set; }
     public bool TaxInclusive { get; set; }
     public int RefundDaysLimit { get; set; }

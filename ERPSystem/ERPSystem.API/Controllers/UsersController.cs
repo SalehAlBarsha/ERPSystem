@@ -113,4 +113,19 @@ public class UsersController : ControllerBase
 
         return Ok();
     }
+
+    [HttpPost("{id}/pos-pin")]
+    public async Task<ActionResult> SetPosPin(int id, [FromBody] ERPSystem.Application.POS.Commands.SetUserPosPinCommand command)
+    {
+        try
+        {
+            command.UserId = id;
+            await _mediator.Send(command);
+            return Ok(new { Success = true });
+        }
+        catch (System.Exception ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
 }

@@ -112,6 +112,8 @@ public class SuspendedCartItem
     public decimal UnitPrice { get; set; }
     public decimal Quantity { get; set; }
     public int UnitOfMeasureId { get; set; }
+    public decimal DiscountPercentage { get; set; }
+    public string? Notes { get; set; }
     public decimal LineTotal { get; set; }
     public decimal UnitCost { get; set; }
 }

@@ -85,4 +85,21 @@ public class PosOrdersController : ControllerBase
             return BadRequest(new { Error = ex.Message });
         }
     }
+
+    [HttpPost("{id}/cancel")]
+    [Authorize(Policy = "PosOrder.Cancel")]
+    public async Task<ActionResult<bool>> Cancel(int id, [FromBody] CancelPosOrderCommand? command)
+    {
+        try
+        {
+            var cmd = command ?? new CancelPosOrderCommand();
+            cmd.OrderId = id;
+            var result = await _mediator.Send(cmd);
+            return Ok(new { Success = result });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
+    }
 }

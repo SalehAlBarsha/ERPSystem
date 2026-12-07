@@ -1,13 +1,17 @@
 @page "/pos/orders/view/{Id:int}"
 @page "/pos/orders/view/offline/{LocalId}"
 @using ERPSystem.Application.POS.DTOs
+@using ERPSystem.Application.POS.Commands
+@using ERPSystem.Application.Accounting.PaymentMethods.DTOs
 @using ERPSystem.Domain.POS.Enums
+@using ERPSystem.Domain.Accounting.Enums
 @using System.Net.Http.Json
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject NavigationManager Navigation
 @inject IDialogService DialogService
 @inject ERPSystem.Services.PosLocalStorageService LocalStorage
+@inject ERPSystem.Services.PosApiService ApiService
 
 <div class="d-flex align-center mb-4 gap-3 flex-wrap font-cairo">
     <MudText Typo="Typo.h4" Color="Color.Primary" Class="font-weight-bold">تفاصيل فاتورة نقاط البيع @(order?.OrderNumber)</MudText>
@@ -16,6 +20,10 @@
     
     @if (order != null)
     {
+        @if (order.Id > 0 && order.RemainingAmount > 0 && order.Status != PosOrderStatus.Cancelled)
+        {
+            <MudButton Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Payments" Color="Color.Success" OnClick="OpenSettlePaymentDialog">سداد دفعة</MudButton>
+        }
         <MudButton Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Print" Color="Color.Secondary" OnClick="PrintInvoice">طباعة الفاتورة A4</MudButton>
     }
 </div>
@@ -222,10 +230,52 @@ else
     </MudGrid>
 }
 
+<!-- نافذة سداد دفعة على فاتورة آجلة -->
+<MudDialog @bind-Visible="_paymentDialogOpen" Style="direction: rtl; min-width: 420px;">
+    <TitleContent>
+        <MudText Typo="Typo.h6" Class="font-cairo bold" Color="Color.Primary">سداد دفعة للفاتورة @(order?.OrderNumber)</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudGrid Class="font-cairo">
+            <MudItem xs="12">
+                <MudSelect @bind-Value="_payMethodId" Label="طريقة الدفع" Variant="Variant.Outlined" Margin="Margin.Dense">
+                    @foreach (var pm in _paymentMethods.Where(p => p.Type != PaymentMethodType.Credit && p.Code != "CLEARING"))
+                    {
+                        <MudSelectItem Value="pm.Id">@pm.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12">
+                <MudNumericField @bind-Value="_payAmount" Label="المبلغ المسدد" Min="0.01m" Max="@(order?.RemainingAmount ?? 0m)" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="12">
+                <MudTextField @bind-Value="_payReference" Label="الرقم المرجعي" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="12">
+                <MudTextField @bind-Value="_payNotes" Label="ملاحظات" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _paymentDialogOpen = false)" Class="font-cairo">إلغاء</MudButton>
+        <MudButton Color="Color.Success" Variant="Variant.Filled" Disabled="_savingPayment || _payAmount <= 0 || _payMethodId == 0" OnClick="SubmitSettlePayment" Class="font-cairo bold">
+            @(_savingPayment ? "جاري التسجيل..." : "تأكيد السداد")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
 @code {
     [Parameter] public int Id { get; set; }
     [Parameter] public string? LocalId { get; set; }
     private PosOrderDto? order;
+
+    private bool _paymentDialogOpen;
+    private bool _savingPayment;
+    private List<PaymentMethodDto> _paymentMethods = new();
+    private int _payMethodId;
+    private decimal _payAmount;
+    private string? _payReference;
+    private string? _payNotes;
 
     protected override async Task OnInitializedAsync()
     {
@@ -327,6 +377,54 @@ else
         else
         {
             Navigation.NavigateTo($"/pos/orders/offline/{LocalId}/print?returnUrl=/pos/orders/view/offline/{LocalId}");
+        }
+    }
+
+    private async Task OpenSettlePaymentDialog()
+    {
+        if (order == null) return;
+        if (!_paymentMethods.Any())
+        {
+            _paymentMethods = await ApiService.GetPaymentMethodsAsync();
+        }
+        var defaultPm = _paymentMethods.FirstOrDefault(p => p.Code == "CASH") ?? _paymentMethods.FirstOrDefault(p => p.Type != PaymentMethodType.Credit);
+        _payMethodId = defaultPm?.Id ?? 0;
+        _payAmount = order.RemainingAmount;
+        _payReference = null;
+        _payNotes = null;
+        _paymentDialogOpen = true;
+    }
+
+    private async Task SubmitSettlePayment()
+    {
+        if (order == null || _payAmount <= 0 || _payMethodId == 0) return;
+        _savingPayment = true;
+        try
+        {
+            var success = await ApiService.ProcessPaymentAsync(new ProcessPaymentCommand
+            {
+                OrderId = order.Id,
+                PaymentMethodId = _payMethodId,
+                Amount = _payAmount,
+                Reference = _payReference,
+                Type = PosPaymentType.DebtCollection,
+                Notes = _payNotes
+            });
+
+            if (success)
+            {
+                Snackbar.Add("تم تسجيل السداد بنجاح.", Severity.Success);
+                _paymentDialogOpen = false;
+                order = await ApiService.GetOrderByIdAsync(order.Id);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"فشل تسجيل السداد: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _savingPayment = false;
         }
     }
 

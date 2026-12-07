@@ -362,6 +362,28 @@ public static class AccountingTreeHelper
             result.TryAdd(si.JournalEntryId, $"فاتورة مبيعات ({si.InvoiceNumber})");
         }
 
+        var posSalesSessions = await context.PosSessions
+            .AsNoTracking()
+            .Where(ps => ps.JournalEntryId.HasValue && ids.Contains(ps.JournalEntryId.Value))
+            .Select(ps => new { JournalEntryId = ps.JournalEntryId!.Value, ps.SessionNumber })
+            .ToListAsync(cancellationToken);
+
+        foreach (var ps in posSalesSessions)
+        {
+            result.TryAdd(ps.JournalEntryId, $"وردية نقاط بيع - مبيعات ({ps.SessionNumber})");
+        }
+
+        var posCogsSessions = await context.PosSessions
+            .AsNoTracking()
+            .Where(ps => ps.CogsJournalEntryId.HasValue && ids.Contains(ps.CogsJournalEntryId.Value))
+            .Select(ps => new { JournalEntryId = ps.CogsJournalEntryId!.Value, ps.SessionNumber })
+            .ToListAsync(cancellationToken);
+
+        foreach (var ps in posCogsSessions)
+        {
+            result.TryAdd(ps.JournalEntryId, $"وردية نقاط بيع - تكلفة ({ps.SessionNumber})");
+        }
+
         return result;
     }
 }

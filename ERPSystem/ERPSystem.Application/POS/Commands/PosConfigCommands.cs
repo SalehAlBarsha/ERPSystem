@@ -38,6 +38,7 @@ public class CreatePosConfigCommand : IRequest<int>
     public int? SafeId { get; set; }
     public int? CostCenterId { get; set; }
 
+    public bool EnableTax { get; set; } = true;
     public decimal TaxRate { get; set; }
     public bool TaxInclusive { get; set; }
     public int RefundDaysLimit { get; set; } = 30;
@@ -94,8 +95,9 @@ public class CreatePosConfigCommandHandler : IRequestHandler<CreatePosConfigComm
             DefaultCustomerId = request.DefaultCustomerId,
             SafeId = request.SafeId,
             CostCenterId = request.CostCenterId,
-            TaxRate = request.TaxRate,
-            TaxInclusive = request.TaxInclusive,
+            TaxRate = request.EnableTax ? request.TaxRate : 0m,
+            EnableTax = request.EnableTax,
+            TaxInclusive = request.EnableTax && request.TaxInclusive,
             RefundDaysLimit = request.RefundDaysLimit,
             CashDropThreshold = request.CashDropThreshold,
             AllowNegativeInventory = request.AllowNegativeInventory,
@@ -166,6 +168,7 @@ public class UpdatePosConfigCommand : IRequest<bool>
     public int? SafeId { get; set; }
     public int? CostCenterId { get; set; }
 
+    public bool EnableTax { get; set; } = true;
     public decimal TaxRate { get; set; }
     public bool TaxInclusive { get; set; }
     public int RefundDaysLimit { get; set; }
@@ -225,8 +228,9 @@ public class UpdatePosConfigCommandHandler : IRequestHandler<UpdatePosConfigComm
         entity.DefaultCustomerId = request.DefaultCustomerId;
         entity.SafeId = request.SafeId;
         entity.CostCenterId = request.CostCenterId;
-        entity.TaxRate = request.TaxRate;
-        entity.TaxInclusive = request.TaxInclusive;
+        entity.EnableTax = request.EnableTax;
+        entity.TaxRate = request.EnableTax ? request.TaxRate : 0m;
+        entity.TaxInclusive = request.EnableTax && request.TaxInclusive;
         entity.RefundDaysLimit = request.RefundDaysLimit;
         entity.CashDropThreshold = request.CashDropThreshold;
         entity.AllowNegativeInventory = request.AllowNegativeInventory;
