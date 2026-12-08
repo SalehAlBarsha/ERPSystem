@@ -42,13 +42,18 @@ public static class PartyBalanceService
                 .ToDictionaryAsync(c => c.Id, cancellationToken);
 
             HashSet<int> alreadyRecordedCustomers = new();
-            if (!isReversal && !string.IsNullOrWhiteSpace(entry.Reference))
+            if (!isReversal && entry.Id > 0)
             {
                 var recordedIds = await context.CustomerLedgers
                     .AsNoTracking()
                     .Where(cl => customerIds.Contains(cl.CustomerId)
-                              && cl.ReferenceNumber == entry.Reference
-                              && cl.TransactionType != "JournalEntry")
+                              && ((cl.ReferenceId == entry.Id && cl.ReferenceNumber == entry.EntryNumber && cl.TransactionType == transactionType)
+                                  || (!string.IsNullOrWhiteSpace(entry.Reference)
+                                      && transactionType == "JournalEntry"
+                                      && cl.ReferenceNumber == entry.Reference
+                                      && cl.TransactionType != "JournalEntry"
+                                      && cl.TransactionType != "JournalEntry-Edit"
+                                      && cl.TransactionType != "JournalReversal")))
                     .Select(cl => cl.CustomerId)
                     .Distinct()
                     .ToListAsync(cancellationToken);
@@ -101,13 +106,18 @@ public static class PartyBalanceService
                 .ToDictionaryAsync(v => v.Id, cancellationToken);
 
             HashSet<int> alreadyRecordedVendors = new();
-            if (!isReversal && !string.IsNullOrWhiteSpace(entry.Reference))
+            if (!isReversal && entry.Id > 0)
             {
                 var recordedIds = await context.VendorLedgers
                     .AsNoTracking()
                     .Where(vl => vendorIds.Contains(vl.VendorId)
-                              && vl.ReferenceNumber == entry.Reference
-                              && vl.TransactionType != "JournalEntry")
+                              && ((vl.ReferenceId == entry.Id && vl.ReferenceNumber == entry.EntryNumber && vl.TransactionType == transactionType)
+                                  || (!string.IsNullOrWhiteSpace(entry.Reference)
+                                      && transactionType == "JournalEntry"
+                                      && vl.ReferenceNumber == entry.Reference
+                                      && vl.TransactionType != "JournalEntry"
+                                      && vl.TransactionType != "JournalEntry-Edit"
+                                      && vl.TransactionType != "JournalReversal")))
                     .Select(vl => vl.VendorId)
                     .Distinct()
                     .ToListAsync(cancellationToken);

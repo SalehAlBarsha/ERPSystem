@@ -28,6 +28,9 @@ public class ReverseJournalEntryCommandHandler : IRequestHandler<ReverseJournalE
 
     public async Task<int> Handle(ReverseJournalEntryCommand request, CancellationToken cancellationToken)
     {
+        if (request.MarkOriginalAsVoided)
+            throw new Exception("لا يمكن تحويل القيد الأصلي إلى ملغي عند إنشاء قيد عكسي مرحّل؛ يبقى القيد الأصلي مرحّلاً مع القيد العكسي لتصفير الأثر المحاسبي بدقة.");
+
         var original = await _context.JournalEntries
             .Include(j => j.Lines)
             .FirstOrDefaultAsync(j => j.Id == request.Id, cancellationToken)
@@ -100,12 +103,6 @@ public class ReverseJournalEntryCommandHandler : IRequestHandler<ReverseJournalE
 
         _context.JournalEntries.Add(reversal);
         await PartyBalanceService.ApplyJournalEntryToPartiesAsync(_context, reversal, isReversal: false, "JournalReversal", cancellationToken);
-
-        if (request.MarkOriginalAsVoided)
-        {
-            original.Status = JournalEntryStatus.Voided;
-            original.UpdatedAt = DateTime.UtcNow;
-        }
 
         await _context.SaveChangesAsync(cancellationToken);
         return reversal.Id;

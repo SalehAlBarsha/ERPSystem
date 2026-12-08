@@ -156,133 +156,138 @@ public class CloseFiscalYearCommandHandler : IRequestHandler<CloseFiscalYearComm
             ? await _context.Database.BeginTransactionAsync(cancellationToken)
             : null;
 
-        var jeLines = new List<JournalEntryLine>();
-        decimal netProfit = 0m;
-        int lineOrder = 1;
-
-        foreach (var item in pnlLines)
+        try
         {
-            // Net Credit balance = TotalCredit - TotalDebit
-            var netCredit = item.TotalCredit - item.TotalDebit;
-            if (netCredit == 0) continue;
+            var jeLines = new List<JournalEntryLine>();
+            decimal netProfit = 0m;
+            int lineOrder = 1;
 
-            if (netCredit > 0)
+            foreach (var item in pnlLines)
             {
-                // Close Credit balance by Debiting the account
-                jeLines.Add(new JournalEntryLine
+                var netCredit = item.TotalCredit - item.TotalDebit;
+                if (netCredit == 0) continue;
+
+                if (netCredit > 0)
                 {
-                    AccountId = item.AccountId,
-                    DebitAmount = netCredit,
-                    CreditAmount = 0,
-                    BaseDebitAmount = netCredit,
-                    BaseCreditAmount = 0,
-                    Description = $"إقفال حساب {item.AccountNameAr} للسنة المالية {year.YearName}",
-                    LineOrder = lineOrder++
-                });
-                netProfit += netCredit;
+                    jeLines.Add(new JournalEntryLine
+                    {
+                        AccountId = item.AccountId,
+                        DebitAmount = netCredit,
+                        CreditAmount = 0,
+                        BaseDebitAmount = netCredit,
+                        BaseCreditAmount = 0,
+                        Description = $"إقفال حساب {item.AccountNameAr} للسنة المالية {year.YearName}",
+                        LineOrder = lineOrder++
+                    });
+                    netProfit += netCredit;
+                }
+                else
+                {
+                    var absVal = Math.Abs(netCredit);
+                    jeLines.Add(new JournalEntryLine
+                    {
+                        AccountId = item.AccountId,
+                        DebitAmount = 0,
+                        CreditAmount = absVal,
+                        BaseDebitAmount = 0,
+                        BaseCreditAmount = absVal,
+                        Description = $"إقفال حساب {item.AccountNameAr} للسنة المالية {year.YearName}",
+                        LineOrder = lineOrder++
+                    });
+                    netProfit -= absVal;
+                }
             }
-            else
+
+            if (jeLines.Any())
             {
-                // Close Debit balance by Crediting the account
-                var absVal = Math.Abs(netCredit);
-                jeLines.Add(new JournalEntryLine
+                if (netProfit > 0)
                 {
-                    AccountId = item.AccountId,
-                    DebitAmount = 0,
-                    CreditAmount = absVal,
-                    BaseDebitAmount = 0,
-                    BaseCreditAmount = absVal,
-                    Description = $"إقفال حساب {item.AccountNameAr} للسنة المالية {year.YearName}",
-                    LineOrder = lineOrder++
-                });
-                netProfit -= absVal;
+                    jeLines.Add(new JournalEntryLine
+                    {
+                        AccountId = retainedAcc.Id,
+                        DebitAmount = 0,
+                        CreditAmount = netProfit,
+                        BaseDebitAmount = 0,
+                        BaseCreditAmount = netProfit,
+                        Description = $"ترحيل صافي ربح السنة المالية {year.YearName} إلى الأرباح المحتجزة",
+                        LineOrder = lineOrder++
+                    });
+                }
+                else if (netProfit < 0)
+                {
+                    var loss = Math.Abs(netProfit);
+                    jeLines.Add(new JournalEntryLine
+                    {
+                        AccountId = retainedAcc.Id,
+                        DebitAmount = loss,
+                        CreditAmount = 0,
+                        BaseDebitAmount = loss,
+                        BaseCreditAmount = 0,
+                        Description = $"ترحيل صافي خسارة السنة المالية {year.YearName} إلى الأرباح المحتجزة",
+                        LineOrder = lineOrder++
+                    });
+                }
+
+                if (jeLines.Count >= 2)
+                {
+                    var entryNumber = await AccountingTreeHelper.GetNextJournalEntryNumberAsync(_context, cancellationToken);
+                    var closingEntry = new JournalEntry
+                    {
+                        EntryNumber = entryNumber,
+                        EntryDate = year.EndDate.Date,
+                        Description = $"قيد إقفال السنة المالية {year.YearName}",
+                        Reference = $"CLOSE-{year.YearName}",
+                        Status = JournalEntryStatus.Posted,
+                        FiscalPeriodId = closingPeriod.Id,
+                        CurrencyId = baseCurr.Id,
+                        ExchangeRate = 1m,
+                        PostedAt = DateTime.UtcNow,
+                        PostedBy = _currentUserService?.Username ?? "System",
+                        CreatedAt = DateTime.UtcNow,
+                        Lines = jeLines
+                    };
+
+                    _context.JournalEntries.Add(closingEntry);
+                    await _context.SaveChangesAsync(cancellationToken);
+                    closingEntryId = closingEntry.Id;
+                    year.ClosingJournalEntryId = closingEntry.Id;
+                }
             }
+
+            // Carry forward Balance Sheet ending balances into next fiscal year's FiscalYearOpeningBalances if next year exists
+            if (request.CarryForwardBalances)
+            {
+                var nextYear = await _context.FiscalYears
+                    .OrderBy(y => y.StartDate)
+                    .FirstOrDefaultAsync(y => y.StartDate > year.EndDate, cancellationToken);
+
+                if (nextYear != null)
+                {
+                    await CarryForwardToFiscalYearAsync(year, nextYear, cancellationToken);
+                }
+            }
+
+            foreach (var p in year.Periods)
+            {
+                p.IsClosed = true;
+                p.UpdatedAt = DateTime.UtcNow;
+            }
+
+            year.IsClosed = true;
+            year.ClosedAt = DateTime.UtcNow;
+            year.ClosedBy = _currentUserService?.Username ?? "System";
+            year.UpdatedAt = DateTime.UtcNow;
+
+            await _context.SaveChangesAsync(cancellationToken);
+            if (tx != null) await tx.CommitAsync(cancellationToken);
+
+            return closingEntryId;
         }
-
-        if (jeLines.Any())
+        catch
         {
-            if (netProfit > 0)
-            {
-                jeLines.Add(new JournalEntryLine
-                {
-                    AccountId = retainedAcc.Id,
-                    DebitAmount = 0,
-                    CreditAmount = netProfit,
-                    BaseDebitAmount = 0,
-                    BaseCreditAmount = netProfit,
-                    Description = $"ترحيل صافي ربح السنة المالية {year.YearName} إلى الأرباح المحتجزة",
-                    LineOrder = lineOrder++
-                });
-            }
-            else if (netProfit < 0)
-            {
-                var loss = Math.Abs(netProfit);
-                jeLines.Add(new JournalEntryLine
-                {
-                    AccountId = retainedAcc.Id,
-                    DebitAmount = loss,
-                    CreditAmount = 0,
-                    BaseDebitAmount = loss,
-                    BaseCreditAmount = 0,
-                    Description = $"ترحيل صافي خسارة السنة المالية {year.YearName} إلى الأرباح المحتجزة",
-                    LineOrder = lineOrder++
-                });
-            }
-
-            if (jeLines.Count >= 2)
-            {
-                var entryNumber = await AccountingTreeHelper.GetNextJournalEntryNumberAsync(_context, cancellationToken);
-                var closingEntry = new JournalEntry
-                {
-                    EntryNumber = entryNumber,
-                    EntryDate = year.EndDate.Date,
-                    Description = $"قيد إقفال السنة المالية {year.YearName}",
-                    Reference = $"CLOSE-{year.YearName}",
-                    Status = JournalEntryStatus.Posted,
-                    FiscalPeriodId = closingPeriod.Id,
-                    CurrencyId = baseCurr.Id,
-                    ExchangeRate = 1m,
-                    PostedAt = DateTime.UtcNow,
-                    PostedBy = _currentUserService?.Username ?? "System",
-                    CreatedAt = DateTime.UtcNow,
-                    Lines = jeLines
-                };
-
-                _context.JournalEntries.Add(closingEntry);
-                await _context.SaveChangesAsync(cancellationToken);
-                closingEntryId = closingEntry.Id;
-                year.ClosingJournalEntryId = closingEntry.Id;
-            }
+            if (tx != null) await tx.RollbackAsync(cancellationToken);
+            throw;
         }
-
-        // Carry forward Balance Sheet ending balances into next fiscal year's FiscalYearOpeningBalances if next year exists
-        if (request.CarryForwardBalances)
-        {
-            var nextYear = await _context.FiscalYears
-                .OrderBy(y => y.StartDate)
-                .FirstOrDefaultAsync(y => y.StartDate > year.EndDate, cancellationToken);
-
-            if (nextYear != null)
-            {
-                await CarryForwardToFiscalYearAsync(year, nextYear, cancellationToken);
-            }
-        }
-
-        foreach (var p in year.Periods)
-        {
-            p.IsClosed = true;
-            p.UpdatedAt = DateTime.UtcNow;
-        }
-
-        year.IsClosed = true;
-        year.ClosedAt = DateTime.UtcNow;
-        year.ClosedBy = _currentUserService?.Username ?? "System";
-        year.UpdatedAt = DateTime.UtcNow;
-
-        await _context.SaveChangesAsync(cancellationToken);
-        if (tx != null) await tx.CommitAsync(cancellationToken);
-
-        return closingEntryId;
     }
 
     private async Task CarryForwardToFiscalYearAsync(FiscalYear closedYear, FiscalYear nextYear, CancellationToken cancellationToken)
@@ -294,8 +299,40 @@ public class CloseFiscalYearCommandHandler : IRequestHandler<CloseFiscalYearComm
 
         var closedBaselineStart = await AccountingTreeHelper.GetOpeningBaselineStartDateAsync(_context, closedYear.StartDate, cancellationToken);
         var excludedOpeningJeIds = await AccountingTreeHelper.GetExcludedOpeningJournalEntryIdsAsync(_context, cancellationToken);
-        var openingMap = await AccountingTreeHelper.GetOpeningBalancesByAccountAsync(_context, bsAccounts, closedYear.StartDate, null, cancellationToken);
         var bsIds = bsAccounts.Select(a => a.Id).ToHashSet();
+
+        // Accumulate opening balances preserving subledger breakdown (AccountId, CostCenterId, CustomerId, VendorId)
+        var balances = new Dictionary<(int AccountId, int? CostCenterId, int? CustomerId, int? VendorId), (decimal Debit, decimal Credit)>();
+
+        void AddBalance(int accountId, int? costCenterId, int? customerId, int? vendorId, decimal debit, decimal credit)
+        {
+            var key = (accountId, costCenterId, customerId, vendorId);
+            if (balances.TryGetValue(key, out var existing))
+                balances[key] = (existing.Debit + debit, existing.Credit + credit);
+            else
+                balances[key] = (debit, credit);
+        }
+
+        var settings = await _context.AccountingSettings.AsNoTracking().FirstOrDefaultAsync(cancellationToken);
+        if ((settings?.OpeningBalanceMode ?? OpeningBalanceMode.AccountField) == OpeningBalanceMode.FiscalYearTable)
+        {
+            var prevObs = await _context.FiscalYearOpeningBalances
+                .AsNoTracking()
+                .Where(ob => ob.FiscalYearId == closedYear.Id && bsIds.Contains(ob.AccountId))
+                .ToListAsync(cancellationToken);
+            foreach (var ob in prevObs)
+            {
+                AddBalance(ob.AccountId, ob.CostCenterId, ob.CustomerId, ob.VendorId, ob.DebitBalance, ob.CreditBalance);
+            }
+        }
+        else
+        {
+            var openingMap = await AccountingTreeHelper.GetOpeningBalancesByAccountAsync(_context, bsAccounts, closedYear.StartDate, null, cancellationToken);
+            foreach (var kvp in openingMap)
+            {
+                AddBalance(kvp.Key, null, null, null, kvp.Value.Debit, kvp.Value.Credit);
+            }
+        }
 
         var endExclusive = AccountingTreeHelper.EndOfDayExclusive(closedYear.EndDate);
         var transQuery = _context.JournalEntryLines
@@ -310,41 +347,48 @@ public class CloseFiscalYearCommandHandler : IRequestHandler<CloseFiscalYearComm
         if (excludedOpeningJeIds.Any())
             transQuery = transQuery.Where(l => !excludedOpeningJeIds.Contains(l.JournalEntryId));
 
-        var transMap = await transQuery
-            .GroupBy(l => l.AccountId)
+        var transGrouped = await transQuery
+            .GroupBy(l => new { l.AccountId, l.CostCenterId, l.CustomerId, l.VendorId })
             .Select(g => new
             {
-                AccountId = g.Key,
+                g.Key.AccountId,
+                g.Key.CostCenterId,
+                g.Key.CustomerId,
+                g.Key.VendorId,
                 Debit = g.Sum(x => x.BaseDebitAmount),
                 Credit = g.Sum(x => x.BaseCreditAmount)
             })
-            .ToDictionaryAsync(x => x.AccountId, cancellationToken);
+            .ToListAsync(cancellationToken);
 
+        foreach (var tr in transGrouped)
+        {
+            AddBalance(tr.AccountId, tr.CostCenterId, tr.CustomerId, tr.VendorId, tr.Debit, tr.Credit);
+        }
+
+        var carryForwardNote = $"ترحيل أرصدة ختامية من السنة المالية {closedYear.YearName}";
         var oldNextObs = await _context.FiscalYearOpeningBalances
-            .Where(ob => ob.FiscalYearId == nextYear.Id)
+            .Where(ob => ob.FiscalYearId == nextYear.Id && ob.Notes == carryForwardNote)
             .ToListAsync(cancellationToken);
         if (oldNextObs.Any())
         {
             _context.FiscalYearOpeningBalances.RemoveRange(oldNextObs);
         }
 
-        foreach (var acc in bsAccounts)
+        foreach (var kvp in balances)
         {
-            var ob = openingMap.TryGetValue(acc.Id, out var o) ? o : (0m, 0m);
-            var tr = transMap.TryGetValue(acc.Id, out var t) ? (t.Debit, t.Credit) : (0m, 0m);
-
-            var rawDebit = ob.Item1 + tr.Item1;
-            var rawCredit = ob.Item2 + tr.Item2;
-            var net = rawDebit - rawCredit;
+            var net = kvp.Value.Debit - kvp.Value.Credit;
             if (net == 0) continue;
 
             _context.FiscalYearOpeningBalances.Add(new FiscalYearOpeningBalance
             {
                 FiscalYearId = nextYear.Id,
-                AccountId = acc.Id,
+                AccountId = kvp.Key.AccountId,
+                CostCenterId = kvp.Key.CostCenterId,
+                CustomerId = kvp.Key.CustomerId,
+                VendorId = kvp.Key.VendorId,
                 DebitBalance = net > 0 ? net : 0m,
                 CreditBalance = net < 0 ? Math.Abs(net) : 0m,
-                Notes = $"ترحيل أرصدة ختامية من السنة المالية {closedYear.YearName}",
+                Notes = carryForwardNote,
                 CreatedAt = DateTime.UtcNow
             });
         }
@@ -380,32 +424,56 @@ public class ReopenFiscalYearCommandHandler : IRequestHandler<ReopenFiscalYearCo
             ? await _context.Database.BeginTransactionAsync(cancellationToken)
             : null;
 
-        if (year.ClosingJournalEntryId.HasValue)
+        try
         {
-            var closingEntry = await _context.JournalEntries
-                .Include(j => j.Lines)
-                .FirstOrDefaultAsync(j => j.Id == year.ClosingJournalEntryId.Value, cancellationToken);
-            if (closingEntry != null)
+            if (year.ClosingJournalEntryId.HasValue)
             {
-                _context.JournalEntryLines.RemoveRange(closingEntry.Lines);
-                _context.JournalEntries.Remove(closingEntry);
+                var closingEntry = await _context.JournalEntries
+                    .Include(j => j.Lines)
+                    .FirstOrDefaultAsync(j => j.Id == year.ClosingJournalEntryId.Value, cancellationToken);
+                if (closingEntry != null)
+                {
+                    _context.JournalEntryLines.RemoveRange(closingEntry.Lines);
+                    _context.JournalEntries.Remove(closingEntry);
+                }
+                year.ClosingJournalEntryId = null;
             }
-            year.ClosingJournalEntryId = null;
+
+            // Clean up carried-forward opening balances in the next fiscal year created from this closing
+            var carryForwardNote = $"ترحيل أرصدة ختامية من السنة المالية {year.YearName}";
+            var nextYear = await _context.FiscalYears
+                .OrderBy(y => y.StartDate)
+                .FirstOrDefaultAsync(y => y.StartDate > year.EndDate, cancellationToken);
+            if (nextYear != null)
+            {
+                var carriedBalances = await _context.FiscalYearOpeningBalances
+                    .Where(ob => ob.FiscalYearId == nextYear.Id && ob.Notes == carryForwardNote)
+                    .ToListAsync(cancellationToken);
+                if (carriedBalances.Any())
+                {
+                    _context.FiscalYearOpeningBalances.RemoveRange(carriedBalances);
+                }
+            }
+
+            year.IsClosed = false;
+            year.ClosedAt = null;
+            year.ClosedBy = null;
+            year.UpdatedAt = DateTime.UtcNow;
+
+            foreach (var p in year.Periods)
+            {
+                p.IsClosed = false;
+                p.UpdatedAt = DateTime.UtcNow;
+            }
+
+            await _context.SaveChangesAsync(cancellationToken);
+            if (tx != null) await tx.CommitAsync(cancellationToken);
+            return true;
         }
-
-        year.IsClosed = false;
-        year.ClosedAt = null;
-        year.ClosedBy = null;
-        year.UpdatedAt = DateTime.UtcNow;
-
-        foreach (var p in year.Periods)
+        catch
         {
-            p.IsClosed = false;
-            p.UpdatedAt = DateTime.UtcNow;
+            if (tx != null) await tx.RollbackAsync(cancellationToken);
+            throw;
         }
-
-        await _context.SaveChangesAsync(cancellationToken);
-        if (tx != null) await tx.CommitAsync(cancellationToken);
-        return true;
     }
 }

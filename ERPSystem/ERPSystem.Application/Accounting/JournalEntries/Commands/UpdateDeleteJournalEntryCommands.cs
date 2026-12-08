@@ -28,14 +28,36 @@ public class UpdateJournalEntryCommandHandler : IRequestHandler<UpdateJournalEnt
     {
         var entry = await _context.JournalEntries
             .Include(j => j.Lines)
+            .Include(j => j.FiscalPeriod)
+                .ThenInclude(p => p.FiscalYear)
             .FirstOrDefaultAsync(j => j.Id == request.Id, cancellationToken);
 
         if (entry == null) throw new Exception("القيد غير موجود.");
         if (entry.Status == JournalEntryStatus.Voided) throw new Exception("لا يمكن تعديل قيد ملغي.");
 
-        var isLinkedToVoucher = await _context.Vouchers.AsNoTracking().AnyAsync(v => v.JournalEntryId == request.Id, cancellationToken);
-        if (isLinkedToVoucher && !request.IsCostCenterDistribution)
-            throw new Exception("لا يمكن تعديل القيد المرتبط بسند مباشرة. يرجى التعديل من شاشة السند الأساسي.");
+        if (entry.FiscalPeriod != null && (entry.FiscalPeriod.IsClosed || entry.FiscalPeriod.FiscalYear.IsClosed))
+            throw new Exception("لا يمكن تعديل قيد يقع ضمن فترة مالية أو سنة مالية مغلقة.");
+
+        if (!request.IsCostCenterDistribution)
+        {
+            bool isLinkedToVoucher = await _context.Vouchers.AsNoTracking()
+                .AnyAsync(v => v.JournalEntryId == request.Id || v.CheckClearingJournalEntryId == request.Id, cancellationToken);
+            if (isLinkedToVoucher)
+                throw new Exception("لا يمكن تعديل القيد المرتبط بسند مباشرة. يرجى التعديل من شاشة السند الأساسي.");
+
+            bool hasOtherDependent =
+                await _context.SalesInvoices.AsNoTracking().AnyAsync(i => i.JournalEntryId == request.Id, cancellationToken) ||
+                await _context.PurchaseInvoices.AsNoTracking().AnyAsync(pi => pi.JournalEntryId == request.Id, cancellationToken) ||
+                await _context.PosSessions.AsNoTracking().AnyAsync(s => s.JournalEntryId == request.Id || s.CogsJournalEntryId == request.Id, cancellationToken) ||
+                await _context.InventoryMovements.AsNoTracking().AnyAsync(m => m.JournalEntryId == request.Id, cancellationToken) ||
+                await _context.Payrolls.AsNoTracking().AnyAsync(p => p.JournalEntryId == request.Id, cancellationToken) ||
+                await _context.ClearingTransactions.AsNoTracking().AnyAsync(c => c.JournalEntryId == request.Id, cancellationToken) ||
+                await _context.TradeInTransactions.AsNoTracking().AnyAsync(t => t.JournalEntryId == request.Id, cancellationToken) ||
+                await _context.FiscalYears.AsNoTracking().AnyAsync(y => y.ClosingJournalEntryId == request.Id || y.OpeningJournalEntryId == request.Id, cancellationToken);
+
+            if (hasOtherDependent)
+                throw new Exception("لا يمكن تعديل هذا القيد مباشرة لارتباطه بمستند أو حركة في مديول آخر أو بإقفال سنة مالية.");
+        }
 
         var settings = await _context.AccountingSettings.AsNoTracking().FirstOrDefaultAsync(cancellationToken);
         bool allowEdit = settings?.AllowEditPostedEntries ?? false;
@@ -46,20 +68,28 @@ public class UpdateJournalEntryCommandHandler : IRequestHandler<UpdateJournalEnt
         if (!request.IsCostCenterDistribution && string.IsNullOrWhiteSpace(request.Description))
             throw new Exception("البيان العام للقيد مطلوب.");
 
-        var fiscalPeriod = await AccountingTreeHelper.GetOpenFiscalPeriodAsync(_context, request.EntryDate, cancellationToken);
+        var fiscalPeriod = request.IsCostCenterDistribution
+            ? entry.FiscalPeriod
+            : await AccountingTreeHelper.GetOpenFiscalPeriodAsync(_context, request.EntryDate, cancellationToken);
+
         await JournalEntryValidationHelper.ValidateLinesAsync(_context, request.Lines, cancellationToken);
 
         if (request.IsCostCenterDistribution)
         {
-            var oldTotalDebit = entry.Lines.Sum(l => l.DebitAmount);
-            var newTotalDebit = request.Lines.Sum(l => l.DebitAmount);
-            if (oldTotalDebit != newTotalDebit)
-                throw new Exception("توزيع مراكز التكلفة لا يمكن أن يغير إجمالي القيد.");
+            // Verify per-(AccountId, CustomerId, VendorId) Debit and Credit sums remain identical
+            var oldBreakdown = entry.Lines
+                .GroupBy(l => (l.AccountId, l.CustomerId, l.VendorId))
+                .ToDictionary(g => g.Key, g => (Debit: g.Sum(x => x.DebitAmount), Credit: g.Sum(x => x.CreditAmount)));
 
-            var oldAccounts = entry.Lines.Select(l => l.AccountId).Distinct().OrderBy(x => x).ToList();
-            var newAccounts = request.Lines.Select(l => l.AccountId).Distinct().OrderBy(x => x).ToList();
-            if (!oldAccounts.SequenceEqual(newAccounts))
-                throw new Exception("توزيع مراكز التكلفة لا يمكن أن يغير حسابات القيد.");
+            var newBreakdown = request.Lines
+                .GroupBy(l => (l.AccountId, l.CustomerId, l.VendorId))
+                .ToDictionary(g => g.Key, g => (Debit: g.Sum(x => x.DebitAmount), Credit: g.Sum(x => x.CreditAmount)));
+
+            if (oldBreakdown.Count != newBreakdown.Count ||
+                oldBreakdown.Any(kvp => !newBreakdown.TryGetValue(kvp.Key, out var nVal) || nVal.Debit != kvp.Value.Debit || nVal.Credit != kvp.Value.Credit))
+            {
+                throw new Exception("توزيع مراكز التكلفة لا يمكن أن يغير الحسابات أو العملاء/الموردين أو إجمالي المدين والدائن لكل حساب.");
+            }
         }
 
         var (currencyId, exchangeRate, fractionDigits) =
@@ -78,7 +108,7 @@ public class UpdateJournalEntryCommandHandler : IRequestHandler<UpdateJournalEnt
             entry.Reference = request.Reference;
             entry.CurrencyId = currencyId;
             entry.ExchangeRate = exchangeRate;
-            entry.FiscalPeriodId = fiscalPeriod.Id;
+            entry.FiscalPeriodId = fiscalPeriod!.Id;
         }
         entry.UpdatedAt = DateTime.UtcNow;
 
@@ -125,6 +155,7 @@ public class DeleteJournalEntryCommandHandler : IRequestHandler<DeleteJournalEnt
 
         bool hasOtherDependent =
             await _context.SalesInvoices.AsNoTracking().AnyAsync(i => i.JournalEntryId == request.Id, cancellationToken) ||
+            await _context.PurchaseInvoices.AsNoTracking().AnyAsync(pi => pi.JournalEntryId == request.Id, cancellationToken) ||
             await _context.PosSessions.AsNoTracking().AnyAsync(s => s.JournalEntryId == request.Id || s.CogsJournalEntryId == request.Id, cancellationToken) ||
             await _context.InventoryMovements.AsNoTracking().AnyAsync(m => m.JournalEntryId == request.Id, cancellationToken) ||
             await _context.Payrolls.AsNoTracking().AnyAsync(p => p.JournalEntryId == request.Id, cancellationToken) ||
