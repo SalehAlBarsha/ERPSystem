@@ -32,6 +32,17 @@ public interface IERPDbContext
     DbSet<Vendor> Vendors { get; }
     DbSet<VendorLedger> VendorLedgers { get; }
     DbSet<FiscalYearOpeningBalance> FiscalYearOpeningBalances { get; }
+    DbSet<VoucherAllocation> VoucherAllocations { get; }
+    DbSet<BankReconciliation> BankReconciliations { get; }
+    DbSet<BankReconciliationLine> BankReconciliationLines { get; }
+    DbSet<FixedAssetCategory> FixedAssetCategories { get; }
+    DbSet<FixedAsset> FixedAssets { get; }
+    DbSet<AssetDepreciationEntry> AssetDepreciationEntries { get; }
+    DbSet<Budget> Budgets { get; }
+    DbSet<BudgetLine> BudgetLines { get; }
+    DbSet<RecurringJournalTemplate> RecurringJournalTemplates { get; }
+    DbSet<RecurringJournalTemplateLine> RecurringJournalTemplateLines { get; }
+    DbSet<AccountingAttachment> AccountingAttachments { get; }
     DbSet<Employee> Employees { get; }
     DbSet<Department> Departments { get; }
     DbSet<Position> Positions { get; }
@@ -135,6 +146,8 @@ public interface IERPDbContext
     DbSet<ReceiptInspection> ReceiptInspections { get; }
     DbSet<ReceiptInspectionLine> ReceiptInspectionLines { get; }
     DbSet<ProcurementSettings> ProcurementSettings { get; }
+    DbSet<PurchaseInvoice> PurchaseInvoices { get; }
+    DbSet<PurchaseInvoiceLine> PurchaseInvoiceLines { get; }
     
     // Excel Import Audit Log
     DbSet<ExcelImportLog> ExcelImportLogs { get; }

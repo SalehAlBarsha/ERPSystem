@@ -8,6 +8,8 @@ namespace ERPSystem.Application.Accounting.Services;
 
 public static class AccountingTreeHelper
 {
+    private static readonly SemaphoreSlim _jeNumberLock = new(1, 1);
+
     public static DateTime EndOfDayExclusive(DateTime date) => date.Date.AddDays(1);
 
     /// <summary>
@@ -139,23 +141,31 @@ public static class AccountingTreeHelper
         IERPDbContext context,
         CancellationToken cancellationToken = default)
     {
-        var existingNumbers = await context.JournalEntries
-            .AsNoTracking()
-            .Where(j => j.EntryNumber.StartsWith("JE-"))
-            .Select(j => j.EntryNumber)
-            .ToListAsync(cancellationToken);
-
-        int maxNum = 0;
-        foreach (var num in existingNumbers)
+        await _jeNumberLock.WaitAsync(cancellationToken);
+        try
         {
-            var parts = num.Split('-');
-            if (parts.Length > 0 && int.TryParse(parts[^1], out int parsed) && parsed > maxNum)
-            {
-                maxNum = parsed;
-            }
-        }
+            var existingNumbers = await context.JournalEntries
+                .AsNoTracking()
+                .Where(j => j.EntryNumber.StartsWith("JE-"))
+                .Select(j => j.EntryNumber)
+                .ToListAsync(cancellationToken);
 
-        return $"JE-{(maxNum + 1):D6}";
+            int maxNum = 0;
+            foreach (var num in existingNumbers)
+            {
+                var parts = num.Split('-');
+                if (parts.Length > 0 && int.TryParse(parts[^1], out int parsed) && parsed > maxNum)
+                {
+                    maxNum = parsed;
+                }
+            }
+
+            return $"JE-{(maxNum + 1):D6}";
+        }
+        finally
+        {
+            _jeNumberLock.Release();
+        }
     }
 
     public static async Task<int> GetCurrencyFractionDigitsAsync(
@@ -279,6 +289,29 @@ public static class AccountingTreeHelper
         return fiscalYear?.StartDate.Date;
     }
 
+    /// <summary>
+    /// In OpeningBalanceMode.FiscalYearTable mode, opening balances are read from FiscalYearOpeningBalances.
+    /// Any linked OpeningJournalEntryId stored for audit reference must be excluded from movement aggregations
+    /// to avoid double-counting.
+    /// </summary>
+    public static async Task<List<int>> GetExcludedOpeningJournalEntryIdsAsync(
+        IERPDbContext context,
+        CancellationToken cancellationToken = default)
+    {
+        var settings = await context.AccountingSettings
+            .AsNoTracking()
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if ((settings?.OpeningBalanceMode ?? OpeningBalanceMode.AccountField) != OpeningBalanceMode.FiscalYearTable)
+            return new List<int>();
+
+        return await context.FiscalYears
+            .AsNoTracking()
+            .Where(y => y.OpeningJournalEntryId.HasValue)
+            .Select(y => y.OpeningJournalEntryId!.Value)
+            .ToListAsync(cancellationToken);
+    }
+
     public static async Task<HashSet<int>?> GetAllowedAccountIdsAsync(
         IERPDbContext context,
         string? userId,
@@ -360,6 +393,19 @@ public static class AccountingTreeHelper
         foreach (var si in salesInvoices)
         {
             result.TryAdd(si.JournalEntryId, $"فاتورة مبيعات ({si.InvoiceNumber})");
+        }
+
+        var purchaseInvoices = await context.PurchaseInvoices
+            .AsNoTracking()
+            .Where(pi => pi.JournalEntryId.HasValue && ids.Contains(pi.JournalEntryId.Value))
+            .Select(pi => new { JournalEntryId = pi.JournalEntryId!.Value, pi.InvoiceNumber, pi.InvoiceType })
+            .ToListAsync(cancellationToken);
+
+        foreach (var pi in purchaseInvoices)
+        {
+            result.TryAdd(pi.JournalEntryId, pi.InvoiceType == Domain.Procurement.Enums.PurchaseInvoiceType.Return
+                ? $"مرتجع مشتريات ({pi.InvoiceNumber})"
+                : $"فاتورة مشتريات ({pi.InvoiceNumber})");
         }
 
         var posSalesSessions = await context.PosSessions

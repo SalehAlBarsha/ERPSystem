@@ -16,6 +16,7 @@ public class CreateAccountCommand : IRequest<int>
     public int? ParentAccountId { get; set; }
     public bool IsSummary { get; set; }
     public decimal OpeningBalance { get; set; }
+    public CashFlowCategory CashFlowCategory { get; set; } = CashFlowCategory.Auto;
 }
 
 public class CreateAccountCommandHandler : IRequestHandler<CreateAccountCommand, int>
@@ -98,6 +99,7 @@ public class CreateAccountCommandHandler : IRequestHandler<CreateAccountCommand,
             Level = level,
             IsSummary = request.IsSummary,
             OpeningBalance = request.IsSummary ? 0m : request.OpeningBalance,
+            CashFlowCategory = Enum.IsDefined(typeof(CashFlowCategory), request.CashFlowCategory) ? request.CashFlowCategory : CashFlowCategory.Auto,
             IsActive = true,
             CreatedAt = DateTime.UtcNow
         };

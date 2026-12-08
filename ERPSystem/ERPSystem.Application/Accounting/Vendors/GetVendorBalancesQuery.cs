@@ -49,10 +49,18 @@ public class GetVendorBalancesQueryHandler : IRequestHandler<GetVendorBalancesQu
         var vendors = await vendorsQuery.ToListAsync(cancellationToken);
         var vendorIds = vendors.Select(v => v.Id).ToList();
 
+        var excludedOpeningJeIds = await AccountingTreeHelper.GetExcludedOpeningJournalEntryIdsAsync(_context, cancellationToken);
+        var baselineStart = await AccountingTreeHelper.GetOpeningBaselineStartDateAsync(_context, DateTime.Today, cancellationToken);
+
         var linesQuery = _context.JournalEntryLines
             .AsNoTracking()
             .Where(l => l.VendorId != null && vendorIds.Contains(l.VendorId.Value)
                      && l.JournalEntry.Status == JournalEntryStatus.Posted);
+
+        if (excludedOpeningJeIds.Any())
+            linesQuery = linesQuery.Where(l => !excludedOpeningJeIds.Contains(l.JournalEntryId));
+        if (baselineStart.HasValue)
+            linesQuery = linesQuery.Where(l => l.JournalEntry.EntryDate >= baselineStart.Value);
 
         if (request.CostCenterId.HasValue)
         {

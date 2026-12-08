@@ -65,24 +65,35 @@ public class GetVendorStatementQueryHandler : IRequestHandler<GetVendorStatement
             ? await AccountingTreeHelper.GetCostCenterAndDescendantsAsync(_context, request.CostCenterId.Value, cancellationToken)
             : null;
 
-        var openingQuery = _context.JournalEntryLines
-            .AsNoTracking()
-            .Where(l => l.VendorId == request.VendorId
-                     && l.JournalEntry.Status == JournalEntryStatus.Posted
-                     && l.JournalEntry.EntryDate < fromDate);
+        var excludedOpeningJeIds = await AccountingTreeHelper.GetExcludedOpeningJournalEntryIdsAsync(_context, cancellationToken);
+        var baselineStart = await AccountingTreeHelper.GetOpeningBaselineStartDateAsync(_context, fromDate, cancellationToken);
 
-        if (ccIds != null)
-            openingQuery = openingQuery.Where(l => l.CostCenterId.HasValue && ccIds.Contains(l.CostCenterId.Value));
+        decimal openingBalance = 0m;
+        if (!baselineStart.HasValue || fromDate > baselineStart.Value)
+        {
+            var openingQuery = _context.JournalEntryLines
+                .AsNoTracking()
+                .Where(l => l.VendorId == request.VendorId
+                         && l.JournalEntry.Status == JournalEntryStatus.Posted
+                         && !excludedOpeningJeIds.Contains(l.JournalEntryId)
+                         && l.JournalEntry.EntryDate < fromDate);
 
-        var openingAgg = await openingQuery
-            .Select(l => new
-            {
-                Debit = l.BaseDebitAmount != 0 ? l.BaseDebitAmount : l.DebitAmount,
-                Credit = l.BaseCreditAmount != 0 ? l.BaseCreditAmount : l.CreditAmount
-            })
-            .ToListAsync(cancellationToken);
+            if (baselineStart.HasValue)
+                openingQuery = openingQuery.Where(l => l.JournalEntry.EntryDate >= baselineStart.Value);
 
-        decimal openingBalance = openingAgg.Sum(l => l.Credit - l.Debit);
+            if (ccIds != null)
+                openingQuery = openingQuery.Where(l => l.CostCenterId.HasValue && ccIds.Contains(l.CostCenterId.Value));
+
+            var openingAgg = await openingQuery
+                .Select(l => new
+                {
+                    Debit = l.BaseDebitAmount != 0 ? l.BaseDebitAmount : l.DebitAmount,
+                    Credit = l.BaseCreditAmount != 0 ? l.BaseCreditAmount : l.CreditAmount
+                })
+                .ToListAsync(cancellationToken);
+
+            openingBalance = openingAgg.Sum(l => l.Credit - l.Debit);
+        }
 
         var obMap = await PartySubledgerHelper.GetDedicatedVendorOpeningBalancesAsync(
             _context, new[] { vendor }, fromDate, request.CostCenterId, cancellationToken);
@@ -97,6 +108,7 @@ public class GetVendorStatementQueryHandler : IRequestHandler<GetVendorStatement
             .Include(l => l.CostCenter)
             .Where(l => l.VendorId == request.VendorId
                      && l.JournalEntry.Status == JournalEntryStatus.Posted
+                     && !excludedOpeningJeIds.Contains(l.JournalEntryId)
                      && l.JournalEntry.EntryDate >= fromDate
                      && l.JournalEntry.EntryDate < toDateExclusive);
 

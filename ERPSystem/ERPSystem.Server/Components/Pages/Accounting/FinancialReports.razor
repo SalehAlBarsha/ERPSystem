@@ -62,6 +62,12 @@
         }
         else if (trialBalanceResult != null)
         {
+            @if (trialBalanceResult.HasUnbalancedOpeningBalances)
+            {
+                <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true" Class="mx-4 mb-3">
+                    تنبيه معياري: الأرصدة الافتتاحية غير متوازنة! فرق المدين عن الدائن: <strong>@trialBalanceResult.OpeningDifference.ToString(AmountFormat)</strong>
+                </MudAlert>
+            }
             <div style="overflow-x: auto;">
                 <table class="tb-table">
                     <thead>
@@ -704,6 +710,23 @@
                                 </MudSelect>
                             </MudItem>
 
+                            <MudItem xs="12" md="6">
+                                <MudSelect T="int?" @bind-Value="fxGainAccountId" Label="حساب أرباح فروق العملة (FX Gain)" Variant="Variant.Outlined" Clearable="true">
+                                    @foreach (var acc in leafAccounts.Where(a => a.AccountType == AccountType.Revenue))
+                                    {
+                                        <MudSelectItem T="int?" Value="@((int?)acc.Id)">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            </MudItem>
+                            <MudItem xs="12" md="6">
+                                <MudSelect T="int?" @bind-Value="fxLossAccountId" Label="حساب خسائر فروق العملة (FX Loss)" Variant="Variant.Outlined" Clearable="true">
+                                    @foreach (var acc in leafAccounts.Where(a => a.AccountType == AccountType.Expense))
+                                    {
+                                        <MudSelectItem T="int?" Value="@((int?)acc.Id)">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            </MudItem>
+
                             <MudItem xs="12">
                                 <MudSwitch T="bool" @bind-Value="useCheckLifecycle" Color="Color.Primary" Label="تفعيل دورة الشيكات الكاملة (تحت التحصيل / أوراق الدفع) بدلاً من الترحيل المباشر للبنك" />
                             </MudItem>
@@ -845,6 +868,8 @@
     private bool useCheckLifecycle = true;
     private int? checksUnderCollectionAccountId;
     private int? notesPayableAccountId;
+    private int? fxGainAccountId;
+    private int? fxLossAccountId;
     private OpeningBalanceMode openingBalanceMode = OpeningBalanceMode.AccountField;
     private PartyBalanceSource partyBalanceSource = PartyBalanceSource.StoredLedger;
 
@@ -1108,6 +1133,8 @@
                 useCheckLifecycle = s.UseCheckLifecycle;
                 checksUnderCollectionAccountId = s.ChecksUnderCollectionAccountId;
                 notesPayableAccountId = s.NotesPayableAccountId;
+                fxGainAccountId = s.FxGainAccountId;
+                fxLossAccountId = s.FxLossAccountId;
                 openingBalanceMode = s.OpeningBalanceMode;
                 partyBalanceSource = s.PartyBalanceSource;
             }
@@ -1150,6 +1177,8 @@
                 UseCheckLifecycle = useCheckLifecycle,
                 ChecksUnderCollectionAccountId = checksUnderCollectionAccountId,
                 NotesPayableAccountId = notesPayableAccountId,
+                FxGainAccountId = fxGainAccountId,
+                FxLossAccountId = fxLossAccountId,
                 OpeningBalanceMode = openingBalanceMode,
                 PartyBalanceSource = partyBalanceSource
             };

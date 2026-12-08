@@ -31,4 +31,8 @@ public class AccountingSettings : AuditableEntity
     // Opening Balance & Party Balance Modes (both optional/configurable)
     public OpeningBalanceMode OpeningBalanceMode { get; set; } = OpeningBalanceMode.AccountField;
     public PartyBalanceSource PartyBalanceSource { get; set; } = PartyBalanceSource.StoredLedger;
+
+    // Foreign Exchange Gain / Loss Settings
+    public int? FxGainAccountId { get; set; }
+    public int? FxLossAccountId { get; set; }
 }

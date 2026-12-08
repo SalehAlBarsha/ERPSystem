@@ -50,6 +50,14 @@ public class CollectCheckVoucherCommandHandler : IRequestHandler<CollectCheckVou
             ?? throw new Exception("البنك المحدد غير موجود.");
         if (!bank.IsActive) throw new Exception("البنك المحدد غير نشط.");
 
+        if (_currentUserService != null && !_currentUserService.IsSystemAdmin && !string.IsNullOrEmpty(_currentUserService.UserId))
+        {
+            var hasBankAccess = await _context.UserBanks.AsNoTracking()
+                .AnyAsync(ub => ub.BankId == bank.Id && ub.UserId == _currentUserService.UserId, cancellationToken);
+            if (!hasBankAccess)
+                throw new UnauthorizedAccessException("ليس لديك صلاحية استخدام هذا البنك للتحصيل.");
+        }
+
         var period = await AccountingTreeHelper.GetOpenFiscalPeriodAsync(_context, request.ClearDate, cancellationToken);
         var baseCurr = await _context.Currencies.AsNoTracking().FirstOrDefaultAsync(c => c.IsBaseCurrency, cancellationToken)
             ?? throw new Exception("لا توجد عملة أساسية.");
@@ -135,6 +143,7 @@ public class BounceCheckVoucherCommandHandler : IRequestHandler<BounceCheckVouch
     {
         var voucher = await _context.Vouchers
             .Include(v => v.Lines)
+            .Include(v => v.Allocations)
             .Include(v => v.JournalEntry)
                 .ThenInclude(je => je!.Lines)
             .FirstOrDefaultAsync(v => v.Id == request.VoucherId, cancellationToken)
@@ -193,6 +202,10 @@ public class BounceCheckVoucherCommandHandler : IRequestHandler<BounceCheckVouch
 
         _context.JournalEntries.Add(bounceJe);
         await PartyBalanceService.ApplyJournalEntryToPartiesAsync(_context, bounceJe, isReversal: false, "CheckBounce", cancellationToken);
+        if (voucher.Allocations.Any())
+        {
+            await VoucherAllocationHelper.ApplyAllocationsListAsync(_context, voucher.Allocations, isReversal: true, cancellationToken);
+        }
 
         voucher.CheckStatus = CheckStatus.Bounced;
         voucher.CheckClearedDate = request.BounceDate;

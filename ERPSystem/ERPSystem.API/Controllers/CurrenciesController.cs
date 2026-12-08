@@ -48,4 +48,16 @@ public class CurrenciesController : ControllerBase
         }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
+
+    [HttpPost("revalue")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Currencies.Edit")]
+    public async Task<IActionResult> Revalue([FromBody] RevalueForeignCurrenciesCommand command)
+    {
+        try
+        {
+            var result = await _mediator.Send(command);
+            return Ok(result);
+        }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
 }

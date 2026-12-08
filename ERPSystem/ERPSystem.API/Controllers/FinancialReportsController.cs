@@ -821,4 +821,81 @@ public class FinancialReportsController : ControllerBase
         }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
+
+    [HttpGet("reconcile-subledger")]
+    [Authorize(Policy = "Reports.TrialBalance")]
+    public async Task<IActionResult> ReconcileSubledger([FromQuery] DateTime? asOfDate = null, [FromQuery] bool onlyDiscrepancies = true)
+    {
+        try
+        {
+            var result = await _mediator.Send(new GetSubledgerReconciliationQuery
+            {
+                AsOfDate = asOfDate ?? DateTime.Today,
+                OnlyDiscrepancies = onlyDiscrepancies
+            });
+            return Ok(result);
+        }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
+
+    [HttpGet("vat-return")]
+    [Authorize(Policy = "Reports.FinancialStatements")]
+    public async Task<IActionResult> GetVatReturn([FromQuery] DateTime fromDate, [FromQuery] DateTime toDate)
+    {
+        try
+        {
+            var result = await _mediator.Send(new GetVatReturnQuery { FromDate = fromDate, ToDate = toDate });
+            return Ok(result);
+        }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
+
+    [HttpGet("vat-return/excel")]
+    [Authorize(Policy = "Reports.FinancialStatements")]
+    public async Task<IActionResult> ExportVatReturnExcel([FromQuery] DateTime fromDate, [FromQuery] DateTime toDate)
+    {
+        try
+        {
+            var data = await _mediator.Send(new GetVatReturnQuery { FromDate = fromDate, ToDate = toDate });
+            using var workbook = new XLWorkbook();
+            var ws = workbook.Worksheets.Add("إقرار ضريبة القيمة المضافة");
+            ws.RightToLeft = true;
+            ws.Cell(1, 1).Value = $"تقرير إقرار ضريبة القيمة المضافة من {fromDate:yyyy/MM/dd} إلى {toDate:yyyy/MM/dd}";
+            ws.Range(1, 1, 1, 4).Merge().Style.Font.Bold = true;
+
+            var headers = new[] { "البند", "عدد المستندات", "المبلغ الخاضع للضريبة", "قيمة الضريبة" };
+            for (int c = 0; c < headers.Length; c++)
+            {
+                ws.Cell(3, c + 1).Value = headers[c];
+                ws.Cell(3, c + 1).Style.Font.Bold = true;
+            }
+
+            int r = 4;
+            foreach (var row in data.OutputVatRows.Concat(data.InputVatRows))
+            {
+                ws.Cell(r, 1).Value = row.Category;
+                ws.Cell(r, 2).Value = row.DocumentCount;
+                ws.Cell(r, 3).Value = row.TaxableAmount;
+                ws.Cell(r, 4).Value = row.VatAmount;
+                r++;
+            }
+
+            r++;
+            ws.Cell(r, 1).Value = "إجمالي ضريبة المخرجات";
+            ws.Cell(r, 4).Value = data.TotalOutputVat;
+            r++;
+            ws.Cell(r, 1).Value = "إجمالي ضريبة المدخلات";
+            ws.Cell(r, 4).Value = data.TotalInputVat;
+            r++;
+            ws.Cell(r, 1).Value = "صافي الضريبة المستحقة (المخرجات - المدخلات)";
+            ws.Cell(r, 4).Value = data.NetVatPayable;
+            ws.Row(r).Style.Font.Bold = true;
+
+            ws.Columns().AdjustToContents();
+            using var stream = new MemoryStream();
+            workbook.SaveAs(stream);
+            return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"VAT_Return_{toDate:yyyyMMdd}.xlsx");
+        }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
 }

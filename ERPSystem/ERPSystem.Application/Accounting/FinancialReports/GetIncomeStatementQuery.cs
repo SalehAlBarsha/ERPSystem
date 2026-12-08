@@ -133,7 +133,8 @@ public class GetIncomeStatementQueryHandler : IRequestHandler<GetIncomeStatement
             result.Sections.AddRange(new[] { revenueSection, cogsSection, adminSection, sellingSection, otherRevSection, otherExpSection });
 
             // Detect active P&L accounts with period movements that are missing from mapping
-            foreach (var acc in accounts.Where(a => !a.IsSummary && (a.AccountType == AccountType.Revenue || a.AccountType == AccountType.Expense)))
+            foreach (var acc in accounts.Where(a => (a.AccountType == AccountType.Revenue || a.AccountType == AccountType.Expense)
+                && (!a.IsSummary || balanceLookup.ContainsKey(a.Id))))
             {
                 if (allowedIds != null && !allowedIds.Contains(acc.Id)) continue;
                 if (mappedLeafIds.Contains(acc.Id)) continue;
@@ -145,8 +146,8 @@ public class GetIncomeStatementQueryHandler : IRequestHandler<GetIncomeStatement
         }
         else
         {
-            var revenueIds = accounts.Where(a => a.AccountType == AccountType.Revenue && !a.IsSummary).Select(a => a.Id).ToList();
-            var expenseIds = accounts.Where(a => a.AccountType == AccountType.Expense && !a.IsSummary).Select(a => a.Id).ToList();
+            var revenueIds = accounts.Where(a => a.AccountType == AccountType.Revenue && (!a.IsSummary || balanceLookup.ContainsKey(a.Id))).Select(a => a.Id).ToList();
+            var expenseIds = accounts.Where(a => a.AccountType == AccountType.Expense && (!a.IsSummary || balanceLookup.ContainsKey(a.Id))).Select(a => a.Id).ToList();
 
             var revenueSection = BuildSection("إجمالي الإيرادات", "Total Revenues", revenueIds, balanceLookup, accountsMap, leafDescendantsMap, allowedIds, true, null);
             var expenseSection = BuildSection("إجمالي المصروفات", "Total Expenses", expenseIds, balanceLookup, accountsMap, leafDescendantsMap, allowedIds, false, null);
@@ -193,7 +194,7 @@ public class GetIncomeStatementQueryHandler : IRequestHandler<GetIncomeStatement
             if (!accountsMap.TryGetValue(accId, out var acc)) continue;
 
             var idsToAggregate = acc.IsSummary
-                ? (leafDescendantsMap.TryGetValue(acc.Id, out var desc) ? desc : new List<int>())
+                ? (leafDescendantsMap.TryGetValue(acc.Id, out var desc) ? desc.Concat(new[] { accId }).ToList() : new List<int> { accId })
                 : new List<int> { accId };
 
             decimal balanceSum = 0m;

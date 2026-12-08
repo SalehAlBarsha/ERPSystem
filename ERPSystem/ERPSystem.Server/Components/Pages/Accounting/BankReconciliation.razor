@@ -1,0 +1,316 @@
+@page "/accounting/bank-reconciliation"
+@attribute [Authorize(Policy = "Banks.View")]
+@using ERPSystem.Application.Accounting.Banks
+@using ERPSystem.Application.Accounting.Accounts.DTOs
+@using ERPSystem.Domain.Accounting.Enums
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject NavigationManager Nav
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <div class="d-flex justify-space-between align-center mb-4 flex-wrap gap-2">
+        <div>
+            <MudText Typo="Typo.h4" Class="fw-bold" Color="Color.Primary">التسوية البنكية (Bank Reconciliation)</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">مطابقة حركات البنك الدفترية مع كشف حساب البنك واعتماد قيود العمولات والفوائد البنكية.</MudText>
+        </div>
+        <AuthorizeView Policy="Banks.Edit">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
+                بدء تسوية جديدة
+            </MudButton>
+        </AuthorizeView>
+    </div>
+
+    <MudGrid>
+        <MudItem xs="12" md="4">
+            <MudPaper Elevation="2" Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-3">سجل التسويات البنكية</MudText>
+                <MudTable Items="_reconciliations" Dense="true" Hover="true" Striped="true" Loading="_loading" T="BankReconciliationDto" RowClick="OnRowClick">
+                    <HeaderContent>
+                        <MudTh>البنك</MudTh>
+                        <MudTh>التاريخ</MudTh>
+                        <MudTh>الرصيد</MudTh>
+                        <MudTh>الحالة</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd>@context.BankName</MudTd>
+                        <MudTd>@context.StatementDate.ToString("yyyy/MM/dd")</MudTd>
+                        <MudTd>@context.StatementEndingBalance.ToString("N2")</MudTd>
+                        <MudTd>
+                            <MudChip T="string" Size="Size.Small" Color="@(context.Status == BankReconciliationStatus.Reconciled ? Color.Success : Color.Warning)">
+                                @(context.Status == BankReconciliationStatus.Reconciled ? "معتمدة" : "مسودة")
+                            </MudChip>
+                        </MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent><MudText Class="pa-3" Align="Align.Center">لا توجد تسويات بعد.</MudText></NoRecordsContent>
+                </MudTable>
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12" md="8">
+            @if (_selected == null)
+            {
+                <MudPaper Elevation="2" Class="pa-6 text-center">
+                    <MudText Typo="Typo.body1" Color="Color.Secondary">اختر تسوية بنكية من القائمة لعرض الحركات وتنفيذ المطابقة، أو أنشئ تسوية جديدة.</MudText>
+                </MudPaper>
+            }
+            else
+            {
+                <MudPaper Elevation="2" Class="pa-4 mb-4">
+                    <div class="d-flex justify-space-between align-center mb-3 flex-wrap gap-2">
+                        <MudText Typo="Typo.h6">تسوية: @_selected.BankName (@_selected.StatementDate.ToString("yyyy/MM/dd"))</MudText>
+                        <MudChip T="string" Color="@(_selected.Status == BankReconciliationStatus.Reconciled ? Color.Success : Color.Warning)">
+                            @(_selected.Status == BankReconciliationStatus.Reconciled ? "معتمدة" : "مسودة قيد المطابقة")
+                        </MudChip>
+                    </div>
+
+                    <MudGrid Class="mb-3">
+                        <MudItem xs="12" md="4">
+                            <MudNumericField T="decimal" @bind-Value="_selected.StatementEndingBalance" Label="رصيد كشف البنك" Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="@(_selected.Status == BankReconciliationStatus.Reconciled)" />
+                        </MudItem>
+                        <MudItem xs="12" md="4">
+                            <MudNumericField T="decimal" @bind-Value="_selected.BankChargesAmount" Label="عمولات/مصاريف بنكية غير مسجلة" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" Disabled="@(_selected.Status == BankReconciliationStatus.Reconciled)" />
+                        </MudItem>
+                        <MudItem xs="12" md="4">
+                            <MudNumericField T="decimal" @bind-Value="_selected.BankInterestAmount" Label="فوائد دائنة غير مسجلة" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" Disabled="@(_selected.Status == BankReconciliationStatus.Reconciled)" />
+                        </MudItem>
+                        @if (_selected.Status == BankReconciliationStatus.Draft && (_selected.BankChargesAmount > 0 || _selected.BankInterestAmount > 0))
+                        {
+                            @if (_selected.BankChargesAmount > 0)
+                            {
+                                <MudItem xs="12" md="6">
+                                    <MudSelect T="int?" @bind-Value="_chargesAccountId" Label="حساب مصروف العمولات البنكية" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                        @foreach (var acc in _leafAccounts.Where(a => a.AccountType == AccountType.Expense))
+                                        {
+                                            <MudSelectItem Value="(int?)acc.Id">@acc.AccountCode - @acc.AccountNameAr</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                </MudItem>
+                            }
+                            @if (_selected.BankInterestAmount > 0)
+                            {
+                                <MudItem xs="12" md="6">
+                                    <MudSelect T="int?" @bind-Value="_interestAccountId" Label="حساب إيراد الفوائد البنكية" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                        @foreach (var acc in _leafAccounts.Where(a => a.AccountType == AccountType.Revenue))
+                                        {
+                                            <MudSelectItem Value="(int?)acc.Id">@acc.AccountCode - @acc.AccountNameAr</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                </MudItem>
+                            }
+                        }
+                    </MudGrid>
+
+                    @{
+                        decimal unclearedDr = _selected.Lines.Where(l => !l.IsCleared).Sum(l => l.DebitAmount);
+                        decimal unclearedCr = _selected.Lines.Where(l => !l.IsCleared).Sum(l => l.CreditAmount);
+                        decimal adjBank = _selected.StatementEndingBalance + unclearedDr - unclearedCr;
+                        decimal adjBook = _selected.BookBalance + _selected.BankInterestAmount - _selected.BankChargesAmount;
+                        decimal diff = Math.Round(adjBank - adjBook, 2);
+                    }
+                    <MudAlert Severity="@(Math.Abs(diff) < 0.01m ? Severity.Success : Severity.Warning)" Dense="true" Class="mb-3">
+                        الرصيد الدفتري: <b>@_selected.BookBalance.ToString("N2")</b> |
+                        الدفتر المعدّل: <b>@adjBook.ToString("N2")</b> |
+                        رصيد البنك المعدّل (بعد المعلقات): <b>@adjBank.ToString("N2")</b> |
+                        الفرق: <b>@diff.ToString("N2")</b>
+                    </MudAlert>
+
+                    <MudTable Items="_selected.Lines" Dense="true" Hover="true" Striped="true" Height="340px" FixedHeader="true">
+                        <HeaderContent>
+                            <MudTh>مطابق</MudTh>
+                            <MudTh>التاريخ</MudTh>
+                            <MudTh>رقم القيد</MudTh>
+                            <MudTh>البيان</MudTh>
+                            <MudTh>مدين (إيداع)</MudTh>
+                            <MudTh>دائن (صرف)</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd>
+                                <MudCheckBox T="bool" @bind-Value="context.IsCleared" Disabled="@(_selected.Status == BankReconciliationStatus.Reconciled)" Color="Color.Success" />
+                            </MudTd>
+                            <MudTd>@context.TransactionDate.ToString("yyyy/MM/dd")</MudTd>
+                            <MudTd>@context.EntryNumber</MudTd>
+                            <MudTd>@context.Description</MudTd>
+                            <MudTd>@context.DebitAmount.ToString("N2")</MudTd>
+                            <MudTd>@context.CreditAmount.ToString("N2")</MudTd>
+                        </RowTemplate>
+                    </MudTable>
+
+                    @if (_selected.Status == BankReconciliationStatus.Draft)
+                    {
+                        <div class="d-flex justify-end gap-2 mt-4">
+                            <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="SaveDraft" Disabled="_saving">حفظ التغييرات</MudButton>
+                            <AuthorizeView Policy="JournalEntries.Post">
+                                <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="Finalize" Disabled="@(_saving || Math.Abs(diff) >= 0.01m)">اعتماد التسوية البنكية</MudButton>
+                            </AuthorizeView>
+                        </div>
+                    }
+                </MudPaper>
+            }
+        </MudItem>
+    </MudGrid>
+</MudContainer>
+
+<MudDialog @bind-Visible="_showCreateDialog" Options="_dialogOptions">
+    <TitleContent><MudText Typo="Typo.h6">إنشاء تسوية بنكية جديدة</MudText></TitleContent>
+    <DialogContent>
+        <MudGrid>
+            <MudItem xs="12">
+                <MudSelect T="int" @bind-Value="_newBankId" Label="البنك" Variant="Variant.Outlined">
+                    @foreach (var b in _banks)
+                    {
+                        <MudSelectItem Value="@b.Id">@b.NameAr (@b.AccountNumber)</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudDatePicker @bind-Date="_newStatementDate" Label="تاريخ كشف الحساب" DateFormat="yyyy/MM/dd" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudNumericField T="decimal" @bind-Value="_newEndingBalance" Label="الرصيد الختامي بكشف البنك" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12">
+                <MudTextField @bind-Value="_newNotes" Label="ملاحظات" Variant="Variant.Outlined" />
+            </MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _showCreateDialog = false)">إلغاء</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CreateReconciliation" Disabled="_saving">إنشاء وجلب الحركات</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<BankReconciliationDto> _reconciliations = new();
+    private List<BankDto> _banks = new();
+    private List<AccountDto> _leafAccounts = new();
+    private BankReconciliationDto? _selected;
+    private bool _loading;
+    private bool _saving;
+
+    private bool _showCreateDialog;
+    private int _newBankId;
+    private DateTime? _newStatementDate = DateTime.Today;
+    private decimal _newEndingBalance;
+    private string? _newNotes;
+
+    private int? _chargesAccountId;
+    private int? _interestAccountId;
+    private readonly DialogOptions _dialogOptions = new() { MaxWidth = MaxWidth.Small, FullWidth = true };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Task.WhenAll(LoadLookups(), LoadList());
+    }
+
+    private async Task LoadLookups()
+    {
+        try
+        {
+            _banks = (await Http.GetFromJsonAsync<List<BankDto>>("api/Banks"))?.Where(b => b.IsActive).ToList() ?? new();
+            _leafAccounts = (await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts"))?.Where(a => !a.IsSummary && a.IsActive).ToList() ?? new();
+        }
+        catch { }
+    }
+
+    private async Task LoadList()
+    {
+        _loading = true;
+        try { _reconciliations = await Http.GetFromJsonAsync<List<BankReconciliationDto>>("api/BankReconciliations") ?? new(); }
+        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
+        finally { _loading = false; }
+    }
+
+    private async Task OnRowClick(TableRowClickEventArgs<BankReconciliationDto> args)
+    {
+        if (args.Item == null) return;
+        _selected = await Http.GetFromJsonAsync<BankReconciliationDto>($"api/BankReconciliations/{args.Item.Id}");
+    }
+
+    private void OpenCreateDialog()
+    {
+        _newBankId = _banks.FirstOrDefault()?.Id ?? 0;
+        _newStatementDate = DateTime.Today;
+        _newEndingBalance = 0;
+        _newNotes = null;
+        _showCreateDialog = true;
+    }
+
+    private async Task CreateReconciliation()
+    {
+        _saving = true;
+        try
+        {
+            var res = await Http.PostAsJsonAsync("api/BankReconciliations", new CreateBankReconciliationCommand
+            {
+                BankId = _newBankId,
+                StatementDate = _newStatementDate ?? DateTime.Today,
+                StatementEndingBalance = _newEndingBalance,
+                Notes = _newNotes
+            });
+            if (res.IsSuccessStatusCode)
+            {
+                var created = await res.Content.ReadFromJsonAsync<IdResult>();
+                _showCreateDialog = false;
+                await LoadList();
+                if (created != null)
+                    _selected = await Http.GetFromJsonAsync<BankReconciliationDto>($"api/BankReconciliations/{created.Id}");
+                Snackbar.Add("تم إنشاء مسودة التسوية البنكية", Severity.Success);
+            }
+            else Snackbar.Add($"خطأ: {await res.Content.ReadAsStringAsync()}", Severity.Error);
+        }
+        finally { _saving = false; }
+    }
+
+    private async Task SaveDraft()
+    {
+        if (_selected == null) return;
+        _saving = true;
+        try
+        {
+            var cmd = new UpdateBankReconciliationCommand
+            {
+                Id = _selected.Id,
+                StatementEndingBalance = _selected.StatementEndingBalance,
+                BankChargesAmount = _selected.BankChargesAmount,
+                BankInterestAmount = _selected.BankInterestAmount,
+                Notes = _selected.Notes,
+                ClearedLineIds = _selected.Lines.Where(l => l.IsCleared).Select(l => l.Id).ToList()
+            };
+            var res = await Http.PutAsJsonAsync($"api/BankReconciliations/{_selected.Id}", cmd);
+            if (res.IsSuccessStatusCode)
+            {
+                _selected = await Http.GetFromJsonAsync<BankReconciliationDto>($"api/BankReconciliations/{_selected.Id}");
+                await LoadList();
+                Snackbar.Add("تم حفظ التغييرات", Severity.Success);
+            }
+            else Snackbar.Add($"خطأ: {await res.Content.ReadAsStringAsync()}", Severity.Error);
+        }
+        finally { _saving = false; }
+    }
+
+    private async Task Finalize()
+    {
+        if (_selected == null) return;
+        await SaveDraft();
+        _saving = true;
+        try
+        {
+            var res = await Http.PostAsJsonAsync($"api/BankReconciliations/{_selected.Id}/finalize", new FinalizeBankReconciliationCommand
+            {
+                Id = _selected.Id,
+                BankChargesAccountId = _chargesAccountId,
+                BankInterestAccountId = _interestAccountId
+            });
+            if (res.IsSuccessStatusCode)
+            {
+                _selected = await Http.GetFromJsonAsync<BankReconciliationDto>($"api/BankReconciliations/{_selected.Id}");
+                await LoadList();
+                Snackbar.Add("تم اعتماد التسوية البنكية بنجاح", Severity.Success);
+            }
+            else Snackbar.Add($"خطأ: {await res.Content.ReadAsStringAsync()}", Severity.Error);
+        }
+        finally { _saving = false; }
+    }
+
+    private class IdResult { public int Id { get; set; } }
+}

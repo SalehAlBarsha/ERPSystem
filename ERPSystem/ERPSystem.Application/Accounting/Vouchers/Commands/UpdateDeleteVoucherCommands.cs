@@ -29,6 +29,8 @@ public class UpdateVoucherCommand : IRequest<bool>
     public int AccountId { get; set; } 
     public int? SafeId { get; set; }
     public int? BankId { get; set; }
+    public int? CurrencyId { get; set; }
+    public decimal ExchangeRate { get; set; } = 1m;
     
     public string? CheckNumber { get; set; }
     public DateTime? CheckDate { get; set; }
@@ -36,6 +38,7 @@ public class UpdateVoucherCommand : IRequest<bool>
     public bool PostEntry { get; set; }
 
     public List<UpdateVoucherLineCommand> Lines { get; set; } = new();
+    public List<VoucherAllocationInput> Allocations { get; set; } = new();
 }
 
 public class UpdateVoucherCommandHandler : IRequestHandler<UpdateVoucherCommand, bool>
@@ -53,6 +56,7 @@ public class UpdateVoucherCommandHandler : IRequestHandler<UpdateVoucherCommand,
     {
         var voucher = await _context.Vouchers
             .Include(v => v.Lines)
+            .Include(v => v.Allocations)
             .Include(v => v.JournalEntry)
                 .ThenInclude(je => je!.Lines)
             .FirstOrDefaultAsync(v => v.Id == request.Id, cancellationToken);
@@ -99,10 +103,26 @@ public class UpdateVoucherCommandHandler : IRequestHandler<UpdateVoucherCommand,
 
         var activeFiscalPeriod = await AccountingTreeHelper.GetOpenFiscalPeriodAsync(_context, request.VoucherDate, cancellationToken);
 
+        var baseCurr = await _context.Currencies.AsNoTracking().FirstOrDefaultAsync(c => c.IsBaseCurrency, cancellationToken)
+            ?? throw new Exception("لا توجد عملة أساسية في النظام.");
+
+        int effectiveCurrencyId = baseCurr.Id;
+        decimal effectiveExchangeRate = 1m;
+        if (request.CurrencyId.HasValue && request.CurrencyId.Value != baseCurr.Id)
+        {
+            var selectedCurrency = await _context.Currencies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == request.CurrencyId.Value && c.IsActive, cancellationToken)
+                ?? throw new Exception("العملة المحددة غير موجودة أو غير نشطة.");
+            effectiveCurrencyId = selectedCurrency.Id;
+            effectiveExchangeRate = request.ExchangeRate > 0 ? request.ExchangeRate : selectedCurrency.ExchangeRate;
+            if (effectiveExchangeRate <= 0)
+                throw new Exception("سعر الصرف يجب أن يكون أكبر من صفر.");
+        }
+
         bool wasPosted = voucher.JournalEntry?.Status == JournalEntryStatus.Posted;
         if (wasPosted && voucher.JournalEntry != null)
         {
             await PartyBalanceService.ApplyJournalEntryToPartiesAsync(_context, voucher.JournalEntry, isReversal: true, "Voucher-Edit", cancellationToken);
+            await VoucherAllocationHelper.ApplyAllocationsListAsync(_context, voucher.Allocations, isReversal: true, cancellationToken);
         }
 
         // 1. Update Voucher
@@ -114,6 +134,8 @@ public class UpdateVoucherCommandHandler : IRequestHandler<UpdateVoucherCommand,
         voucher.AccountId = voucherAccountId;
         voucher.SafeId = request.PaymentMethod == PaymentMethod.Safe ? request.SafeId : null;
         voucher.BankId = (request.PaymentMethod == PaymentMethod.Bank || request.PaymentMethod == PaymentMethod.Check) ? request.BankId : null;
+        voucher.CurrencyId = effectiveCurrencyId;
+        voucher.ExchangeRate = effectiveExchangeRate;
         voucher.CheckNumber = request.PaymentMethod == PaymentMethod.Check ? request.CheckNumber : null;
         voucher.CheckDate = request.PaymentMethod == PaymentMethod.Check ? request.CheckDate : null;
         voucher.CheckBankName = request.PaymentMethod == PaymentMethod.Check ? request.CheckBankName : null;
@@ -135,13 +157,11 @@ public class UpdateVoucherCommandHandler : IRequestHandler<UpdateVoucherCommand,
         // 2. Recreate or update Journal Entry
         if (voucher.JournalEntry == null)
         {
-            var baseCurr = await _context.Currencies.AsNoTracking().FirstOrDefaultAsync(c => c.IsBaseCurrency, cancellationToken)
-                ?? throw new Exception("لا توجد عملة أساسية في النظام.");
             voucher.JournalEntry = new JournalEntry
             {
                 EntryNumber = await AccountingTreeHelper.GetNextJournalEntryNumberAsync(_context, cancellationToken),
-                CurrencyId = baseCurr.Id,
-                ExchangeRate = 1m,
+                CurrencyId = effectiveCurrencyId,
+                ExchangeRate = effectiveExchangeRate,
                 CreatedAt = DateTime.UtcNow,
                 Lines = new List<JournalEntryLine>()
             };
@@ -151,6 +171,8 @@ public class UpdateVoucherCommandHandler : IRequestHandler<UpdateVoucherCommand,
         {
             _context.JournalEntryLines.RemoveRange(voucher.JournalEntry.Lines);
             voucher.JournalEntry.Lines.Clear();
+            voucher.JournalEntry.CurrencyId = effectiveCurrencyId;
+            voucher.JournalEntry.ExchangeRate = effectiveExchangeRate;
         }
 
         voucher.JournalEntry.EntryDate = request.VoucherDate;
@@ -172,6 +194,22 @@ public class UpdateVoucherCommandHandler : IRequestHandler<UpdateVoucherCommand,
             voucher.JournalEntry.PostedBy = null;
         }
 
+        decimal baseTotalAmount = Math.Round(request.TotalAmount * effectiveExchangeRate, 4, MidpointRounding.AwayFromZero);
+
+        var lineCustomerIds = request.Lines.Where(l => l.CustomerId.HasValue).Select(l => l.CustomerId!.Value).Distinct().ToList();
+        var lineVendorIds = request.Lines.Where(l => l.VendorId.HasValue).Select(l => l.VendorId!.Value).Distinct().ToList();
+        var newAllocations = await VoucherAllocationHelper.ValidateAndBuildAllocationsAsync(
+            _context,
+            voucher.VoucherType,
+            baseTotalAmount,
+            request.VoucherDate,
+            request.Allocations,
+            lineCustomerIds,
+            lineVendorIds,
+            cancellationToken);
+        _context.VoucherAllocations.RemoveRange(voucher.Allocations);
+        voucher.Allocations = newAllocations;
+        decimal runningBaseLinesTotal = 0m;
         int lineOrder = 1;
         if (voucher.VoucherType == VoucherType.Receipt)
         {
@@ -180,21 +218,27 @@ public class UpdateVoucherCommandHandler : IRequestHandler<UpdateVoucherCommand,
                 AccountId = effectiveJeAccountId,
                 DebitAmount = request.TotalAmount,
                 CreditAmount = 0,
-                BaseDebitAmount = request.TotalAmount,
+                BaseDebitAmount = baseTotalAmount,
                 BaseCreditAmount = 0,
                 Description = request.Description.Trim(),
                 LineOrder = lineOrder++
             });
 
-            foreach (var line in request.Lines)
+            for (int i = 0; i < request.Lines.Count; i++)
             {
+                var line = request.Lines[i];
+                decimal baseLineAmount = (i == request.Lines.Count - 1)
+                    ? baseTotalAmount - runningBaseLinesTotal
+                    : Math.Round(line.Amount * effectiveExchangeRate, 4, MidpointRounding.AwayFromZero);
+                runningBaseLinesTotal += baseLineAmount;
+
                 voucher.JournalEntry.Lines.Add(new JournalEntryLine
                 {
                     AccountId = line.AccountId,
                     DebitAmount = 0,
                     CreditAmount = line.Amount,
                     BaseDebitAmount = 0,
-                    BaseCreditAmount = line.Amount,
+                    BaseCreditAmount = baseLineAmount,
                     Description = string.IsNullOrWhiteSpace(line.Description) ? request.Description.Trim() : line.Description.Trim(),
                     CostCenterId = line.CostCenterId,
                     CustomerId = line.CustomerId,
@@ -211,19 +255,25 @@ public class UpdateVoucherCommandHandler : IRequestHandler<UpdateVoucherCommand,
                 DebitAmount = 0,
                 CreditAmount = request.TotalAmount,
                 BaseDebitAmount = 0,
-                BaseCreditAmount = request.TotalAmount,
+                BaseCreditAmount = baseTotalAmount,
                 Description = request.Description.Trim(),
                 LineOrder = lineOrder++
             });
 
-            foreach (var line in request.Lines)
+            for (int i = 0; i < request.Lines.Count; i++)
             {
+                var line = request.Lines[i];
+                decimal baseLineAmount = (i == request.Lines.Count - 1)
+                    ? baseTotalAmount - runningBaseLinesTotal
+                    : Math.Round(line.Amount * effectiveExchangeRate, 4, MidpointRounding.AwayFromZero);
+                runningBaseLinesTotal += baseLineAmount;
+
                 voucher.JournalEntry.Lines.Add(new JournalEntryLine
                 {
                     AccountId = line.AccountId,
                     DebitAmount = line.Amount,
                     CreditAmount = 0,
-                    BaseDebitAmount = line.Amount,
+                    BaseDebitAmount = baseLineAmount,
                     BaseCreditAmount = 0,
                     Description = string.IsNullOrWhiteSpace(line.Description) ? request.Description.Trim() : line.Description.Trim(),
                     CostCenterId = line.CostCenterId,
@@ -237,6 +287,7 @@ public class UpdateVoucherCommandHandler : IRequestHandler<UpdateVoucherCommand,
         if (request.PostEntry)
         {
             await PartyBalanceService.ApplyJournalEntryToPartiesAsync(_context, voucher.JournalEntry, isReversal: false, "Voucher", cancellationToken);
+            await VoucherAllocationHelper.ApplyAllocationsListAsync(_context, voucher.Allocations, isReversal: false, cancellationToken);
         }
 
         await _context.SaveChangesAsync(cancellationToken);
@@ -263,6 +314,7 @@ public class DeleteVoucherCommandHandler : IRequestHandler<DeleteVoucherCommand,
     {
         var voucher = await _context.Vouchers
             .Include(v => v.Lines)
+            .Include(v => v.Allocations)
             .Include(v => v.JournalEntry)
                 .ThenInclude(je => je!.Lines)
             .FirstOrDefaultAsync(v => v.Id == request.Id, cancellationToken);
@@ -290,12 +342,16 @@ public class DeleteVoucherCommandHandler : IRequestHandler<DeleteVoucherCommand,
             if (voucher.JournalEntry.Status == JournalEntryStatus.Posted)
             {
                 await PartyBalanceService.ApplyJournalEntryToPartiesAsync(_context, voucher.JournalEntry, isReversal: true, "Voucher-Delete", cancellationToken);
+                await VoucherAllocationHelper.ApplyAllocationsListAsync(_context, voucher.Allocations, isReversal: true, cancellationToken);
             }
 
             _context.JournalEntryLines.RemoveRange(voucher.JournalEntry.Lines);
             _context.JournalEntries.Remove(voucher.JournalEntry);
         }
 
+        var voucherAttachments = _context.AccountingAttachments.Where(a => a.VoucherId == voucher.Id);
+        _context.AccountingAttachments.RemoveRange(voucherAttachments);
+        _context.VoucherAllocations.RemoveRange(voucher.Allocations);
         _context.VoucherLines.RemoveRange(voucher.Lines);
         _context.Vouchers.Remove(voucher);
 

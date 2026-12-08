@@ -74,6 +74,9 @@ public class GetCustomerAgingQueryHandler : IRequestHandler<GetCustomerAgingQuer
             return new CustomerAgingResult { Mode = request.Mode, AsOfDate = asOfDate, Rows = rows };
         }
 
+        var excludedOpeningJeIds = await AccountingTreeHelper.GetExcludedOpeningJournalEntryIdsAsync(_context, cancellationToken);
+        var baselineStart = await AccountingTreeHelper.GetOpeningBaselineStartDateAsync(_context, asOfDate, cancellationToken);
+
         if (request.Mode == AgingMode.Invoice)
         {
             // Historical-aware invoice aging: include non-cancelled invoices up to AsOfDate,
@@ -144,12 +147,18 @@ public class GetCustomerAgingQueryHandler : IRequestHandler<GetCustomerAgingQuer
             var openingMap = await PartySubledgerHelper.GetDedicatedCustomerOpeningBalancesAsync(
                 _context, customers, asOfDate, null, cancellationToken);
 
-            var postedLines = await _context.JournalEntryLines
+            var postedLinesQuery = _context.JournalEntryLines
                 .AsNoTracking()
                 .Include(l => l.JournalEntry)
                 .Where(l => l.CustomerId.HasValue && customerIds.Contains(l.CustomerId.Value)
                          && l.JournalEntry.Status == JournalEntryStatus.Posted
-                         && l.JournalEntry.EntryDate < asOfExclusive)
+                         && !excludedOpeningJeIds.Contains(l.JournalEntryId)
+                         && l.JournalEntry.EntryDate < asOfExclusive);
+
+            if (baselineStart.HasValue)
+                postedLinesQuery = postedLinesQuery.Where(l => l.JournalEntry.EntryDate >= baselineStart.Value);
+
+            var postedLines = await postedLinesQuery
                 .OrderBy(l => l.JournalEntry.EntryDate)
                 .ThenBy(l => l.Id)
                 .Select(l => new

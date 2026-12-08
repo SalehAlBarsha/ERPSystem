@@ -292,15 +292,25 @@ public class CloseFiscalYearCommandHandler : IRequestHandler<CloseFiscalYearComm
             .Where(a => !a.IsSummary && (a.AccountType == AccountType.Asset || a.AccountType == AccountType.Liability || a.AccountType == AccountType.Equity))
             .ToListAsync(cancellationToken);
 
+        var closedBaselineStart = await AccountingTreeHelper.GetOpeningBaselineStartDateAsync(_context, closedYear.StartDate, cancellationToken);
+        var excludedOpeningJeIds = await AccountingTreeHelper.GetExcludedOpeningJournalEntryIdsAsync(_context, cancellationToken);
         var openingMap = await AccountingTreeHelper.GetOpeningBalancesByAccountAsync(_context, bsAccounts, closedYear.StartDate, null, cancellationToken);
         var bsIds = bsAccounts.Select(a => a.Id).ToHashSet();
 
         var endExclusive = AccountingTreeHelper.EndOfDayExclusive(closedYear.EndDate);
-        var transMap = await _context.JournalEntryLines
+        var transQuery = _context.JournalEntryLines
             .AsNoTracking()
             .Where(l => l.JournalEntry.Status == JournalEntryStatus.Posted
                      && l.JournalEntry.EntryDate < endExclusive
-                     && bsIds.Contains(l.AccountId))
+                     && bsIds.Contains(l.AccountId));
+
+        if (closedBaselineStart.HasValue)
+            transQuery = transQuery.Where(l => l.JournalEntry.EntryDate >= closedBaselineStart.Value);
+
+        if (excludedOpeningJeIds.Any())
+            transQuery = transQuery.Where(l => !excludedOpeningJeIds.Contains(l.JournalEntryId));
+
+        var transMap = await transQuery
             .GroupBy(l => l.AccountId)
             .Select(g => new
             {
@@ -359,6 +369,12 @@ public class ReopenFiscalYearCommandHandler : IRequestHandler<ReopenFiscalYearCo
 
         if (year == null) throw new Exception("السنة المالية غير موجودة.");
         if (!year.IsClosed) throw new Exception("السنة المالية مفتوحة بالفعل.");
+
+        bool hasLaterClosedYear = await _context.FiscalYears
+            .AsNoTracking()
+            .AnyAsync(y => y.StartDate > year.EndDate && y.IsClosed, cancellationToken);
+        if (hasLaterClosedYear)
+            throw new Exception("لا يمكن إعادة فتح سنة مالية توجد بعدها سنة مالية مغلقة بالفعل.");
 
         using var tx = _context.Database.ProviderName != "Microsoft.EntityFrameworkCore.InMemory"
             ? await _context.Database.BeginTransactionAsync(cancellationToken)

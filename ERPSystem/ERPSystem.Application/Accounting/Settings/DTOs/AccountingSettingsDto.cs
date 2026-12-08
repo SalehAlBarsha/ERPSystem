@@ -21,6 +21,8 @@ public class AccountingSettingsDto
     public bool UseCheckLifecycle { get; set; } = true;
     public int? ChecksUnderCollectionAccountId { get; set; }
     public int? NotesPayableAccountId { get; set; }
+    public int? FxGainAccountId { get; set; }
+    public int? FxLossAccountId { get; set; }
     public OpeningBalanceMode OpeningBalanceMode { get; set; } = OpeningBalanceMode.AccountField;
     public PartyBalanceSource PartyBalanceSource { get; set; } = PartyBalanceSource.StoredLedger;
 }

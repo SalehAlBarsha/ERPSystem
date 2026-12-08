@@ -5,7 +5,14 @@
 @inject ISnackbar Snackbar
 @inject IDialogService Dialog
 
-<MudText Typo="Typo.h5" Class="mb-4">إدارة العملات</MudText>
+<div class="d-flex justify-space-between align-center mb-4 flex-wrap gap-2">
+    <MudText Typo="Typo.h5">إدارة العملات</MudText>
+    <AuthorizeView Policy="Currencies.Edit">
+        <MudButton Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.CurrencyExchange" OnClick="OpenRevalueDialog">
+            إعادة تقييم العملات الأجنبية
+        </MudButton>
+    </AuthorizeView>
+</div>
 
 <AuthorizeView Policy="@(isEditing ? "Currencies.Edit" : "Currencies.Create")" Context="authContext">
     <MudPaper Class="pa-4 mb-4" Elevation="2">
@@ -81,12 +88,79 @@
     </RowTemplate>
 </MudTable>
 
+<MudDialog @bind-Visible="_showRevalueDialog" Options="_dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">إعادة تقييم العملات الأجنبية (IAS 21)</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudGrid>
+            <MudItem xs="12">
+                <MudAlert Severity="Severity.Info" Dense="true">
+                    يحتسب النظام فروق تقييم الأصول والالتزامات النقدية بالعملات الأجنبية حسب أسعار الصرف الحالية وينشئ قيد تسوية تلقائي بأرباح/خسائر فروق العملة.
+                </MudAlert>
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudDatePicker @bind-Date="_revalueDate" Label="تاريخ التقييم" DateFormat="yyyy/MM/dd" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12" md="6" Class="d-flex align-center">
+                <MudSwitch T="bool" @bind-Value="_revaluePostEntry" Color="Color.Primary" Label="ترحيل قيد التسوية تلقائياً" />
+            </MudItem>
+            <MudItem xs="12">
+                <MudTextField @bind-Value="_revalueNotes" Label="البيان / ملاحظات (اختياري)" Variant="Variant.Outlined" />
+            </MudItem>
+            @if (_revalResult != null && _revalResult.Items.Any())
+            {
+                <MudItem xs="12">
+                    <MudSimpleTable Dense="true" Bordered="true">
+                        <thead>
+                            <tr>
+                                <th>العملة</th>
+                                <th>الحساب</th>
+                                <th>الرصيد الأجنبي</th>
+                                <th>الدفتري الأساسي</th>
+                                <th>المُقيّم</th>
+                                <th>ربح/خسارة</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in _revalResult.Items)
+                            {
+                                <tr>
+                                    <td>@item.CurrencyCode (@item.ExchangeRate.ToString("N4"))</td>
+                                    <td>@item.AccountCode - @item.AccountNameAr</td>
+                                    <td>@item.ForeignNetBalance.ToString("N2")</td>
+                                    <td>@item.CurrentBaseBalance.ToString("N2")</td>
+                                    <td>@item.RevaluedBaseBalance.ToString("N2")</td>
+                                    <td style="color:@(item.GainOrLoss >= 0 ? "green" : "red"); font-weight:bold;">@item.GainOrLoss.ToString("N2")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                </MudItem>
+            }
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _showRevalueDialog = false)" Disabled="_revaluing">إغلاق</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="RunRevaluation" Disabled="_revaluing">
+            @(_revaluing ? "جاري التقييم..." : "تنفيذ إعادة التقييم")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
 @code {
     private List<CurrencyDto> currencies = new();
     private UpdateCurrencyCommand newCmd = new() { IsActive = true, ExchangeRate = 1m };
     private bool _busy;
     private bool isEditing = false;
     private string searchString = "";
+    private bool _showRevalueDialog;
+    private bool _revaluing;
+    private DateTime? _revalueDate = DateTime.Today;
+    private bool _revaluePostEntry = true;
+    private string? _revalueNotes;
+    private FxRevaluationResult? _revalResult;
+    private readonly DialogOptions _dialogOptions = new() { MaxWidth = MaxWidth.Medium, FullWidth = true };
 
     private void OnBaseCurrencyChanged(bool isBase)
     {
@@ -235,5 +309,45 @@
             Snackbar.Add($"حدث خطأ: {ex.Message}", Severity.Error);
         }
         finally { _busy = false; }
+    }
+
+    private void OpenRevalueDialog()
+    {
+        _revalResult = null;
+        _revalueDate = DateTime.Today;
+        _revaluePostEntry = true;
+        _revalueNotes = null;
+        _showRevalueDialog = true;
+    }
+
+    private async Task RunRevaluation()
+    {
+        _revaluing = true;
+        try
+        {
+            var res = await Http.PostAsJsonAsync("api/Currencies/revalue", new RevalueForeignCurrenciesCommand
+            {
+                AsOfDate = _revalueDate ?? DateTime.Today,
+                PostEntry = _revaluePostEntry,
+                Notes = _revalueNotes
+            });
+            if (res.IsSuccessStatusCode)
+            {
+                _revalResult = await res.Content.ReadFromJsonAsync<FxRevaluationResult>();
+                Snackbar.Add(_revalResult?.Message ?? "تم تنفيذ إعادة التقييم.", _revalResult?.JournalEntryIds.Any() == true ? Severity.Success : Severity.Info);
+            }
+            else
+            {
+                Snackbar.Add($"خطأ: {await res.Content.ReadAsStringAsync()}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"حدث خطأ: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _revaluing = false;
+        }
     }
 }

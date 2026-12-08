@@ -15,6 +15,7 @@ public class UpdateAccountCommand : IRequest<bool>
     public bool IsSummary { get; set; }
     public bool IsActive { get; set; } = true;
     public decimal OpeningBalance { get; set; }
+    public CashFlowCategory CashFlowCategory { get; set; } = CashFlowCategory.Auto;
 }
 
 public class UpdateAccountCommandHandler : IRequestHandler<UpdateAccountCommand, bool>
@@ -70,6 +71,7 @@ public class UpdateAccountCommandHandler : IRequestHandler<UpdateAccountCommand,
         account.IsSummary = request.IsSummary;
         account.IsActive = request.IsActive;
         account.OpeningBalance = request.IsSummary ? 0m : request.OpeningBalance;
+        account.CashFlowCategory = Enum.IsDefined(typeof(CashFlowCategory), request.CashFlowCategory) ? request.CashFlowCategory : CashFlowCategory.Auto;
         account.UpdatedAt = DateTime.UtcNow;
 
         await _context.SaveChangesAsync(cancellationToken);

@@ -24,6 +24,8 @@ public class TrialBalanceResult
     public decimal TotalPeriodCredit { get; set; }
     public decimal TotalClosingDebit { get; set; }
     public decimal TotalClosingCredit { get; set; }
+    public bool HasUnbalancedOpeningBalances { get; set; }
+    public decimal OpeningDifference { get; set; }
 }
 
 public class TrialBalanceLine
@@ -67,10 +69,14 @@ public class GetTrialBalanceQueryHandler : IRequestHandler<GetTrialBalanceQuery,
 
         var baselineStart = await AccountingTreeHelper.GetOpeningBaselineStartDateAsync(_context, fromDate, cancellationToken);
         var openingTableMap = await AccountingTreeHelper.GetOpeningBalancesByAccountAsync(_context, accounts, fromDate, costCenterIds, cancellationToken);
+        var excludedOpeningJeIds = await AccountingTreeHelper.GetExcludedOpeningJournalEntryIdsAsync(_context, cancellationToken);
 
         var baseQuery = _context.JournalEntryLines
             .AsNoTracking()
             .Where(l => l.JournalEntry.Status == JournalEntryStatus.Posted);
+
+        if (excludedOpeningJeIds.Any())
+            baseQuery = baseQuery.Where(l => !excludedOpeningJeIds.Contains(l.JournalEntryId));
 
         if (costCenterIds != null)
             baseQuery = baseQuery.Where(l => l.CostCenterId.HasValue && costCenterIds.Contains(l.CostCenterId.Value));
@@ -100,9 +106,9 @@ public class GetTrialBalanceQueryHandler : IRequestHandler<GetTrialBalanceQuery,
             })
             .ToDictionaryAsync(x => x.AccountId, cancellationToken);
 
-        // Compute leaf account balances first
+        // Compute direct account balances first (including legacy direct postings on summary accounts if any)
         var leafMetrics = new Dictionary<int, (decimal OpenD, decimal OpenC, decimal PerD, decimal PerC, decimal CloseD, decimal CloseC)>();
-        foreach (var acc in accounts.Where(a => !a.IsSummary))
+        foreach (var acc in accounts.Where(a => !a.IsSummary || openingTableMap.ContainsKey(a.Id) || priorLookup.ContainsKey(a.Id) || periodLookup.ContainsKey(a.Id)))
         {
             if (allowedIds != null && !allowedIds.Contains(acc.Id)) continue;
 
@@ -121,7 +127,8 @@ public class GetTrialBalanceQueryHandler : IRequestHandler<GetTrialBalanceQuery,
             decimal closeD = netClose > 0 ? netClose : 0m;
             decimal closeC = netClose < 0 ? Math.Abs(netClose) : 0m;
 
-            leafMetrics[acc.Id] = (openD, openC, perD, perC, closeD, closeC);
+            if (!acc.IsSummary || openD != 0 || openC != 0 || perD != 0 || perC != 0 || closeD != 0 || closeC != 0)
+                leafMetrics[acc.Id] = (openD, openC, perD, perC, closeD, closeC);
         }
 
         var leafDescendantsMap = AccountingTreeHelper.BuildLeafDescendantsMap(accounts);
@@ -148,8 +155,23 @@ public class GetTrialBalanceQueryHandler : IRequestHandler<GetTrialBalanceQuery,
                             closeC += lm.CloseC;
                         }
                     }
-                    includeRow = openD != 0 || openC != 0 || perD != 0 || perC != 0 || closeD != 0 || closeC != 0;
                 }
+                if (leafMetrics.TryGetValue(acc.Id, out var ownLm))
+                {
+                    openD += ownLm.OpenD;
+                    openC += ownLm.OpenC;
+                    perD += ownLm.PerD;
+                    perC += ownLm.PerC;
+                    closeD += ownLm.CloseD;
+                    closeC += ownLm.CloseC;
+                    result.TotalOpeningDebit += ownLm.OpenD;
+                    result.TotalOpeningCredit += ownLm.OpenC;
+                    result.TotalPeriodDebit += ownLm.PerD;
+                    result.TotalPeriodCredit += ownLm.PerC;
+                    result.TotalClosingDebit += ownLm.CloseD;
+                    result.TotalClosingCredit += ownLm.CloseC;
+                }
+                includeRow = openD != 0 || openC != 0 || perD != 0 || perC != 0 || closeD != 0 || closeC != 0;
             }
             else if (leafMetrics.TryGetValue(acc.Id, out var lm))
             {
@@ -187,6 +209,9 @@ public class GetTrialBalanceQueryHandler : IRequestHandler<GetTrialBalanceQuery,
                 });
             }
         }
+
+        result.OpeningDifference = result.TotalOpeningDebit - result.TotalOpeningCredit;
+        result.HasUnbalancedOpeningBalances = Math.Abs(result.OpeningDifference) >= 0.01m;
 
         return result;
     }

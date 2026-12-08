@@ -1,0 +1,150 @@
+@page "/accounting/reports/vat"
+@attribute [Authorize(Policy = "Reports.FinancialStatements")]
+@using ERPSystem.Application.Accounting.FinancialReports
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <div class="d-flex justify-space-between align-center mb-4 flex-wrap gap-2">
+        <div>
+            <MudText Typo="Typo.h4" Class="fw-bold" Color="Color.Primary">تقرير إقرار ضريبة القيمة المضافة (VAT)</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">ملخص ضريبة المخرجات (المبيعات ونقاط البيع) وضريبة المدخلات (المشتريات) وصافي الضريبة المستحقة.</MudText>
+        </div>
+        <div class="d-flex gap-2 align-center flex-wrap">
+            <MudDatePicker @bind-Date="_fromDate" Label="من تاريخ" DateFormat="yyyy/MM/dd" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MudDatePicker @bind-Date="_toDate" Label="إلى تاريخ" DateFormat="yyyy/MM/dd" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="LoadData" Disabled="_loading">عرض التقرير</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Material.Filled.FileDownload" OnClick="ExportExcel" Disabled="_loading || _result == null">تصدير Excel</MudButton>
+        </div>
+    </div>
+
+    @if (_loading)
+    {
+        <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-4" />
+    }
+    else if (_result != null)
+    {
+        <MudGrid Class="mb-4">
+            <MudItem xs="12" md="4">
+                <MudPaper Class="pa-4" Elevation="2" Style="border-right: 4px solid var(--mud-palette-success);">
+                    <MudText Typo="Typo.subtitle2" Color="Color.Secondary">إجمالي ضريبة المخرجات (المبيعات)</MudText>
+                    <MudText Typo="Typo.h5" Class="fw-bold" Color="Color.Success">@_result.TotalOutputVat.ToString("N2")</MudText>
+                    <MudText Typo="Typo.caption">الخاضع للضريبة: @_result.TotalOutputTaxable.ToString("N2")</MudText>
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudPaper Class="pa-4" Elevation="2" Style="border-right: 4px solid var(--mud-palette-info);">
+                    <MudText Typo="Typo.subtitle2" Color="Color.Secondary">إجمالي ضريبة المدخلات (المشتريات)</MudText>
+                    <MudText Typo="Typo.h5" Class="fw-bold" Color="Color.Info">@_result.TotalInputVat.ToString("N2")</MudText>
+                    <MudText Typo="Typo.caption">الخاضع للضريبة: @_result.TotalInputTaxable.ToString("N2")</MudText>
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudPaper Class="pa-4" Elevation="2" Style="border-right: 4px solid var(--mud-palette-warning);">
+                    <MudText Typo="Typo.subtitle2" Color="Color.Secondary">صافي الضريبة المستحقة / القابلة للاسترداد</MudText>
+                    <MudText Typo="Typo.h5" Class="fw-bold" Color="@(_result.NetVatPayable >= 0 ? Color.Error : Color.Success)">
+                        @_result.NetVatPayable.ToString("N2")
+                    </MudText>
+                    <MudText Typo="Typo.caption">@(_result.NetVatPayable >= 0 ? "مستحقة للجهة الضريبية" : "رصيد دائن / قابل للاسترداد")</MudText>
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
+
+        <MudGrid>
+            <MudItem xs="12" md="6">
+                <MudPaper Class="pa-4 mb-4" Elevation="2">
+                    <MudText Typo="Typo.h6" Class="mb-3" Color="Color.Success">تفاصيل ضريبة المخرجات</MudText>
+                    <MudSimpleTable Dense="true" Bordered="true">
+                        <thead>
+                            <tr><th>البند</th><th>المستندات</th><th>الخاضع للضريبة</th><th>الضريبة</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in _result.OutputVatRows)
+                            {
+                                <tr>
+                                    <td>@row.Category</td>
+                                    <td>@row.DocumentCount</td>
+                                    <td>@row.TaxableAmount.ToString("N2")</td>
+                                    <td class="fw-bold">@row.VatAmount.ToString("N2")</td>
+                                </tr>
+                            }
+                            <tr style="background:#f5f5f5; font-weight:bold;">
+                                <td>الإجمالي</td>
+                                <td>@_result.OutputVatRows.Sum(r => r.DocumentCount)</td>
+                                <td>@_result.TotalOutputTaxable.ToString("N2")</td>
+                                <td>@_result.TotalOutputVat.ToString("N2")</td>
+                            </tr>
+                        </tbody>
+                    </MudSimpleTable>
+                </MudPaper>
+            </MudItem>
+
+            <MudItem xs="12" md="6">
+                <MudPaper Class="pa-4 mb-4" Elevation="2">
+                    <MudText Typo="Typo.h6" Class="mb-3" Color="Color.Info">تفاصيل ضريبة المدخلات</MudText>
+                    <MudSimpleTable Dense="true" Bordered="true">
+                        <thead>
+                            <tr><th>البند</th><th>المستندات</th><th>الخاضع للضريبة</th><th>الضريبة</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in _result.InputVatRows)
+                            {
+                                <tr>
+                                    <td>@row.Category</td>
+                                    <td>@row.DocumentCount</td>
+                                    <td>@row.TaxableAmount.ToString("N2")</td>
+                                    <td class="fw-bold">@row.VatAmount.ToString("N2")</td>
+                                </tr>
+                            }
+                            <tr style="background:#f5f5f5; font-weight:bold;">
+                                <td>الإجمالي</td>
+                                <td>@_result.InputVatRows.Sum(r => r.DocumentCount)</td>
+                                <td>@_result.TotalInputTaxable.ToString("N2")</td>
+                                <td>@_result.TotalInputVat.ToString("N2")</td>
+                            </tr>
+                        </tbody>
+                    </MudSimpleTable>
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
+
+        <MudPaper Class="pa-4" Elevation="2">
+            <MudText Typo="Typo.h6" Class="mb-2">مطابقة حسابات الضريبة بالأستاذ العام للفترة</MudText>
+            <MudText Typo="Typo.body2">
+                صافي حركة حسابات ضريبة المخرجات بالأستاذ العام: <b>@_result.GlOutputTaxNet.ToString("N2")</b> |
+                ضريبة المدخلات بالأستاذ العام: <b>@_result.GlInputTaxNet.ToString("N2")</b> |
+                صافي الضريبة بالأستاذ العام: <b>@_result.GlNetVat.ToString("N2")</b>
+            </MudText>
+        </MudPaper>
+    }
+</MudContainer>
+
+@code {
+    private DateTime? _fromDate = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateTime? _toDate = DateTime.Today;
+    private bool _loading;
+    private VatReturnResult? _result;
+
+    protected override async Task OnInitializedAsync() => await LoadData();
+
+    private async Task LoadData()
+    {
+        if (!_fromDate.HasValue || !_toDate.HasValue) return;
+        _loading = true;
+        try
+        {
+            _result = await Http.GetFromJsonAsync<VatReturnResult>($"api/financialreports/vat-return?fromDate={_fromDate.Value:yyyy-MM-dd}&toDate={_toDate.Value:yyyy-MM-dd}");
+        }
+        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
+        finally { _loading = false; }
+    }
+
+    private async Task ExportExcel()
+    {
+        if (!_fromDate.HasValue || !_toDate.HasValue) return;
+        var url = $"api/financialreports/vat-return/excel?fromDate={_fromDate.Value:yyyy-MM-dd}&toDate={_toDate.Value:yyyy-MM-dd}";
+        var bytes = await Http.GetByteArrayAsync(url);
+        await JS.InvokeVoidAsync("downloadFileFromBytes", $"VAT_Return_{_toDate.Value:yyyyMMdd}.xlsx", Convert.ToBase64String(bytes));
+    }
+}

@@ -18,6 +18,8 @@ public class JournalEntryDto
     public int CurrencyId { get; set; }
     public string CurrencyName { get; set; } = string.Empty;
     public decimal ExchangeRate { get; set; }
+    public int? ReversedFromEntryId { get; set; }
+    public bool IsReversal { get; set; }
     public List<JournalEntryLineDto> Lines { get; set; } = new();
 }
 

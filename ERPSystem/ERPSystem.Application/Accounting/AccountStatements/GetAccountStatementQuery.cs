@@ -100,10 +100,14 @@ public class GetAccountStatementQueryHandler : IRequestHandler<GetAccountStateme
         }
 
         var baselineStart = await AccountingTreeHelper.GetOpeningBaselineStartDateAsync(_context, fromDate, cancellationToken);
+        var excludedOpeningJeIds = await AccountingTreeHelper.GetExcludedOpeningJournalEntryIdsAsync(_context, cancellationToken);
 
         var baseLinesQuery = _context.JournalEntryLines
             .AsNoTracking()
             .Where(l => targetAccountIds.Contains(l.AccountId) && l.JournalEntry.Status == JournalEntryStatus.Posted);
+
+        if (excludedOpeningJeIds.Any())
+            baseLinesQuery = baseLinesQuery.Where(l => !excludedOpeningJeIds.Contains(l.JournalEntryId));
 
         if (costCenterIds != null)
             baseLinesQuery = baseLinesQuery.Where(l => l.CostCenterId.HasValue && costCenterIds.Contains(l.CostCenterId.Value));

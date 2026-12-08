@@ -93,10 +93,14 @@ public class GetSummaryAccountStatementQueryHandler : IRequestHandler<GetSummary
 
         var baselineStart = await AccountingTreeHelper.GetOpeningBaselineStartDateAsync(_context, fromDate, cancellationToken);
         var openingMap = await AccountingTreeHelper.GetOpeningBalancesByAccountAsync(_context, scopeLeafAccounts, fromDate, costCenterIds, cancellationToken);
+        var excludedOpeningJeIds = await AccountingTreeHelper.GetExcludedOpeningJournalEntryIdsAsync(_context, cancellationToken);
 
         var baseQuery = _context.JournalEntryLines
             .AsNoTracking()
             .Where(l => scopeLeafIds.Contains(l.AccountId) && l.JournalEntry.Status == JournalEntryStatus.Posted);
+
+        if (excludedOpeningJeIds.Any())
+            baseQuery = baseQuery.Where(l => !excludedOpeningJeIds.Contains(l.JournalEntryId));
 
         if (costCenterIds != null)
             baseQuery = baseQuery.Where(l => l.CostCenterId.HasValue && costCenterIds.Contains(l.CostCenterId.Value));

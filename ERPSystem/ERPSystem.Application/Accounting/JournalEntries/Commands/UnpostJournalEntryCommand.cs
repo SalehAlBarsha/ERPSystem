@@ -44,6 +44,7 @@ public class UnpostJournalEntryCommandHandler : IRequestHandler<UnpostJournalEnt
             await _context.Payrolls.AsNoTracking().AnyAsync(p => p.JournalEntryId == entry.Id, cancellationToken) ||
             await _context.ClearingTransactions.AsNoTracking().AnyAsync(c => c.JournalEntryId == entry.Id, cancellationToken) ||
             await _context.TradeInTransactions.AsNoTracking().AnyAsync(t => t.JournalEntryId == entry.Id, cancellationToken) ||
+            await _context.PurchaseInvoices.AsNoTracking().AnyAsync(pi => pi.JournalEntryId == entry.Id, cancellationToken) ||
             await _context.FiscalYears.AsNoTracking().AnyAsync(y => y.ClosingJournalEntryId == entry.Id || y.OpeningJournalEntryId == entry.Id, cancellationToken);
 
         if (linkedToModule)
@@ -56,6 +57,11 @@ public class UnpostJournalEntryCommandHandler : IRequestHandler<UnpostJournalEnt
             isReversal: true,
             isVoucher ? "Voucher" : "JournalEntry",
             cancellationToken);
+
+        if (isVoucher)
+        {
+            await VoucherAllocationHelper.ApplyByJournalEntryIdAsync(_context, entry.Id, isReversal: true, cancellationToken);
+        }
 
         entry.Status = JournalEntryStatus.Draft;
         entry.PostedAt = null;

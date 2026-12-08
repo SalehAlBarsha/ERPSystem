@@ -3,12 +3,15 @@
 @attribute [Authorize]
 @using ERPSystem.Application.Accounting.Vouchers.Commands
 @using ERPSystem.Application.Accounting.Vouchers.DTOs
+@using ERPSystem.Application.Accounting.Vouchers.Queries
 @using ERPSystem.Application.Accounting.JournalEntries.DTOs
+@using ERPSystem.Application.Accounting.Services
 @using ERPSystem.Application.Accounting.Accounts.DTOs
 @using ERPSystem.Application.Accounting.Settings.DTOs
 @using ERPSystem.Application.Accounting.CostCenters
 @using ERPSystem.Application.Accounting.Safes
 @using ERPSystem.Application.Accounting.Banks
+@using ERPSystem.Application.Accounting.Currencies
 @using ERPSystem.Application.Accounting.Customers
 @using ERPSystem.Application.Accounting.Vendors
 @using ERPSystem.Domain.Accounting.Enums
@@ -84,6 +87,22 @@
             <MudTextField @bind-Value="reference" Label="المرجع العام" Variant="Variant.Outlined" />
         </MudItem>
 
+        <MudItem xs="12" md="3">
+            <MudSelect T="int?" Value="selectedCurrencyId" Label="العملة" Variant="Variant.Outlined" ValueChanged="OnCurrencyChanged">
+                @if (currenciesList != null)
+                {
+                    foreach (var curr in currenciesList)
+                    {
+                        <MudSelectItem Value="(int?)curr.Id">@curr.Code - @curr.NameAr</MudSelectItem>
+                    }
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="2">
+            <MudNumericField T="decimal" @bind-Value="exchangeRate" Label="سعر الصرف" Variant="Variant.Outlined" Min="0.0001m" Format="N4"
+                             Disabled="@(currenciesList?.FirstOrDefault(c => c.Id == selectedCurrencyId)?.IsBaseCurrency ?? true)" />
+        </MudItem>
+
         @if (paymentMethod == PaymentMethod.Check)
         {
             @if (accountingSettings != null && accountingSettings.UseCheckLifecycle)
@@ -144,7 +163,7 @@
                                  Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="15" Required="true" />
             </MudTd>
             <MudTd>
-                <MudAutocomplete T="PartyUI" @bind-Value="line.Party"
+                <MudAutocomplete T="PartyUI" Value="line.Party" ValueChanged="@(async p => await OnLinePartyChanged(line, p))"
                                  SearchFunc="@SearchParties" ToStringFunc='@(p => p == null ? string.Empty : $"{p.Code} - {p.NameAr} ({(p.Type == "Customer" ? "عميل" : "مورد")})")'
                                  Variant="Variant.Outlined" Margin="Margin.Dense" MinCharacters="0" MaxItems="10" Clearable="true" />
             </MudTd>
@@ -165,11 +184,56 @@
         </RowTemplate>
         <FooterContent>
             <MudTd colspan="3" Style="text-align:left; font-weight:bold;">الإجمالي:</MudTd>
-            <MudTd Style="font-weight:bold; color:var(--mud-palette-primary); text-align: left;">@lines.Sum(l => l.Amount).ToString("N")</MudTd>
+            <MudTd Style="font-weight:bold; color:var(--mud-palette-primary); text-align: left;">
+                @lines.Sum(l => l.Amount).ToString("N")
+                @if (exchangeRate != 1m)
+                {
+                    <div style="font-size:0.75rem; color:gray;">(بالمعادل الأساسي: @((lines.Sum(l => l.Amount) * exchangeRate).ToString("N")))</div>
+                }
+            </MudTd>
             <MudTd colspan="2"></MudTd>
         </FooterContent>
     </MudTable>
 </MudPaper>
+
+@if (openInvoices.Any())
+{
+    <MudPaper Elevation="2" Class="pa-4 mb-4">
+        <div class="d-flex align-center mb-3">
+            <MudText Typo="Typo.h6">تخصيص السند على الفواتير المفتوحة (اختياري)</MudText>
+            <MudSpacer />
+            <MudButton Variant="Variant.Outlined" Color="Color.Secondary" Size="Size.Small" StartIcon="@Icons.Material.Filled.AutoFixHigh" OnClick="AutoAllocateFifo">
+                توزيع تلقائي (FIFO)
+            </MudButton>
+        </div>
+        <MudSimpleTable Dense="true" Bordered="true">
+            <thead>
+                <tr>
+                    <th>رقم الفاتورة</th>
+                    <th>تاريخ الفاتورة</th>
+                    <th>إجمالي الفاتورة</th>
+                    <th>المتبقي المستحق</th>
+                    <th style="width:180px;">المبلغ المخصص</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var inv in openInvoices)
+                {
+                    <tr>
+                        <td>@inv.InvoiceNumber</td>
+                        <td>@inv.InvoiceDate.ToString("yyyy/MM/dd")</td>
+                        <td>@inv.TotalAmount.ToString("N2")</td>
+                        <td>@inv.RemainingAmount.ToString("N2")</td>
+                        <td>
+                            <MudNumericField T="decimal" @bind-Value="inv.AllocatedAmount" Min="0" Max="@inv.RemainingAmount"
+                                             Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    </MudPaper>
+}
 
 <div class="d-flex gap-3">
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save"
@@ -205,6 +269,19 @@
         public string Description { get; set; } = string.Empty;
     }
 
+    public class InvoiceAllocationUI
+    {
+        public int? SalesInvoiceId { get; set; }
+        public int? PurchaseInvoiceId { get; set; }
+        public string InvoiceNumber { get; set; } = string.Empty;
+        public DateTime InvoiceDate { get; set; }
+        public decimal TotalAmount { get; set; }
+        public decimal RemainingAmount { get; set; }
+        public decimal AllocatedAmount { get; set; }
+    }
+
+    private List<InvoiceAllocationUI> openInvoices = new();
+
     private DateTime? voucherDate = DateTime.Today;
     private string description = "";
     private string reference = "";
@@ -224,6 +301,9 @@
     private List<CostCenterDto>? costCentersList;
     private List<SafeDto>? safesList;
     private List<BankDto>? banksList;
+    private List<CurrencyDto>? currenciesList;
+    private int? selectedCurrencyId;
+    private decimal exchangeRate = 1m;
     private List<CustomerDto>? customersList;
     private List<VendorDto>? vendorsList;
     private List<PartyUI>? partiesList;
@@ -245,6 +325,13 @@
             }
             safesList = (await Http.GetFromJsonAsync<List<SafeDto>>("api/Safes"))?.Where(s => s.IsActive).ToList();
             banksList = (await Http.GetFromJsonAsync<List<BankDto>>("api/Banks"))?.Where(b => b.IsActive).ToList();
+            currenciesList = (await Http.GetFromJsonAsync<List<CurrencyDto>>("api/Currencies"))?.Where(c => c.IsActive).ToList();
+            var baseCurr = currenciesList?.FirstOrDefault(c => c.IsBaseCurrency) ?? currenciesList?.FirstOrDefault();
+            if (baseCurr != null)
+            {
+                selectedCurrencyId = baseCurr.Id;
+                exchangeRate = baseCurr.IsBaseCurrency ? 1m : baseCurr.ExchangeRate;
+            }
             customersList = (await Http.GetFromJsonAsync<List<CustomerDto>>("api/Customers"))?.Where(c => c.IsActive).ToList();
             vendorsList = (await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors"))?.Where(v => v.IsActive).ToList();
             try { accountingSettings = await Http.GetFromJsonAsync<AccountingSettingsDto>("api/FinancialReports/settings"); } catch { }
@@ -265,6 +352,69 @@
     }
 
     private void AddLine() => lines.Add(new VoucherLineUI());
+
+    private async Task OnLinePartyChanged(VoucherLineUI line, PartyUI? party)
+    {
+        line.Party = party;
+        await RefreshOpenInvoicesAsync();
+    }
+
+    private async Task RefreshOpenInvoicesAsync()
+    {
+        bool isReceipt = Nav.Uri.Contains("receipt-vouchers");
+        var matchingParty = isReceipt
+            ? lines.FirstOrDefault(l => l.Party?.Type == "Customer")?.Party
+            : lines.FirstOrDefault(l => l.Party?.Type == "Vendor")?.Party;
+
+        if (matchingParty == null)
+        {
+            openInvoices.Clear();
+            return;
+        }
+
+        try
+        {
+            string url = isReceipt
+                ? $"api/Vouchers/open-invoices?customerId={matchingParty.Id}"
+                : $"api/Vouchers/open-invoices?vendorId={matchingParty.Id}";
+            var list = await Http.GetFromJsonAsync<List<OpenInvoiceForAllocationDto>>(url) ?? new();
+            var prevMap = openInvoices.ToDictionary(x => x.InvoiceNumber, x => x.AllocatedAmount);
+            openInvoices = list.Select(x => new InvoiceAllocationUI
+            {
+                SalesInvoiceId = x.SalesInvoiceId,
+                PurchaseInvoiceId = x.PurchaseInvoiceId,
+                InvoiceNumber = x.InvoiceNumber,
+                InvoiceDate = x.InvoiceDate,
+                TotalAmount = x.TotalAmount,
+                RemainingAmount = x.RemainingAmount,
+                AllocatedAmount = prevMap.TryGetValue(x.InvoiceNumber, out var prevAmt) ? Math.Min(prevAmt, x.RemainingAmount) : 0m
+            }).ToList();
+        }
+        catch { }
+    }
+
+    private void AutoAllocateFifo()
+    {
+        decimal budget = Math.Round(lines.Sum(l => l.Amount) * exchangeRate, 4);
+        foreach (var inv in openInvoices)
+        {
+            if (budget <= 0)
+            {
+                inv.AllocatedAmount = 0m;
+                continue;
+            }
+            decimal take = Math.Min(budget, inv.RemainingAmount);
+            inv.AllocatedAmount = take;
+            budget -= take;
+        }
+    }
+
+    private void OnCurrencyChanged(int? currencyId)
+    {
+        selectedCurrencyId = currencyId;
+        var curr = currenciesList?.FirstOrDefault(c => c.Id == currencyId);
+        exchangeRate = curr == null || curr.IsBaseCurrency ? 1m : curr.ExchangeRate;
+    }
 
     private void OnPaymentMethodChanged(PaymentMethod method)
     {
@@ -393,11 +543,19 @@
                 AccountId = headerAccountId,
                 SafeId = paymentMethod == PaymentMethod.Safe ? selectedSafeId : null,
                 BankId = (paymentMethod == PaymentMethod.Bank || paymentMethod == PaymentMethod.Check) ? selectedBankId : null,
+                CurrencyId = selectedCurrencyId,
+                ExchangeRate = exchangeRate,
                 CheckNumber = paymentMethod == PaymentMethod.Check ? checkNumber : null,
                 CheckDate = paymentMethod == PaymentMethod.Check ? checkDate : null,
                 CheckBankName = paymentMethod == PaymentMethod.Check ? checkBankName : null,
                 PostEntry = false,
-                Lines = commandLines
+                Lines = commandLines,
+                Allocations = openInvoices.Where(a => a.AllocatedAmount > 0).Select(a => new VoucherAllocationInput
+                {
+                    SalesInvoiceId = a.SalesInvoiceId,
+                    PurchaseInvoiceId = a.PurchaseInvoiceId,
+                    AllocatedAmount = a.AllocatedAmount
+                }).ToList()
             };
 
             var response = await Http.PostAsJsonAsync("api/Vouchers", command);

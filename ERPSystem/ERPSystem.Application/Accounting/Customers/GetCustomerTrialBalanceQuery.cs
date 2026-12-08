@@ -56,29 +56,44 @@ public class GetCustomerTrialBalanceQueryHandler : IRequestHandler<GetCustomerTr
             ? await AccountingTreeHelper.GetCostCenterAndDescendantsAsync(_context, request.CostCenterId.Value, cancellationToken)
             : null;
 
-        var openingLinesQuery = _context.JournalEntryLines
-            .AsNoTracking()
-            .Where(l => l.CustomerId != null && customerIds.Contains(l.CustomerId.Value)
-                     && l.JournalEntry.Status == JournalEntryStatus.Posted
-                     && l.JournalEntry.EntryDate < fromDate);
+        var excludedOpeningJeIds = await AccountingTreeHelper.GetExcludedOpeningJournalEntryIdsAsync(_context, cancellationToken);
+        var baselineStart = await AccountingTreeHelper.GetOpeningBaselineStartDateAsync(_context, fromDate, cancellationToken);
 
-        if (ccIds != null)
-            openingLinesQuery = openingLinesQuery.Where(l => l.CostCenterId.HasValue && ccIds.Contains(l.CostCenterId.Value));
+        var openingDict = new Dictionary<int, (decimal Debit, decimal Credit)>();
+        if (!baselineStart.HasValue || fromDate > baselineStart.Value)
+        {
+            var openingLinesQuery = _context.JournalEntryLines
+                .AsNoTracking()
+                .Where(l => l.CustomerId != null && customerIds.Contains(l.CustomerId.Value)
+                         && l.JournalEntry.Status == JournalEntryStatus.Posted
+                         && !excludedOpeningJeIds.Contains(l.JournalEntryId)
+                         && l.JournalEntry.EntryDate < fromDate);
 
-        var openingDict = await openingLinesQuery
-            .GroupBy(l => l.CustomerId!.Value)
-            .Select(g => new
-            {
-                CustomerId = g.Key,
-                Debit = g.Sum(l => l.BaseDebitAmount != 0 ? l.BaseDebitAmount : l.DebitAmount),
-                Credit = g.Sum(l => l.BaseCreditAmount != 0 ? l.BaseCreditAmount : l.CreditAmount)
-            })
-            .ToDictionaryAsync(x => x.CustomerId, cancellationToken);
+            if (baselineStart.HasValue)
+                openingLinesQuery = openingLinesQuery.Where(l => l.JournalEntry.EntryDate >= baselineStart.Value);
+
+            if (ccIds != null)
+                openingLinesQuery = openingLinesQuery.Where(l => l.CostCenterId.HasValue && ccIds.Contains(l.CostCenterId.Value));
+
+            var openingRows = await openingLinesQuery
+                .GroupBy(l => l.CustomerId!.Value)
+                .Select(g => new
+                {
+                    CustomerId = g.Key,
+                    Debit = g.Sum(l => l.BaseDebitAmount != 0 ? l.BaseDebitAmount : l.DebitAmount),
+                    Credit = g.Sum(l => l.BaseCreditAmount != 0 ? l.BaseCreditAmount : l.CreditAmount)
+                })
+                .ToListAsync(cancellationToken);
+
+            foreach (var r in openingRows)
+                openingDict[r.CustomerId] = (r.Debit, r.Credit);
+        }
 
         var periodLinesQuery = _context.JournalEntryLines
             .AsNoTracking()
             .Where(l => l.CustomerId != null && customerIds.Contains(l.CustomerId.Value)
                      && l.JournalEntry.Status == JournalEntryStatus.Posted
+                     && !excludedOpeningJeIds.Contains(l.JournalEntryId)
                      && l.JournalEntry.EntryDate >= fromDate
                      && l.JournalEntry.EntryDate < toDateExclusive);
 
@@ -101,10 +116,10 @@ public class GetCustomerTrialBalanceQueryHandler : IRequestHandler<GetCustomerTr
         return customers
             .Select(c =>
             {
-                var ob = openingDict.TryGetValue(c.Id, out var o) ? o : null;
+                var hasOb = openingDict.TryGetValue(c.Id, out var ob);
                 var pb = periodDict.TryGetValue(c.Id, out var p) ? p : null;
 
-                decimal netOpen = (ob?.Debit ?? 0m) - (ob?.Credit ?? 0m);
+                decimal netOpen = (hasOb ? ob.Debit : 0m) - (hasOb ? ob.Credit : 0m);
                 if (dedicatedOpeningMap.TryGetValue(c.Id, out var dob))
                     netOpen += dob.Debit - dob.Credit;
 

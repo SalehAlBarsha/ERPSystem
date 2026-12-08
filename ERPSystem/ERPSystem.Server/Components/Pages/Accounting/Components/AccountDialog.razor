@@ -42,6 +42,16 @@
                 <MudItem xs="12" md="6">
                     <MudNumericField @bind-Value="openingBalance" Label="الرصيد الافتتاحي" Disabled="@isSummary" />
                 </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudSelect T="CashFlowCategory" @bind-Value="cashFlowCategory" Label="تصنيف التدفق النقدي (IAS 7)" Variant="Variant.Outlined" Disabled="@isSummary">
+                        <MudSelectItem Value="CashFlowCategory.Auto">تلقائي (حسب نوع الحساب)</MudSelectItem>
+                        <MudSelectItem Value="CashFlowCategory.CashAndEquivalents">نقدية وما في حكمها</MudSelectItem>
+                        <MudSelectItem Value="CashFlowCategory.OperatingWorkingCapital">أنشطة تشغيلية (رأس مال عامل)</MudSelectItem>
+                        <MudSelectItem Value="CashFlowCategory.NonCashOperatingAdjustment">تعديلات غير نقدية بالتشغيل (مجمع إهلاك/مخصصات)</MudSelectItem>
+                        <MudSelectItem Value="CashFlowCategory.InvestingActivity">أنشطة استثمارية (أصول ثابتة/استثمارات)</MudSelectItem>
+                        <MudSelectItem Value="CashFlowCategory.FinancingActivity">أنشطة تمويلية (قروض/رأس مال)</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
                 <MudItem xs="12" md="6" Class="d-flex align-center gap-4">
                     <MudCheckBox @bind-Value="isSummary" Label="حساب تجميعي (أب)؟" Color="Color.Primary" />
                     @if (IsEditMode)
@@ -83,6 +93,7 @@
     private AccountType accountType = AccountType.Asset;
     private AccountNature accountNature = AccountNature.Debit;
     private decimal openingBalance;
+    private CashFlowCategory cashFlowCategory = CashFlowCategory.Auto;
     private bool isSummary;
     private bool isActive = true;
 
@@ -96,6 +107,7 @@
             accountType = EditAccount.AccountType;
             accountNature = EditAccount.AccountNature;
             openingBalance = EditAccount.OpeningBalance;
+            cashFlowCategory = EditAccount.CashFlowCategory;
             isSummary = EditAccount.IsSummary;
             isActive = EditAccount.IsActive;
             selectedParentId = EditAccount.ParentAccountId;
@@ -186,6 +198,7 @@
                         AccountType = accountType,
                         AccountNature = accountNature,
                         OpeningBalance = isSummary ? 0m : openingBalance,
+                        CashFlowCategory = isSummary ? CashFlowCategory.Auto : cashFlowCategory,
                         IsSummary = isSummary,
                         IsActive = isActive
                     };
@@ -212,7 +225,8 @@
                         AccountNature = accountNature,
                         ParentAccountId = selectedParentId,
                         IsSummary = isSummary,
-                        OpeningBalance = openingBalance
+                        OpeningBalance = openingBalance,
+                        CashFlowCategory = isSummary ? CashFlowCategory.Auto : cashFlowCategory
                     };
                     var response = await Http.PostAsJsonAsync("api/Accounts", createCmd);
                     if (response.IsSuccessStatusCode)

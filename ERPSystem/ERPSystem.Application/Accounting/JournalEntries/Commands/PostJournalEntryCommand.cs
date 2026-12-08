@@ -86,6 +86,11 @@ public class PostJournalEntryCommandHandler : IRequestHandler<PostJournalEntryCo
                 cancellationToken);
         }
 
+        if (isVoucher)
+        {
+            await VoucherAllocationHelper.ApplyByJournalEntryIdAsync(_context, entry.Id, isReversal: false, cancellationToken);
+        }
+
         await _context.SaveChangesAsync(cancellationToken);
         return true;
     }

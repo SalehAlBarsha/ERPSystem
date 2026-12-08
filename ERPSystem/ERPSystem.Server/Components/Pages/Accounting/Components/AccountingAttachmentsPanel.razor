@@ -1,0 +1,180 @@
+@using ERPSystem.Application.Accounting.Attachments
+@using System.Net.Http.Headers
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+
+<MudPaper Elevation="2" Class="pa-4 mb-4">
+    <div class="d-flex justify-space-between align-center mb-3 flex-wrap gap-2">
+        <MudText Typo="Typo.h6">المرفقات والمستندات المؤيدة (@_attachments.Count)</MudText>
+        @if (CanEdit)
+        {
+            <div class="d-flex align-center gap-2">
+                <MudTextField @bind-Value="_notes" Label="وصف المرفق (اختياري)" Variant="Variant.Outlined" Margin="Margin.Dense" Style="width:220px;" />
+                <MudFileUpload T="IBrowserFile" FilesChanged="UploadFile" Accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.csv">
+                    <CustomContent>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.AttachFile" Disabled="_busy" OnClick="@(() => context.OpenFilePickerAsync())">
+                            @(_busy ? "جاري الرفع..." : "إرفاق ملف")
+                        </MudButton>
+                    </CustomContent>
+                </MudFileUpload>
+            </div>
+        }
+    </div>
+
+    @if (!_attachments.Any())
+    {
+        <MudText Typo="Typo.body2" Color="Color.Secondary">لا توجد مرفقات لهذا المستند.</MudText>
+    }
+    else
+    {
+        <MudSimpleTable Dense="true" Bordered="true">
+            <thead>
+                <tr>
+                    <th>اسم الملف</th>
+                    <th>الحجم</th>
+                    <th>ملاحظات</th>
+                    <th>رُفع بواسطة</th>
+                    <th>التاريخ</th>
+                    <th>إجراءات</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var att in _attachments)
+                {
+                    <tr>
+                        <td>@att.FileName</td>
+                        <td>@FormatSize(att.FileSizeBytes)</td>
+                        <td>@(string.IsNullOrWhiteSpace(att.Notes) ? "-" : att.Notes)</td>
+                        <td>@(att.UploadedBy ?? "-")</td>
+                        <td>@att.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</td>
+                        <td>
+                            <MudIconButton Icon="@Icons.Material.Filled.Download" Color="Color.Primary" Size="Size.Small" OnClick="@(() => DownloadAsync(att))" />
+                            @if (CanEdit)
+                            {
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteAsync(att.Id))" Disabled="_busy" />
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    }
+</MudPaper>
+
+@code {
+    [Parameter] public int? JournalEntryId { get; set; }
+    [Parameter] public int? VoucherId { get; set; }
+    [Parameter] public bool CanEdit { get; set; }
+
+    private List<AccountingAttachmentDto> _attachments = new();
+    private string? _notes;
+    private bool _busy;
+    private int? _lastLoadedJeId;
+    private int? _lastLoadedVoucherId;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (JournalEntryId != _lastLoadedJeId || VoucherId != _lastLoadedVoucherId)
+        {
+            _lastLoadedJeId = JournalEntryId;
+            _lastLoadedVoucherId = VoucherId;
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        if (!JournalEntryId.HasValue && !VoucherId.HasValue) return;
+        try
+        {
+            var url = JournalEntryId.HasValue
+                ? $"api/AccountingAttachments?journalEntryId={JournalEntryId.Value}"
+                : $"api/AccountingAttachments?voucherId={VoucherId!.Value}";
+            _attachments = await Http.GetFromJsonAsync<List<AccountingAttachmentDto>>(url) ?? new();
+        }
+        catch { }
+    }
+
+    private async Task UploadFile(IBrowserFile? file)
+    {
+        if (file == null) return;
+        if (file.Size > 10 * 1024 * 1024)
+        {
+            Snackbar.Add("حجم الملف يجب ألا يتجاوز 10 ميجابايت.", Severity.Warning);
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            using var content = new MultipartFormDataContent();
+            var streamContent = new StreamContent(file.OpenReadStream(10 * 1024 * 1024));
+            streamContent.Headers.ContentType = new MediaTypeHeaderValue(string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType);
+            content.Add(streamContent, "file", file.Name);
+
+            if (JournalEntryId.HasValue)
+                content.Add(new StringContent(JournalEntryId.Value.ToString()), "journalEntryId");
+            if (VoucherId.HasValue)
+                content.Add(new StringContent(VoucherId.Value.ToString()), "voucherId");
+            if (!string.IsNullOrWhiteSpace(_notes))
+                content.Add(new StringContent(_notes), "notes");
+
+            var res = await Http.PostAsync("api/AccountingAttachments/upload", content);
+            if (res.IsSuccessStatusCode)
+            {
+                _notes = null;
+                await LoadAsync();
+                Snackbar.Add("تم رفع المرفق بنجاح", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add($"فشل رفع المرفق: {await res.Content.ReadAsStringAsync()}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task DownloadAsync(AccountingAttachmentDto att)
+    {
+        try
+        {
+            var bytes = await Http.GetByteArrayAsync($"api/AccountingAttachments/{att.Id}/download");
+            await JS.InvokeVoidAsync("downloadFileFromBytes", att.FileName, Convert.ToBase64String(bytes));
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"فشل تنزيل المرفق: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task DeleteAsync(int id)
+    {
+        _busy = true;
+        try
+        {
+            var res = await Http.DeleteAsync($"api/AccountingAttachments/{id}");
+            if (res.IsSuccessStatusCode)
+            {
+                await LoadAsync();
+                Snackbar.Add("تم حذف المرفق", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add($"فشل الحذف: {await res.Content.ReadAsStringAsync()}", Severity.Error);
+            }
+        }
+        finally { _busy = false; }
+    }
+
+    private static string FormatSize(long bytes)
+    {
+        if (bytes < 1024) return $"{bytes} B";
+        if (bytes < 1024 * 1024) return $"{(bytes / 1024.0):N1} KB";
+        return $"{(bytes / (1024.0 * 1024.0)):N2} MB";
+    }
+}

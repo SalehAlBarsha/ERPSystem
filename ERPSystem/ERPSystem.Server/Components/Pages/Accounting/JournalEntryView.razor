@@ -84,6 +84,9 @@ else if (!_edit)
             </tbody>
         </MudSimpleTable>
     </MudPaper>
+
+    <AccountingAttachmentsPanel JournalEntryId="entry.Id" CanEdit="true" />
+
     <div class="d-flex gap-3 flex-wrap">
         @if (entry.Status == JournalEntryStatus.Draft)
         {
@@ -96,6 +99,12 @@ else if (!_edit)
             <AuthorizeView Policy="JournalEntries.Unpost" Context="authContext">
                 <MudButton Variant="Variant.Filled" Color="Color.Warning" StartIcon="@Icons.Material.Filled.Undo" OnClick="UnpostEntry" Disabled="_busy">استرجاع القيد</MudButton>
             </AuthorizeView>
+            @if (!entry.IsReversal && !entry.HasDependentTransactions)
+            {
+                <AuthorizeView Policy="JournalEntries.Post" Context="revAuth">
+                    <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Filled.SwapHoriz" OnClick="ReverseEntry" Disabled="_busy">عكس القيد (قيد عكسي)</MudButton>
+                </AuthorizeView>
+            }
         }
         <MudButton Variant="Variant.Filled" Color="Color.Default" OnClick="GoToPrint">طباعة</MudButton>
         @if (entry.Status == JournalEntryStatus.Draft && !entry.HasDependentTransactions)
@@ -363,6 +372,44 @@ else
         }
         finally { _busy = false; }
     }
+
+    private async Task ReverseEntry()
+    {
+        if (entry == null) return;
+        bool? confirm = await Dialog.ShowMessageBoxAsync(
+            "إنشاء قيد عكسي (Storno)",
+            $"سيتم إنشاء قيد عكسي مرحل بتاريخ اليوم يعكس جميع سطور القيد رقم {entry.EntryNumber} بالكامل دون حذف القيد الأصلي. هل تريد المتابعة؟",
+            yesText: "إنشاء قيد عكسي", cancelText: "إلغاء");
+        if (confirm != true) return;
+
+        _busy = true;
+        try
+        {
+            var res = await Http.PostAsJsonAsync($"api/JournalEntries/{Id}/reverse", new ReverseJournalEntryCommand
+            {
+                Id = Id,
+                ReversalDate = DateTime.Today,
+                MarkOriginalAsVoided = false
+            });
+            if (res.IsSuccessStatusCode)
+            {
+                var payload = await res.Content.ReadFromJsonAsync<ReverseResult>();
+                Snackbar.Add("تم إنشاء القيد العكسي وترحيله بنجاح ✅", Severity.Success);
+                if (payload?.ReversalId > 0)
+                    Nav.NavigateTo($"/accounting/journal-entries/{payload.ReversalId}");
+                else
+                    await LoadEntry();
+            }
+            else
+            {
+                var err = await res.Content.ReadAsStringAsync();
+                Snackbar.Add($"تعذر إنشاء القيد العكسي: {err}", Severity.Error);
+            }
+        }
+        finally { _busy = false; }
+    }
+
+    private class ReverseResult { public int ReversalId { get; set; } }
 
     private async Task OpenAddCostCenterDialog(int idx)
     {

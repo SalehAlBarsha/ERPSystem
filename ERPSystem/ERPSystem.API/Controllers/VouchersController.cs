@@ -227,6 +227,19 @@ public class VouchersController : ControllerBase
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
 
+    [HttpGet("open-invoices")]
+    public async Task<IActionResult> GetOpenInvoices([FromQuery] int? customerId, [FromQuery] int? vendorId)
+    {
+        if (!await CheckPermission("ReceiptVouchers.View") && !await CheckPermission("PaymentVouchers.View"))
+            return Forbid();
+
+        return Ok(await _mediator.Send(new GetOpenInvoicesForPartyQuery
+        {
+            CustomerId = customerId,
+            VendorId = vendorId
+        }));
+    }
+
     [HttpPost("{id}/bounce-check")]
     public async Task<IActionResult> BounceCheck(int id, [FromBody] BounceCheckVoucherCommand? command = null)
     {

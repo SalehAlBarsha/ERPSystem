@@ -127,6 +127,7 @@ public class GetMultiAccountCostCenterStatementQueryHandler
         var scopeAccounts = allAccounts.Where(a => targetLeafIds.Contains(a.Id)).ToList();
         var baselineStart = await AccountingTreeHelper.GetOpeningBaselineStartDateAsync(_context, fromDate, cancellationToken);
         var obMap = await AccountingTreeHelper.GetOpeningBalancesByAccountAsync(_context, scopeAccounts, fromDate, costCenterIds, cancellationToken);
+        var excludedOpeningJeIds = await AccountingTreeHelper.GetExcludedOpeningJournalEntryIdsAsync(_context, cancellationToken);
 
         var baseQuery = _context.JournalEntryLines
             .AsNoTracking()
@@ -134,6 +135,9 @@ public class GetMultiAccountCostCenterStatementQueryHandler
                      && l.CostCenterId.HasValue
                      && costCenterIds.Contains(l.CostCenterId.Value)
                      && l.JournalEntry.Status == JournalEntryStatus.Posted);
+
+        if (excludedOpeningJeIds.Any())
+            baseQuery = baseQuery.Where(l => !excludedOpeningJeIds.Contains(l.JournalEntryId));
 
         var priorQuery = baseQuery.Where(l => l.JournalEntry.EntryDate < fromDate);
         if (baselineStart.HasValue)

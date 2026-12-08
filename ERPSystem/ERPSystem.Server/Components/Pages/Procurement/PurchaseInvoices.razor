@@ -1,0 +1,503 @@
+@page "/procurement/purchase-invoices"
+@attribute [Authorize(Policy = "GoodsReceipts.View")]
+@using ERPSystem.Application.Procurement.PurchaseInvoices
+@using ERPSystem.Application.Accounting.Vendors
+@using ERPSystem.Application.Accounting.Currencies
+@using ERPSystem.Application.Accounting.CostCenters
+@using ERPSystem.Application.Accounting.Safes
+@using ERPSystem.Application.Accounting.Banks
+@using ERPSystem.Application.Inventory.Items.DTOs
+@using ERPSystem.Application.Inventory.Warehouses.DTOs
+@using BranchDto = ERPSystem.Application.System.DTOs.BranchDto
+@using ERPSystem.Application.Common.Models
+@using ERPSystem.Domain.Procurement.Enums
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject IDialogService Dialog
+@inject NavigationManager Nav
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <div class="d-flex justify-space-between align-center mb-4 flex-wrap gap-2">
+        <div>
+            <MudText Typo="Typo.h4" Class="fw-bold" Color="Color.Primary">فواتير المشتريات ومرتجعاتها (AP)</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">إدارة فواتير الموردين الآجلة والنقدية ومرتجعات المشتريات مع الترحيل الآلي للمخزون وضريبة المدخلات والأستاذ العام.</MudText>
+        </div>
+        <AuthorizeView Policy="GoodsReceipts.Create">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
+                فاتورة مشتريات جديدة
+            </MudButton>
+        </AuthorizeView>
+    </div>
+
+    <MudPaper Elevation="2" Class="pa-4 mb-4">
+        <MudGrid>
+            <MudItem xs="12" md="3">
+                <MudTextField @bind-Value="_search" Label="بحث برقم الفاتورة / المورد..." Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" />
+            </MudItem>
+            <MudItem xs="12" md="2">
+                <MudDatePicker @bind-Date="_fromDate" Label="من تاريخ" DateFormat="yyyy/MM/dd" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" />
+            </MudItem>
+            <MudItem xs="12" md="2">
+                <MudDatePicker @bind-Date="_toDate" Label="إلى تاريخ" DateFormat="yyyy/MM/dd" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" />
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudSelect T="PurchaseInvoiceStatus?" @bind-Value="_statusFilter" Label="الحالة" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                    <MudSelectItem Value="(PurchaseInvoiceStatus?)PurchaseInvoiceStatus.Draft">مسودة</MudSelectItem>
+                    <MudSelectItem Value="(PurchaseInvoiceStatus?)PurchaseInvoiceStatus.Posted">مرحلة</MudSelectItem>
+                    <MudSelectItem Value="(PurchaseInvoiceStatus?)PurchaseInvoiceStatus.Cancelled">ملغاة</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="2" Class="d-flex align-center">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" OnClick="LoadInvoices" Disabled="_loading">بحث</MudButton>
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+
+    <MudPaper Elevation="2" Class="pa-4">
+        <MudTable Items="_invoices" Dense="true" Hover="true" Striped="true" Loading="_loading">
+            <HeaderContent>
+                <MudTh>رقم الفاتورة</MudTh>
+                <MudTh>النوع</MudTh>
+                <MudTh>التاريخ</MudTh>
+                <MudTh>المورد</MudTh>
+                <MudTh>الصافي</MudTh>
+                <MudTh>الضريبة</MudTh>
+                <MudTh>الإجمالي</MudTh>
+                <MudTh>المدفوع</MudTh>
+                <MudTh>المتبقي</MudTh>
+                <MudTh>الحالة</MudTh>
+                <MudTh>الإجراءات</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd Class="fw-bold">@context.InvoiceNumber</MudTd>
+                <MudTd>@(context.InvoiceType == PurchaseInvoiceType.Return ? "مرتجع مشتريات" : context.InvoiceType == PurchaseInvoiceType.Standard ? "نقدية" : "آجلة")</MudTd>
+                <MudTd>@context.InvoiceDate.ToString("yyyy/MM/dd")</MudTd>
+                <MudTd>@context.VendorName</MudTd>
+                <MudTd>@((context.SubTotal - context.DiscountAmount).ToString("N2"))</MudTd>
+                <MudTd>@context.TaxAmount.ToString("N2")</MudTd>
+                <MudTd Class="fw-bold">@context.TotalAmount.ToString("N2") @context.CurrencyCode</MudTd>
+                <MudTd>@context.PaidAmount.ToString("N2")</MudTd>
+                <MudTd Style="color:var(--mud-palette-error);">@context.RemainingAmount.ToString("N2")</MudTd>
+                <MudTd>
+                    <MudChip T="string" Size="Size.Small" Color="@(context.Status == PurchaseInvoiceStatus.Posted ? Color.Success : context.Status == PurchaseInvoiceStatus.Cancelled ? Color.Error : Color.Warning)">
+                        @(context.Status == PurchaseInvoiceStatus.Posted ? "مرحلة" : context.Status == PurchaseInvoiceStatus.Cancelled ? "ملغاة" : "مسودة")
+                    </MudChip>
+                </MudTd>
+                <MudTd>
+                    <div class="d-flex gap-1">
+                        @if (context.Status == PurchaseInvoiceStatus.Draft)
+                        {
+                            <AuthorizeView Policy="GoodsReceipts.Edit" Context="eAuth">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Info" Size="Size.Small" OnClick="@(() => OpenEditDialog(context.Id))" />
+                            </AuthorizeView>
+                            <AuthorizeView Policy="JournalEntries.Post" Context="pAuth">
+                                <MudIconButton Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Size="Size.Small" OnClick="@(() => PostInvoice(context.Id))" />
+                            </AuthorizeView>
+                            <AuthorizeView Policy="PurchaseOrders.Delete" Context="dAuth">
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteInvoice(context.Id))" />
+                            </AuthorizeView>
+                        }
+                        else if (context.Status == PurchaseInvoiceStatus.Posted)
+                        {
+                            @if (context.JournalEntryId.HasValue)
+                            {
+                                <MudIconButton Icon="@Icons.Material.Filled.ReceiptLong" Color="Color.Info" Size="Size.Small" OnClick="@(() => Nav.NavigateTo($"/accounting/journal-entries/{context.JournalEntryId.Value}"))" />
+                            }
+                            <AuthorizeView Policy="JournalEntries.Unpost" Context="cAuth">
+                                <MudIconButton Icon="@Icons.Material.Filled.Cancel" Color="Color.Error" Size="Size.Small" OnClick="@(() => CancelInvoice(context.Id))" />
+                            </AuthorizeView>
+                        }
+                    </div>
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Align="Align.Center" Class="pa-4">لا توجد فواتير مشتريات مسجلة.</MudText>
+            </NoRecordsContent>
+        </MudTable>
+    </MudPaper>
+</MudContainer>
+
+<MudDialog @bind-Visible="_showDialog" Options="_dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(_editingId.HasValue ? "تعديل فاتورة مشتريات" : "إنشاء فاتورة مشتريات")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudGrid>
+            <MudItem xs="12" md="3">
+                <MudSelect T="PurchaseInvoiceType" @bind-Value="_formType" Label="نوع المستند" Variant="Variant.Outlined" Margin="Margin.Dense">
+                    <MudSelectItem Value="PurchaseInvoiceType.Credit">فاتورة آجلة</MudSelectItem>
+                    <MudSelectItem Value="PurchaseInvoiceType.Standard">فاتورة قياسية / نقدية</MudSelectItem>
+                    <MudSelectItem Value="PurchaseInvoiceType.Return">مرتجع مشتريات</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudDatePicker @bind-Date="_formDate" Label="تاريخ الفاتورة" DateFormat="yyyy/MM/dd" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudDatePicker @bind-Date="_formDueDate" Label="تاريخ الاستحقاق" DateFormat="yyyy/MM/dd" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" />
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudTextField @bind-Value="_formVendorInvoiceNumber" Label="رقم فاتورة المورد" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+
+            <MudItem xs="12" md="4">
+                <MudSelect T="int" @bind-Value="_formVendorId" Label="المورد" Variant="Variant.Outlined" Margin="Margin.Dense" Required="true">
+                    @foreach (var v in _vendors)
+                    {
+                        <MudSelectItem Value="@v.Id">@v.Code - @v.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudSelect T="int" @bind-Value="_formBranchId" Label="الفرع" Variant="Variant.Outlined" Margin="Margin.Dense" Required="true">
+                    @foreach (var b in _branches)
+                    {
+                        <MudSelectItem Value="@b.Id">@b.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudSelect T="int" @bind-Value="_formWarehouseId" Label="المستودع" Variant="Variant.Outlined" Margin="Margin.Dense" Required="true">
+                    @foreach (var w in _warehouses)
+                    {
+                        <MudSelectItem Value="@w.Id">@w.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+
+            <MudItem xs="12" md="3">
+                <MudSelect T="int?" Value="_formCurrencyId" Label="العملة" Variant="Variant.Outlined" Margin="Margin.Dense" ValueChanged="OnFormCurrencyChanged">
+                    @foreach (var c in _currencies)
+                    {
+                        <MudSelectItem Value="(int?)c.Id">@c.Code - @c.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudNumericField T="decimal" @bind-Value="_formExchangeRate" Label="سعر الصرف" Variant="Variant.Outlined" Margin="Margin.Dense" Format="N4"
+                                 Disabled="@(_currencies.FirstOrDefault(c => c.Id == _formCurrencyId)?.IsBaseCurrency ?? true)" />
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudSelect T="int?" @bind-Value="_formCostCenterId" Label="مركز التكلفة" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                    @foreach (var cc in _costCenters)
+                    {
+                        <MudSelectItem Value="(int?)cc.Id">@cc.Code - @cc.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudNumericField T="decimal" @bind-Value="_formDiscountAmount" Label="خصم إضافي" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
+            </MudItem>
+
+            <MudItem xs="12" md="4">
+                <MudNumericField T="decimal" @bind-Value="_formPaidAmount" Label="دفعة مقدمة مسددة" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
+            </MudItem>
+            @if (_formPaidAmount > 0)
+            {
+                <MudItem xs="12" md="4">
+                    <MudSelect T="int?" @bind-Value="_formSafeId" Label="الخزينة (للسداد)" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                        @foreach (var s in _safes)
+                        {
+                            <MudSelectItem Value="(int?)s.Id">@s.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="4">
+                    <MudSelect T="int?" @bind-Value="_formBankId" Label="البنك (أو تحويل)" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                        @foreach (var b in _banks)
+                        {
+                            <MudSelectItem Value="(int?)b.Id">@b.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+            }
+
+            <MudItem xs="12">
+                <MudTextField @bind-Value="_formNotes" Label="ملاحظات" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+        </MudGrid>
+
+        <div class="d-flex justify-space-between align-center mt-4 mb-2">
+            <MudText Typo="Typo.subtitle1" Class="fw-bold">بنود الفاتورة</MudText>
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="AddFormLine">إضافة بند</MudButton>
+        </div>
+
+        <MudSimpleTable Dense="true" Bordered="true">
+            <thead>
+                <tr>
+                    <th style="width:220px;">الصنف (اختياري للمصاريف)</th>
+                    <th>الوصف</th>
+                    <th style="width:90px;">الكمية</th>
+                    <th style="width:110px;">السعر</th>
+                    <th style="width:90px;">الخصم</th>
+                    <th style="width:90px;">الضريبة %</th>
+                    <th style="width:110px;">الإجمالي</th>
+                    <th style="width:45px;"></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var l in _formLines)
+                {
+                    var lineNet = Math.Max(0, l.Quantity * l.UnitPrice - l.DiscountAmount);
+                    var lineTot = lineNet + Math.Round(lineNet * (l.TaxPercentage / 100m), 4);
+                    <tr>
+                        <td>
+                            <MudSelect T="int?" @bind-Value="l.ItemId" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                                @foreach (var it in _items)
+                                {
+                                    <MudSelectItem Value="(int?)it.Id">@it.ItemCode - @it.NameAr</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </td>
+                        <td><MudTextField @bind-Value="l.Description" Variant="Variant.Outlined" Margin="Margin.Dense" /></td>
+                        <td><MudNumericField T="decimal" @bind-Value="l.Quantity" Min="0.01m" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" /></td>
+                        <td><MudNumericField T="decimal" @bind-Value="l.UnitPrice" Min="0" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" /></td>
+                        <td><MudNumericField T="decimal" @bind-Value="l.DiscountAmount" Min="0" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" /></td>
+                        <td><MudNumericField T="decimal" @bind-Value="l.TaxPercentage" Min="0" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" /></td>
+                        <td class="fw-bold">@lineTot.ToString("N2")</td>
+                        <td><MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => _formLines.Remove(l))" /></td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _showDialog = false)" Disabled="_saving">إلغاء</MudButton>
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => SaveInvoice(false))" Disabled="_saving">حفظ كمسودة</MudButton>
+        @if (!_editingId.HasValue)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="@(() => SaveInvoice(true))" Disabled="_saving">حفظ وترحيل</MudButton>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<PurchaseInvoiceDto> _invoices = new();
+    private bool _loading;
+    private string? _search;
+    private DateTime? _fromDate;
+    private DateTime? _toDate;
+    private PurchaseInvoiceStatus? _statusFilter;
+
+    private List<VendorDto> _vendors = new();
+    private List<BranchDto> _branches = new();
+    private List<WarehouseDto> _warehouses = new();
+    private List<CurrencyDto> _currencies = new();
+    private List<CostCenterDto> _costCenters = new();
+    private List<SafeDto> _safes = new();
+    private List<BankDto> _banks = new();
+    private List<ItemDto> _items = new();
+
+    private bool _showDialog;
+    private bool _saving;
+    private int? _editingId;
+    private PurchaseInvoiceType _formType = PurchaseInvoiceType.Credit;
+    private DateTime? _formDate = DateTime.Today;
+    private DateTime? _formDueDate;
+    private string? _formVendorInvoiceNumber;
+    private int _formVendorId;
+    private int _formBranchId;
+    private int _formWarehouseId;
+    private int? _formCurrencyId;
+    private decimal _formExchangeRate = 1m;
+    private int? _formCostCenterId;
+    private decimal _formDiscountAmount;
+    private decimal _formPaidAmount;
+    private int? _formSafeId;
+    private int? _formBankId;
+    private string? _formNotes;
+    private List<PurchaseInvoiceLineInput> _formLines = new();
+    private readonly DialogOptions _dialogOptions = new() { MaxWidth = MaxWidth.Large, FullWidth = true };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Task.WhenAll(LoadLookups(), LoadInvoices());
+    }
+
+    private async Task LoadLookups()
+    {
+        try
+        {
+            _vendors = (await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors"))?.Where(x => x.IsActive).ToList() ?? new();
+            _branches = await Http.GetFromJsonAsync<List<BranchDto>>("api/branches") ?? new();
+            _warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/warehouses") ?? new();
+            _currencies = (await Http.GetFromJsonAsync<List<CurrencyDto>>("api/Currencies"))?.Where(c => c.IsActive).ToList() ?? new();
+            _costCenters = (await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters"))?.Where(c => c.IsActive).ToList() ?? new();
+            _safes = (await Http.GetFromJsonAsync<List<SafeDto>>("api/Safes"))?.Where(s => s.IsActive).ToList() ?? new();
+            _banks = (await Http.GetFromJsonAsync<List<BankDto>>("api/Banks"))?.Where(b => b.IsActive).ToList() ?? new();
+            _items = await Http.GetFromJsonAsync<List<ItemDto>>("api/Items") ?? new();
+        }
+        catch { }
+    }
+
+    private async Task LoadInvoices()
+    {
+        _loading = true;
+        try
+        {
+            var url = $"api/procurement/PurchaseInvoices?pageNumber=0&pageSize=100";
+            if (!string.IsNullOrWhiteSpace(_search)) url += $"&search={Uri.EscapeDataString(_search)}";
+            if (_fromDate.HasValue) url += $"&fromDate={_fromDate.Value:yyyy-MM-dd}";
+            if (_toDate.HasValue) url += $"&toDate={_toDate.Value:yyyy-MM-dd}";
+            if (_statusFilter.HasValue) url += $"&status={(int)_statusFilter.Value}";
+            var paged = await Http.GetFromJsonAsync<PagedResult<PurchaseInvoiceDto>>(url);
+            _invoices = paged?.Items ?? new();
+        }
+        catch (Exception ex) { Snackbar.Add($"خطأ في جلب الفواتير: {ex.Message}", Severity.Error); }
+        finally { _loading = false; }
+    }
+
+    private void OpenCreateDialog()
+    {
+        _editingId = null;
+        _formType = PurchaseInvoiceType.Credit;
+        _formDate = DateTime.Today;
+        _formDueDate = null;
+        _formVendorInvoiceNumber = null;
+        _formVendorId = _vendors.FirstOrDefault()?.Id ?? 0;
+        _formBranchId = _branches.FirstOrDefault()?.Id ?? 0;
+        _formWarehouseId = _warehouses.FirstOrDefault()?.Id ?? 0;
+        var baseCurr = _currencies.FirstOrDefault(c => c.IsBaseCurrency) ?? _currencies.FirstOrDefault();
+        _formCurrencyId = baseCurr?.Id;
+        _formExchangeRate = 1m;
+        _formCostCenterId = null;
+        _formDiscountAmount = 0;
+        _formPaidAmount = 0;
+        _formSafeId = null;
+        _formBankId = null;
+        _formNotes = null;
+        _formLines = new() { new PurchaseInvoiceLineInput { Quantity = 1, TaxPercentage = 15 } };
+        _showDialog = true;
+    }
+
+    private async Task OpenEditDialog(int id)
+    {
+        var dto = await Http.GetFromJsonAsync<PurchaseInvoiceDto>($"api/procurement/PurchaseInvoices/{id}");
+        if (dto == null) return;
+        _editingId = id;
+        _formType = dto.InvoiceType;
+        _formDate = dto.InvoiceDate;
+        _formDueDate = dto.DueDate;
+        _formVendorInvoiceNumber = dto.VendorInvoiceNumber;
+        _formVendorId = dto.VendorId;
+        _formBranchId = dto.BranchId;
+        _formWarehouseId = dto.WarehouseId;
+        _formCurrencyId = dto.CurrencyId;
+        _formExchangeRate = dto.ExchangeRate;
+        _formCostCenterId = dto.CostCenterId;
+        _formDiscountAmount = dto.DiscountAmount;
+        _formPaidAmount = dto.PaidAmount;
+        _formNotes = dto.Notes;
+        _formLines = dto.Lines.Select(l => new PurchaseInvoiceLineInput
+        {
+            ItemId = l.ItemId,
+            Description = l.Description,
+            Quantity = l.Quantity,
+            UnitPrice = l.UnitPrice,
+            DiscountAmount = l.DiscountAmount,
+            TaxPercentage = l.TaxPercentage
+        }).ToList();
+        _showDialog = true;
+    }
+
+    private void AddFormLine() => _formLines.Add(new PurchaseInvoiceLineInput { Quantity = 1, TaxPercentage = 15 });
+
+    private void OnFormCurrencyChanged(int? currId)
+    {
+        _formCurrencyId = currId;
+        var c = _currencies.FirstOrDefault(x => x.Id == currId);
+        _formExchangeRate = c == null || c.IsBaseCurrency ? 1m : c.ExchangeRate;
+    }
+
+    private async Task SaveInvoice(bool postImmediately)
+    {
+        _saving = true;
+        try
+        {
+            HttpResponseMessage res;
+            if (_editingId.HasValue)
+            {
+                var cmd = new UpdatePurchaseInvoiceCommand
+                {
+                    Id = _editingId.Value,
+                    InvoiceType = _formType,
+                    InvoiceDate = _formDate ?? DateTime.Today,
+                    DueDate = _formDueDate,
+                    VendorInvoiceNumber = _formVendorInvoiceNumber,
+                    VendorId = _formVendorId,
+                    BranchId = _formBranchId,
+                    WarehouseId = _formWarehouseId,
+                    CurrencyId = _formCurrencyId,
+                    ExchangeRate = _formExchangeRate,
+                    CostCenterId = _formCostCenterId,
+                    DiscountAmount = _formDiscountAmount,
+                    PaidAmount = _formPaidAmount,
+                    SafeId = _formSafeId,
+                    BankId = _formBankId,
+                    Notes = _formNotes,
+                    Lines = _formLines
+                };
+                res = await Http.PutAsJsonAsync($"api/procurement/PurchaseInvoices/{_editingId.Value}", cmd);
+            }
+            else
+            {
+                var cmd = new CreatePurchaseInvoiceCommand
+                {
+                    InvoiceType = _formType,
+                    InvoiceDate = _formDate ?? DateTime.Today,
+                    DueDate = _formDueDate,
+                    VendorInvoiceNumber = _formVendorInvoiceNumber,
+                    VendorId = _formVendorId,
+                    BranchId = _formBranchId,
+                    WarehouseId = _formWarehouseId,
+                    CurrencyId = _formCurrencyId,
+                    ExchangeRate = _formExchangeRate,
+                    CostCenterId = _formCostCenterId,
+                    DiscountAmount = _formDiscountAmount,
+                    PaidAmount = _formPaidAmount,
+                    SafeId = _formSafeId,
+                    BankId = _formBankId,
+                    Notes = _formNotes,
+                    PostImmediately = postImmediately,
+                    Lines = _formLines
+                };
+                res = await Http.PostAsJsonAsync("api/procurement/PurchaseInvoices", cmd);
+            }
+
+            if (res.IsSuccessStatusCode)
+            {
+                Snackbar.Add(postImmediately ? "تم حفظ وترحيل الفاتورة بنجاح" : "تم حفظ الفاتورة بنجاح", Severity.Success);
+                _showDialog = false;
+                await LoadInvoices();
+            }
+            else Snackbar.Add($"خطأ: {await res.Content.ReadAsStringAsync()}", Severity.Error);
+        }
+        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
+        finally { _saving = false; }
+    }
+
+    private async Task PostInvoice(int id)
+    {
+        var res = await Http.PostAsJsonAsync($"api/procurement/PurchaseInvoices/{id}/post", new PostPurchaseInvoiceCommand { Id = id });
+        if (res.IsSuccessStatusCode) { Snackbar.Add("تم ترحيل الفاتورة وإنشاء القيد بنجاح", Severity.Success); await LoadInvoices(); }
+        else Snackbar.Add($"فشل الترحيل: {await res.Content.ReadAsStringAsync()}", Severity.Error);
+    }
+
+    private async Task CancelInvoice(int id)
+    {
+        bool? confirm = await Dialog.ShowMessageBoxAsync("تأكيد الإلغاء", "هل تريد إلغاء الفاتورة وعكس قيدها وحركتها المخزنية؟", yesText: "نعم", cancelText: "لا");
+        if (confirm != true) return;
+        var res = await Http.PostAsJsonAsync($"api/procurement/PurchaseInvoices/{id}/cancel", new CancelPurchaseInvoiceCommand { Id = id });
+        if (res.IsSuccessStatusCode) { Snackbar.Add("تم إلغاء الفاتورة وعكس آثارها بنجاح", Severity.Success); await LoadInvoices(); }
+        else Snackbar.Add($"فشل الإلغاء: {await res.Content.ReadAsStringAsync()}", Severity.Error);
+    }
+
+    private async Task DeleteInvoice(int id)
+    {
+        bool? confirm = await Dialog.ShowMessageBoxAsync("تأكيد الحذف", "هل أنت متأكد من حذف المسودة؟", yesText: "نعم", cancelText: "لا");
+        if (confirm != true) return;
+        var res = await Http.DeleteAsync($"api/procurement/PurchaseInvoices/{id}");
+        if (res.IsSuccessStatusCode) { Snackbar.Add("تم الحذف بنجاح", Severity.Success); await LoadInvoices(); }
+        else Snackbar.Add($"فشل الحذف: {await res.Content.ReadAsStringAsync()}", Severity.Error);
+    }
+}

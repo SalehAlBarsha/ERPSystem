@@ -27,6 +27,8 @@ public class UpdateAccountingSettingsCommand : IRequest<bool>
     public bool UseCheckLifecycle { get; set; } = true;
     public int? ChecksUnderCollectionAccountId { get; set; }
     public int? NotesPayableAccountId { get; set; }
+    public int? FxGainAccountId { get; set; }
+    public int? FxLossAccountId { get; set; }
     public OpeningBalanceMode OpeningBalanceMode { get; set; } = OpeningBalanceMode.AccountField;
     public PartyBalanceSource PartyBalanceSource { get; set; } = PartyBalanceSource.StoredLedger;
 }
@@ -51,6 +53,8 @@ public class UpdateAccountingSettingsCommandHandler : IRequestHandler<UpdateAcco
         if (request.RetainedEarningsAccountId.HasValue) checkAccountIds.Add(request.RetainedEarningsAccountId.Value);
         if (request.ChecksUnderCollectionAccountId.HasValue) checkAccountIds.Add(request.ChecksUnderCollectionAccountId.Value);
         if (request.NotesPayableAccountId.HasValue) checkAccountIds.Add(request.NotesPayableAccountId.Value);
+        if (request.FxGainAccountId.HasValue) checkAccountIds.Add(request.FxGainAccountId.Value);
+        if (request.FxLossAccountId.HasValue) checkAccountIds.Add(request.FxLossAccountId.Value);
 
         if (checkAccountIds.Any())
         {
@@ -87,6 +91,8 @@ public class UpdateAccountingSettingsCommandHandler : IRequestHandler<UpdateAcco
         settings.UseCheckLifecycle = request.UseCheckLifecycle;
         settings.ChecksUnderCollectionAccountId = request.ChecksUnderCollectionAccountId;
         settings.NotesPayableAccountId = request.NotesPayableAccountId;
+        settings.FxGainAccountId = request.FxGainAccountId;
+        settings.FxLossAccountId = request.FxLossAccountId;
         settings.OpeningBalanceMode = request.OpeningBalanceMode;
         settings.PartyBalanceSource = request.PartyBalanceSource;
         settings.UpdatedAt = DateTime.UtcNow;

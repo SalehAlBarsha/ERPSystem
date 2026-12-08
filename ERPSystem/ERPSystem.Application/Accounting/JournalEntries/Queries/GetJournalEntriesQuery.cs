@@ -172,6 +172,8 @@ public class GetJournalEntriesQueryHandler : IRequestHandler<GetJournalEntriesQu
                 CurrencyId = e.CurrencyId,
                 CurrencyName = e.Currency?.Code ?? "",
                 ExchangeRate = e.ExchangeRate,
+                ReversedFromEntryId = e.ReversedFromEntryId,
+                IsReversal = e.IsReversal,
                 Lines = e.Lines.OrderBy(l => l.LineOrder).Select(l => new JournalEntryLineDto
                 {
                     Id = l.Id,
@@ -324,6 +326,8 @@ public class GetJournalEntryByIdQueryHandler : IRequestHandler<GetJournalEntryBy
             CurrencyId = e.CurrencyId,
             CurrencyName = e.Currency?.Code ?? "",
             ExchangeRate = e.ExchangeRate,
+            ReversedFromEntryId = e.ReversedFromEntryId,
+            IsReversal = e.IsReversal,
             Lines = e.Lines.OrderBy(l => l.LineOrder).Select(l => new JournalEntryLineDto
             {
                 Id = l.Id,
@@ -533,7 +537,9 @@ public class GetJournalEntriesPagedQueryHandler : IRequestHandler<GetJournalEntr
                 DependentTransactionDescription = depDescription,
                 CurrencyId = e.CurrencyId,
                 CurrencyName = e.Currency?.Code ?? "",
-                ExchangeRate = e.ExchangeRate
+                ExchangeRate = e.ExchangeRate,
+                ReversedFromEntryId = e.ReversedFromEntryId,
+                IsReversal = e.IsReversal
             };
         }).ToList();
 

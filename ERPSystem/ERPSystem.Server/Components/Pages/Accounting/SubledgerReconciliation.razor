@@ -1,0 +1,198 @@
+@page "/accounting/reports/reconciliation"
+@attribute [Authorize(Policy = "Reports.TrialBalance")]
+@using ERPSystem.Application.Accounting.FinancialReports
+@using ERPSystem.Application.Accounting.Services
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject NavigationManager Nav
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <div class="d-flex justify-space-between align-center mb-4 flex-wrap gap-2">
+        <div>
+            <MudText Typo="Typo.h4" Class="fw-bold" Color="Color.Primary">مطابقة الأستاذ العام والأستاذ المساعد</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">فحص التطابق بين حسابات المراقبة في الأستاذ العام وأرصدة كشوف العملاء والموردين والأرصدة المخزنة.</MudText>
+        </div>
+        <div class="d-flex gap-2 align-center flex-wrap">
+            <MudDatePicker @bind-Date="_asOfDate" Label="كما في تاريخ" DateFormat="yyyy/MM/dd" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MudSwitch T="bool" @bind-Value="_onlyDiscrepancies" Color="Color.Primary" Label="الفروقات فقط" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.FactCheck" OnClick="LoadData" Disabled="_loading">فحص المطابقة</MudButton>
+            <AuthorizeView Policy="Settings.Edit">
+                <MudButton Variant="Variant.Outlined" Color="Color.Warning" StartIcon="@Icons.Material.Filled.Sync" OnClick="Recalculate" Disabled="_recalculating">
+                    @(_recalculating ? "جاري الاحتساب..." : "مزامنة الأرصدة المخزنة")
+                </MudButton>
+            </AuthorizeView>
+        </div>
+    </div>
+
+    @if (_loading)
+    {
+        <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-4" />
+    }
+    else if (_result != null)
+    {
+        <MudGrid Class="mb-4">
+            <MudItem xs="12" md="6">
+                <MudPaper Class="pa-4" Elevation="2" Style="border-right: 4px solid var(--mud-palette-primary);">
+                    <MudText Typo="Typo.h6" Class="mb-2">مطابقة ذمم العملاء (AR)</MudText>
+                    <MudSimpleTable Dense="true">
+                        <tbody>
+                            <tr><td>رصيد حسابات مراقبة العملاء بالأستاذ العام</td><td class="fw-bold">@_result.CustomerControlGlTotal.ToString("N2")</td></tr>
+                            <tr><td>إجمالي أرصدة الأستاذ المساعد للعملاء (القيود)</td><td class="fw-bold">@_result.CustomerSubledgerGlTotal.ToString("N2")</td></tr>
+                            <tr>
+                                <td>فرق المراقبة عن المساعد (قيود غير مرتبطة بعميل)</td>
+                                <td style="color:@(Math.Abs(_result.CustomerControlVariance) < 0.01m ? "green" : "red"); font-weight:bold;">
+                                    @_result.CustomerControlVariance.ToString("N2")
+                                </td>
+                            </tr>
+                            <tr><td>إجمالي الأرصدة المخزنة ببطاقات العملاء</td><td>@_result.CustomerStoredBalanceTotal.ToString("N2")</td></tr>
+                            <tr>
+                                <td>فرق المخزّن عن القيود</td>
+                                <td style="color:@(Math.Abs(_result.CustomerStoredVariance) < 0.01m ? "green" : "orange"); font-weight:bold;">
+                                    @_result.CustomerStoredVariance.ToString("N2")
+                                </td>
+                            </tr>
+                        </tbody>
+                    </MudSimpleTable>
+                </MudPaper>
+            </MudItem>
+
+            <MudItem xs="12" md="6">
+                <MudPaper Class="pa-4" Elevation="2" Style="border-right: 4px solid var(--mud-palette-secondary);">
+                    <MudText Typo="Typo.h6" Class="mb-2">مطابقة ذمم الموردين (AP)</MudText>
+                    <MudSimpleTable Dense="true">
+                        <tbody>
+                            <tr><td>رصيد حسابات مراقبة الموردين بالأستاذ العام</td><td class="fw-bold">@_result.VendorControlGlTotal.ToString("N2")</td></tr>
+                            <tr><td>إجمالي أرصدة الأستاذ المساعد للموردين (القيود)</td><td class="fw-bold">@_result.VendorSubledgerGlTotal.ToString("N2")</td></tr>
+                            <tr>
+                                <td>فرق المراقبة عن المساعد (قيود غير مرتبطة بمورد)</td>
+                                <td style="color:@(Math.Abs(_result.VendorControlVariance) < 0.01m ? "green" : "red"); font-weight:bold;">
+                                    @_result.VendorControlVariance.ToString("N2")
+                                </td>
+                            </tr>
+                            <tr><td>إجمالي الأرصدة المخزنة ببطاقات الموردين</td><td>@_result.VendorStoredBalanceTotal.ToString("N2")</td></tr>
+                            <tr>
+                                <td>فرق المخزّن عن القيود</td>
+                                <td style="color:@(Math.Abs(_result.VendorStoredVariance) < 0.01m ? "green" : "orange"); font-weight:bold;">
+                                    @_result.VendorStoredVariance.ToString("N2")
+                                </td>
+                            </tr>
+                        </tbody>
+                    </MudSimpleTable>
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
+
+        <MudPaper Class="pa-4 mb-4" Elevation="2">
+            <MudText Typo="Typo.h6" Class="mb-3">تفاصيل فروق بطاقات العملاء والموردين (@_result.PartyRows.Count)</MudText>
+            @if (!_result.PartyRows.Any())
+            {
+                <MudAlert Severity="Severity.Success">جميع الأرصدة المخزنة للعملاء والموردين متطابقة مع الأستاذ المساعد.</MudAlert>
+            }
+            else
+            {
+                <MudTable Items="_result.PartyRows" Dense="true" Hover="true" Striped="true">
+                    <HeaderContent>
+                        <MudTh>النوع</MudTh>
+                        <MudTh>الرمز</MudTh>
+                        <MudTh>الاسم</MudTh>
+                        <MudTh>حساب المراقبة</MudTh>
+                        <MudTh>الرصيد المخزّن</MudTh>
+                        <MudTh>رصيد القيود (GL)</MudTh>
+                        <MudTh>الفرق</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd>@(context.PartyType == "Customer" ? "عميل" : "مورد")</MudTd>
+                        <MudTd>@context.Code</MudTd>
+                        <MudTd>@context.NameAr</MudTd>
+                        <MudTd>@context.ControlAccountCode - @context.ControlAccountName</MudTd>
+                        <MudTd>@context.StoredBalance.ToString("N2")</MudTd>
+                        <MudTd>@context.ComputedGlBalance.ToString("N2")</MudTd>
+                        <MudTd Style="font-weight:bold; color:red;">@context.Difference.ToString("N2")</MudTd>
+                    </RowTemplate>
+                </MudTable>
+            }
+        </MudPaper>
+
+        <MudPaper Class="pa-4" Elevation="2">
+            <MudText Typo="Typo.h6" Class="mb-3">قيود على حسابات المراقبة بدون تحديد عميل/مورد (@_result.UnlinkedControlLines.Count)</MudText>
+            @if (!_result.UnlinkedControlLines.Any())
+            {
+                <MudAlert Severity="Severity.Success">لا توجد قيود مرحلة على حسابات مراقبة العملاء أو الموردين بدون ربط الطرف.</MudAlert>
+            }
+            else
+            {
+                <MudTable Items="_result.UnlinkedControlLines" Dense="true" Hover="true" Striped="true">
+                    <HeaderContent>
+                        <MudTh>رقم القيد</MudTh>
+                        <MudTh>التاريخ</MudTh>
+                        <MudTh>النوع</MudTh>
+                        <MudTh>الحساب</MudTh>
+                        <MudTh>مدين</MudTh>
+                        <MudTh>دائن</MudTh>
+                        <MudTh>البيان</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd>
+                            <MudLink Href="@($"/accounting/journal-entries/{context.JournalEntryId}")">@context.EntryNumber</MudLink>
+                        </MudTd>
+                        <MudTd>@context.EntryDate.ToString("yyyy/MM/dd")</MudTd>
+                        <MudTd>@context.ControlType</MudTd>
+                        <MudTd>@context.AccountCode - @context.AccountNameAr</MudTd>
+                        <MudTd>@context.Debit.ToString("N2")</MudTd>
+                        <MudTd>@context.Credit.ToString("N2")</MudTd>
+                        <MudTd>@context.Description</MudTd>
+                    </RowTemplate>
+                </MudTable>
+            }
+        </MudPaper>
+    }
+</MudContainer>
+
+@code {
+    private DateTime? _asOfDate = DateTime.Today;
+    private bool _onlyDiscrepancies = true;
+    private bool _loading;
+    private bool _recalculating;
+    private SubledgerReconciliationResult? _result;
+
+    protected override async Task OnInitializedAsync() => await LoadData();
+
+    private async Task LoadData()
+    {
+        _loading = true;
+        try
+        {
+            var dt = (_asOfDate ?? DateTime.Today).ToString("yyyy-MM-dd");
+            _result = await Http.GetFromJsonAsync<SubledgerReconciliationResult>($"api/financialreports/reconcile-subledger?asOfDate={dt}&onlyDiscrepancies={_onlyDiscrepancies}");
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ في جلب المطابقة: {ex.Message}", Severity.Error);
+        }
+        finally { _loading = false; }
+    }
+
+    private async Task Recalculate()
+    {
+        _recalculating = true;
+        try
+        {
+            var res = await Http.PostAsync("api/financialreports/recalculate-party-balances", null);
+            if (res.IsSuccessStatusCode)
+            {
+                var summary = await res.Content.ReadFromJsonAsync<RecalculatePartyBalancesResult>();
+                Snackbar.Add($"تمت المزامنة (عملاء: {summary?.CustomersUpdated ?? 0}، موردون: {summary?.VendorsUpdated ?? 0})", Severity.Success);
+                await LoadData();
+            }
+            else
+            {
+                Snackbar.Add($"فشل المزامنة: {await res.Content.ReadAsStringAsync()}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
+        finally { _recalculating = false; }
+    }
+}

@@ -41,6 +41,8 @@ public class GetAccountingSettingsQueryHandler : IRequestHandler<GetAccountingSe
             UseCheckLifecycle = settings.UseCheckLifecycle,
             ChecksUnderCollectionAccountId = settings.ChecksUnderCollectionAccountId,
             NotesPayableAccountId = settings.NotesPayableAccountId,
+            FxGainAccountId = settings.FxGainAccountId,
+            FxLossAccountId = settings.FxLossAccountId,
             OpeningBalanceMode = settings.OpeningBalanceMode,
             PartyBalanceSource = settings.PartyBalanceSource
         };

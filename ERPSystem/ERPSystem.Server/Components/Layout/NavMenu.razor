@@ -28,6 +28,24 @@
             <span>سندات الصرف</span>
         </a>
     </AuthorizeView>
+    <AuthorizeView Policy="JournalEntries.View">
+        <a href="/accounting/recurring-journals" class="erp-nav-item @IsActive("/accounting/recurring-journals")">
+            <MudIcon Icon="@Icons.Material.Filled.EventRepeat" class="nav-icon" Size="Size.Small" />
+            <span>القيود المتكررة</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="Banks.View">
+        <a href="/accounting/bank-reconciliation" class="erp-nav-item @IsActive("/accounting/bank-reconciliation")">
+            <MudIcon Icon="@Icons.Material.Filled.CompareArrows" class="nav-icon" Size="Size.Small" />
+            <span>التسوية البنكية</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="Accounts.View">
+        <a href="/accounting/fixed-assets" class="erp-nav-item @IsActive("/accounting/fixed-assets")">
+            <MudIcon Icon="@Icons.Material.Filled.PrecisionManufacturing" class="nav-icon" Size="Size.Small" />
+            <span>الأصول الثابتة</span>
+        </a>
+    </AuthorizeView>
 
     <div class="erp-nav-divider"></div>
     <div class="erp-nav-label">التقارير</div>
@@ -49,6 +67,20 @@
         <a href="/accounting/reports/financials" class="erp-nav-item @IsActive("/accounting/reports/financials")">
             <MudIcon Icon="@Icons.Material.Filled.PieChart" class="nav-icon" Size="Size.Small" />
             <span>التقارير المالية</span>
+        </a>
+        <a href="/accounting/reports/reconciliation" class="erp-nav-item @IsActive("/accounting/reports/reconciliation")">
+            <MudIcon Icon="@Icons.Material.Filled.FactCheck" class="nav-icon" Size="Size.Small" />
+            <span>مطابقة الأستاذ المساعد</span>
+        </a>
+    </AuthorizeView>
+    <AuthorizeView Policy="Reports.FinancialStatements">
+        <a href="/accounting/reports/vat" class="erp-nav-item @IsActive("/accounting/reports/vat")">
+            <MudIcon Icon="@Icons.Material.Filled.Receipt" class="nav-icon" Size="Size.Small" />
+            <span>إقرار ضريبة القيمة المضافة</span>
+        </a>
+        <a href="/accounting/budgets" class="erp-nav-item @IsActive("/accounting/budgets")">
+            <MudIcon Icon="@Icons.Material.Filled.TrendingUp" class="nav-icon" Size="Size.Small" />
+            <span>الموازنات والانحرافات</span>
         </a>
     </AuthorizeView>
 
@@ -322,6 +354,10 @@ else if (CurrentModule == "procurement")
         <a href="/procurement/goods-receipts" class="erp-nav-item @IsActive("/procurement/goods-receipts")">
             <MudIcon Icon="@Icons.Material.Filled.Inventory" class="nav-icon" Size="Size.Small" />
             <span>محاضر الاستلام</span>
+        </a>
+        <a href="/procurement/purchase-invoices" class="erp-nav-item @IsActive("/procurement/purchase-invoices")">
+            <MudIcon Icon="@Icons.Material.Filled.ReceiptLong" class="nav-icon" Size="Size.Small" />
+            <span>فواتير المشتريات</span>
         </a>
     </AuthorizeView>
     <AuthorizeView Policy="ReceiptInspections.View">

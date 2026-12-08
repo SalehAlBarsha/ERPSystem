@@ -1,0 +1,209 @@
+@page "/accounting/recurring-journals"
+@attribute [Authorize(Policy = "JournalEntries.View")]
+@using ERPSystem.Application.Accounting.JournalEntries
+@using ERPSystem.Application.Accounting.Accounts.DTOs
+@using ERPSystem.Application.Accounting.CostCenters
+@using ERPSystem.Domain.Accounting.Enums
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <div class="d-flex justify-space-between align-center mb-4 flex-wrap gap-2">
+        <div>
+            <MudText Typo="Typo.h4" Class="fw-bold" Color="Color.Primary">القيود المتكررة المجدولة</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">إنشاء قوالب للقيود الشهرية والربع سنوية (الإيجارات، الاشتراكات، المصروفات الدورية) وتوليدها تلقائياً.</MudText>
+        </div>
+        <div class="d-flex gap-2">
+            <AuthorizeView Policy="JournalEntries.Create">
+                <MudButton Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.PlayArrow" OnClick="RunDue" Disabled="_busy">
+                    تشغيل القيود المستحقة اليوم
+                </MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
+                    قالب قيد متكرر جديد
+                </MudButton>
+            </AuthorizeView>
+        </div>
+    </div>
+
+    <MudPaper Elevation="2" Class="pa-4">
+        <MudTable Items="_templates" Dense="true" Hover="true" Striped="true" Loading="_loading">
+            <HeaderContent>
+                <MudTh>اسم القالب</MudTh>
+                <MudTh>البيان</MudTh>
+                <MudTh>التكرار</MudTh>
+                <MudTh>التشغيل القادم</MudTh>
+                <MudTh>آخر تشغيل</MudTh>
+                <MudTh>القيمة</MudTh>
+                <MudTh>ترحيل تلقائي</MudTh>
+                <MudTh>الحالة</MudTh>
+                <MudTh>إجراءات</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd Class="fw-bold">@context.TemplateName</MudTd>
+                <MudTd>@context.Description</MudTd>
+                <MudTd>@(context.Frequency == RecurringFrequency.Monthly ? "شهري" : context.Frequency == RecurringFrequency.Quarterly ? "ربع سنوي" : context.Frequency == RecurringFrequency.SemiAnnual ? "نصف سنوي" : "سنوي")</MudTd>
+                <MudTd>@context.NextRunDate.ToString("yyyy/MM/dd")</MudTd>
+                <MudTd>@(context.LastRunDate?.ToString("yyyy/MM/dd") ?? "-")</MudTd>
+                <MudTd>@context.TotalAmount.ToString("N2")</MudTd>
+                <MudTd>@(context.AutoPost ? "نعم" : "مسودة")</MudTd>
+                <MudTd>
+                    <MudChip T="string" Size="Size.Small" Color="@(context.IsActive ? Color.Success : Color.Default)">@(context.IsActive ? "نشط" : "متوقف")</MudChip>
+                </MudTd>
+                <MudTd>
+                    <AuthorizeView Policy="JournalEntries.Create" Context="cAuth">
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="() => RunSingle(context.Id)" Disabled="_busy">توليد الآن</MudButton>
+                    </AuthorizeView>
+                    <AuthorizeView Policy="JournalEntries.Edit" Context="eAuth">
+                        <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => Toggle(context.Id)" Disabled="_busy">@(context.IsActive ? "إيقاف" : "تفعيل")</MudButton>
+                    </AuthorizeView>
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent><MudText Align="Align.Center" Class="pa-4">لا توجد قوالب قيود متكررة بعد.</MudText></NoRecordsContent>
+        </MudTable>
+    </MudPaper>
+</MudContainer>
+
+<MudDialog @bind-Visible="_showDialog" Options="_dialogOptions">
+    <TitleContent><MudText Typo="Typo.h6">إنشاء قالب قيد متكرر</MudText></TitleContent>
+    <DialogContent>
+        <MudGrid>
+            <MudItem xs="12" md="6"><MudTextField @bind-Value="_cmd.TemplateName" Label="اسم القالب" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12" md="6">
+                <MudSelect T="RecurringFrequency" @bind-Value="_cmd.Frequency" Label="دورية التكرار" Variant="Variant.Outlined">
+                    <MudSelectItem Value="RecurringFrequency.Monthly">شهري</MudSelectItem>
+                    <MudSelectItem Value="RecurringFrequency.Quarterly">ربع سنوي</MudSelectItem>
+                    <MudSelectItem Value="RecurringFrequency.SemiAnnual">نصف سنوي</MudSelectItem>
+                    <MudSelectItem Value="RecurringFrequency.Annual">سنوي</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="6"><MudDatePicker @bind-Date="_startDate" Label="تاريخ البداية" DateFormat="yyyy/MM/dd" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12" md="6"><MudDatePicker @bind-Date="_endDate" Label="تاريخ الانتهاء (اختياري)" DateFormat="yyyy/MM/dd" Variant="Variant.Outlined" Clearable="true" /></MudItem>
+            <MudItem xs="12" md="8"><MudTextField @bind-Value="_cmd.Description" Label="البيان العام للقيد" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12" md="4" Class="d-flex align-center">
+                <MudSwitch T="bool" @bind-Value="_cmd.AutoPost" Color="Color.Primary" Label="ترحيل تلقائي" />
+            </MudItem>
+        </MudGrid>
+
+        <div class="d-flex justify-space-between align-center mt-4 mb-2">
+            <MudText Typo="Typo.subtitle1" Class="fw-bold">أسطر القيد</MudText>
+            <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="() => _cmd.Lines.Add(new())">إضافة سطر</MudButton>
+        </div>
+
+        <MudSimpleTable Dense="true" Bordered="true">
+            <thead>
+                <tr><th>الحساب</th><th>مركز التكلفة</th><th>مدين</th><th>دائن</th><th>البيان</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var l in _cmd.Lines)
+                {
+                    <tr>
+                        <td>
+                            <MudSelect T="int" @bind-Value="l.AccountId" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                @foreach (var a in _leafAccounts)
+                                {
+                                    <MudSelectItem Value="@a.Id">@a.AccountCode - @a.AccountNameAr</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </td>
+                        <td>
+                            <MudSelect T="int?" @bind-Value="l.CostCenterId" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                                @foreach (var cc in _costCenters)
+                                {
+                                    <MudSelectItem Value="(int?)cc.Id">@cc.Code - @cc.NameAr</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </td>
+                        <td><MudNumericField T="decimal" @bind-Value="l.DebitAmount" Min="0" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" /></td>
+                        <td><MudNumericField T="decimal" @bind-Value="l.CreditAmount" Min="0" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" /></td>
+                        <td><MudTextField @bind-Value="l.Description" Variant="Variant.Outlined" Margin="Margin.Dense" /></td>
+                        <td><MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="() => _cmd.Lines.Remove(l)" /></td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _showDialog = false)">إلغاء</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="_busy">حفظ القالب</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<RecurringTemplateDto> _templates = new();
+    private List<AccountDto> _leafAccounts = new();
+    private List<CostCenterDto> _costCenters = new();
+    private bool _loading;
+    private bool _busy;
+    private bool _showDialog;
+    private CreateRecurringJournalTemplateCommand _cmd = new();
+    private DateTime? _startDate = DateTime.Today;
+    private DateTime? _endDate;
+    private readonly DialogOptions _dialogOptions = new() { MaxWidth = MaxWidth.Large, FullWidth = true };
+
+    protected override async Task OnInitializedAsync() => await LoadAll();
+
+    private async Task LoadAll()
+    {
+        _loading = true;
+        try
+        {
+            _templates = await Http.GetFromJsonAsync<List<RecurringTemplateDto>>("api/RecurringJournals") ?? new();
+            _leafAccounts = (await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts"))?.Where(a => !a.IsSummary && a.IsActive).ToList() ?? new();
+            _costCenters = (await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters"))?.Where(c => c.IsActive).ToList() ?? new();
+        }
+        finally { _loading = false; }
+    }
+
+    private void OpenCreateDialog()
+    {
+        _cmd = new CreateRecurringJournalTemplateCommand { Lines = new() { new(), new() } };
+        _startDate = DateTime.Today;
+        _endDate = null;
+        _showDialog = true;
+    }
+
+    private async Task Save()
+    {
+        _busy = true;
+        try
+        {
+            _cmd.StartDate = _startDate ?? DateTime.Today;
+            _cmd.EndDate = _endDate;
+            var res = await Http.PostAsJsonAsync("api/RecurringJournals", _cmd);
+            if (res.IsSuccessStatusCode) { _showDialog = false; await LoadAll(); Snackbar.Add("تم حفظ القالب", Severity.Success); }
+            else Snackbar.Add($"خطأ: {await res.Content.ReadAsStringAsync()}", Severity.Error);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task RunDue() => await ExecuteRun(null);
+    private async Task RunSingle(int id) => await ExecuteRun(id);
+
+    private async Task ExecuteRun(int? templateId)
+    {
+        _busy = true;
+        try
+        {
+            var res = await Http.PostAsJsonAsync("api/RecurringJournals/run", new RunRecurringJournalsCommand { TemplateId = templateId, AsOfDate = DateTime.Today });
+            if (res.IsSuccessStatusCode)
+            {
+                var r = await res.Content.ReadFromJsonAsync<RunRecurringResult>();
+                await LoadAll();
+                Snackbar.Add(r?.Message ?? "تم التنفيذ", Severity.Success);
+            }
+            else Snackbar.Add($"خطأ: {await res.Content.ReadAsStringAsync()}", Severity.Error);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task Toggle(int id)
+    {
+        _busy = true;
+        try
+        {
+            var res = await Http.PostAsync($"api/RecurringJournals/{id}/toggle", null);
+            if (res.IsSuccessStatusCode) await LoadAll();
+        }
+        finally { _busy = false; }
+    }
+}

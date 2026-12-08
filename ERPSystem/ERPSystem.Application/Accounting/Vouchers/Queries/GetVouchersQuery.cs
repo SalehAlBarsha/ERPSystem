@@ -30,6 +30,7 @@ public class GetVouchersQueryHandler : IRequestHandler<GetVouchersQuery, List<Vo
             .Include(v => v.Account)
             .Include(v => v.Safe)
             .Include(v => v.Bank)
+            .Include(v => v.Currency)
             .Include(v => v.JournalEntry)
             .AsNoTracking()
             .AsQueryable();
@@ -67,6 +68,9 @@ public class GetVouchersQueryHandler : IRequestHandler<GetVouchersQuery, List<Vo
                 SafeName = v.Safe != null ? v.Safe.NameAr : null,
                 BankId = v.BankId,
                 BankName = v.Bank != null ? v.Bank.NameAr : null,
+                CurrencyId = v.CurrencyId,
+                CurrencyCode = v.Currency != null ? v.Currency.Code : string.Empty,
+                ExchangeRate = v.ExchangeRate,
                 CheckNumber = v.CheckNumber,
                 CheckDate = v.CheckDate,
                 CheckBankName = v.CheckBankName,
@@ -104,6 +108,7 @@ public class GetVoucherByIdQueryHandler : IRequestHandler<GetVoucherByIdQuery, V
             .Include(v => v.Account)
             .Include(v => v.Safe)
             .Include(v => v.Bank)
+            .Include(v => v.Currency)
             .Include(v => v.JournalEntry)
             .Include(v => v.Lines)
                 .ThenInclude(l => l.Account)
@@ -113,6 +118,10 @@ public class GetVoucherByIdQueryHandler : IRequestHandler<GetVoucherByIdQuery, V
                 .ThenInclude(l => l.Customer)
             .Include(v => v.Lines)
                 .ThenInclude(l => l.Vendor)
+            .Include(v => v.Allocations)
+                .ThenInclude(a => a.SalesInvoice)
+            .Include(v => v.Allocations)
+                .ThenInclude(a => a.PurchaseInvoice)
             .AsNoTracking()
             .FirstOrDefaultAsync(v => v.Id == request.Id, cancellationToken);
 
@@ -142,6 +151,9 @@ public class GetVoucherByIdQueryHandler : IRequestHandler<GetVoucherByIdQuery, V
             SafeName = voucher.Safe?.NameAr,
             BankId = voucher.BankId,
             BankName = voucher.Bank?.NameAr,
+            CurrencyId = voucher.CurrencyId,
+            CurrencyCode = voucher.Currency?.Code ?? string.Empty,
+            ExchangeRate = voucher.ExchangeRate,
             CheckNumber = voucher.CheckNumber,
             CheckDate = voucher.CheckDate,
             CheckBankName = voucher.CheckBankName,
@@ -168,6 +180,18 @@ public class GetVoucherByIdQueryHandler : IRequestHandler<GetVoucherByIdQuery, V
                 CostCenterName = l.CostCenter?.NameAr,
                 Amount = l.Amount,
                 Description = l.Description
+            }).ToList(),
+            Allocations = voucher.Allocations.Select(a => new VoucherAllocationDto
+            {
+                Id = a.Id,
+                SalesInvoiceId = a.SalesInvoiceId,
+                PurchaseInvoiceId = a.PurchaseInvoiceId,
+                InvoiceNumber = a.SalesInvoice != null ? a.SalesInvoice.InvoiceNumber : (a.PurchaseInvoice != null ? a.PurchaseInvoice.InvoiceNumber : string.Empty),
+                InvoiceDate = a.SalesInvoice != null ? a.SalesInvoice.InvoiceDate : (a.PurchaseInvoice != null ? a.PurchaseInvoice.InvoiceDate : a.AllocationDate),
+                InvoiceTotalAmount = a.SalesInvoice != null ? a.SalesInvoice.TotalAmount : (a.PurchaseInvoice != null ? a.PurchaseInvoice.TotalAmount : 0m),
+                AllocatedAmount = a.AllocatedAmount,
+                AllocationDate = a.AllocationDate,
+                Notes = a.Notes
             }).ToList()
         };
     }
@@ -197,6 +221,7 @@ public class GetVouchersPagedQueryHandler : IRequestHandler<GetVouchersPagedQuer
             .Include(v => v.Account)
             .Include(v => v.Safe)
             .Include(v => v.Bank)
+            .Include(v => v.Currency)
             .Include(v => v.JournalEntry)
             .AsNoTracking()
             .AsQueryable();
@@ -269,6 +294,9 @@ public class GetVouchersPagedQueryHandler : IRequestHandler<GetVouchersPagedQuer
             SafeName = v.Safe != null ? v.Safe.NameAr : null,
             BankId = v.BankId,
             BankName = v.Bank != null ? v.Bank.NameAr : null,
+            CurrencyId = v.CurrencyId,
+            CurrencyCode = v.Currency != null ? v.Currency.Code : string.Empty,
+            ExchangeRate = v.ExchangeRate,
             CheckNumber = v.CheckNumber,
             CheckDate = v.CheckDate,
             CheckBankName = v.CheckBankName,

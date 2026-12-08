@@ -15,4 +15,5 @@ public class AccountDto
     public bool IsActive { get; set; }
     public bool IsSummary { get; set; }
     public decimal OpeningBalance { get; set; }
+    public CashFlowCategory CashFlowCategory { get; set; }
 }

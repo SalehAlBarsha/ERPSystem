@@ -90,8 +90,8 @@ public class GetRevenueExpenseQueryHandler : IRequestHandler<GetRevenueExpenseQu
         }
         else
         {
-            revenueAccountIds = accounts.Where(a => a.AccountType == AccountType.Revenue && !a.IsSummary).Select(a => a.Id).ToList();
-            expenseAccountIds = accounts.Where(a => a.AccountType == AccountType.Expense && !a.IsSummary).Select(a => a.Id).ToList();
+            revenueAccountIds = accounts.Where(a => a.AccountType == AccountType.Revenue && (!a.IsSummary || balanceLookup.ContainsKey(a.Id))).Select(a => a.Id).ToList();
+            expenseAccountIds = accounts.Where(a => a.AccountType == AccountType.Expense && (!a.IsSummary || balanceLookup.ContainsKey(a.Id))).Select(a => a.Id).ToList();
         }
 
         var revenuesList = BuildItemsList(revenueAccountIds, balanceLookup, accountsMap, leafDescendantsMap, allowedIds, isRevenue: true);
@@ -142,7 +142,7 @@ public class GetRevenueExpenseQueryHandler : IRequestHandler<GetRevenueExpenseQu
             if (!accountsMap.TryGetValue(accId, out var acc)) continue;
 
             var idsToAggregate = acc.IsSummary
-                ? (leafDescendantsMap.TryGetValue(acc.Id, out var desc) ? desc : new List<int>())
+                ? (leafDescendantsMap.TryGetValue(acc.Id, out var desc) ? desc.Concat(new[] { accId }).ToList() : new List<int> { accId })
                 : new List<int> { accId };
 
             decimal balanceSum = 0m;

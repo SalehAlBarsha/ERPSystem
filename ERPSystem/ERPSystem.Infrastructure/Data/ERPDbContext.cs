@@ -40,6 +40,7 @@ public class ERPDbContext : DbContext, IERPDbContext
     public DbSet<FiscalYear> FiscalYears => Set<FiscalYear>();
     public DbSet<FiscalPeriod> FiscalPeriods => Set<FiscalPeriod>();
     public DbSet<Voucher> Vouchers => Set<Voucher>();
+    public DbSet<AccountingAttachment> AccountingAttachments => Set<AccountingAttachment>();
     public DbSet<VoucherLine> VoucherLines => Set<VoucherLine>();
     public DbSet<CostCenter> CostCenters => Set<CostCenter>();
     public DbSet<Safe> Safes => Set<Safe>();
@@ -48,6 +49,18 @@ public class ERPDbContext : DbContext, IERPDbContext
     public DbSet<Vendor> Vendors => Set<Vendor>();
     public DbSet<VendorLedger> VendorLedgers => Set<VendorLedger>();
     public DbSet<FiscalYearOpeningBalance> FiscalYearOpeningBalances => Set<FiscalYearOpeningBalance>();
+    public DbSet<VoucherAllocation> VoucherAllocations => Set<VoucherAllocation>();
+    public DbSet<BankReconciliation> BankReconciliations => Set<BankReconciliation>();
+    public DbSet<BankReconciliationLine> BankReconciliationLines => Set<BankReconciliationLine>();
+    public DbSet<FixedAssetCategory> FixedAssetCategories => Set<FixedAssetCategory>();
+    public DbSet<FixedAsset> FixedAssets => Set<FixedAsset>();
+    public DbSet<AssetDepreciationEntry> AssetDepreciationEntries => Set<AssetDepreciationEntry>();
+    public DbSet<Budget> Budgets => Set<Budget>();
+    public DbSet<BudgetLine> BudgetLines => Set<BudgetLine>();
+    public DbSet<RecurringJournalTemplate> RecurringJournalTemplates => Set<RecurringJournalTemplate>();
+    public DbSet<RecurringJournalTemplateLine> RecurringJournalTemplateLines => Set<RecurringJournalTemplateLine>();
+    public DbSet<PurchaseInvoice> PurchaseInvoices => Set<PurchaseInvoice>();
+    public DbSet<PurchaseInvoiceLine> PurchaseInvoiceLines => Set<PurchaseInvoiceLine>();
     public DbSet<Employee> Employees => Set<Employee>();
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<Position> Positions => Set<Position>();
@@ -215,6 +228,153 @@ public class ERPDbContext : DbContext, IERPDbContext
                   .WithMany()
                   .HasForeignKey(e => e.CheckClearingJournalEntryId)
                   .OnDelete(DeleteBehavior.NoAction);
+
+            entity.HasOne(e => e.Currency)
+                  .WithMany()
+                  .HasForeignKey(e => e.CurrencyId)
+                  .OnDelete(DeleteBehavior.NoAction);
+            entity.Property(e => e.ExchangeRate).HasPrecision(18, 6);
+        });
+
+        modelBuilder.Entity<JournalEntry>(entity =>
+        {
+            entity.HasIndex(e => e.EntryNumber).IsUnique();
+            entity.HasOne(e => e.ReversedFromEntry)
+                  .WithMany()
+                  .HasForeignKey(e => e.ReversedFromEntryId)
+                  .OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<VoucherAllocation>(entity =>
+        {
+            entity.Property(e => e.AllocatedAmount).HasPrecision(18, 4);
+            entity.HasOne(e => e.Voucher)
+                  .WithMany(v => v.Allocations)
+                  .HasForeignKey(e => e.VoucherId)
+                  .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.SalesInvoice)
+                  .WithMany()
+                  .HasForeignKey(e => e.SalesInvoiceId)
+                  .OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne(e => e.PurchaseInvoice)
+                  .WithMany()
+                  .HasForeignKey(e => e.PurchaseInvoiceId)
+                  .OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<PurchaseInvoice>(entity =>
+        {
+            entity.HasIndex(e => e.InvoiceNumber).IsUnique();
+            entity.Property(e => e.ExchangeRate).HasPrecision(18, 6);
+            entity.Property(e => e.SubTotal).HasPrecision(18, 4);
+            entity.Property(e => e.DiscountAmount).HasPrecision(18, 4);
+            entity.Property(e => e.TaxAmount).HasPrecision(18, 4);
+            entity.Property(e => e.TotalAmount).HasPrecision(18, 4);
+            entity.Property(e => e.PaidAmount).HasPrecision(18, 4);
+            entity.Property(e => e.RemainingAmount).HasPrecision(18, 4);
+            entity.HasOne(e => e.Vendor).WithMany().HasForeignKey(e => e.VendorId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.Branch).WithMany().HasForeignKey(e => e.BranchId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.Warehouse).WithMany().HasForeignKey(e => e.WarehouseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.PurchaseOrder).WithMany().HasForeignKey(e => e.PurchaseOrderId).OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne(e => e.GoodsReceipt).WithMany().HasForeignKey(e => e.GoodsReceiptId).OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne(e => e.CostCenter).WithMany().HasForeignKey(e => e.CostCenterId).OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne(e => e.Currency).WithMany().HasForeignKey(e => e.CurrencyId).OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne(e => e.JournalEntry).WithMany().HasForeignKey(e => e.JournalEntryId).OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne(e => e.InventoryMovement).WithMany().HasForeignKey(e => e.InventoryMovementId).OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne(e => e.OriginalInvoice).WithMany().HasForeignKey(e => e.OriginalInvoiceId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<PurchaseInvoiceLine>(entity =>
+        {
+            entity.Property(e => e.Quantity).HasPrecision(18, 4);
+            entity.Property(e => e.UnitPrice).HasPrecision(18, 4);
+            entity.Property(e => e.DiscountAmount).HasPrecision(18, 4);
+            entity.Property(e => e.TaxPercentage).HasPrecision(18, 4);
+            entity.Property(e => e.TaxAmount).HasPrecision(18, 4);
+            entity.Property(e => e.LineTotal).HasPrecision(18, 4);
+            entity.HasOne(e => e.PurchaseInvoice).WithMany(i => i.Lines).HasForeignKey(e => e.PurchaseInvoiceId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.Item).WithMany().HasForeignKey(e => e.ItemId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<BankReconciliation>(entity =>
+        {
+            entity.Property(e => e.StatementEndingBalance).HasPrecision(18, 4);
+            entity.Property(e => e.BookBalance).HasPrecision(18, 4);
+            entity.Property(e => e.ClearedBalance).HasPrecision(18, 4);
+            entity.Property(e => e.BankChargesAmount).HasPrecision(18, 4);
+            entity.Property(e => e.BankInterestAmount).HasPrecision(18, 4);
+            entity.HasOne(e => e.Bank).WithMany().HasForeignKey(e => e.BankId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.AdjustmentJournalEntry).WithMany().HasForeignKey(e => e.AdjustmentJournalEntryId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<BankReconciliationLine>(entity =>
+        {
+            entity.Property(e => e.DebitAmount).HasPrecision(18, 4);
+            entity.Property(e => e.CreditAmount).HasPrecision(18, 4);
+            entity.HasOne(e => e.BankReconciliation).WithMany(r => r.Lines).HasForeignKey(e => e.BankReconciliationId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.JournalEntryLine).WithMany().HasForeignKey(e => e.JournalEntryLineId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<FixedAssetCategory>(entity =>
+        {
+            entity.HasIndex(e => e.Code).IsUnique();
+            entity.HasOne(e => e.AssetAccount).WithMany().HasForeignKey(e => e.AssetAccountId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.AccumulatedDepreciationAccount).WithMany().HasForeignKey(e => e.AccumulatedDepreciationAccountId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.DepreciationExpenseAccount).WithMany().HasForeignKey(e => e.DepreciationExpenseAccountId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<FixedAsset>(entity =>
+        {
+            entity.HasIndex(e => e.AssetCode).IsUnique();
+            entity.Property(e => e.PurchaseCost).HasPrecision(18, 4);
+            entity.Property(e => e.SalvageValue).HasPrecision(18, 4);
+            entity.Property(e => e.AccumulatedDepreciation).HasPrecision(18, 4);
+            entity.HasOne(e => e.Category).WithMany().HasForeignKey(e => e.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.CostCenter).WithMany().HasForeignKey(e => e.CostCenterId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<AssetDepreciationEntry>(entity =>
+        {
+            entity.Property(e => e.Amount).HasPrecision(18, 4);
+            entity.HasOne(e => e.FixedAsset).WithMany(a => a.DepreciationEntries).HasForeignKey(e => e.FixedAssetId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.JournalEntry).WithMany().HasForeignKey(e => e.JournalEntryId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Budget>(entity =>
+        {
+            entity.HasOne(e => e.FiscalYear).WithMany().HasForeignKey(e => e.FiscalYearId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.CostCenter).WithMany().HasForeignKey(e => e.CostCenterId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<BudgetLine>(entity =>
+        {
+            entity.Property(e => e.AllocatedAmount).HasPrecision(18, 4);
+            entity.HasOne(e => e.Budget).WithMany(b => b.Lines).HasForeignKey(e => e.BudgetId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.Account).WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.CostCenter).WithMany().HasForeignKey(e => e.CostCenterId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<RecurringJournalTemplate>(entity =>
+        {
+            entity.Property(e => e.ExchangeRate).HasPrecision(18, 6);
+            entity.HasOne(e => e.Currency).WithMany().HasForeignKey(e => e.CurrencyId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<RecurringJournalTemplateLine>(entity =>
+        {
+            entity.Property(e => e.DebitAmount).HasPrecision(18, 4);
+            entity.Property(e => e.CreditAmount).HasPrecision(18, 4);
+            entity.HasOne(e => e.RecurringJournalTemplate).WithMany(t => t.Lines).HasForeignKey(e => e.RecurringJournalTemplateId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.Account).WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.CostCenter).WithMany().HasForeignKey(e => e.CostCenterId).OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne(e => e.Customer).WithMany().HasForeignKey(e => e.CustomerId).OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne(e => e.Vendor).WithMany().HasForeignKey(e => e.VendorId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<AccountingAttachment>(entity =>
+        {
+            entity.HasOne(e => e.JournalEntry).WithMany().HasForeignKey(e => e.JournalEntryId).OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne(e => e.Voucher).WithMany().HasForeignKey(e => e.VoucherId).OnDelete(DeleteBehavior.NoAction);
         });
 
         modelBuilder.Entity<VendorLedger>(entity =>

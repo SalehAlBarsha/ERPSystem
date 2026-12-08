@@ -1,0 +1,231 @@
+@page "/accounting/budgets"
+@attribute [Authorize(Policy = "Reports.FinancialStatements")]
+@using ERPSystem.Application.Accounting.Budgets
+@using ERPSystem.Application.Accounting.Accounts.DTOs
+@using ERPSystem.Application.Accounting.CostCenters
+@using ERPSystem.Application.Accounting.FiscalYears.Queries
+@using ERPSystem.Domain.Accounting.Enums
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <div class="d-flex justify-space-between align-center mb-4 flex-wrap gap-2">
+        <div>
+            <MudText Typo="Typo.h4" Class="fw-bold" Color="Color.Primary">الموازنات التقديرية وتحليل الانحرافات</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">تخطيط الموازنات السنوية والشهرية للحسابات ومراكز التكلفة ومقارنة المخطط بالفعلي.</MudText>
+        </div>
+        <AuthorizeView Policy="Settings.Edit">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
+                إنشاء موازنة جديدة
+            </MudButton>
+        </AuthorizeView>
+    </div>
+
+    <MudGrid>
+        <MudItem xs="12" md="4">
+            <MudPaper Elevation="2" Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-3">الموازنات المسجلة</MudText>
+                <MudTable Items="_budgets" Dense="true" Hover="true" Striped="true" Loading="_loading" T="BudgetDto" RowClick="OnBudgetClick">
+                    <HeaderContent>
+                        <MudTh>الاسم</MudTh>
+                        <MudTh>السنة</MudTh>
+                        <MudTh>الإجمالي</MudTh>
+                        <MudTh>الحالة</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd>@context.Name</MudTd>
+                        <MudTd>@context.FiscalYearName</MudTd>
+                        <MudTd>@context.TotalAllocated.ToString("N2")</MudTd>
+                        <MudTd>
+                            <MudChip T="string" Size="Size.Small" Color="@(context.Status == BudgetStatus.Approved ? Color.Success : Color.Warning)">
+                                @(context.Status == BudgetStatus.Approved ? "معتمدة" : "مسودة")
+                            </MudChip>
+                        </MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent><MudText Align="Align.Center" Class="pa-3">لا توجد موازنات بعد.</MudText></NoRecordsContent>
+                </MudTable>
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12" md="8">
+            @if (_variance == null)
+            {
+                <MudPaper Elevation="2" Class="pa-6 text-center">
+                    <MudText Typo="Typo.body1" Color="Color.Secondary">اختر موازنة من القائمة لعرض تقرير مقارنة المخطط والفعلي والانحرافات.</MudText>
+                </MudPaper>
+            }
+            else
+            {
+                <MudPaper Elevation="2" Class="pa-4">
+                    <div class="d-flex justify-space-between align-center mb-3 flex-wrap gap-2">
+                        <div>
+                            <MudText Typo="Typo.h6">@_variance.BudgetName (السنة المالية: @_variance.FiscalYearName)</MudText>
+                            <MudText Typo="Typo.caption">المخطط: @_variance.TotalBudgeted.ToString("N2") | الفعلي: @_variance.TotalActual.ToString("N2") | صافي الانحراف: @_variance.TotalVariance.ToString("N2")</MudText>
+                        </div>
+                        @if (_selectedBudget?.Status == BudgetStatus.Draft)
+                        {
+                            <AuthorizeView Policy="Settings.Edit">
+                                <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Small" OnClick="() => Approve(_selectedBudget.Id)">اعتماد الموازنة</MudButton>
+                            </AuthorizeView>
+                        }
+                    </div>
+
+                    <MudTable Items="_variance.Rows" Dense="true" Hover="true" Striped="true">
+                        <HeaderContent>
+                            <MudTh>الحساب</MudTh>
+                            <MudTh>مركز التكلفة</MudTh>
+                            <MudTh>الشهر</MudTh>
+                            <MudTh>المخطط</MudTh>
+                            <MudTh>الفعلي</MudTh>
+                            <MudTh>الانحراف</MudTh>
+                            <MudTh>الاستهلاك %</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd>@context.AccountCode - @context.AccountNameAr</MudTd>
+                            <MudTd>@(context.CostCenterName ?? "الكل")</MudTd>
+                            <MudTd>@(context.PeriodMonth == 0 ? "سنوي" : context.PeriodMonth.ToString())</MudTd>
+                            <MudTd>@context.BudgetedAmount.ToString("N2")</MudTd>
+                            <MudTd>@context.ActualAmount.ToString("N2")</MudTd>
+                            <MudTd Style="@($"font-weight:bold; color:{(context.VarianceAmount >= 0 ? "green" : "red")};")">@context.VarianceAmount.ToString("N2")</MudTd>
+                            <MudTd>@context.UtilizationPercentage.ToString("N1")%</MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                </MudPaper>
+            }
+        </MudItem>
+    </MudGrid>
+</MudContainer>
+
+<MudDialog @bind-Visible="_showCreateDialog" Options="_dialogOptions">
+    <TitleContent><MudText Typo="Typo.h6">إنشاء موازنة تقديرية</MudText></TitleContent>
+    <DialogContent>
+        <MudGrid>
+            <MudItem xs="12" md="6"><MudTextField @bind-Value="_cmd.Name" Label="اسم الموازنة" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12" md="6">
+                <MudSelect T="int" @bind-Value="_cmd.FiscalYearId" Label="السنة المالية" Variant="Variant.Outlined">
+                    @foreach (var fy in _fiscalYears)
+                    {
+                        <MudSelectItem Value="@fy.Id">@fy.YearName</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudSelect T="int?" @bind-Value="_cmd.CostCenterId" Label="مركز التكلفة العام (اختياري)" Variant="Variant.Outlined" Clearable="true">
+                    @foreach (var cc in _costCenters)
+                    {
+                        <MudSelectItem Value="(int?)cc.Id">@cc.Code - @cc.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="6" Class="d-flex align-center">
+                <MudSwitch T="bool" @bind-Value="_cmd.ApproveImmediately" Color="Color.Success" Label="اعتماد الموازنة مباشرة" />
+            </MudItem>
+        </MudGrid>
+
+        <div class="d-flex justify-space-between align-center mt-4 mb-2">
+            <MudText Typo="Typo.subtitle1" Class="fw-bold">بنود الموازنة</MudText>
+            <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="() => _cmd.Lines.Add(new())">إضافة بند</MudButton>
+        </div>
+
+        <MudSimpleTable Dense="true" Bordered="true">
+            <thead>
+                <tr><th>الحساب</th><th>مركز التكلفة</th><th>الشهر (0=سنوي)</th><th>المبلغ المخطط</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var l in _cmd.Lines)
+                {
+                    <tr>
+                        <td>
+                            <MudSelect T="int" @bind-Value="l.AccountId" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                @foreach (var a in _leafAccounts)
+                                {
+                                    <MudSelectItem Value="@a.Id">@a.AccountCode - @a.AccountNameAr</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </td>
+                        <td>
+                            <MudSelect T="int?" @bind-Value="l.CostCenterId" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                                @foreach (var cc in _costCenters)
+                                {
+                                    <MudSelectItem Value="(int?)cc.Id">@cc.Code - @cc.NameAr</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </td>
+                        <td><MudNumericField T="int" @bind-Value="l.PeriodMonth" Min="0" Max="12" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" /></td>
+                        <td><MudNumericField T="decimal" @bind-Value="l.AllocatedAmount" Min="0" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" /></td>
+                        <td><MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="() => _cmd.Lines.Remove(l)" /></td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _showCreateDialog = false)">إلغاء</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="_busy">حفظ الموازنة</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<BudgetDto> _budgets = new();
+    private List<FiscalYearDto> _fiscalYears = new();
+    private List<AccountDto> _leafAccounts = new();
+    private List<CostCenterDto> _costCenters = new();
+    private BudgetDto? _selectedBudget;
+    private BudgetVarianceResult? _variance;
+    private bool _loading;
+    private bool _busy;
+    private bool _showCreateDialog;
+    private CreateBudgetCommand _cmd = new();
+    private readonly DialogOptions _dialogOptions = new() { MaxWidth = MaxWidth.Large, FullWidth = true };
+
+    protected override async Task OnInitializedAsync() => await LoadAll();
+
+    private async Task LoadAll()
+    {
+        _loading = true;
+        try
+        {
+            _budgets = await Http.GetFromJsonAsync<List<BudgetDto>>("api/Budgets") ?? new();
+            _fiscalYears = await Http.GetFromJsonAsync<List<FiscalYearDto>>("api/FiscalYears") ?? new();
+            _leafAccounts = (await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts"))?.Where(a => !a.IsSummary && a.IsActive).ToList() ?? new();
+            _costCenters = (await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters"))?.Where(c => c.IsActive).ToList() ?? new();
+        }
+        finally { _loading = false; }
+    }
+
+    private async Task OnBudgetClick(TableRowClickEventArgs<BudgetDto> args)
+    {
+        if (args.Item == null) return;
+        _selectedBudget = args.Item;
+        _variance = await Http.GetFromJsonAsync<BudgetVarianceResult>($"api/Budgets/{args.Item.Id}/variance");
+    }
+
+    private void OpenCreateDialog()
+    {
+        _cmd = new CreateBudgetCommand { FiscalYearId = _fiscalYears.FirstOrDefault()?.Id ?? 0, Lines = new() { new() } };
+        _showCreateDialog = true;
+    }
+
+    private async Task Save()
+    {
+        _busy = true;
+        try
+        {
+            var res = await Http.PostAsJsonAsync("api/Budgets", _cmd);
+            if (res.IsSuccessStatusCode) { _showCreateDialog = false; await LoadAll(); Snackbar.Add("تم حفظ الموازنة", Severity.Success); }
+            else Snackbar.Add($"خطأ: {await res.Content.ReadAsStringAsync()}", Severity.Error);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task Approve(int id)
+    {
+        var res = await Http.PostAsync($"api/Budgets/{id}/approve", null);
+        if (res.IsSuccessStatusCode)
+        {
+            await LoadAll();
+            _selectedBudget = _budgets.FirstOrDefault(b => b.Id == id);
+            Snackbar.Add("تم اعتماد الموازنة", Severity.Success);
+        }
+    }
+}

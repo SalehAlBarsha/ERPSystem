@@ -222,7 +222,7 @@ else
                     idx++;
                 }
                 <tr class="total-row">
-                    <td colspan="5" style="text-align:left;">الإجمالي</td>
+                    <td colspan="5" style="text-align:left;">الإجمالي @(string.IsNullOrEmpty(voucher.CurrencyCode) ? "" : $"({voucher.CurrencyCode})")</td>
                     <td class="num" style="font-size:14px;">@voucher.TotalAmount.ToString("N")</td>
                 </tr>
             </tbody>

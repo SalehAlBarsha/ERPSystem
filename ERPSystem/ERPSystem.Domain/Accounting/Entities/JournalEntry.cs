@@ -22,6 +22,10 @@ public class JournalEntry : AuditableEntity
     
     public DateTime? PostedAt { get; set; }
     public string? PostedBy { get; set; }
+
+    public int? ReversedFromEntryId { get; set; }
+    public JournalEntry? ReversedFromEntry { get; set; }
+    public bool IsReversal { get; set; }
     
     public ICollection<JournalEntryLine> Lines { get; set; } = new List<JournalEntryLine>();
 }

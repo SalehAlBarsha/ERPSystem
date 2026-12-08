@@ -18,6 +18,19 @@ public class VoucherLineDto
     public string Description { get; set; } = string.Empty;
 }
 
+public class VoucherAllocationDto
+{
+    public int Id { get; set; }
+    public int? SalesInvoiceId { get; set; }
+    public int? PurchaseInvoiceId { get; set; }
+    public string InvoiceNumber { get; set; } = string.Empty;
+    public DateTime InvoiceDate { get; set; }
+    public decimal InvoiceTotalAmount { get; set; }
+    public decimal AllocatedAmount { get; set; }
+    public DateTime AllocationDate { get; set; }
+    public string? Notes { get; set; }
+}
+
 public class VoucherDto
 {
     public int Id { get; set; }
@@ -40,6 +53,10 @@ public class VoucherDto
     public int? BankId { get; set; }
     public string? BankName { get; set; }
 
+    public int? CurrencyId { get; set; }
+    public string CurrencyCode { get; set; } = string.Empty;
+    public decimal ExchangeRate { get; set; } = 1m;
+
     public string? CheckNumber { get; set; }
     public DateTime? CheckDate { get; set; }
     public string? CheckBankName { get; set; }
@@ -53,4 +70,5 @@ public class VoucherDto
     public JournalEntryStatus? JournalEntryStatus { get; set; }
     
     public List<VoucherLineDto> Lines { get; set; } = new();
+    public List<VoucherAllocationDto> Allocations { get; set; } = new();
 }

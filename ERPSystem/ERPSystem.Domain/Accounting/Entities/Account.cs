@@ -21,6 +21,7 @@ public class Account : AuditableEntity
     public bool IsSummary { get; set; } = false;
     
     public decimal OpeningBalance { get; set; } = 0m;
+    public CashFlowCategory CashFlowCategory { get; set; } = CashFlowCategory.Auto;
     
     public ICollection<JournalEntryLine> JournalEntryLines { get; set; } = new List<JournalEntryLine>();
 }

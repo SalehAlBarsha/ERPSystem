@@ -133,6 +133,20 @@ public class JournalEntriesController : ControllerBase
         }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
+
+    [HttpPost("{id}/reverse")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "JournalEntries.Post")]
+    public async Task<IActionResult> Reverse(int id, [FromBody] ReverseJournalEntryCommand? command = null)
+    {
+        try
+        {
+            command ??= new ReverseJournalEntryCommand();
+            command.Id = id;
+            var reversalId = await _mediator.Send(command);
+            return Ok(new { ReversalId = reversalId });
+        }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
 }
 
 [ApiController]
@@ -236,6 +250,20 @@ public class AccountStatementController : ControllerBase
                 $"AccountStatement_{data.AccountCode}_{fromDate:yyyyMMdd}_{toDate:yyyyMMdd}.xlsx");
         }
         catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
+    }
+
+    [HttpPost("{id}/reverse")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "JournalEntries.Post")]
+    public async Task<IActionResult> Reverse(int id, [FromBody] ReverseJournalEntryCommand? command = null)
+    {
+        try
+        {
+            command ??= new ReverseJournalEntryCommand();
+            command.Id = id;
+            var reversalId = await _mediator.Send(command);
+            return Ok(new { ReversalId = reversalId });
+        }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
 }

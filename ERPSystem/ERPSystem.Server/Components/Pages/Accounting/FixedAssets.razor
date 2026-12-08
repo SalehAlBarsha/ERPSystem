@@ -1,0 +1,372 @@
+@page "/accounting/fixed-assets"
+@attribute [Authorize(Policy = "Accounts.View")]
+@using ERPSystem.Application.Accounting.FixedAssets
+@using ERPSystem.Application.Accounting.Accounts.DTOs
+@using ERPSystem.Application.Accounting.CostCenters
+@using ERPSystem.Domain.Accounting.Enums
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <div class="d-flex justify-space-between align-center mb-4 flex-wrap gap-2">
+        <div>
+            <MudText Typo="Typo.h4" Class="fw-bold" Color="Color.Primary">سجل الأصول الثابتة والإهلاك (IAS 16)</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">إدارة فئات الأصول، إثبات الأصول الثابتة، احتساب الإهلاك الشهري الآلي، واستبعاد الأصول.</MudText>
+        </div>
+        <div class="d-flex gap-2">
+            <AuthorizeView Policy="JournalEntries.Post">
+                <MudButton Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Calculate" OnClick="() => _showDepDialog = true">
+                    تشغيل الإهلاك الشهري
+                </MudButton>
+            </AuthorizeView>
+            <AuthorizeView Policy="Accounts.Edit">
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Category" OnClick="() => _showCatDialog = true">
+                    فئة أصل جديدة
+                </MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenAssetDialog">
+                    إضافة أصل ثابت
+                </MudButton>
+            </AuthorizeView>
+        </div>
+    </div>
+
+    <MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-4">
+        <MudTabPanel Text="سجل الأصول الثابتة">
+            <MudTable Items="_assets" Dense="true" Hover="true" Striped="true" Loading="_loading">
+                <HeaderContent>
+                    <MudTh>الرمز</MudTh>
+                    <MudTh>اسم الأصل</MudTh>
+                    <MudTh>الفئة</MudTh>
+                    <MudTh>تاريخ الشراء</MudTh>
+                    <MudTh>التكلفة</MudTh>
+                    <MudTh>الخردة</MudTh>
+                    <MudTh>العمر (شهر)</MudTh>
+                    <MudTh>مجمع الإهلاك</MudTh>
+                    <MudTh>القيمة الدفترية</MudTh>
+                    <MudTh>الحالة</MudTh>
+                    <MudTh>إجراءات</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd Class="fw-bold">@context.AssetCode</MudTd>
+                    <MudTd>@context.NameAr</MudTd>
+                    <MudTd>@context.CategoryName</MudTd>
+                    <MudTd>@context.PurchaseDate.ToString("yyyy/MM/dd")</MudTd>
+                    <MudTd>@context.PurchaseCost.ToString("N2")</MudTd>
+                    <MudTd>@context.SalvageValue.ToString("N2")</MudTd>
+                    <MudTd>@context.UsefulLifeMonths</MudTd>
+                    <MudTd>@context.AccumulatedDepreciation.ToString("N2")</MudTd>
+                    <MudTd Class="fw-bold">@context.NetBookValue.ToString("N2")</MudTd>
+                    <MudTd>
+                        <MudChip T="string" Size="Size.Small" Color="@(context.Status == AssetStatus.Active ? Color.Success : context.Status == AssetStatus.Disposed ? Color.Error : Color.Info)">
+                            @(context.Status == AssetStatus.Active ? "نشط" : context.Status == AssetStatus.Disposed ? "مستبعد" : "مهلك بالكامل")
+                        </MudChip>
+                    </MudTd>
+                    <MudTd>
+                        @if (context.Status != AssetStatus.Disposed)
+                        {
+                            <AuthorizeView Policy="JournalEntries.Post" Context="dAuth">
+                                <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error" OnClick="() => OpenDisposeDialog(context)">استبعاد/بيع</MudButton>
+                            </AuthorizeView>
+                        }
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent><MudText Align="Align.Center" Class="pa-4">لا توجد أصول مسجلة بعد.</MudText></NoRecordsContent>
+            </MudTable>
+        </MudTabPanel>
+
+        <MudTabPanel Text="فئات الأصول والتوجيه المحاسبي">
+            <MudTable Items="_categories" Dense="true" Hover="true" Striped="true">
+                <HeaderContent>
+                    <MudTh>الرمز</MudTh>
+                    <MudTh>الاسم</MudTh>
+                    <MudTh>حساب الأصل</MudTh>
+                    <MudTh>حساب مجمع الإهلاك</MudTh>
+                    <MudTh>حساب مصروف الإهلاك</MudTh>
+                    <MudTh>العمر الافتراضي (شهر)</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd>@context.Code</MudTd>
+                    <MudTd>@context.NameAr</MudTd>
+                    <MudTd>@context.AssetAccountName</MudTd>
+                    <MudTd>@context.AccumulatedDepreciationAccountName</MudTd>
+                    <MudTd>@context.DepreciationExpenseAccountName</MudTd>
+                    <MudTd>@context.DefaultUsefulLifeMonths</MudTd>
+                </RowTemplate>
+            </MudTable>
+        </MudTabPanel>
+    </MudTabs>
+</MudContainer>
+
+<MudDialog @bind-Visible="_showCatDialog" Options="_dialogOptions">
+    <TitleContent><MudText Typo="Typo.h6">فئة أصل ثابت جديدة</MudText></TitleContent>
+    <DialogContent>
+        <MudGrid>
+            <MudItem xs="12" md="4"><MudTextField @bind-Value="_catCmd.Code" Label="الرمز" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12" md="8"><MudTextField @bind-Value="_catCmd.NameAr" Label="اسم الفئة (عربي)" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12" md="6">
+                <MudSelect T="int" @bind-Value="_catCmd.AssetAccountId" Label="حساب الأصل (الأصول)" Variant="Variant.Outlined">
+                    @foreach (var a in _leafAccounts.Where(x => x.AccountType == AccountType.Asset))
+                    {
+                        <MudSelectItem Value="@a.Id">@a.AccountCode - @a.AccountNameAr</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudSelect T="int" @bind-Value="_catCmd.AccumulatedDepreciationAccountId" Label="حساب مجمع الإهلاك" Variant="Variant.Outlined">
+                    @foreach (var a in _leafAccounts.Where(x => x.AccountType == AccountType.Asset || x.AccountType == AccountType.Liability))
+                    {
+                        <MudSelectItem Value="@a.Id">@a.AccountCode - @a.AccountNameAr</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudSelect T="int" @bind-Value="_catCmd.DepreciationExpenseAccountId" Label="حساب مصروف الإهلاك" Variant="Variant.Outlined">
+                    @foreach (var a in _leafAccounts.Where(x => x.AccountType == AccountType.Expense))
+                    {
+                        <MudSelectItem Value="@a.Id">@a.AccountCode - @a.AccountNameAr</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudNumericField T="int" @bind-Value="_catCmd.DefaultUsefulLifeMonths" Label="العمر الافتراضي (أشهر)" Min="1" Variant="Variant.Outlined" />
+            </MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _showCatDialog = false)">إلغاء</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveCategory" Disabled="_busy">حفظ</MudButton>
+    </DialogActions>
+</MudDialog>
+
+<MudDialog @bind-Visible="_showAssetDialog" Options="_dialogOptions">
+    <TitleContent><MudText Typo="Typo.h6">تسجيل أصل ثابت جديد</MudText></TitleContent>
+    <DialogContent>
+        <MudGrid>
+            <MudItem xs="12" md="4"><MudTextField @bind-Value="_assetCmd.AssetCode" Label="رمز الأصل" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12" md="8"><MudTextField @bind-Value="_assetCmd.NameAr" Label="اسم الأصل" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12" md="6">
+                <MudSelect T="int" @bind-Value="_assetCmd.CategoryId" Label="الفئة" Variant="Variant.Outlined">
+                    @foreach (var c in _categories)
+                    {
+                        <MudSelectItem Value="@c.Id">@c.Code - @c.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudSelect T="int?" @bind-Value="_assetCmd.CostCenterId" Label="مركز التكلفة" Variant="Variant.Outlined" Clearable="true">
+                    @foreach (var cc in _costCenters)
+                    {
+                        <MudSelectItem Value="(int?)cc.Id">@cc.Code - @cc.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudDatePicker @bind-Date="_assetPurchaseDate" Label="تاريخ الشراء" DateFormat="yyyy/MM/dd" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudNumericField T="int?" @bind-Value="_assetCmd.UsefulLifeMonths" Label="العمر الإنتاجي (أشهر)" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudNumericField T="decimal" @bind-Value="_assetCmd.PurchaseCost" Label="تكلفة الشراء" Min="0.01m" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudNumericField T="decimal" @bind-Value="_assetCmd.SalvageValue" Label="قيمة الخردة" Min="0" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12">
+                <MudSwitch T="bool" @bind-Value="_assetCmd.CreateAcquisitionEntry" Color="Color.Primary" Label="إنشاء قيد إثبات شراء الأصل تلقائياً" />
+            </MudItem>
+            @if (_assetCmd.CreateAcquisitionEntry)
+            {
+                <MudItem xs="12">
+                    <MudSelect T="int?" @bind-Value="_assetCmd.CreditAccountId" Label="الحساب الدائن (الصندوق/البنك/المورد)" Variant="Variant.Outlined">
+                        @foreach (var a in _leafAccounts)
+                        {
+                            <MudSelectItem Value="(int?)a.Id">@a.AccountCode - @a.AccountNameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+            }
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _showAssetDialog = false)">إلغاء</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsset" Disabled="_busy">حفظ الأصل</MudButton>
+    </DialogActions>
+</MudDialog>
+
+<MudDialog @bind-Visible="_showDepDialog" Options="_smallOptions">
+    <TitleContent><MudText Typo="Typo.h6">تشغيل الإهلاك الشهري</MudText></TitleContent>
+    <DialogContent>
+        <MudGrid>
+            <MudItem xs="6"><MudNumericField T="int" @bind-Value="_depYear" Label="السنة" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="6"><MudNumericField T="int" @bind-Value="_depMonth" Label="الشهر" Min="1" Max="12" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12"><MudSwitch T="bool" @bind-Value="_depPost" Color="Color.Primary" Label="ترحيل القيد مباشرة" /></MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _showDepDialog = false)">إلغاء</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Secondary" OnClick="RunDepreciation" Disabled="_busy">احتساب وإثبات الإهلاك</MudButton>
+    </DialogActions>
+</MudDialog>
+
+<MudDialog @bind-Visible="_showDisposeDialog" Options="_smallOptions">
+    <TitleContent><MudText Typo="Typo.h6">استبعاد / بيع أصل ثابت</MudText></TitleContent>
+    <DialogContent>
+        <MudGrid>
+            <MudItem xs="12"><MudDatePicker @bind-Date="_dispDate" Label="تاريخ الاستبعاد" DateFormat="yyyy/MM/dd" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12"><MudNumericField T="decimal" @bind-Value="_dispProceeds" Label="متحصلات البيع (0 للتكهين)" Min="0" Variant="Variant.Outlined" /></MudItem>
+            @if (_dispProceeds > 0)
+            {
+                <MudItem xs="12">
+                    <MudSelect T="int?" @bind-Value="_dispProceedsAccountId" Label="حساب التحصيل" Variant="Variant.Outlined">
+                        @foreach (var a in _leafAccounts.Where(x => x.AccountType == AccountType.Asset))
+                        {
+                            <MudSelectItem Value="(int?)a.Id">@a.AccountCode - @a.AccountNameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+            }
+            <MudItem xs="12">
+                <MudSelect T="int" @bind-Value="_dispGainLossAccountId" Label="حساب أرباح/خسائر الاستبعاد" Variant="Variant.Outlined">
+                    @foreach (var a in _leafAccounts.Where(x => x.AccountType == AccountType.Revenue || x.AccountType == AccountType.Expense))
+                    {
+                        <MudSelectItem Value="@a.Id">@a.AccountCode - @a.AccountNameAr</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _showDisposeDialog = false)">إلغاء</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="ExecuteDispose" Disabled="_busy">تنفيذ الاستبعاد</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<FixedAssetDto> _assets = new();
+    private List<FixedAssetCategoryDto> _categories = new();
+    private List<AccountDto> _leafAccounts = new();
+    private List<CostCenterDto> _costCenters = new();
+    private bool _loading;
+    private bool _busy;
+
+    private bool _showCatDialog;
+    private CreateFixedAssetCategoryCommand _catCmd = new();
+
+    private bool _showAssetDialog;
+    private CreateFixedAssetCommand _assetCmd = new();
+    private DateTime? _assetPurchaseDate = DateTime.Today;
+
+    private bool _showDepDialog;
+    private int _depYear = DateTime.Today.Year;
+    private int _depMonth = DateTime.Today.Month;
+    private bool _depPost = true;
+
+    private bool _showDisposeDialog;
+    private int _disposeAssetId;
+    private DateTime? _dispDate = DateTime.Today;
+    private decimal _dispProceeds;
+    private int? _dispProceedsAccountId;
+    private int _dispGainLossAccountId;
+
+    private readonly DialogOptions _dialogOptions = new() { MaxWidth = MaxWidth.Medium, FullWidth = true };
+    private readonly DialogOptions _smallOptions = new() { MaxWidth = MaxWidth.Small, FullWidth = true };
+
+    protected override async Task OnInitializedAsync() => await LoadAll();
+
+    private async Task LoadAll()
+    {
+        _loading = true;
+        try
+        {
+            _assets = await Http.GetFromJsonAsync<List<FixedAssetDto>>("api/FixedAssets") ?? new();
+            _categories = await Http.GetFromJsonAsync<List<FixedAssetCategoryDto>>("api/FixedAssets/categories") ?? new();
+            _leafAccounts = (await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts"))?.Where(a => !a.IsSummary && a.IsActive).ToList() ?? new();
+            _costCenters = (await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters"))?.Where(c => c.IsActive).ToList() ?? new();
+        }
+        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
+        finally { _loading = false; }
+    }
+
+    private async Task SaveCategory()
+    {
+        _busy = true;
+        try
+        {
+            var res = await Http.PostAsJsonAsync("api/FixedAssets/categories", _catCmd);
+            if (res.IsSuccessStatusCode) { _showCatDialog = false; _catCmd = new(); await LoadAll(); Snackbar.Add("تم حفظ الفئة", Severity.Success); }
+            else Snackbar.Add($"خطأ: {await res.Content.ReadAsStringAsync()}", Severity.Error);
+        }
+        finally { _busy = false; }
+    }
+
+    private void OpenAssetDialog()
+    {
+        _assetCmd = new CreateFixedAssetCommand { CategoryId = _categories.FirstOrDefault()?.Id ?? 0 };
+        _assetPurchaseDate = DateTime.Today;
+        _showAssetDialog = true;
+    }
+
+    private async Task SaveAsset()
+    {
+        _busy = true;
+        try
+        {
+            _assetCmd.PurchaseDate = _assetPurchaseDate ?? DateTime.Today;
+            var res = await Http.PostAsJsonAsync("api/FixedAssets", _assetCmd);
+            if (res.IsSuccessStatusCode) { _showAssetDialog = false; await LoadAll(); Snackbar.Add("تم تسجيل الأصل الثابت", Severity.Success); }
+            else Snackbar.Add($"خطأ: {await res.Content.ReadAsStringAsync()}", Severity.Error);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task RunDepreciation()
+    {
+        _busy = true;
+        try
+        {
+            var res = await Http.PostAsJsonAsync("api/FixedAssets/depreciate", new RunMonthlyDepreciationCommand
+            {
+                Year = _depYear, Month = _depMonth, PostEntry = _depPost
+            });
+            if (res.IsSuccessStatusCode)
+            {
+                var r = await res.Content.ReadFromJsonAsync<DepreciationRunResult>();
+                _showDepDialog = false;
+                await LoadAll();
+                Snackbar.Add(r?.Message ?? "تم تنفيذ الإهلاك", Severity.Success);
+            }
+            else Snackbar.Add($"خطأ: {await res.Content.ReadAsStringAsync()}", Severity.Error);
+        }
+        finally { _busy = false; }
+    }
+
+    private void OpenDisposeDialog(FixedAssetDto asset)
+    {
+        _disposeAssetId = asset.Id;
+        _dispDate = DateTime.Today;
+        _dispProceeds = 0;
+        _dispProceedsAccountId = null;
+        _dispGainLossAccountId = _leafAccounts.FirstOrDefault(a => a.AccountType == AccountType.Expense)?.Id ?? 0;
+        _showDisposeDialog = true;
+    }
+
+    private async Task ExecuteDispose()
+    {
+        _busy = true;
+        try
+        {
+            var res = await Http.PostAsJsonAsync($"api/FixedAssets/{_disposeAssetId}/dispose", new DisposeFixedAssetCommand
+            {
+                FixedAssetId = _disposeAssetId,
+                DisposalDate = _dispDate ?? DateTime.Today,
+                ProceedsAmount = _dispProceeds,
+                ProceedsAccountId = _dispProceedsAccountId,
+                GainLossAccountId = _dispGainLossAccountId
+            });
+            if (res.IsSuccessStatusCode) { _showDisposeDialog = false; await LoadAll(); Snackbar.Add("تم استبعاد الأصل", Severity.Success); }
+            else Snackbar.Add($"خطأ: {await res.Content.ReadAsStringAsync()}", Severity.Error);
+        }
+        finally { _busy = false; }
+    }
+}

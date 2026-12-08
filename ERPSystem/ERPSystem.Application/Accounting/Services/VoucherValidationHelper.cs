@@ -109,14 +109,17 @@ public static class VoucherValidationHelper
                     ? settings?.ChecksUnderCollectionAccountId
                     : settings?.NotesPayableAccountId;
 
-                if (!intermediaryAccId.HasValue || intermediaryAccId.Value <= 0)
+                if (intermediaryAccId.HasValue && intermediaryAccId.Value > 0)
                 {
-                    var missingName = voucherType == VoucherType.Receipt ? "شيكات تحت التحصيل" : "أوراق الدفع / الشيكات الصادرة";
-                    throw new Exception($"يرجى تحديد حساب '{missingName}' في إعدادات المحاسبة أو إيقاف خيار دورة الشيكات للترحيل المباشر على البنك.");
+                    effectiveJeAccountId = intermediaryAccId.Value;
+                    checkStatus = CheckStatus.UnderCollection;
                 }
-
-                effectiveJeAccountId = intermediaryAccId.Value;
-                checkStatus = CheckStatus.UnderCollection;
+                else
+                {
+                    // Fallback to direct bank posting when intermediary check accounts are not yet configured
+                    effectiveJeAccountId = bank.AccountId;
+                    checkStatus = CheckStatus.Collected;
+                }
             }
             else
             {

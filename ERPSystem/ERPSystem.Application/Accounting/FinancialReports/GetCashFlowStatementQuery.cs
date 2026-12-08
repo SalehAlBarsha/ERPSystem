@@ -66,10 +66,13 @@ public class GetCashFlowStatementQueryHandler : IRequestHandler<GetCashFlowState
             ? await AccountingTreeHelper.GetCostCenterAndDescendantsAsync(_context, request.CostCenterId.Value, cancellationToken)
             : null;
 
-        // Identify Cash & Bank accounts via linked Safes/Banks + code heuristic fallback (1101 / 1102 / نقدية / بنك)
+        // Identify Cash & Bank accounts via explicit CashFlowCategory + linked Safes/Banks + name fallback
         var safeAccIds = await _context.Safes.AsNoTracking().Select(s => s.AccountId).ToListAsync(cancellationToken);
         var bankAccIds = await _context.Banks.AsNoTracking().Select(b => b.AccountId).ToListAsync(cancellationToken);
         var cashAccountIds = safeAccIds.Concat(bankAccIds).ToHashSet();
+
+        foreach (var a in accounts.Where(a => a.CashFlowCategory == CashFlowCategory.CashAndEquivalents))
+            cashAccountIds.Add(a.Id);
 
         if (!cashAccountIds.Any())
         {
@@ -83,10 +86,14 @@ public class GetCashFlowStatementQueryHandler : IRequestHandler<GetCashFlowState
             }
         }
 
-        // Base posted lines query
+        // Base posted lines query (excluding reference OpeningJournalEntryId in FiscalYearTable mode)
+        var excludedOpeningJeIds = await AccountingTreeHelper.GetExcludedOpeningJournalEntryIdsAsync(_context, cancellationToken);
         var linesQuery = _context.JournalEntryLines
             .AsNoTracking()
             .Where(l => l.JournalEntry.Status == JournalEntryStatus.Posted);
+
+        if (excludedOpeningJeIds.Any())
+            linesQuery = linesQuery.Where(l => !excludedOpeningJeIds.Contains(l.JournalEntryId));
 
         if (costCenterIds != null)
             linesQuery = linesQuery.Where(l => l.CostCenterId.HasValue && costCenterIds.Contains(l.CostCenterId.Value));
@@ -177,82 +184,90 @@ public class GetCashFlowStatementQueryHandler : IRequestHandler<GetCashFlowState
             Amount = netIncome
         });
 
-        // 3. Classify non-cash Asset, Liability, Equity movements (Indirect Method)
+        // 3. Classify non-cash Asset, Liability, Equity movements (IAS 7 Indirect Method)
         foreach (var acc in accounts)
         {
             if (cashAccountIds.Contains(acc.Id)) continue;
             if (!periodNonClosingAgg.TryGetValue(acc.Id, out var tx)) continue;
 
-            // Cash impact = -(Debit - Credit) = Credit - Debit
-            // For Assets: increase (Debit > Credit) is cash outflow (-); decrease is cash inflow (+)
-            // For Liabilities/Equity: increase (Credit > Debit) is cash inflow (+); decrease is cash outflow (-)
+            // Cash impact = Credit - Debit (increase in Asset = negative cash impact; increase in Liability/Equity = positive)
             decimal cashImpact = tx.Credit - tx.Debit;
             if (cashImpact == 0) continue;
 
-            if (acc.AccountType == AccountType.Asset)
+            var cat = acc.CashFlowCategory;
+            if (cat == CashFlowCategory.Auto)
             {
-                bool isFixedAsset = acc.AccountCode.StartsWith("12") ||
-                                    acc.AccountNameAr.Contains("أصل ثابت") ||
-                                    acc.AccountNameAr.Contains("أصول ثابتة") ||
-                                    acc.AccountNameAr.Contains("معدات") ||
-                                    acc.AccountNameAr.Contains("أثاث") ||
-                                    acc.AccountNameAr.Contains("سيارات") ||
-                                    acc.AccountNameAr.Contains("عقار") ||
-                                    acc.AccountNameAr.Contains("مجمع إهلاك");
+                bool isContraNonCash = acc.AccountNameAr.Contains("مجمع إهلاك") ||
+                                       acc.AccountNameAr.Contains("مجمع استهلاك") ||
+                                       acc.AccountNameAr.Contains("مخصص");
 
-                if (isFixedAsset)
+                if (isContraNonCash)
                 {
+                    cat = CashFlowCategory.NonCashOperatingAdjustment;
+                }
+                else if (acc.AccountType == AccountType.Asset)
+                {
+                    bool isFixedAsset = acc.AccountCode.StartsWith("12") ||
+                                        acc.AccountNameAr.Contains("أصل ثابت") ||
+                                        acc.AccountNameAr.Contains("أصول ثابتة") ||
+                                        acc.AccountNameAr.Contains("معدات") ||
+                                        acc.AccountNameAr.Contains("أثاث") ||
+                                        acc.AccountNameAr.Contains("سيارات") ||
+                                        acc.AccountNameAr.Contains("عقار");
+                    cat = isFixedAsset ? CashFlowCategory.InvestingActivity : CashFlowCategory.OperatingWorkingCapital;
+                }
+                else if (acc.AccountType == AccountType.Liability)
+                {
+                    bool isFinancing = acc.AccountCode.StartsWith("22") ||
+                                       acc.AccountNameAr.Contains("قرض") ||
+                                       acc.AccountNameAr.Contains("قروض") ||
+                                       acc.AccountNameAr.Contains("تمويل");
+                    cat = isFinancing ? CashFlowCategory.FinancingActivity : CashFlowCategory.OperatingWorkingCapital;
+                }
+                else if (acc.AccountType == AccountType.Equity)
+                {
+                    cat = CashFlowCategory.FinancingActivity;
+                }
+                else
+                {
+                    continue;
+                }
+            }
+
+            switch (cat)
+            {
+                case CashFlowCategory.NonCashOperatingAdjustment:
+                    result.OperatingActivities.Items.Add(new CashFlowLineItem
+                    {
+                        AccountCode = acc.AccountCode,
+                        Description = $"تسوية غير نقدية: {acc.AccountNameAr}",
+                        Amount = cashImpact
+                    });
+                    break;
+                case CashFlowCategory.OperatingWorkingCapital:
+                    result.OperatingActivities.Items.Add(new CashFlowLineItem
+                    {
+                        AccountCode = acc.AccountCode,
+                        Description = $"التغير في {acc.AccountNameAr}",
+                        Amount = cashImpact
+                    });
+                    break;
+                case CashFlowCategory.InvestingActivity:
                     result.InvestingActivities.Items.Add(new CashFlowLineItem
                     {
                         AccountCode = acc.AccountCode,
                         Description = acc.AccountNameAr,
                         Amount = cashImpact
                     });
-                }
-                else
-                {
-                    result.OperatingActivities.Items.Add(new CashFlowLineItem
-                    {
-                        AccountCode = acc.AccountCode,
-                        Description = $"التغير في {acc.AccountNameAr}",
-                        Amount = cashImpact
-                    });
-                }
-            }
-            else if (acc.AccountType == AccountType.Liability)
-            {
-                bool isFinancing = acc.AccountCode.StartsWith("22") ||
-                                   acc.AccountNameAr.Contains("قرض") ||
-                                   acc.AccountNameAr.Contains("قروض") ||
-                                   acc.AccountNameAr.Contains("تمويل");
-
-                if (isFinancing)
-                {
+                    break;
+                case CashFlowCategory.FinancingActivity:
                     result.FinancingActivities.Items.Add(new CashFlowLineItem
                     {
                         AccountCode = acc.AccountCode,
                         Description = acc.AccountNameAr,
                         Amount = cashImpact
                     });
-                }
-                else
-                {
-                    result.OperatingActivities.Items.Add(new CashFlowLineItem
-                    {
-                        AccountCode = acc.AccountCode,
-                        Description = $"التغير في {acc.AccountNameAr}",
-                        Amount = cashImpact
-                    });
-                }
-            }
-            else if (acc.AccountType == AccountType.Equity)
-            {
-                result.FinancingActivities.Items.Add(new CashFlowLineItem
-                {
-                    AccountCode = acc.AccountCode,
-                    Description = acc.AccountNameAr,
-                    Amount = cashImpact
-                });
+                    break;
             }
         }
 

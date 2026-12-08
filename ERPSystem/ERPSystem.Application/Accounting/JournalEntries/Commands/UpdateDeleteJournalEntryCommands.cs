@@ -153,6 +153,8 @@ public class DeleteJournalEntryCommandHandler : IRequestHandler<DeleteJournalEnt
             await PartyBalanceService.ApplyJournalEntryToPartiesAsync(_context, entry, isReversal: true, "JournalEntry-Delete", cancellationToken);
         }
 
+        var entryAttachments = _context.AccountingAttachments.Where(a => a.JournalEntryId == entry.Id);
+        _context.AccountingAttachments.RemoveRange(entryAttachments);
         _context.JournalEntryLines.RemoveRange(entry.Lines);
         _context.JournalEntries.Remove(entry);
         await _context.SaveChangesAsync(cancellationToken);

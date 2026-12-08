@@ -71,10 +71,14 @@ public class GetBalanceSheetQueryHandler : IRequestHandler<GetBalanceSheetQuery,
 
         var baselineStart = await AccountingTreeHelper.GetOpeningBaselineStartDateAsync(_context, asOfDate, cancellationToken);
         var openingTableMap = await AccountingTreeHelper.GetOpeningBalancesByAccountAsync(_context, accounts, asOfDate, costCenterIds, cancellationToken);
+        var excludedOpeningJeIds = await AccountingTreeHelper.GetExcludedOpeningJournalEntryIdsAsync(_context, cancellationToken);
 
         var baseQuery = _context.JournalEntryLines
             .AsNoTracking()
             .Where(l => l.JournalEntry.Status == JournalEntryStatus.Posted && l.JournalEntry.EntryDate < toDateExclusive);
+
+        if (excludedOpeningJeIds.Any())
+            baseQuery = baseQuery.Where(l => !excludedOpeningJeIds.Contains(l.JournalEntryId));
 
         if (costCenterIds != null)
             baseQuery = baseQuery.Where(l => l.CostCenterId.HasValue && costCenterIds.Contains(l.CostCenterId.Value));
@@ -93,7 +97,8 @@ public class GetBalanceSheetQueryHandler : IRequestHandler<GetBalanceSheetQuery,
             .ToDictionaryAsync(x => x.AccountId, cancellationToken);
 
         // Compute current fiscal year Net Income and any unclosed prior-year Net Income
-        var pnlAccounts = accounts.Where(a => !a.IsSummary && (a.AccountType == AccountType.Revenue || a.AccountType == AccountType.Expense)).ToList();
+        var pnlAccounts = accounts.Where(a => (a.AccountType == AccountType.Revenue || a.AccountType == AccountType.Expense)
+            && (!a.IsSummary || totalTxByAccount.ContainsKey(a.Id) || openingTableMap.ContainsKey(a.Id))).ToList();
         var pnlIds = pnlAccounts
             .Where(a => allowedIds == null || allowedIds.Contains(a.Id))
             .Select(a => a.Id)
@@ -136,10 +141,11 @@ public class GetBalanceSheetQueryHandler : IRequestHandler<GetBalanceSheetQuery,
             }
         }
 
-        // Compute Asset, Liability, Equity leaf balances
+        // Compute Asset, Liability, Equity leaf balances (plus any legacy direct postings on summary accounts)
         var leafBalances = new Dictionary<int, decimal>();
-        foreach (var acc in accounts.Where(a => !a.IsSummary &&
-            (a.AccountType == AccountType.Asset || a.AccountType == AccountType.Liability || a.AccountType == AccountType.Equity)))
+        foreach (var acc in accounts.Where(a =>
+            (a.AccountType == AccountType.Asset || a.AccountType == AccountType.Liability || a.AccountType == AccountType.Equity)
+            && (!a.IsSummary || totalTxByAccount.ContainsKey(a.Id) || openingTableMap.ContainsKey(a.Id))))
         {
             if (allowedIds != null && !allowedIds.Contains(acc.Id)) continue;
 
@@ -180,6 +186,12 @@ public class GetBalanceSheetQueryHandler : IRequestHandler<GetBalanceSheetQuery,
                                 hasValue = true;
                             }
                         }
+                    }
+                    if (leafBalances.TryGetValue(acc.Id, out var ownDirect))
+                    {
+                        bal += ownDirect;
+                        hasValue = true;
+                        total += ownDirect;
                     }
                 }
                 else if (leafBalances.TryGetValue(acc.Id, out var lb))

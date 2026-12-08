@@ -25,6 +25,10 @@ public class Voucher : AuditableEntity
     public int? BankId { get; set; }
     public Bank? Bank { get; set; }
 
+    public int? CurrencyId { get; set; }
+    public Currency? Currency { get; set; }
+    public decimal ExchangeRate { get; set; } = 1m;
+
     // Check specific fields
     public string? CheckNumber { get; set; }
     public DateTime? CheckDate { get; set; }
@@ -37,6 +41,7 @@ public class Voucher : AuditableEntity
 
     // Multiple lines for multiple customers/vendors
     public ICollection<VoucherLine> Lines { get; set; } = new List<VoucherLine>();
+    public ICollection<VoucherAllocation> Allocations { get; set; } = new List<VoucherAllocation>();
 
     public int? JournalEntryId { get; set; }
     public JournalEntry? JournalEntry { get; set; }

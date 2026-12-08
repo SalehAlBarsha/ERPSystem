@@ -77,12 +77,21 @@ public class GetVendorAgingQueryHandler : IRequestHandler<GetVendorAgingQuery, V
         var openingMap = await PartySubledgerHelper.GetDedicatedVendorOpeningBalancesAsync(
             _context, vendors, asOfDate, null, cancellationToken);
 
-        var postedLines = await _context.JournalEntryLines
+        var excludedOpeningJeIds = await AccountingTreeHelper.GetExcludedOpeningJournalEntryIdsAsync(_context, cancellationToken);
+        var baselineStart = await AccountingTreeHelper.GetOpeningBaselineStartDateAsync(_context, asOfDate, cancellationToken);
+
+        var postedLinesQuery = _context.JournalEntryLines
             .AsNoTracking()
             .Include(l => l.JournalEntry)
             .Where(l => l.VendorId.HasValue && vendorIds.Contains(l.VendorId.Value)
                      && l.JournalEntry.Status == JournalEntryStatus.Posted
-                     && l.JournalEntry.EntryDate < asOfExclusive)
+                     && !excludedOpeningJeIds.Contains(l.JournalEntryId)
+                     && l.JournalEntry.EntryDate < asOfExclusive);
+
+        if (baselineStart.HasValue)
+            postedLinesQuery = postedLinesQuery.Where(l => l.JournalEntry.EntryDate >= baselineStart.Value);
+
+        var postedLines = await postedLinesQuery
             .OrderBy(l => l.JournalEntry.EntryDate)
             .ThenBy(l => l.Id)
             .Select(l => new
@@ -98,6 +107,15 @@ public class GetVendorAgingQueryHandler : IRequestHandler<GetVendorAgingQuery, V
 
         if (request.Mode == VendorAgingMode.Order)
         {
+            var purchaseInvoices = await _context.PurchaseInvoices
+                .AsNoTracking()
+                .Where(pi => vendorIds.Contains(pi.VendorId)
+                          && pi.Status == PurchaseInvoiceStatus.Posted
+                          && pi.InvoiceType != PurchaseInvoiceType.Return
+                          && pi.InvoiceDate < asOfExclusive)
+                .OrderBy(pi => pi.InvoiceDate)
+                .ToListAsync(cancellationToken);
+
             var orders = await _context.PurchaseOrders
                 .AsNoTracking()
                 .Where(po => vendorIds.Contains(po.VendorId)
@@ -109,6 +127,27 @@ public class GetVendorAgingQueryHandler : IRequestHandler<GetVendorAgingQuery, V
 
             foreach (var vendor in vendors)
             {
+                var vendorInvoices = purchaseInvoices.Where(pi => pi.VendorId == vendor.Id && pi.RemainingAmount > 0).ToList();
+                var row = new VendorAgingRow
+                {
+                    VendorId = vendor.Id,
+                    Code = vendor.Code,
+                    NameAr = vendor.NameAr,
+                    CategoryName = vendor.Category?.NameAr
+                };
+
+                if (vendorInvoices.Any())
+                {
+                    foreach (var inv in vendorInvoices)
+                    {
+                        int ageDays = Math.Max(0, (asOfDate - inv.InvoiceDate.Date).Days);
+                        AddToBucket(row, ageDays, inv.RemainingAmount);
+                    }
+                    row.Total = row.Current + row.Days30 + row.Days60 + row.Days90 + row.Over120;
+                    if (row.Total > 0) rows.Add(row);
+                    continue;
+                }
+
                 decimal netBalance = 0m;
                 if (openingMap.TryGetValue(vendor.Id, out var ob))
                     netBalance += ob.Credit - ob.Debit;
@@ -118,13 +157,6 @@ public class GetVendorAgingQueryHandler : IRequestHandler<GetVendorAgingQuery, V
                 if (netBalance <= 0) continue;
 
                 var vendorOrders = orders.Where(po => po.VendorId == vendor.Id).ToList();
-                var row = new VendorAgingRow
-                {
-                    VendorId = vendor.Id,
-                    Code = vendor.Code,
-                    NameAr = vendor.NameAr,
-                    CategoryName = vendor.Category?.NameAr
-                };
 
                 decimal remaining = netBalance;
                 foreach (var po in vendorOrders)

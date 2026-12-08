@@ -140,6 +140,22 @@
                                 <MudSelectItem Value="PartyBalanceSource.DynamicGL">احتساب ديناميكي مباشر من قيود الأستاذ (Dynamic GL)</MudSelectItem>
                             </MudSelect>
                         </MudItem>
+                        <MudItem xs="12" md="6">
+                            <MudSelect T="int?" @bind-Value="_fxGainAccountId" Label="حساب أرباح فروق العملة (FX Gain)" Variant="Variant.Outlined" Clearable="true">
+                                @foreach (var acc in _leafAccounts.Where(a => a.AccountType == AccountType.Revenue))
+                                {
+                                    <MudSelectItem T="int?" Value="@((int?)acc.Id)">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudItem>
+                        <MudItem xs="12" md="6">
+                            <MudSelect T="int?" @bind-Value="_fxLossAccountId" Label="حساب خسائر فروق العملة (FX Loss)" Variant="Variant.Outlined" Clearable="true">
+                                @foreach (var acc in _leafAccounts.Where(a => a.AccountType == AccountType.Expense))
+                                {
+                                    <MudSelectItem T="int?" Value="@((int?)acc.Id)">@($"{acc.AccountCode} - {acc.AccountNameAr}")</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudItem>
                         <MudItem xs="12">
                             <MudSwitch T="bool" @bind-Value="_useCheckLifecycle" Color="Color.Primary"
                                        Label="تفعيل دورة الشيكات الكاملة (تحت التحصيل / أوراق الدفع) بدلاً من الترحيل المباشر للبنك" />
@@ -207,6 +223,8 @@
     private bool _useCheckLifecycle = true;
     private int? _checksUnderCollectionAccountId;
     private int? _notesPayableAccountId;
+    private int? _fxGainAccountId;
+    private int? _fxLossAccountId;
     private OpeningBalanceMode _openingBalanceMode = OpeningBalanceMode.AccountField;
     private PartyBalanceSource _partyBalanceSource = PartyBalanceSource.StoredLedger;
 
@@ -234,6 +252,8 @@
                 _useCheckLifecycle = s.UseCheckLifecycle;
                 _checksUnderCollectionAccountId = s.ChecksUnderCollectionAccountId;
                 _notesPayableAccountId = s.NotesPayableAccountId;
+                _fxGainAccountId = s.FxGainAccountId;
+                _fxLossAccountId = s.FxLossAccountId;
                 _openingBalanceMode = s.OpeningBalanceMode;
                 _partyBalanceSource = s.PartyBalanceSource;
             }
@@ -277,6 +297,8 @@
                 UseCheckLifecycle = _useCheckLifecycle,
                 ChecksUnderCollectionAccountId = _checksUnderCollectionAccountId,
                 NotesPayableAccountId = _notesPayableAccountId,
+                FxGainAccountId = _fxGainAccountId,
+                FxLossAccountId = _fxLossAccountId,
                 OpeningBalanceMode = _openingBalanceMode,
                 PartyBalanceSource = _partyBalanceSource
             };

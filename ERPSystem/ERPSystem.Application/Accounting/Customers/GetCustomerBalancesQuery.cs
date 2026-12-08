@@ -48,10 +48,18 @@ public class GetCustomerBalancesQueryHandler : IRequestHandler<GetCustomerBalanc
         var customers = await customersQuery.ToListAsync(cancellationToken);
         var customerIds = customers.Select(c => c.Id).ToList();
 
+        var excludedOpeningJeIds = await AccountingTreeHelper.GetExcludedOpeningJournalEntryIdsAsync(_context, cancellationToken);
+        var baselineStart = await AccountingTreeHelper.GetOpeningBaselineStartDateAsync(_context, DateTime.Today, cancellationToken);
+
         var linesQuery = _context.JournalEntryLines
             .AsNoTracking()
             .Where(l => l.CustomerId != null && customerIds.Contains(l.CustomerId.Value)
                      && l.JournalEntry.Status == JournalEntryStatus.Posted);
+
+        if (excludedOpeningJeIds.Any())
+            linesQuery = linesQuery.Where(l => !excludedOpeningJeIds.Contains(l.JournalEntryId));
+        if (baselineStart.HasValue)
+            linesQuery = linesQuery.Where(l => l.JournalEntry.EntryDate >= baselineStart.Value);
 
         if (request.CostCenterId.HasValue)
         {
