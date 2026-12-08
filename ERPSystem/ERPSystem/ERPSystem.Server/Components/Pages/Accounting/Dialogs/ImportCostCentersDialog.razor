@@ -1,0 +1,331 @@
+@using ERPSystem.Application.Accounting.CostCenters.DTOs
+@using ERPSystem.Application.Common.Excel
+@using System.IO
+@using System.Net.Http.Headers
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+
+<MudDialog MaxWidth="MaxWidth.Large" FullWidth="true">
+    <TitleContent>
+        <div class="d-flex align-center justify-space-between w-100">
+            <div class="d-flex align-center">
+                <MudIcon Icon="@Icons.Material.Filled.FileUpload" Class="mr-2 text-primary" Size="Size.Large" />
+                <MudText Typo="Typo.h5" Class="font-weight-bold" Style="margin-right: 8px;">معاينة واستيراد مراكز التكلفة من ملف Excel</MudText>
+            </div>
+            <MudIconButton Icon="@Icons.Material.Filled.Close" OnClick="Cancel" Size="Size.Medium" Disabled="_isImporting" />
+        </div>
+    </TitleContent>
+    <DialogContent>
+        @if (_isUploading)
+        {
+            <div class="d-flex flex-column align-center justify-center my-8">
+                <MudProgressCircular Color="Color.Primary" Size="Size.Large" Indeterminate="true" Class="mb-3" />
+                <MudText Typo="Typo.body1" Class="text-secondary font-weight-bold">جاري تحميل وتحليل الملف...</MudText>
+            </div>
+        }
+        else if (_parsedItems == null)
+        {
+            <div class="d-flex flex-column align-center justify-center my-8 p-6" style="border: 2px dashed var(--mud-palette-divider); border-radius: 12px; background-color: var(--mud-palette-background-grey);">
+                <MudIcon Icon="@Icons.Material.Filled.CloudUpload" Size="Size.Large" Color="Color.Primary" Class="mb-4" Style="font-size: 3rem;" />
+                <MudText Typo="Typo.h6" Class="mb-2 font-weight-bold">قم باختيار ملف إكسيل للبدء</MudText>
+                <MudText Typo="Typo.body2" Class="text-secondary mb-4">الأعمدة: رمز مركز التكلفة، الاسم (عربي)، الاسم (إنجليزي)، رمز المركز الأب، نشط؟</MudText>
+                <div class="d-flex gap-4">
+                    <MudFileUpload T="IBrowserFile" FilesChanged="OnFileUploaded" Accept=".xlsx">
+                        <ActivatorContent>
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.AttachFile">
+                                اختر الملف (.xlsx)
+                            </MudButton>
+                        </ActivatorContent>
+                    </MudFileUpload>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Download" OnClick="DownloadTemplate">
+                        تحميل الملف النموذج
+                    </MudButton>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="d-flex justify-space-between align-center mb-4 p-4" style="background-color: var(--mud-palette-background-grey); border-radius: 8px; border-right: 4px solid var(--mud-palette-primary);">
+                <div class="d-flex gap-4">
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Label="true">إجمالي الأسطر: @_parsedItems.Count</MudChip>
+                    <MudChip T="string" Color="Color.Success" Variant="Variant.Filled" Icon="@Icons.Material.Filled.Check" Label="true">صالحة للاستيراد: @ValidCount</MudChip>
+                    <MudChip T="string" Color="Color.Error" Variant="Variant.Filled" Icon="@Icons.Material.Filled.Error" Label="true">تحتوي على أخطاء: @InvalidCount</MudChip>
+                </div>
+                <div class="d-flex gap-2">
+                    <MudFileUpload T="IBrowserFile" FilesChanged="OnFileUploaded" Accept=".xlsx">
+                        <ActivatorContent>
+                            <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Refresh" Disabled="_isImporting">
+                                رفع ملف آخر
+                            </MudButton>
+                        </ActivatorContent>
+                    </MudFileUpload>
+                    <MudButton Variant="Variant.Text" Color="Color.Info" StartIcon="@Icons.Material.Filled.Download" OnClick="DownloadTemplate" Disabled="_isImporting">
+                        تحميل النموذج
+                    </MudButton>
+                </div>
+            </div>
+
+            @if (_isImporting)
+            {
+                <div class="d-flex flex-column align-center p-6 my-4" style="border-radius: 16px; background-color: var(--mud-palette-background-grey); border: 1px solid var(--mud-palette-divider);">
+                    <MudProgressLinear Color="Color.Primary" Rounded="true" Value="_importProgress" Max="100" Class="mb-4" Style="height: 12px; width: 100%;" />
+                    <MudText Typo="Typo.h5" Class="font-weight-bold mb-1" Color="Color.Primary">جاري استيراد مراكز التكلفة...</MudText>
+                </div>
+            }
+
+            @if (_importResult != null && !_isImporting)
+            {
+                <MudAlert Severity="@(_importResult.Success ? Severity.Success : Severity.Warning)" Variant="Variant.Filled" Class="mb-4" Style="border-radius: 12px;">
+                    <div class="d-flex flex-wrap gap-4">
+                        <MudChip T="string" Color="Color.Success" Variant="Variant.Text" Icon="@Icons.Material.Filled.Add">إضافة: @_importResult.ImportedCount</MudChip>
+                        <MudChip T="string" Color="Color.Info" Variant="Variant.Text" Icon="@Icons.Material.Filled.Update">تحديث: @_importResult.UpdatedCount</MudChip>
+                        <MudChip T="string" Color="Color.Warning" Variant="Variant.Text" Icon="@Icons.Material.Filled.SkipNext">تخطي: @_importResult.SkippedCount</MudChip>
+                        <MudChip T="string" Color="Color.Default" Variant="Variant.Text" Icon="@Icons.Material.Filled.Timer">المدة: @_importResult.Duration.TotalSeconds.ToString("F1") ث</MudChip>
+                    </div>
+                </MudAlert>
+            }
+
+            @if (InvalidCount > 0)
+            {
+                <MudAlert Severity="Severity.Error" Variant="Variant.Filled" Class="mb-4" Style="border-radius: 8px;">
+                    الملف يحتوي على بيانات غير صحيحة. يرجى تصحيح الأخطاء الموضحة باللون الأحمر أو حذف السطور الخاطئة قبل التأكيد.
+                </MudAlert>
+            }
+            else if (_importResult == null)
+            {
+                <MudAlert Severity="Severity.Success" Variant="Variant.Filled" Class="mb-4" Style="border-radius: 8px;">
+                    تم التحقق من جميع البيانات بنجاح وهي جاهزة للاستيراد.
+                </MudAlert>
+            }
+
+            <div class="d-flex align-center gap-4 mb-3">
+                <MudTextField @bind-Value="_searchText" Placeholder="بحث بالرمز أو الاسم..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Class="flex-grow-1" Immediate="true" />
+                <MudSelect T="string" @bind-Value="_statusFilter" Label="حالة السطر" Variant="Variant.Outlined" Margin="Margin.Dense" Style="width: 180px;">
+                    <MudSelectItem Value="@("All")">الكل</MudSelectItem>
+                    <MudSelectItem Value="@("Valid")">صحيح فقط</MudSelectItem>
+                    <MudSelectItem Value="@("Invalid")">أخطاء فقط</MudSelectItem>
+                    <MudSelectItem Value="@("Update")">تحديث موجود</MudSelectItem>
+                </MudSelect>
+            </div>
+
+            <div style="max-height: 450px; overflow-y: auto;">
+                <MudTable Items="FilteredItems" Hover="true" Dense="true" Bordered="true" Elevation="0" RowStyleFunc="GetRowStyle" RowsPerPage="100">
+                    <HeaderContent>
+                        <MudTh Style="font-weight: bold;">الحالة</MudTh>
+                        <MudTh Style="font-weight: bold;">الرمز</MudTh>
+                        <MudTh Style="font-weight: bold;">الاسم (عربي)</MudTh>
+                        <MudTh Style="font-weight: bold;">الاسم (إنجليزي)</MudTh>
+                        <MudTh Style="font-weight: bold;">رمز الأب</MudTh>
+                        <MudTh Style="font-weight: bold;">نشط؟</MudTh>
+                        <MudTh Style="font-weight: bold;">الملاحظات / الأخطاء</MudTh>
+                        <MudTh Style="width: 50px;"></MudTh>
+                    </HeaderContent>
+                    <RowTemplate Context="item">
+                        <MudTd>
+                            @if (item.IsValid)
+                            {
+                                <MudChip T="string" Color="Color.Success" Size="Size.Small" Variant="Variant.Filled">صحيح</MudChip>
+                                @if (item.IsUpdate)
+                                {
+                                    <MudChip T="string" Color="Color.Info" Size="Size.Small" Variant="Variant.Filled" Style="margin-top: 2px;">تحديث</MudChip>
+                                }
+                            }
+                            else
+                            {
+                                <MudChip T="string" Color="Color.Error" Size="Size.Small" Variant="Variant.Filled">خطأ</MudChip>
+                            }
+                        </MudTd>
+                        <MudTd Class="font-weight-bold">@item.Code</MudTd>
+                        <MudTd>
+                            @item.NameAr
+                            @if (item.IsUpdate && item.NameAr != item.ExistingNameAr)
+                            {
+                                <div class="text-muted" style="font-size: 0.8rem;">(السابق: @item.ExistingNameAr)</div>
+                            }
+                        </MudTd>
+                        <MudTd>@item.NameEn</MudTd>
+                        <MudTd>
+                            @item.ParentCode
+                            @if (item.IsUpdate && item.ParentCode != item.ExistingParentCode)
+                            {
+                                <div class="text-muted" style="font-size: 0.8rem;">(السابق: @(string.IsNullOrEmpty(item.ExistingParentCode) ? "بلا أب" : item.ExistingParentCode))</div>
+                            }
+                        </MudTd>
+                        <MudTd>@(item.IsActive ? "نعم" : "لا")</MudTd>
+                        <MudTd>
+                            @if (item.ValidationErrors.Any())
+                            {
+                                <div class="d-flex flex-column gap-1">
+                                    @foreach (var err in item.ValidationErrors)
+                                    {
+                                        @if (err.StartsWith("تنبيه:"))
+                                        {
+                                            <span style="color: var(--mud-palette-warning-darker); font-size: 0.8rem; font-weight: bold;">⚠️ @err</span>
+                                        }
+                                        else
+                                        {
+                                            <span style="color: var(--mud-palette-error); font-size: 0.8rem; font-weight: bold;">❌ @err</span>
+                                        }
+                                    }
+                                </div>
+                            }
+                            else
+                            {
+                                <span style="color: var(--mud-palette-success);">لا يوجد أخطاء</span>
+                            }
+                        </MudTd>
+                        <MudTd>
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => _parsedItems.Remove(item))" Disabled="_isImporting" />
+                        </MudTd>
+                    </RowTemplate>
+                    <PagerContent>
+                        <MudTablePager PageSizeOptions="new int[] { 50, 100, 200, 500 }" RowsPerPageString="عدد الصفوف:" />
+                    </PagerContent>
+                </MudTable>
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Variant="Variant.Text" Disabled="_isImporting">إلغاء</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="ImportItems" Disabled="@(_parsedItems == null || !_parsedItems.Any() || InvalidCount > 0 || _isImporting)">
+            @if (_isImporting)
+            {
+                <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" />
+                <span class="ms-2">جاري الاستيراد...</span>
+            }
+            else
+            {
+                <span>تأكيد واستيراد مراكز التكلفة</span>
+            }
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+
+    private bool _isUploading;
+    private bool _isImporting;
+    private double _importProgress;
+    private List<ParsedCostCenterDto>? _parsedItems;
+    private ExcelImportResult? _importResult;
+    private string _searchText = "";
+    private string _statusFilter = "All";
+    private string _uploadedFileName = "CostCentersImport.xlsx";
+
+    private int ValidCount => _parsedItems?.Count(x => x.IsValid) ?? 0;
+    private int InvalidCount => _parsedItems?.Count(x => !x.IsValid) ?? 0;
+
+    private IEnumerable<ParsedCostCenterDto> FilteredItems => _parsedItems?
+        .Where(x => string.IsNullOrEmpty(_searchText) ||
+                    (x.Code != null && x.Code.Contains(_searchText, StringComparison.OrdinalIgnoreCase)) ||
+                    (x.NameAr != null && x.NameAr.Contains(_searchText, StringComparison.OrdinalIgnoreCase)) ||
+                    (x.NameEn != null && x.NameEn.Contains(_searchText, StringComparison.OrdinalIgnoreCase)))
+        .Where(x => _statusFilter == "All" ||
+                    (_statusFilter == "Valid" && x.IsValid) ||
+                    (_statusFilter == "Invalid" && !x.IsValid) ||
+                    (_statusFilter == "Update" && x.IsUpdate)) ?? Array.Empty<ParsedCostCenterDto>();
+
+    private string GetRowStyle(ParsedCostCenterDto item, int index) =>
+        item.IsValid ? "" : "background-color: rgba(244, 67, 54, 0.1);";
+
+    private async Task DownloadTemplate()
+    {
+        try
+        {
+            var response = await Http.GetAsync("api/CostCenters/download-template");
+            if (response.IsSuccessStatusCode)
+            {
+                var fileBytes = await response.Content.ReadAsByteArrayAsync();
+                await JS.InvokeVoidAsync("downloadFileFromByteArray", "CostCentersTemplate.xlsx", fileBytes);
+                Snackbar.Add("تم تحميل نموذج مراكز التكلفة بنجاح.", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add("فشل تحميل ملف النموذج.", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"حدث خطأ أثناء تحميل النموذج: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task OnFileUploaded(IBrowserFile file)
+    {
+        if (file == null) return;
+        _isUploading = true;
+        _parsedItems = null;
+        _importResult = null;
+        _uploadedFileName = file.Name;
+
+        try
+        {
+            using var ms = new MemoryStream();
+            await file.OpenReadStream(maxAllowedSize: 20 * 1024 * 1024).CopyToAsync(ms);
+            using var content = new MultipartFormDataContent();
+            var fileContent = new ByteArrayContent(ms.ToArray());
+            fileContent.Headers.ContentType = new MediaTypeHeaderValue("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            content.Add(fileContent, "file", file.Name);
+
+            var response = await Http.PostAsync("api/CostCenters/parse-excel", content);
+            if (!response.IsSuccessStatusCode)
+            {
+                var err = await response.Content.ReadAsStringAsync();
+                throw new Exception(err);
+            }
+
+            _parsedItems = await response.Content.ReadFromJsonAsync<List<ParsedCostCenterDto>>();
+            Snackbar.Add("تم تحليل الملف بنجاح، يرجى مراجعة البيانات قبل التأكيد.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"فشل تحليل الملف: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isUploading = false;
+        }
+    }
+
+    private async Task ImportItems()
+    {
+        if (_parsedItems == null || InvalidCount > 0) return;
+        _isImporting = true;
+        _importProgress = 50;
+        _importResult = null;
+
+        try
+        {
+            var response = await Http.PostAsJsonAsync($"api/CostCenters/import-bulk?fileName={Uri.EscapeDataString(_uploadedFileName)}", _parsedItems);
+            _importProgress = 100;
+
+            _importResult = await response.Content.ReadFromJsonAsync<ExcelImportResult>();
+            if (response.IsSuccessStatusCode && _importResult != null && _importResult.Success)
+            {
+                Snackbar.Add($"تم استيراد {_importResult.ImportedCount} مركز تكلفة وتحديث {_importResult.UpdatedCount} بنجاح.", Severity.Success);
+                MudDialog.Close(DialogResult.Ok(true));
+            }
+            else if (_importResult != null)
+            {
+                foreach (var err in _importResult.Errors.Take(10))
+                    Snackbar.Add(err, Severity.Error);
+            }
+            else
+            {
+                Snackbar.Add("فشل استيراد مراكز التكلفة.", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ أثناء الاستيراد: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isImporting = false;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

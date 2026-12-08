@@ -1,0 +1,234 @@
+@page "/accounting/customers"
+@attribute [Authorize(Policy = "Customers.View")]
+@using ERPSystem.Application.Accounting.Customers
+@using ERPSystem.Application.Accounting.Accounts.DTOs
+@using ERPSystem.Application.Accounting.CustomerCategories.DTOs
+@using ERPSystem.Server.Components.Pages.Settings.Components
+@using ERPSystem.Server.Components.Pages.Accounting.Components
+@using ERPSystem.Server.Components.Pages.Accounting.Dialogs
+@inject HttpClient Http
+@inject IJSRuntime JS
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+@inject NavigationManager Navigation
+
+<MudText Typo="Typo.h5" Class="mb-4">إدارة العملاء</MudText>
+
+<MudTable Items="@customers" Hover="true" Striped="true" Elevation="2" Loading="@_busy" Filter="new Func<CustomerDto, bool>(FilterFunc)">
+    <ToolBarContent>
+        <MudText Typo="Typo.h6">قائمة العملاء</MudText>
+        <MudSpacer />
+        <MudTextField @bind-Value="searchString" Placeholder="بحث بالرمز، الاسم، الجوال..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0" Style="max-width:300px;" Immediate="true" Clearable="true" />
+        <MudSpacer />
+        <AuthorizeView Policy="Customers.Create">
+            <MudButton Variant="Variant.Filled" Color="Color.Info" StartIcon="@Icons.Material.Filled.FileUpload" OnClick="OpenImportDialog" Class="me-2">استيراد من إكسيل</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Material.Filled.FileDownload" OnClick="ExportToExcel" Class="me-2">تصدير Excel</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">إضافة عميل</MudButton>
+        </AuthorizeView>
+    </ToolBarContent>
+    <HeaderContent>
+        <MudTh>الرمز</MudTh>
+        <MudTh>اسم العميل</MudTh>
+        <MudTh>الجوال</MudTh>
+        <MudTh>التصنيف</MudTh>
+        <MudTh>الحساب المربوط</MudTh>
+        <MudTh Style="text-align: right;">الرصيد</MudTh>
+        <MudTh Style="text-align: center; width: 180px;">خيارات</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="الرمز">@context.Code</MudTd>
+        <MudTd DataLabel="الاسم">@context.NameAr</MudTd>
+        <MudTd DataLabel="الجوال">@context.Phone</MudTd>
+        <MudTd DataLabel="التصنيف">@context.CategoryName</MudTd>
+        <MudTd DataLabel="الحساب">
+            @(context.AccountId.HasValue ? $"{context.AccountCode} - {context.AccountName}" : "غير مربوط")
+        </MudTd>
+        <MudTd DataLabel="الرصيد" Style="@GetBalanceStyle(context.Balance)">
+            @context.Balance.ToString("N2")
+        </MudTd>
+        <MudTd DataLabel="خيارات" Style="text-align: center;">
+            <div class="d-flex justify-center gap-1">
+                <MudIconButton Icon="@Icons.Material.Filled.Assignment" Color="Color.Info" Size="Size.Small" OnClick="() => ViewStatement(context)" Title="كشف الحساب" />
+                <AuthorizeView Policy="Customers.Edit" Context="editContext">
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="() => OpenEditDialog(context)" Title="تعديل" />
+                </AuthorizeView>
+                <AuthorizeView Policy="Customers.Delete" Context="deleteContext">
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="() => DeleteCustomer(context)" Title="حذف" />
+                </AuthorizeView>
+            </div>
+        </MudTd>
+    </RowTemplate>
+</MudTable>
+
+@code {
+    private List<CustomerDto> customers = new();
+    private List<AccountDto> accounts = new();
+    private List<CustomerCategoryDto> categories = new();
+    private bool _busy;
+    private string searchString = "";
+
+    private string GetBalanceStyle(decimal balance)
+    {
+        if (balance > 0) return "color: var(--mud-palette-error); font-weight: bold; text-align: right;";
+        if (balance < 0) return "color: var(--mud-palette-success); font-weight: bold; text-align: right;";
+        return "color: var(--mud-palette-text-disabled); text-align: right;";
+    }
+
+    private void ViewStatement(CustomerDto customer)
+    {
+        Navigation.NavigateTo($"/accounting/customers/{customer.Id}/statement");
+    }
+
+    private bool FilterFunc(CustomerDto element)
+    {
+        if (string.IsNullOrWhiteSpace(searchString)) return true;
+        if (element.Code.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
+        if (element.NameAr.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
+        if (!string.IsNullOrEmpty(element.Phone) && element.Phone.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
+        if (!string.IsNullOrEmpty(element.TaxNumber) && element.TaxNumber.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        _busy = true;
+        try
+        {
+            accounts = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts") ?? new();
+            categories = await Http.GetFromJsonAsync<List<CustomerCategoryDto>>("api/CustomerCategories") ?? new();
+            customers = await Http.GetFromJsonAsync<List<CustomerDto>>("api/Customers") ?? new();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task OpenCreateDialog()
+    {
+        var parameters = new DialogParameters<CustomerDialog>
+        {
+            { x => x.Customer, new CustomerDto { IsActive = true } },
+            { x => x.Accounts, accounts },
+            { x => x.Categories, categories }
+        };
+
+        var options = new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<CustomerDialog>("إضافة عميل جديد", parameters, options);
+        var result = await dialog.Result;
+
+        if (result != null && !result.Canceled)
+        {
+            await LoadData();
+        }
+    }
+
+    private async Task OpenEditDialog(CustomerDto customer)
+    {
+        var customerCopy = new CustomerDto
+        {
+            Id = customer.Id,
+            Code = customer.Code,
+            NameAr = customer.NameAr,
+            NameEn = customer.NameEn,
+            Phone = customer.Phone,
+            Email = customer.Email,
+            Address = customer.Address,
+            TaxNumber = customer.TaxNumber,
+            AccountId = customer.AccountId,
+            CategoryId = customer.CategoryId,
+            IsActive = customer.IsActive,
+            CreditLimit = customer.CreditLimit,
+            Points = customer.Points,
+            SecondaryPhone = customer.SecondaryPhone,
+            IdNumber = customer.IdNumber,
+            LinkedVendorId = customer.LinkedVendorId
+        };
+
+        var parameters = new DialogParameters<CustomerDialog>
+        {
+            { x => x.Customer, customerCopy },
+            { x => x.Accounts, accounts },
+            { x => x.Categories, categories }
+        };
+
+        var options = new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<CustomerDialog>($"تعديل العميل: {customer.Code}", parameters, options);
+        var result = await dialog.Result;
+
+        if (result != null && !result.Canceled)
+        {
+            await LoadData();
+        }
+    }
+
+    private async Task DeleteCustomer(CustomerDto customer)
+    {
+        bool? confirm = await DialogService.ShowMessageBoxAsync(
+            "تأكيد الحذف",
+            $"هل أنت متأكد من حذف العميل: {customer.NameAr} ({customer.Code})؟",
+            yesText: "نعم", cancelText: "إلغاء");
+
+        if (confirm == true)
+        {
+            _busy = true;
+            try
+            {
+                var res = await Http.DeleteAsync($"api/Customers/{customer.Id}");
+                if (res.IsSuccessStatusCode)
+                {
+                    Snackbar.Add("تم حذف العميل بنجاح ✅", Severity.Success);
+                    await LoadData();
+                }
+                else
+                {
+                    var err = await res.Content.ReadAsStringAsync();
+                    Snackbar.Add($"فشل الحذف: {err}", Severity.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+            }
+            finally
+            {
+                _busy = false;
+            }
+        }
+    }
+
+    private async Task OpenImportDialog()
+    {
+        var options = new DialogOptions { CloseButton = false, MaxWidth = MaxWidth.Large, FullWidth = true, BackdropClick = false };
+        var dialog = await DialogService.ShowAsync<ImportCustomersDialog>("استيراد العملاء", options);
+        var result = await dialog.Result;
+        if (result is not null && !result.Canceled)
+        {
+            await LoadData();
+        }
+    }
+
+    private async Task ExportToExcel()
+    {
+        try
+        {
+            var resp = await Http.GetAsync("api/Customers/export-excel");
+            if (resp.IsSuccessStatusCode)
+            {
+                var bytes = await resp.Content.ReadAsByteArrayAsync();
+                await JS.InvokeVoidAsync("downloadFileFromByteArray", $"Customers_{DateTime.Now:yyyyMMdd}.xlsx", bytes);
+            }
+            else
+            {
+                Snackbar.Add("فشل تصدير العملاء.", Severity.Error);
+            }
+        }
+        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
+    }
+}

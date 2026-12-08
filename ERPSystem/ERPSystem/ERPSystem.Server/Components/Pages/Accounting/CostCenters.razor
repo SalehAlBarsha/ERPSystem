@@ -1,0 +1,195 @@
+@page "/accounting/cost-centers"
+@attribute [Authorize(Policy = "CostCenters.View")]
+@using ERPSystem.Application.Accounting.CostCenters
+@using ERPSystem.Server.Components.Pages.Accounting.Dialogs
+@inject HttpClient Http
+@inject IJSRuntime JS
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<MudText Typo="Typo.h4" Class="mb-4">مراكز التكلفة</MudText>
+
+@if (centers == null)
+{
+    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+}
+else
+{
+    <MudPaper Elevation="2" Class="pa-4">
+        <div class="d-flex align-center gap-3 mb-4 flex-wrap">
+            <MudText Typo="Typo.h6">قائمة مراكز التكلفة</MudText>
+            <MudSpacer />
+            <MudTextField @bind-Value="searchString" Placeholder="بحث بالرمز، الاسم..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Style="max-width:300px;" Immediate="true" Clearable="true" />
+            <AuthorizeView Policy="CostCenters.Create" Context="authContext">
+                <MudButton Variant="Variant.Filled" Color="Color.Info" StartIcon="@Icons.Material.Filled.FileUpload"
+                           OnClick="OpenImportDialog">استيراد من إكسيل</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Material.Filled.FileDownload" OnClick="ExportToExcel">تصدير Excel</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                           OnClick="OpenAddDialog">مركز تكلفة جديد</MudButton>
+            </AuthorizeView>
+        </div>
+
+        @if (!centers.Any())
+        {
+            <MudAlert Severity="Severity.Info">لا توجد مراكز تكلفة. أضف مركز تكلفة لتتمكن من توزيع القيود.</MudAlert>
+        }
+        else
+        {
+            <MudTable Items="@centers" Hover="true" Striped="true" Dense="true" Filter="new Func<CostCenterDto, bool>(FilterFunc)">
+                <HeaderContent>
+                    <MudTh>الرمز</MudTh>
+                    <MudTh>الاسم (عربي)</MudTh>
+                    <MudTh>الاسم (إنجليزي)</MudTh>
+                    <MudTh>المركز الأب</MudTh>
+                    <MudTh>الحالة</MudTh>
+                    <MudTh Style="width:120px;">إجراءات</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="الرمز">@context.Code</MudTd>
+                    <MudTd DataLabel="الاسم (عربي)">@context.NameAr</MudTd>
+                    <MudTd DataLabel="الاسم (إنجليزي)">@context.NameEn</MudTd>
+                    <MudTd DataLabel="المركز الأب">@GetParentName(context.ParentId)</MudTd>
+                    <MudTd DataLabel="الحالة">
+                        @if (context.IsActive)
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Success">نشط</MudChip>
+                        }
+                        else
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Default">غير نشط</MudChip>
+                        }
+                    </MudTd>
+                    <MudTd DataLabel="إجراءات">
+                        <div class="d-flex gap-1">
+                            <AuthorizeView Policy="CostCenters.Edit" Context="editAuth">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary"
+                                               OnClick="@(() => OpenEditDialog(context))" title="تعديل" />
+                            </AuthorizeView>
+                            <AuthorizeView Policy="CostCenters.Delete" Context="delAuth">
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
+                                               OnClick="@(() => DeleteCenter(context))" title="حذف" />
+                            </AuthorizeView>
+                        </div>
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+    </MudPaper>
+}
+
+@code {
+    private List<CostCenterDto>? centers;
+    private string searchString = "";
+
+    private string GetParentName(int? parentId)
+    {
+        if (!parentId.HasValue || centers == null) return "-";
+        var p = centers.FirstOrDefault(c => c.Id == parentId.Value);
+        return p == null ? "-" : $"{p.Code} - {p.NameAr}";
+    }
+
+    private bool FilterFunc(CostCenterDto element)
+    {
+        if (string.IsNullOrWhiteSpace(searchString)) return true;
+        if (element.Code.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
+        if (element.NameAr.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
+        if (!string.IsNullOrEmpty(element.NameEn) && element.NameEn.Contains(searchString, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCenters();
+    }
+
+    private async Task LoadCenters()
+    {
+        try { centers = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters"); }
+        catch { centers = new(); }
+    }
+
+    private async Task OpenAddDialog()
+    {
+        var parameters = new DialogParameters { ["AllCostCenters"] = centers ?? new() };
+        var options = new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<CostCenterDialog>("مركز تكلفة جديد", parameters, options);
+        var result = await dialog.Result;
+        if (result is not null && !result.Canceled)
+        {
+            await LoadCenters();
+            StateHasChanged();
+        }
+    }
+
+    private async Task OpenEditDialog(CostCenterDto cc)
+    {
+        var parameters = new DialogParameters
+        {
+            ["EditCostCenter"] = cc,
+            ["AllCostCenters"] = centers ?? new()
+        };
+        var options = new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<CostCenterDialog>("تعديل مركز التكلفة", parameters, options);
+        var result = await dialog.Result;
+        if (result is not null && !result.Canceled)
+        {
+            await LoadCenters();
+            StateHasChanged();
+        }
+    }
+
+    private async Task DeleteCenter(CostCenterDto cc)
+    {
+        bool? confirm = await DialogService.ShowMessageBoxAsync("تأكيد الحذف", $"هل أنت متأكد من حذف مركز التكلفة '{cc.NameAr}'؟", yesText: "نعم", cancelText: "لا");
+        if (confirm != true) return;
+
+        try
+        {
+            var resp = await Http.DeleteAsync($"api/CostCenters/{cc.Id}");
+            if (resp.IsSuccessStatusCode)
+            {
+                Snackbar.Add("تم حذف مركز التكلفة بنجاح", Severity.Success);
+                await LoadCenters();
+            }
+            else
+            {
+                var err = await resp.Content.ReadAsStringAsync();
+                Snackbar.Add($"تعذر الحذف: {err}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task OpenImportDialog()
+    {
+        var options = new DialogOptions { CloseButton = false, MaxWidth = MaxWidth.Large, FullWidth = true, BackdropClick = false };
+        var dialog = await DialogService.ShowAsync<ImportCostCentersDialog>("استيراد مراكز التكلفة", options);
+        var result = await dialog.Result;
+        if (result is not null && !result.Canceled)
+        {
+            await LoadCenters();
+            StateHasChanged();
+        }
+    }
+
+    private async Task ExportToExcel()
+    {
+        try
+        {
+            var resp = await Http.GetAsync("api/CostCenters/export-excel");
+            if (resp.IsSuccessStatusCode)
+            {
+                var bytes = await resp.Content.ReadAsByteArrayAsync();
+                await JS.InvokeVoidAsync("downloadFileFromByteArray", $"CostCenters_{DateTime.Now:yyyyMMdd}.xlsx", bytes);
+            }
+            else
+            {
+                Snackbar.Add("فشل تصدير مراكز التكلفة.", Severity.Error);
+            }
+        }
+        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
+    }
+}
