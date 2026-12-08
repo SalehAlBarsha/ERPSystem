@@ -1,4 +1,9 @@
+using ClosedXML.Excel;
+using ERPSystem.Application.Accounting.Accounts.Queries;
+using ERPSystem.Application.Accounting.VendorCategories.Queries;
 using ERPSystem.Application.Accounting.Vendors;
+using ERPSystem.Application.Accounting.Vendors.Commands;
+using ERPSystem.Application.Accounting.Vendors.DTOs;
 using ERPSystem.Application.Common.Extensions;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -22,11 +27,12 @@ public class VendorsController : ControllerBase
         if (!User.IsSystemAdmin())
         {
             query.UserId = User.GetUserIdString();
-        }return Ok(await _mediator.Send(query));
+        }
+        return Ok(await _mediator.Send(query));
     }
 
     [HttpPost]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Vendors.Create")]
+    [Authorize(Policy = "Vendors.Create")]
     public async Task<IActionResult> Create([FromBody] CreateVendorCommand command)
     {
         try { return Ok(new { Id = await _mediator.Send(command) }); }
@@ -34,7 +40,7 @@ public class VendorsController : ControllerBase
     }
 
     [HttpPut("{id}")]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Vendors.Edit")]
+    [Authorize(Policy = "Vendors.Edit")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateVendorCommand command)
     {
         if (id != command.Id) return BadRequest(new { Error = "Id mismatch" });
@@ -48,7 +54,7 @@ public class VendorsController : ControllerBase
     }
 
     [HttpDelete("{id}")]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Vendors.Delete")]
+    [Authorize(Policy = "Vendors.Delete")]
     public async Task<IActionResult> Delete(int id, [FromQuery] bool permanent = false)
     {
         try
@@ -62,7 +68,7 @@ public class VendorsController : ControllerBase
     }
 
     [HttpGet("{id}/statement")]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Vendors.View")]
+    [Authorize(Policy = "Vendors.View")]
     public async Task<IActionResult> GetStatement(int id, [FromQuery] DateTime fromDate, [FromQuery] DateTime toDate, [FromQuery] int? costCenterId)
     {
         var query = new GetVendorStatementQuery
@@ -78,7 +84,7 @@ public class VendorsController : ControllerBase
     }
 
     [HttpGet("balances")]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Vendors.View")]
+    [Authorize(Policy = "Vendors.View")]
     public async Task<IActionResult> GetBalances([FromQuery] int? categoryId, [FromQuery] int? costCenterId, [FromQuery] bool onlyWithBalance = false)
     {
         var query = new GetVendorBalancesQuery
@@ -92,7 +98,7 @@ public class VendorsController : ControllerBase
     }
 
     [HttpGet("trial-balance")]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Vendors.View")]
+    [Authorize(Policy = "Vendors.View")]
     public async Task<IActionResult> GetTrialBalance([FromQuery] DateTime fromDate, [FromQuery] DateTime toDate, [FromQuery] int? costCenterId, [FromQuery] int? categoryId)
     {
         var query = new GetVendorTrialBalanceQuery
@@ -107,7 +113,7 @@ public class VendorsController : ControllerBase
     }
 
     [HttpGet("aging")]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Vendors.View")]
+    [Authorize(Policy = "Vendors.View")]
     public async Task<IActionResult> GetAging([FromQuery] DateTime asOfDate, [FromQuery] VendorAgingMode mode, [FromQuery] int? categoryId)
     {
         var query = new GetVendorAgingQuery
@@ -118,5 +124,141 @@ public class VendorsController : ControllerBase
             UserId = User.IsSystemAdmin() ? null : User.GetUserIdString()
         };
         return Ok(await _mediator.Send(query));
+    }
+
+    [HttpPost("parse-excel")]
+    [Authorize(Policy = "Vendors.Create")]
+    public async Task<IActionResult> ParseExcel(IFormFile file)
+    {
+        if (file == null || file.Length == 0)
+            return BadRequest("الرجاء اختيار ملف صالح.");
+
+        if (!file.FileName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
+            return BadRequest("يجب أن يكون الملف بصيغة إكسيل (.xlsx).");
+
+        try
+        {
+            using var ms = new MemoryStream();
+            await file.CopyToAsync(ms);
+
+            var command = new ParseVendorsExcelCommand
+            {
+                FileName = file.FileName,
+                FileContent = ms.ToArray()
+            };
+
+            var result = await _mediator.Send(command);
+            return Ok(result);
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    [HttpPost("import-bulk")]
+    [Authorize(Policy = "Vendors.Create")]
+    public async Task<IActionResult> ImportBulk([FromBody] List<ParsedVendorDto> vendors, [FromQuery] string? fileName = null)
+    {
+        if (vendors == null || !vendors.Any())
+            return BadRequest("قائمة الموردين فارغة.");
+
+        var command = new ImportVendorsBulkCommand
+        {
+            Vendors = vendors,
+            FileName = fileName ?? "VendorsImport.xlsx",
+            ImportedBy = User.GetUsername() ?? "System"
+        };
+
+        var result = await _mediator.Send(command);
+        if (!result.Success)
+            return BadRequest(result);
+
+        return Ok(result);
+    }
+
+    [HttpGet("download-template")]
+    [Authorize(Policy = "Vendors.View")]
+    public async Task<IActionResult> DownloadTemplate()
+    {
+        using var workbook = new XLWorkbook();
+        var worksheet = workbook.Worksheets.Add("الموردين");
+        worksheet.RightToLeft = true;
+
+        var headers = new[]
+        {
+            "رمز المورد (اختياري)",
+            "اسم المورد (عربي)",
+            "اسم المورد (إنجليزي)",
+            "رقم الجوال",
+            "البريد الإلكتروني",
+            "العنوان",
+            "الرقم الضريبي",
+            "تصنيف المورد",
+            "رمز الحساب المحاسبي",
+            "نشط؟"
+        };
+
+        for (int i = 0; i < headers.Length; i++)
+        {
+            worksheet.Cell(1, i + 1).Value = headers[i];
+        }
+
+        var headerRange = worksheet.Range("A1:J1");
+        headerRange.Style.Font.Bold = true;
+        headerRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#4F81BD");
+        headerRange.Style.Font.FontColor = XLColor.White;
+
+        // Sample row
+        worksheet.Cell(2, 1).Value = "V000001";
+        worksheet.Cell(2, 2).Value = "شركة النور للتوريدات";
+        worksheet.Cell(2, 3).Value = "Al-Noor Supplies Co.";
+        worksheet.Cell(2, 4).Value = "0920000000";
+        worksheet.Cell(2, 5).Value = "sales@supplier.com";
+        worksheet.Cell(2, 6).Value = "بنغازي";
+        worksheet.Cell(2, 7).Value = "";
+        worksheet.Cell(2, 8).Value = "";
+        worksheet.Cell(2, 9).Value = "";
+        worksheet.Cell(2, 10).Value = "نعم";
+
+        var lookupSheet = workbook.Worksheets.Add("Lookups");
+        lookupSheet.Cell(1, 1).Value = "نعم/لا";
+        lookupSheet.Cell(2, 1).Value = "نعم";
+        lookupSheet.Cell(3, 1).Value = "لا";
+
+        var categories = await _mediator.Send(new GetVendorCategoriesQuery());
+        lookupSheet.Cell(1, 2).Value = "تصنيفات الموردين";
+        int catIdx = 2;
+        foreach (var cat in categories.Where(c => c.IsActive))
+        {
+            lookupSheet.Cell(catIdx++, 2).Value = cat.NameAr;
+        }
+
+        var accQuery = new GetAccountsQuery();
+        if (!User.IsSystemAdmin()) accQuery.UserId = User.GetUserIdString();
+        var accounts = await _mediator.Send(accQuery);
+        lookupSheet.Cell(1, 3).Value = "الحسابات الفرعية";
+        int accIdx = 2;
+        foreach (var acc in accounts.Where(a => !a.IsSummary && a.IsActive))
+        {
+            lookupSheet.Cell(accIdx++, 3).Value = acc.AccountCode;
+        }
+
+        lookupSheet.Visibility = XLWorksheetVisibility.Hidden;
+
+        for (int r = 2; r <= 200; r++)
+        {
+            worksheet.Cell(r, 10).CreateDataValidation().List("Lookups!$A$2:$A$3", true);
+            if (catIdx > 2)
+                worksheet.Cell(r, 8).CreateDataValidation().List($"Lookups!$B$2:$B${catIdx - 1}", true);
+            if (accIdx > 2)
+                worksheet.Cell(r, 9).CreateDataValidation().List($"Lookups!$C$2:$C${accIdx - 1}", true);
+        }
+
+        worksheet.Columns().AdjustToContents();
+
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+        return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "VendorsTemplate.xlsx");
     }
 }

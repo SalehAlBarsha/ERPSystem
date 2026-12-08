@@ -1,12 +1,17 @@
 using ClosedXML.Excel;
+using ERPSystem.Application.Accounting.Accounts.Queries;
 using ERPSystem.Application.Accounting.AccountStatements;
-using ERPSystem.Application.Common.Extensions;
+using ERPSystem.Application.Accounting.CostCenters;
+using ERPSystem.Application.Accounting.Currencies;
+using ERPSystem.Application.Accounting.Customers;
 using ERPSystem.Application.Accounting.JournalEntries.Commands;
 using ERPSystem.Application.Accounting.JournalEntries.DTOs;
 using ERPSystem.Application.Accounting.JournalEntries.Queries;
+using ERPSystem.Application.Accounting.Vendors;
 using ERPSystem.Application.Common.Extensions;
 using ERPSystem.Domain.Accounting.Enums;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ERPSystem.API.Controllers;
@@ -19,7 +24,7 @@ public class JournalEntriesController : ControllerBase
     public JournalEntriesController(IMediator mediator) => _mediator = mediator;
 
     [HttpGet]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "JournalEntries.View")]
+    [Authorize(Policy = "JournalEntries.View")]
     public async Task<IActionResult> GetJournalEntries(
         [FromQuery] DateTime? fromDate, [FromQuery] DateTime? toDate,
         [FromQuery] int? status, [FromQuery] bool? isDistributed)
@@ -35,7 +40,7 @@ public class JournalEntriesController : ControllerBase
     }
 
     [HttpGet("paged")]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "JournalEntries.View")]
+    [Authorize(Policy = "JournalEntries.View")]
     public async Task<IActionResult> GetJournalEntriesPaged(
         [FromQuery] DateTime? fromDate, [FromQuery] DateTime? toDate,
         [FromQuery] int? status, [FromQuery] bool? isDistributed, [FromQuery] string? search,
@@ -58,7 +63,7 @@ public class JournalEntriesController : ControllerBase
     }
 
     [HttpGet("{id}")]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "JournalEntries.View")]
+    [Authorize(Policy = "JournalEntries.View")]
     public async Task<IActionResult> GetById(int id)
     {
         try
@@ -78,7 +83,7 @@ public class JournalEntriesController : ControllerBase
     }
 
     [HttpPost]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "JournalEntries.Create")]
+    [Authorize(Policy = "JournalEntries.Create")]
     public async Task<IActionResult> Create([FromBody] CreateJournalEntryCommand command)
     {
         try { return Ok(new { Id = await _mediator.Send(command) }); }
@@ -86,7 +91,7 @@ public class JournalEntriesController : ControllerBase
     }
 
     [HttpPut("{id}")]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "JournalEntries.Edit")]
+    [Authorize(Policy = "JournalEntries.Edit")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateJournalEntryCommand command)
     {
         try
@@ -99,7 +104,7 @@ public class JournalEntriesController : ControllerBase
     }
 
     [HttpDelete("{id}")]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "JournalEntries.Delete")]
+    [Authorize(Policy = "JournalEntries.Delete")]
     public async Task<IActionResult> Delete(int id)
     {
         try
@@ -111,7 +116,7 @@ public class JournalEntriesController : ControllerBase
     }
 
     [HttpPost("{id}/post")]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "JournalEntries.Post")]
+    [Authorize(Policy = "JournalEntries.Post")]
     public async Task<IActionResult> Post(int id)
     {
         try
@@ -123,7 +128,7 @@ public class JournalEntriesController : ControllerBase
     }
 
     [HttpPost("{id}/unpost")]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "JournalEntries.Unpost")]
+    [Authorize(Policy = "JournalEntries.Unpost")]
     public async Task<IActionResult> Unpost(int id)
     {
         try
@@ -135,7 +140,7 @@ public class JournalEntriesController : ControllerBase
     }
 
     [HttpPost("{id}/reverse")]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "JournalEntries.Post")]
+    [Authorize(Policy = "JournalEntries.Post")]
     public async Task<IActionResult> Reverse(int id, [FromBody] ReverseJournalEntryCommand? command = null)
     {
         try
@@ -147,11 +152,191 @@ public class JournalEntriesController : ControllerBase
         }
         catch (Exception ex) { return BadRequest(new { Error = ex.Message }); }
     }
+
+    [HttpPost("parse-excel")]
+    [Authorize(Policy = "JournalEntries.Create")]
+    public async Task<IActionResult> ParseExcel(IFormFile file)
+    {
+        if (file == null || file.Length == 0)
+            return BadRequest("الرجاء اختيار ملف صالح.");
+
+        if (!file.FileName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
+            return BadRequest("يجب أن يكون الملف بصيغة إكسيل (.xlsx).");
+
+        try
+        {
+            using var ms = new MemoryStream();
+            await file.CopyToAsync(ms);
+
+            var command = new ParseJournalEntriesExcelCommand
+            {
+                FileName = file.FileName,
+                FileContent = ms.ToArray()
+            };
+
+            var result = await _mediator.Send(command);
+            return Ok(result);
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    [HttpPost("import-bulk")]
+    [Authorize(Policy = "JournalEntries.Create")]
+    public async Task<IActionResult> ImportBulk([FromBody] List<ParsedJournalEntryLineDto> lines, [FromQuery] string? fileName = null)
+    {
+        if (lines == null || !lines.Any())
+            return BadRequest("قائمة سطور القيود فارغة.");
+
+        var command = new ImportJournalEntriesBulkCommand
+        {
+            Lines = lines,
+            FileName = fileName ?? "JournalEntriesImport.xlsx",
+            ImportedBy = User.GetUsername() ?? "System"
+        };
+
+        var result = await _mediator.Send(command);
+        if (!result.Success)
+            return BadRequest(result);
+
+        return Ok(result);
+    }
+
+    [HttpGet("download-template")]
+    [Authorize(Policy = "JournalEntries.View")]
+    public async Task<IActionResult> DownloadTemplate()
+    {
+        using var workbook = new XLWorkbook();
+        var worksheet = workbook.Worksheets.Add("القيود اليومية");
+        worksheet.RightToLeft = true;
+
+        var headers = new[]
+        {
+            "رقم المجموعة / القيد",
+            "تاريخ القيد",
+            "البيان العام",
+            "المرجع",
+            "رمز العملة",
+            "سعر الصرف",
+            "رمز الحساب",
+            "مدين",
+            "دائن",
+            "بيان السطر",
+            "رمز مركز التكلفة",
+            "رمز العميل",
+            "رمز المورد"
+        };
+
+        for (int i = 0; i < headers.Length; i++)
+        {
+            worksheet.Cell(1, i + 1).Value = headers[i];
+        }
+
+        var headerRange = worksheet.Range("A1:M1");
+        headerRange.Style.Font.Bold = true;
+        headerRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#4F81BD");
+        headerRange.Style.Font.FontColor = XLColor.White;
+
+        var todayStr = DateTime.Today.ToString("yyyy-MM-dd");
+
+        // Sample balanced journal entry (Group 1)
+        worksheet.Cell(2, 1).Value = "1";
+        worksheet.Cell(2, 2).Value = todayStr;
+        worksheet.Cell(2, 3).Value = "قيد مصروف إيجار شهري";
+        worksheet.Cell(2, 4).Value = "REF-001";
+        worksheet.Cell(2, 5).Value = "";
+        worksheet.Cell(2, 6).Value = "";
+        worksheet.Cell(2, 7).Value = "50101";
+        worksheet.Cell(2, 8).Value = 2500;
+        worksheet.Cell(2, 9).Value = 0;
+        worksheet.Cell(2, 10).Value = "مصروف إيجار المكتب";
+        worksheet.Cell(2, 11).Value = "";
+        worksheet.Cell(2, 12).Value = "";
+        worksheet.Cell(2, 13).Value = "";
+
+        worksheet.Cell(3, 1).Value = "1";
+        worksheet.Cell(3, 2).Value = todayStr;
+        worksheet.Cell(3, 3).Value = "قيد مصروف إيجار شهري";
+        worksheet.Cell(3, 4).Value = "REF-001";
+        worksheet.Cell(3, 5).Value = "";
+        worksheet.Cell(3, 6).Value = "";
+        worksheet.Cell(3, 7).Value = "10101";
+        worksheet.Cell(3, 8).Value = 0;
+        worksheet.Cell(3, 9).Value = 2500;
+        worksheet.Cell(3, 10).Value = "سداد من الصندوق الرئيسي";
+        worksheet.Cell(3, 11).Value = "";
+        worksheet.Cell(3, 12).Value = "";
+        worksheet.Cell(3, 13).Value = "";
+
+        // Lookups sheet for dropdowns
+        var lookupSheet = workbook.Worksheets.Add("Lookups");
+
+        var currencies = await _mediator.Send(new GetCurrenciesQuery());
+        lookupSheet.Cell(1, 1).Value = "العملات";
+        int currIdx = 2;
+        foreach (var curr in currencies.Where(c => c.IsActive))
+            lookupSheet.Cell(currIdx++, 1).Value = curr.Code;
+
+        var accQuery = new GetAccountsQuery();
+        if (!User.IsSystemAdmin()) accQuery.UserId = User.GetUserIdString();
+        var accounts = await _mediator.Send(accQuery);
+        lookupSheet.Cell(1, 2).Value = "الحسابات الفرعية";
+        int accIdx = 2;
+        foreach (var acc in accounts.Where(a => !a.IsSummary && a.IsActive))
+            lookupSheet.Cell(accIdx++, 2).Value = acc.AccountCode;
+
+        var costCenters = await _mediator.Send(new GetCostCentersQuery());
+        var parentCcIds = costCenters.Where(c => c.ParentId.HasValue).Select(c => c.ParentId!.Value).ToHashSet();
+        lookupSheet.Cell(1, 3).Value = "مراكز التكلفة";
+        int ccIdx = 2;
+        foreach (var cc in costCenters.Where(c => c.IsActive && !parentCcIds.Contains(c.Id)))
+            lookupSheet.Cell(ccIdx++, 3).Value = cc.Code;
+
+        var custQuery = new GetCustomersQuery();
+        if (!User.IsSystemAdmin()) custQuery.UserId = User.GetUserIdString();
+        var customers = await _mediator.Send(custQuery);
+        lookupSheet.Cell(1, 4).Value = "العملاء";
+        int custIdx = 2;
+        foreach (var c in customers.Where(x => x.IsActive))
+            lookupSheet.Cell(custIdx++, 4).Value = c.Code;
+
+        var vendQuery = new GetVendorsQuery();
+        if (!User.IsSystemAdmin()) vendQuery.UserId = User.GetUserIdString();
+        var vendors = await _mediator.Send(vendQuery);
+        lookupSheet.Cell(1, 5).Value = "الموردين";
+        int vendIdx = 2;
+        foreach (var v in vendors.Where(x => x.IsActive))
+            lookupSheet.Cell(vendIdx++, 5).Value = v.Code;
+
+        lookupSheet.Visibility = XLWorksheetVisibility.Hidden;
+
+        for (int r = 2; r <= 300; r++)
+        {
+            if (currIdx > 2)
+                worksheet.Cell(r, 5).CreateDataValidation().List($"Lookups!$A$2:$A${currIdx - 1}", true);
+            if (accIdx > 2)
+                worksheet.Cell(r, 7).CreateDataValidation().List($"Lookups!$B$2:$B${accIdx - 1}", true);
+            if (ccIdx > 2)
+                worksheet.Cell(r, 11).CreateDataValidation().List($"Lookups!$C$2:$C${ccIdx - 1}", true);
+            if (custIdx > 2)
+                worksheet.Cell(r, 12).CreateDataValidation().List($"Lookups!$D$2:$D${custIdx - 1}", true);
+            if (vendIdx > 2)
+                worksheet.Cell(r, 13).CreateDataValidation().List($"Lookups!$E$2:$E${vendIdx - 1}", true);
+        }
+
+        worksheet.Columns().AdjustToContents();
+
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+        return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "JournalEntriesTemplate.xlsx");
+    }
 }
 
 [ApiController]
 [Route("api/[controller]")]
-[Microsoft.AspNetCore.Authorization.Authorize(Policy = "Reports.AccountStatement")]
+[Authorize(Policy = "Reports.AccountStatement")]
 public class AccountStatementController : ControllerBase
 {
     private readonly IMediator _mediator;
@@ -254,7 +439,7 @@ public class AccountStatementController : ControllerBase
     }
 
     [HttpPost("{id}/reverse")]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "JournalEntries.Post")]
+    [Authorize(Policy = "JournalEntries.Post")]
     public async Task<IActionResult> Reverse(int id, [FromBody] ReverseJournalEntryCommand? command = null)
     {
         try
