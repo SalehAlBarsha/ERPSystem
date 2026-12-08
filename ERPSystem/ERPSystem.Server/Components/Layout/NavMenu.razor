@@ -259,7 +259,7 @@ else if (CurrentModule == "employees")
         </a>
     </AuthorizeView>
     <AuthorizeView Policy="Employees.Create">
-        <a href="/hr/employees/import" class="erp-nav-item @IsActive("/hr/employees/import")">
+        <a href="/hr/employees" class="erp-nav-item @IsActive("/hr/employees")">
             <MudIcon Icon="@Icons.Material.Filled.UploadFile" class="nav-icon" Size="Size.Small" />
             <span>رفع بيانات مجمعة</span>
         </a>
@@ -647,7 +647,7 @@ else
         CurrentPath = new Uri(uri).AbsolutePath.ToLower().TrimEnd('/');
         var query = new Uri(uri).Query.ToLower();
 
-        if (CurrentPath.Contains("/settings") || query.Contains("module=settings")) CurrentModule = "settings";
+        if (query.Contains("module=settings") || CurrentPath.StartsWith("/settings")) CurrentModule = "settings";
         else if (CurrentPath.Contains("/accounting")) CurrentModule = "accounting";
         else if (CurrentPath.Contains("/sales") || query.Contains("module=sales") || CurrentPath.Contains("/pos")) CurrentModule = "sales";
         else if (CurrentPath.Contains("/inventory") || query.Contains("module=inventory")) CurrentModule = "inventory";

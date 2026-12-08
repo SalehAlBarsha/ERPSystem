@@ -490,7 +490,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
         JournalEntry? costJE = null;
         if (split)
         {
-            var hasTrackedInventory = invoice.Lines.Any(line => line.LineType == InvoiceLineType.Item && line.Item!.TrackInventory);
+            var hasTrackedInventory = invoice.Lines.Any(line => line.LineType == InvoiceLineType.Item && line.Item != null && line.Item.TrackInventory);
             if (hasTrackedInventory)
             {
                 costJE = new JournalEntry
@@ -588,6 +588,8 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
             LineOrder = recogOrder++
         });
 
+        var postingRules = await _context.SalesPostingRules.AsNoTracking().ToListAsync(cancellationToken);
+
         // Debit Global Discount (Credit for return) when invoice has global discount
         if (invoice.DiscountAmount > 0)
         {
@@ -595,7 +597,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
             if (invoice.Lines.Any())
             {
                 var firstLine = invoice.Lines.First();
-                var firstRoute = await GetAccountsRouteAsync(invoice.Branch, firstLine.ItemId, firstLine.Item?.CategoryId, invSettings, cancellationToken);
+                var firstRoute = GetAccountsRoute(postingRules, invoice.Branch, firstLine.ItemId, firstLine.Item?.CategoryId, invSettings);
                 globalDiscountAccountId = firstRoute.DiscountAccountId;
             }
             if (globalDiscountAccountId <= 0)
@@ -635,7 +637,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
         foreach (var line in invoice.Lines)
         {
             var categoryId = line.Item?.CategoryId;
-            var route = await GetAccountsRouteAsync(invoice.Branch, line.ItemId, categoryId, invSettings, cancellationToken);
+            var route = GetAccountsRoute(postingRules, invoice.Branch, line.ItemId, categoryId, invSettings);
             if (route.RevenueAccountId <= 0)
             {
                 throw new Exception($"حساب إيرادات المبيعات غير محدد للصنف {line.Item?.NameAr ?? line.FreeTextDescription} أو الفرع {invoice.Branch?.NameAr}.");
@@ -693,7 +695,7 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
             }
 
             // Goods Issue (COGS vs Inventory) - reversed for Return
-            if (line.LineType == InvoiceLineType.Item && line.Item!.TrackInventory)
+            if (line.LineType == InvoiceLineType.Item && line.Item != null && line.Item.TrackInventory)
             {
                 var lineCost = line.CostPrice * line.Quantity;
                 totalGoodsCost += lineCost;
@@ -998,11 +1000,10 @@ public class PostSalesInvoiceCommandHandler : IRequestHandler<PostSalesInvoiceCo
         public int DiscountAccountId { get; set; }
     }
 
-    private async Task<AccountsRoute> GetAccountsRouteAsync(
-        Branch? branch, int? itemId, int? categoryId, 
-        Dictionary<string, string> systemSettings, CancellationToken cancellationToken)
+    private AccountsRoute GetAccountsRoute(
+        List<SalesPostingRule> rules, Branch? branch, int? itemId, int? categoryId, 
+        Dictionary<string, string> systemSettings)
     {
-        var rules = await _context.SalesPostingRules.ToListAsync(cancellationToken);
         int? branchId = branch?.Id;
 
         // 1. Branch + Item
@@ -1207,9 +1208,17 @@ public class CancelSalesInvoiceCommandHandler : IRequestHandler<CancelSalesInvoi
         var settings = await _context.SalesSettings.FirstOrDefaultAsync(cancellationToken);
         if (settings?.CorrectionMethod == InvoiceCorrectionMethod.CancelAndRecreate)
         {
+            var baseRevNumber = $"{invoice.InvoiceNumber}-REV";
+            var existingRevCount = await _context.SalesInvoices
+                .AsNoTracking()
+                .CountAsync(i => i.InvoiceNumber == baseRevNumber || i.InvoiceNumber.StartsWith(baseRevNumber + "-"), cancellationToken);
+            var revInvoiceNumber = existingRevCount == 0
+                ? baseRevNumber
+                : $"{baseRevNumber}-{existingRevCount + 1}";
+
             var newInvoice = new SalesInvoice
             {
-                InvoiceNumber = invoice.InvoiceNumber + "-REV",
+                InvoiceNumber = revInvoiceNumber,
                 InvoiceDate = DateTime.Today,
                 InvoiceType = invoice.InvoiceType,
                 Status = SalesInvoiceStatus.Draft,

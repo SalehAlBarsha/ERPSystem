@@ -66,58 +66,21 @@ public class CustomAuthHandler : AuthenticationHandler<AuthenticationSchemeOptio
  
      private IEnumerable<Claim> ParseClaimsFromJwt(string jwt)
      {
-         return ParseClaimsManually(jwt);
-     }
-
-     private IEnumerable<Claim> ParseClaimsManually(string jwt)
-     {
-         var claims = new List<Claim>();
-         var payload = jwt.Split('.')[1];
-         var jsonBytes = ParseBase64WithoutPadding(payload);
-
-         using (var doc = JsonDocument.Parse(jsonBytes))
+         var keyBytes = Encoding.ASCII.GetBytes(_configuration["Jwt:Key"] ?? "default_very_long_secret_key_for_erp_system_123");
+         var tokenHandler = new JwtSecurityTokenHandler();
+         var validationParameters = new TokenValidationParameters
          {
-             foreach (var element in doc.RootElement.EnumerateObject())
-             {
-                 var key = element.Name;
-                 var value = element.Value;
+             ValidateIssuerSigningKey = true,
+             IssuerSigningKey = new SymmetricSecurityKey(keyBytes),
+             ValidateIssuer = !string.IsNullOrEmpty(_configuration["Jwt:Issuer"]),
+             ValidIssuer = _configuration["Jwt:Issuer"],
+             ValidateAudience = !string.IsNullOrEmpty(_configuration["Jwt:Audience"]),
+             ValidAudience = _configuration["Jwt:Audience"],
+             ValidateLifetime = true,
+             ClockSkew = TimeSpan.Zero
+         };
 
-                 // Map short JWT keys to standard .NET XML ClaimTypes
-                 string claimType = key switch
-                 {
-                     "sub" => ClaimTypes.NameIdentifier,
-                     "unique_name" => ClaimTypes.Name,
-                     "name" => ClaimTypes.Name,
-                     "role" => ClaimTypes.Role,
-                     "roles" => ClaimTypes.Role,
-                     _ => key
-                 };
-
-                 if (value.ValueKind == JsonValueKind.Array)
-                 {
-                     foreach (var item in value.EnumerateArray())
-                     {
-                         claims.Add(new Claim(claimType, item.ToString()));
-                     }
-                 }
-                 else
-                 {
-                     claims.Add(new Claim(claimType, value.ToString()));
-                 }
-             }
-         }
-
-         return claims;
+         var principal = tokenHandler.ValidateToken(jwt, validationParameters, out _);
+         return principal.Claims;
      }
-
-    private byte[] ParseBase64WithoutPadding(string base64)
-    {
-        base64 = base64.Replace('-', '+').Replace('_', '/');
-        switch (base64.Length % 4)
-        {
-            case 2: base64 += "=="; break;
-            case 3: base64 += "="; break;
-        }
-        return Convert.FromBase64String(base64);
-    }
 }

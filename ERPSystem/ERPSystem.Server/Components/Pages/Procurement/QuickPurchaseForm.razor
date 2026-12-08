@@ -375,7 +375,7 @@
         {
             vendors = await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors") ?? new();
             branches = await Http.GetFromJsonAsync<List<BranchDto>>("api/branches") ?? new();
-            warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/warehouses") ?? new();
+            warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses") ?? new();
             itemsList = await Http.GetFromJsonAsync<List<ItemDto>>("api/items") ?? new();
 
             try

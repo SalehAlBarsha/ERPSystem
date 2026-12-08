@@ -33,14 +33,14 @@ public class GetUsersPagedQueryHandler : IRequestHandler<GetUsersPagedQuery, Use
 
     public async Task<UsersPagedResultDto> Handle(GetUsersPagedQuery request, CancellationToken cancellationToken)
     {
-        var query = _context.AppUsers.Include(u => u.Roles).AsQueryable();
+        var query = _context.AppUsers.AsNoTracking().Include(u => u.Roles).AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(request.SearchString))
         {
-            var search = request.SearchString.ToLower();
-            query = query.Where(u => u.Username.ToLower().Contains(search) || 
-                                     u.FullNameAr.ToLower().Contains(search) ||
-                                     u.Email.ToLower().Contains(search));
+            var search = request.SearchString.Trim();
+            query = query.Where(u => u.Username.Contains(search) || 
+                                     u.FullNameAr.Contains(search) ||
+                                     u.Email.Contains(search));
         }
 
         var totalCount = await query.CountAsync(cancellationToken);

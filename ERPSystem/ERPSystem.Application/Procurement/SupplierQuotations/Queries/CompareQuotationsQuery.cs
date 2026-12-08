@@ -36,12 +36,14 @@ public class CompareQuotationsQueryHandler : IRequestHandler<CompareQuotationsQu
     public async Task<QuotationComparisonResultDto> Handle(CompareQuotationsQuery request, CancellationToken cancellationToken)
     {
         var pr = await _context.PurchaseRequests
+            .AsNoTracking()
             .Include(p => p.Lines)
                 .ThenInclude(l => l.Item)
             .FirstOrDefaultAsync(p => p.Id == request.PurchaseRequestId, cancellationToken)
             ?? throw new Exception("طلب الشراء غير موجود.");
 
         var quotations = await _context.SupplierQuotations
+            .AsNoTracking()
             .Include(q => q.Vendor)
             .Include(q => q.Lines)
             .Where(q => q.PurchaseRequestId == request.PurchaseRequestId)

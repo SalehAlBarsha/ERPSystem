@@ -29,6 +29,7 @@ public class LeaveAllocationsController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Policy = "Leaves.Approve")]
     public async Task<ActionResult<int>> Create([FromBody] CreateLeaveAllocationCommand command)
     {
         try
@@ -43,6 +44,7 @@ public class LeaveAllocationsController : ControllerBase
     }
 
     [HttpPut("{id}")]
+    [Authorize(Policy = "Leaves.Approve")]
     public async Task<ActionResult> Update(int id, [FromBody] UpdateLeaveAllocationCommand command)
     {
         try
@@ -59,6 +61,7 @@ public class LeaveAllocationsController : ControllerBase
     }
 
     [HttpDelete("{id}")]
+    [Authorize(Policy = "Leaves.Approve")]
     public async Task<ActionResult> Delete(int id)
     {
         try

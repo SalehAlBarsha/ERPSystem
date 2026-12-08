@@ -216,13 +216,11 @@ public class GetDashboardStatsQueryHandler : IRequestHandler<GetDashboardStatsQu
         if (result.DraftEntriesCount > 0)
             result.Alerts.Add($"يوجد {result.DraftEntriesCount} قيود يومية في حالة مسودة تحتاج إلى ترحيل.");
 
-        var hasUnbalanced = await _context.JournalEntries
+        int unbalancedCount = await _context.JournalEntries
             .AsNoTracking()
-            .Include(j => j.Lines)
-            .Where(j => j.Status == JournalEntryStatus.Draft)
-            .ToListAsync(cancellationToken);
-
-        int unbalancedCount = hasUnbalanced.Count(j => Math.Abs(j.Lines.Sum(l => l.BaseDebitAmount - l.BaseCreditAmount)) > 0.01m);
+            .Where(j => j.Status == JournalEntryStatus.Draft &&
+                        Math.Abs(j.Lines.Sum(l => l.BaseDebitAmount - l.BaseCreditAmount)) > 0.01m)
+            .CountAsync(cancellationToken);
         if (unbalancedCount > 0)
             result.Alerts.Add($"تحذير: يوجد {unbalancedCount} قيود مسودة غير متوازنة!");
 

@@ -162,6 +162,8 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
     public async Task<bool> Handle(HardCloseSessionCommand request, CancellationToken cancellationToken)
     {
         await _jeLock.WaitAsync(cancellationToken);
+        var useTx = _context.Database.ProviderName != "Microsoft.EntityFrameworkCore.InMemory" && _context.Database.CurrentTransaction == null;
+        await using var tx = useTx ? await _context.Database.BeginTransactionAsync(cancellationToken) : null;
         try
         {
         var session = await _context.PosSessions
@@ -787,6 +789,7 @@ public class HardCloseSessionCommandHandler : IRequestHandler<HardCloseSessionCo
         }
 
         await _context.SaveChangesAsync(cancellationToken);
+        if (tx != null) await tx.CommitAsync(cancellationToken);
         return true;
         }
         finally

@@ -122,15 +122,12 @@ public class GetAccountStatementQueryHandler : IRequestHandler<GetAccountStateme
         if (baselineStart.HasValue)
             priorQuery = priorQuery.Where(l => l.JournalEntry.EntryDate >= baselineStart.Value);
 
-        var priorAgg = await priorQuery
-            .Select(l => new
-            {
-                Debit = l.BaseDebitAmount != 0 ? l.BaseDebitAmount : l.DebitAmount,
-                Credit = l.BaseCreditAmount != 0 ? l.BaseCreditAmount : l.CreditAmount
-            })
-            .ToListAsync(cancellationToken);
+        var priorDiff = await priorQuery
+            .Select(l => (l.BaseDebitAmount != 0 ? l.BaseDebitAmount : l.DebitAmount) -
+                         (l.BaseCreditAmount != 0 ? l.BaseCreditAmount : l.CreditAmount))
+            .SumAsync(cancellationToken);
 
-        openingBalance += priorAgg.Sum(x => x.Debit - x.Credit);
+        openingBalance += priorDiff;
 
         var periodLines = await baseLinesQuery
             .Include(l => l.JournalEntry)

@@ -18,6 +18,7 @@ public class SalesQuotesController : ControllerBase
     public SalesQuotesController(IMediator mediator) => _mediator = mediator;
 
     [HttpGet]
+    [Authorize(Policy = "SalesQuotes.View")]
     public async Task<IActionResult> Get([FromQuery] GetSalesQuotesQuery query)
     {
         query.UserId = User.IsSystemAdmin() ? null : User.GetUserId();
@@ -25,6 +26,7 @@ public class SalesQuotesController : ControllerBase
     }
 
     [HttpGet("{id}")]
+    [Authorize(Policy = "SalesQuotes.View")]
     public async Task<IActionResult> GetById(int id)
     {
         var quote = await _mediator.Send(new GetSalesQuoteByIdQuery { Id = id });

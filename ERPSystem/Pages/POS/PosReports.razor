@@ -843,25 +843,34 @@
     {
         try
         {
-            var settings = await ApiService.GetSystemSettingsDictAsync();
+            var settingsTask = ApiService.GetSystemSettingsDictAsync();
+            var dashboardTask = LoadDashboardDataAsync();
+            var filtersTask = LoadFiltersAsync();
+
+            await Task.WhenAll(settingsTask, dashboardTask, filtersTask);
+
+            var settings = await settingsTask;
             if (settings.TryGetValue("DefaultCurrency", out var curr) && !string.IsNullOrWhiteSpace(curr))
                 _currencyLabel = curr.Equals("LYD", StringComparison.OrdinalIgnoreCase) ? "د.ل" : curr;
             if (settings.TryGetValue("CurrencyFractionDigits", out var frac) && int.TryParse(frac, out var f))
                 _fractionDigits = Math.Clamp(f, 0, 4);
         }
         catch { }
-
-        await LoadDashboardDataAsync();
-        await LoadFiltersAsync();
     }
 
     private async Task LoadFiltersAsync()
     {
         try
         {
-            _configs = await ApiService.GetConfigsAsync(false);
-            _customers = await ApiService.GetCustomersAsync();
-            _branches = await ApiService.GetBranchesAsync();
+            var configsTask = ApiService.GetConfigsAsync(false);
+            var customersTask = ApiService.GetCustomersAsync();
+            var branchesTask = ApiService.GetBranchesAsync();
+
+            await Task.WhenAll(configsTask, customersTask, branchesTask);
+
+            _configs = await configsTask;
+            _customers = await customersTask;
+            _branches = await branchesTask;
         }
         catch (Exception ex)
         {
@@ -1278,10 +1287,10 @@
                 </MudItem>
                 <MudItem xs="12" sm="3">
                     <MudSelect T="int?" Label="العميل" @bind-Value="_selectedCustomerId" Variant="Variant.Outlined" Margin="Margin.Dense">
-                        <MudSelectItem T="int?" Value="@(0)">كل العملاء</MudSelectItem>
+                        <MudSelectItem T="int?" Value="@((int?)0)">كل العملاء</MudSelectItem>
                         @foreach (var cust in _customers)
                         {
-                            <MudSelectItem T="int?" Value="@cust.Id">@(cust.NameAr ?? cust.NameEn)</MudSelectItem>
+                            <MudSelectItem T="int?" Value="@((int?)cust.Id)">@(cust.NameAr ?? cust.NameEn)</MudSelectItem>
                         }
                     </MudSelect>
                 </MudItem>

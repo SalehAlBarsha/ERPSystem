@@ -211,6 +211,9 @@ public class InventoryMovementsController : ControllerBase
     [Authorize]
     public async Task<IActionResult> GetSuggestedBatches([FromQuery] int itemId, [FromQuery] int warehouseId, [FromQuery] decimal quantity)
     {
+        if (!await HasWarehouseAccessAsync(warehouseId))
+            return Forbid();
+
         return Ok(await _mediator.Send(new GetSuggestedBatchesQuery
         {
             ItemId = itemId,

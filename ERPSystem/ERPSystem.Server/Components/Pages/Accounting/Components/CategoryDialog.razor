@@ -27,9 +27,9 @@
 
     private void Cancel() => MudDialog.Cancel();
 
-    private void Submit()
+    private async Task Submit()
     {
-        form.Validate();
+        await form.ValidateAsync();
         if (success)
         {
             MudDialog.Close(DialogResult.Ok(new CategoryDialogResult { Code = Code, NameAr = NameAr, Description = Description }));

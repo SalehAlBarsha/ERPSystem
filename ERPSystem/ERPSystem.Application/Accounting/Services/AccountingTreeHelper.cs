@@ -123,6 +123,7 @@ public static class AccountingTreeHelper
     {
         var dateOnly = entryDate.Date;
         var periods = await context.FiscalPeriods
+            .AsNoTracking()
             .Include(p => p.FiscalYear)
             .Where(p => p.StartDate <= dateOnly.AddDays(1) && p.EndDate >= dateOnly.AddDays(-1))
             .ToListAsync(cancellationToken);
@@ -147,7 +148,10 @@ public static class AccountingTreeHelper
             var existingNumbers = await context.JournalEntries
                 .AsNoTracking()
                 .Where(j => j.EntryNumber.StartsWith("JE-"))
+                .OrderByDescending(j => j.EntryNumber.Length)
+                .ThenByDescending(j => j.EntryNumber)
                 .Select(j => j.EntryNumber)
+                .Take(20)
                 .ToListAsync(cancellationToken);
 
             int maxNum = 0;
@@ -204,6 +208,7 @@ public static class AccountingTreeHelper
             var dateOnly = referenceDate.Date;
             var years = await context.FiscalYears
                 .AsNoTracking()
+                .Where(y => y.StartDate <= dateOnly.AddDays(1))
                 .OrderByDescending(y => y.StartDate)
                 .ToListAsync(cancellationToken);
 

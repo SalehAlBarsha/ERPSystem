@@ -40,26 +40,9 @@ public class GeneratePayrollCommandHandler : IRequestHandler<GeneratePayrollComm
             throw new InvalidOperationException("الفترة المالية مغلقة بالفعل، لا يمكن توليد رواتب لها.");
         }
 
-        // Check if payroll already exists for this period
-        var existingPayroll = await _context.Payrolls
-            .Include(p => p.Lines)
-            .FirstOrDefaultAsync(p => p.FiscalPeriodId == request.FiscalPeriodId, cancellationToken);
-
-        if (existingPayroll != null)
-        {
-            if (existingPayroll.Status == PayrollStatus.Approved)
-            {
-                throw new InvalidOperationException("مسير الرواتب لهذه الفترة معتمد ومرحل بالفعل ولا يمكن توليده مجدداً.");
-            }
-            
-            // If in Draft, delete the old one to regenerate
-            _context.PayrollLines.RemoveRange(existingPayroll.Lines);
-            _context.Payrolls.Remove(existingPayroll);
-            await _context.SaveChangesAsync(cancellationToken);
-        }
-
-        // Fetch active employees with cost centers
+        // Fetch active employees with cost centers first so we fail before modifying existing draft payroll
         var employees = await _context.Employees
+            .AsNoTracking()
             .Include(e => e.CostCenter)
             .Where(e => e.IsActive)
             .ToListAsync(cancellationToken);
@@ -67,6 +50,27 @@ public class GeneratePayrollCommandHandler : IRequestHandler<GeneratePayrollComm
         if (employees.Count == 0)
         {
             throw new InvalidOperationException("لا يوجد موظفون نشطون في النظام لتوليد الرواتب.");
+        }
+
+        // Check if payroll already exists for this period
+        var existingPayroll = await _context.Payrolls
+            .Include(p => p.Lines)
+            .FirstOrDefaultAsync(p => p.FiscalPeriodId == request.FiscalPeriodId, cancellationToken);
+
+        if (existingPayroll != null && existingPayroll.Status == PayrollStatus.Approved)
+        {
+            throw new InvalidOperationException("مسير الرواتب لهذه الفترة معتمد ومرحل بالفعل ولا يمكن توليده مجدداً.");
+        }
+
+        var useTx = _context.Database.ProviderName != "Microsoft.EntityFrameworkCore.InMemory" && _context.Database.CurrentTransaction == null;
+        await using var tx = useTx ? await _context.Database.BeginTransactionAsync(cancellationToken) : null;
+
+        if (existingPayroll != null)
+        {
+            // If in Draft, delete the old one to regenerate
+            _context.PayrollLines.RemoveRange(existingPayroll.Lines);
+            _context.Payrolls.Remove(existingPayroll);
+            await _context.SaveChangesAsync(cancellationToken);
         }
 
         // Fetch HR regulations settings
@@ -98,6 +102,7 @@ public class GeneratePayrollCommandHandler : IRequestHandler<GeneratePayrollComm
 
         // Fetch all attendance records for this period in one query
         var attendanceRecords = await _context.AttendanceRecords
+            .AsNoTracking()
             .Where(r => r.Date >= startDate && r.Date <= endDate)
             .ToListAsync(cancellationToken);
 
@@ -147,6 +152,7 @@ public class GeneratePayrollCommandHandler : IRequestHandler<GeneratePayrollComm
 
         _context.Payrolls.Add(payroll);
         await _context.SaveChangesAsync(cancellationToken);
+        if (tx != null) await tx.CommitAsync(cancellationToken);
 
         return payroll.Id;
     }

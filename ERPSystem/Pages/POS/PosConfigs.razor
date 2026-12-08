@@ -417,18 +417,31 @@
         _loading = true;
         try
         {
-            _configs = await ApiService.GetConfigsAsync(onlyActive: false);
-            _branches = await ApiService.GetBranchesAsync();
-            _priceLists = await ApiService.GetPriceListsAsync();
-            _paymentMethods = await ApiService.GetPaymentMethodsAsync();
+            var configsTask = ApiService.GetConfigsAsync(onlyActive: false);
+            var branchesTask = ApiService.GetBranchesAsync();
+            var priceListsTask = ApiService.GetPriceListsAsync();
+            var paymentMethodsTask = ApiService.GetPaymentMethodsAsync();
+            var warehousesTask = Http.GetFromJsonAsync<List<WarehouseLookup>>("api/inventory/warehouses");
+            var accountsTask = Http.GetFromJsonAsync<List<AccountLookup>>("api/Accounts");
+            var customersTask = Http.GetFromJsonAsync<List<CustomerLookup>>("api/Customers");
+            var safesTask = Http.GetFromJsonAsync<List<SafeLookup>>("api/Safes");
+            var costCentersTask = Http.GetFromJsonAsync<List<CostCenterLookup>>("api/CostCenters");
+            var banksTask = Http.GetFromJsonAsync<List<BankLookup>>("api/Banks");
 
-            // جلب البيانات المساعدة من الـ API مباشرة
-            _warehouses = await Http.GetFromJsonAsync<List<WarehouseLookup>>("api/Warehouses") ?? new();
-            _accounts = await Http.GetFromJsonAsync<List<AccountLookup>>("api/Accounts") ?? new();
-            _customers = await Http.GetFromJsonAsync<List<CustomerLookup>>("api/Customers") ?? new();
-            _safes = await Http.GetFromJsonAsync<List<SafeLookup>>("api/Safes") ?? new();
-            _costCenters = await Http.GetFromJsonAsync<List<CostCenterLookup>>("api/CostCenters") ?? new();
-            _banks = await Http.GetFromJsonAsync<List<BankLookup>>("api/Banks") ?? new();
+            await Task.WhenAll(
+                configsTask, branchesTask, priceListsTask, paymentMethodsTask,
+                warehousesTask, accountsTask, customersTask, safesTask, costCentersTask, banksTask);
+
+            _configs = await configsTask;
+            _branches = await branchesTask;
+            _priceLists = await priceListsTask;
+            _paymentMethods = await paymentMethodsTask;
+            _warehouses = await warehousesTask ?? new();
+            _accounts = await accountsTask ?? new();
+            _customers = await customersTask ?? new();
+            _safes = await safesTask ?? new();
+            _costCenters = await costCentersTask ?? new();
+            _banks = await banksTask ?? new();
         }
         catch (Exception ex)
         {
@@ -519,7 +532,7 @@
 
     private async Task SaveConfig()
     {
-        await _form.Validate();
+        await _form.ValidateAsync();
         if (!_isValid) return;
 
         var whList = _selectedWarehouseIds.ToList();

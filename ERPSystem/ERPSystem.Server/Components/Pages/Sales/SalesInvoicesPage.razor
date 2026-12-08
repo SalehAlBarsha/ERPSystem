@@ -41,7 +41,7 @@
     </div>
 </MudPaper>
 
-<MudTable Items="invoices" Hover="true" Striped="true" Elevation="3" Dense="true" Loading="@loading" Style="border-radius: 8px;">
+<MudTable Items="invoices" RowsPerPage="25" Hover="true" Striped="true" Elevation="3" Dense="true" Loading="@loading" Style="border-radius: 8px;">
     <HeaderContent>
         <MudTh>رقم الفاتورة</MudTh>
         <MudTh>التاريخ</MudTh>
@@ -145,6 +145,9 @@
     <NoRecordsContent>
         <MudText Align="Align.Center" Class="pa-4">لا توجد فواتير مبيعات متطابقة.</MudText>
     </NoRecordsContent>
+    <PagerContent>
+        <MudTablePager PageSizeOptions="new int[] { 10, 25, 50, 100 }" />
+    </PagerContent>
 </MudTable>
 
 @code {
@@ -163,9 +166,14 @@
     {
         try
         {
-            branches = await Http.GetFromJsonAsync<List<BranchDto>>("api/branches") ?? new();
-            salesSettings = await Http.GetFromJsonAsync<SalesSettingsDto>("api/sales/settings") ?? new();
-            await LoadInvoices();
+            var branchesTask = Http.GetFromJsonAsync<List<BranchDto>>("api/branches");
+            var settingsTask = Http.GetFromJsonAsync<SalesSettingsDto>("api/sales/settings");
+            var invoicesTask = LoadInvoices();
+
+            await Task.WhenAll(branchesTask, settingsTask, invoicesTask);
+
+            branches = await branchesTask ?? new();
+            salesSettings = await settingsTask ?? new();
         }
         catch (Exception ex)
         {

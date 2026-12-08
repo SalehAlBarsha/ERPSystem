@@ -912,16 +912,18 @@ else
         SyncService.CatalogRefreshRequested += HandleCatalogRefresh;
         try
         {
-            await LoadSystemSettingsAsync();
+            var settingsTask = LoadSystemSettingsAsync();
+            var configsTask = ApiService.GetConfigsAsync();
+            var localInitTask = LocalStorage.InitializeAsync();
+            await Task.WhenAll(settingsTask, configsTask, localInitTask);
 
-            _posConfigs = await ApiService.GetConfigsAsync();
+            _posConfigs = await configsTask;
             if (_posConfigs.Any())
             {
                 var master = _posConfigs.FirstOrDefault(c => c.IsMaster) ?? _posConfigs.First();
                 _selectedConfigId = master.Id;
             }
 
-            await LocalStorage.InitializeAsync();
             _activeSession = await LocalStorage.GetSessionStateAsync();
             if (_activeSession != null)
             {
@@ -931,7 +933,7 @@ else
                     if (serverSession == null)
                     {
                         _activeSession = null;
-                        await LocalStorage.SaveSessionStateAsync(null);
+                        await LocalStorage.ClearSessionStateAsync();
                     }
                     else
                     {
@@ -1040,8 +1042,11 @@ else
         }
 
         int? queryWarehouseId = _selectedWarehouseId > 0 ? _selectedWarehouseId : null;
-        _products = await OfflineService.GetProductsCatalogAsync(configId, forceRefresh: true, warehouseId: queryWarehouseId);
-        _customers = await OfflineService.GetCustomersCatalogAsync();
+        var productsTask = OfflineService.GetProductsCatalogAsync(configId, forceRefresh: true, warehouseId: queryWarehouseId);
+        var customersTask = OfflineService.GetCustomersCatalogAsync();
+        await Task.WhenAll(productsTask, customersTask);
+        _products = await productsTask;
+        _customers = await customersTask;
 
         if (_config != null && _config.DefaultCustomerId.HasValue && _customers != null && _selectedCustomer == null)
         {
@@ -1299,7 +1304,7 @@ else
         }
     }
 
-    private void HandleBarcodeKey(KeyboardEventArgs e)
+    private async Task HandleBarcodeKey(KeyboardEventArgs e)
     {
         if (e.Key == "Enter" && !string.IsNullOrEmpty(_barcodeScanTerm))
         {
@@ -1349,7 +1354,7 @@ else
             }
 
             _barcodeScanTerm = string.Empty;
-            _barcodeInput.FocusAsync();
+            await _barcodeInput.FocusAsync();
         }
     }
 
@@ -1508,7 +1513,7 @@ else
 
             var dialog = await DialogService.ShowAsync<ERPSystem.Shared.ConfirmDialog>("تنبيه استبدال السلة", parameters);
             var result = await dialog.Result;
-            if (result.Canceled)
+            if (result is not { Canceled: false })
             {
                 return;
             }
@@ -1572,7 +1577,7 @@ else
 
         var dialog = await DialogService.ShowAsync<ERPSystem.Shared.ConfirmDialog>("تأكيد الحذف", parameters);
         var result = await dialog.Result;
-        if (!result.Canceled)
+        if (result is { Canceled: false })
         {
             try
             {
@@ -2027,9 +2032,9 @@ else
         return Task.FromResult(result);
     }
 
-    private async void HandleCatalogRefresh()
+    private void HandleCatalogRefresh()
     {
-        await InvokeAsync(async () =>
+        _ = InvokeAsync(async () =>
         {
             if (_activeSession != null)
             {
@@ -2107,7 +2112,7 @@ else
         var dialog = await DialogService.ShowAsync<ERPSystem.Shared.ConfirmDialog>("تأكيد إعادة فتح الوردية", parameters);
         var result = await dialog.Result;
 
-        if (!result.Canceled)
+        if (result is { Canceled: false })
         {
             try
             {
@@ -2138,7 +2143,7 @@ else
         var dialog = await DialogService.ShowAsync<ERPSystem.Shared.ConfirmDialog>("تأكيد استرجاع الإغلاق", parameters);
         var result = await dialog.Result;
 
-        if (!result.Canceled)
+        if (result is { Canceled: false })
         {
             try
             {
@@ -2168,7 +2173,7 @@ else
         var dialog = await DialogService.ShowAsync<ERPSystem.Shared.ConfirmDialog>("تأكيد الإغلاق والترحيل", parameters);
         var result = await dialog.Result;
 
-        if (!result.Canceled)
+        if (result is { Canceled: false })
         {
             try
             {

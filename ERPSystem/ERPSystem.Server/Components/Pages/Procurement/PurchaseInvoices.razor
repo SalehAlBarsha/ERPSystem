@@ -320,7 +320,7 @@
         {
             _vendors = (await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors"))?.Where(x => x.IsActive).ToList() ?? new();
             _branches = await Http.GetFromJsonAsync<List<BranchDto>>("api/branches") ?? new();
-            _warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/warehouses") ?? new();
+            _warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses") ?? new();
             _currencies = (await Http.GetFromJsonAsync<List<CurrencyDto>>("api/Currencies"))?.Where(c => c.IsActive).ToList() ?? new();
             _costCenters = (await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters"))?.Where(c => c.IsActive).ToList() ?? new();
             _safes = (await Http.GetFromJsonAsync<List<SafeDto>>("api/Safes"))?.Where(s => s.IsActive).ToList() ?? new();

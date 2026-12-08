@@ -27,12 +27,7 @@ public class GetTradeInsQueryHandler : IRequestHandler<GetTradeInsQuery, List<Tr
     public async Task<List<TradeInTransactionDto>> Handle(GetTradeInsQuery request, CancellationToken cancellationToken)
     {
         var query = _context.TradeInTransactions
-            .Include(t => t.Customer)
-            .Include(t => t.Item)
-            .Include(t => t.Branch)
-            .Include(t => t.DestinationWarehouse)
-            .Include(t => t.SalesInvoice)
-            .Include(t => t.JournalEntry)
+            .AsNoTracking()
             .AsQueryable();
 
         if (!string.IsNullOrEmpty(request.SearchTerm))

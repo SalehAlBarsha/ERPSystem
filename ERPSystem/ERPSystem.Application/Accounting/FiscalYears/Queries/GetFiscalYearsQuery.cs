@@ -45,6 +45,7 @@ public class GetFiscalYearsQueryHandler : IRequestHandler<GetFiscalYearsQuery, L
     public async Task<List<FiscalYearDto>> Handle(GetFiscalYearsQuery request, CancellationToken cancellationToken)
     {
         var years = await _context.FiscalYears
+            .AsNoTracking()
             .Include(y => y.Periods)
             .OrderByDescending(y => y.StartDate)
             .ToListAsync(cancellationToken);

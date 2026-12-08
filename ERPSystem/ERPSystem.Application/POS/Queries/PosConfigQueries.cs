@@ -29,6 +29,7 @@ public class GetPosConfigQueryHandler : IRequestHandler<GetPosConfigQuery, PosCo
     public async Task<PosConfigDto?> Handle(GetPosConfigQuery request, CancellationToken cancellationToken)
     {
         var config = await _context.PosConfigs
+            .AsNoTracking()
             .Include(c => c.Warehouses)
             .Include(c => c.PaymentMethods).ThenInclude(pm => pm.Bank)
             .FirstOrDefaultAsync(c => c.Id == request.Id, cancellationToken);
@@ -56,6 +57,7 @@ public class GetAllPosConfigsQueryHandler : IRequestHandler<GetAllPosConfigsQuer
     public async Task<List<PosConfigDto>> Handle(GetAllPosConfigsQuery request, CancellationToken cancellationToken)
     {
         var query = _context.PosConfigs
+            .AsNoTracking()
             .Include(c => c.Warehouses)
             .Include(c => c.PaymentMethods).ThenInclude(pm => pm.Bank)
             .AsQueryable();
@@ -72,14 +74,7 @@ public class GetAllPosConfigsQueryHandler : IRequestHandler<GetAllPosConfigsQuer
         }
 
         var list = await query.ToListAsync(cancellationToken);
-        var dtos = new List<PosConfigDto>();
-
-        foreach (var config in list)
-        {
-            dtos.Add(await PosQueriesHelper.MapToDtoAsync(_context, config, cancellationToken));
-        }
-
-        return dtos;
+        return await PosQueriesHelper.MapListToDtosAsync(_context, list, cancellationToken);
     }
 }
 
@@ -100,6 +95,7 @@ public class GetActiveSessionQueryHandler : IRequestHandler<GetActiveSessionQuer
     public async Task<PosSessionDto?> Handle(GetActiveSessionQuery request, CancellationToken cancellationToken)
     {
         var query = _context.PosSessions
+            .AsNoTracking()
             .Include(s => s.PosConfig)
             .Include(s => s.OpenedByUser)
             .Include(s => s.ClosedByUser)
@@ -161,6 +157,7 @@ public class GetPosSessionsQueryHandler : IRequestHandler<GetPosSessionsQuery, L
     public async Task<List<PosSessionDto>> Handle(GetPosSessionsQuery request, CancellationToken cancellationToken)
     {
         var query = _context.PosSessions
+            .AsNoTracking()
             .Include(s => s.PosConfig)
             .Include(s => s.OpenedByUser)
             .Include(s => s.ClosedByUser)
@@ -223,130 +220,164 @@ internal static class PosQueriesHelper
 {
     public static async Task<PosConfigDto> MapToDtoAsync(IERPDbContext context, PosConfig config, CancellationToken cancellationToken)
     {
-        var whNames = await context.Warehouses
-            .Where(w => config.DefaultWarehouseId == w.Id)
-            .Select(w => new { w.Id, w.NameAr })
-            .FirstOrDefaultAsync(cancellationToken);
+        var list = await MapListToDtosAsync(context, new List<PosConfig> { config }, cancellationToken);
+        return list[0];
+    }
 
-        var pmNames = await context.PaymentMethods
-            .Where(p => config.CashPaymentMethodId == p.Id)
-            .Select(p => new { p.Id, p.NameAr })
-            .FirstOrDefaultAsync(cancellationToken);
+    public static async Task<List<PosConfigDto>> MapListToDtosAsync(IERPDbContext context, List<PosConfig> configs, CancellationToken cancellationToken)
+    {
+        if (configs.Count == 0)
+            return new List<PosConfigDto>();
 
-        var plNames = await context.PriceLists
-            .Where(p => config.DefaultPriceListId == p.Id)
-            .Select(p => new { p.Id, p.NameAr })
-            .FirstOrDefaultAsync(cancellationToken);
+        var whIds = configs.Select(c => c.DefaultWarehouseId)
+            .Concat(configs.SelectMany(c => c.Warehouses.Select(w => w.WarehouseId)))
+            .Distinct()
+            .ToList();
 
-        var revAcc = config.RevenueAccountId.HasValue ? await context.Accounts.Where(a => a.Id == config.RevenueAccountId.Value).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken) : null;
-        var cogsAcc = config.CostOfGoodsAccountId.HasValue ? await context.Accounts.Where(a => a.Id == config.CostOfGoodsAccountId.Value).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken) : null;
-        var invAcc = config.InventoryAccountId.HasValue ? await context.Accounts.Where(a => a.Id == config.InventoryAccountId.Value).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken) : null;
-        var taxAcc = config.TaxAccountId.HasValue ? await context.Accounts.Where(a => a.Id == config.TaxAccountId.Value).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken) : null;
-        var discAcc = config.DiscountAccountId.HasValue ? await context.Accounts.Where(a => a.Id == config.DiscountAccountId.Value).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken) : null;
-        var recAcc = config.CustomerReceivableAccountId.HasValue ? await context.Accounts.Where(a => a.Id == config.CustomerReceivableAccountId.Value).Select(a => a.AccountNameAr).FirstOrDefaultAsync(cancellationToken) : null;
-        var custName = config.DefaultCustomerId.HasValue ? await context.Customers.Where(c => c.Id == config.DefaultCustomerId.Value).Select(c => c.NameAr).FirstOrDefaultAsync(cancellationToken) : null;
-        var safeName = config.SafeId.HasValue ? await context.Safes.Where(s => s.Id == config.SafeId.Value).Select(s => s.NameAr).FirstOrDefaultAsync(cancellationToken) : null;
-        var ccName = config.CostCenterId.HasValue ? await context.CostCenters.Where(c => c.Id == config.CostCenterId.Value).Select(c => c.NameAr).FirstOrDefaultAsync(cancellationToken) : null;
-        var branchName = config.BranchId.HasValue ? await context.Branches.Where(b => b.Id == config.BranchId.Value).Select(b => b.NameAr).FirstOrDefaultAsync(cancellationToken) : null;
+        var pmIds = configs.Select(c => c.CashPaymentMethodId)
+            .Concat(configs.SelectMany(c => c.PaymentMethods.Select(pm => pm.PaymentMethodId)))
+            .Distinct()
+            .ToList();
 
-        var enableTaxSetting = await context.SystemSettings.FirstOrDefaultAsync(s => s.Key == "EnableTax", cancellationToken);
+        var plIds = configs.Select(c => c.DefaultPriceListId).Distinct().ToList();
+
+        var accIds = configs.SelectMany(c => new[]
+        {
+            c.RevenueAccountId, c.CostOfGoodsAccountId, c.InventoryAccountId,
+            c.TaxAccountId, c.DiscountAccountId, c.CustomerReceivableAccountId
+        })
+        .Where(id => id.HasValue)
+        .Select(id => id!.Value)
+        .Distinct()
+        .ToList();
+
+        var custIds = configs.Where(c => c.DefaultCustomerId.HasValue).Select(c => c.DefaultCustomerId!.Value).Distinct().ToList();
+        var safeIds = configs.Where(c => c.SafeId.HasValue).Select(c => c.SafeId!.Value).Distinct().ToList();
+        var ccIds = configs.Where(c => c.CostCenterId.HasValue).Select(c => c.CostCenterId!.Value).Distinct().ToList();
+        var branchIds = configs.Where(c => c.BranchId.HasValue).Select(c => c.BranchId!.Value).Distinct().ToList();
+
+        var whMap = whIds.Count > 0
+            ? await context.Warehouses.AsNoTracking().Where(w => whIds.Contains(w.Id)).ToDictionaryAsync(w => w.Id, w => w.NameAr, cancellationToken)
+            : new Dictionary<int, string>();
+
+        var pmMap = pmIds.Count > 0
+            ? await context.PaymentMethods.AsNoTracking().Where(p => pmIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => new { p.NameAr, p.Code }, cancellationToken)
+            : new();
+
+        var plMap = plIds.Count > 0
+            ? await context.PriceLists.AsNoTracking().Where(p => plIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.NameAr, cancellationToken)
+            : new Dictionary<int, string>();
+
+        var accMap = accIds.Count > 0
+            ? await context.Accounts.AsNoTracking().Where(a => accIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.AccountNameAr, cancellationToken)
+            : new Dictionary<int, string>();
+
+        var custMap = custIds.Count > 0
+            ? await context.Customers.AsNoTracking().Where(c => custIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.NameAr, cancellationToken)
+            : new Dictionary<int, string>();
+
+        var safeMap = safeIds.Count > 0
+            ? await context.Safes.AsNoTracking().Where(s => safeIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.NameAr, cancellationToken)
+            : new Dictionary<int, string>();
+
+        var ccMap = ccIds.Count > 0
+            ? await context.CostCenters.AsNoTracking().Where(c => ccIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.NameAr, cancellationToken)
+            : new Dictionary<int, string>();
+
+        var branchMap = branchIds.Count > 0
+            ? await context.Branches.AsNoTracking().Where(b => branchIds.Contains(b.Id)).ToDictionaryAsync(b => b.Id, b => b.NameAr, cancellationToken)
+            : new Dictionary<int, string>();
+
+        var enableTaxSetting = await context.SystemSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == "EnableTax", cancellationToken);
         var enableTax = enableTaxSetting == null || enableTaxSetting.Value == "true";
 
-        var dto = new PosConfigDto
+        var dtos = new List<PosConfigDto>(configs.Count);
+        foreach (var config in configs)
         {
-            Id = config.Id,
-            Code = config.Code,
-            NameAr = config.NameAr,
-            NameEn = config.NameEn,
-            IsActive = config.IsActive,
-            IsMaster = config.IsMaster,
-            BranchId = config.BranchId,
-            BranchName = branchName,
-            DefaultWarehouseId = config.DefaultWarehouseId,
-            DefaultWarehouseName = whNames?.NameAr ?? string.Empty,
-            AllowMultipleWarehouses = config.AllowMultipleWarehouses,
-            DefaultPriceListId = config.DefaultPriceListId,
-            DefaultPriceListName = plNames?.NameAr ?? string.Empty,
-            CashPaymentMethodId = config.CashPaymentMethodId,
-            CashPaymentMethodName = pmNames?.NameAr ?? string.Empty,
-            RevenueAccountId = config.RevenueAccountId,
-            RevenueAccountName = revAcc ?? string.Empty,
-            CostOfGoodsAccountId = config.CostOfGoodsAccountId,
-            CostOfGoodsAccountName = cogsAcc ?? string.Empty,
-            InventoryAccountId = config.InventoryAccountId,
-            InventoryAccountName = invAcc ?? string.Empty,
-            TaxAccountId = config.TaxAccountId,
-            TaxAccountName = taxAcc,
-            DiscountAccountId = config.DiscountAccountId,
-            DiscountAccountName = discAcc,
-            CustomerReceivableAccountId = config.CustomerReceivableAccountId,
-            CustomerReceivableAccountName = recAcc,
-            DefaultCustomerId = config.DefaultCustomerId,
-            DefaultCustomerName = custName,
-            SafeId = config.SafeId,
-            SafeName = safeName,
-            CostCenterId = config.CostCenterId,
-            CostCenterName = ccName,
-            EnableTax = enableTax && config.EnableTax,
-            TaxRate = (enableTax && config.EnableTax) ? config.TaxRate : 0m,
-            TaxInclusive = (enableTax && config.EnableTax) && config.TaxInclusive,
-            RefundDaysLimit = config.RefundDaysLimit,
-            CashDropThreshold = config.CashDropThreshold,
-            AllowNegativeInventory = config.AllowNegativeInventory,
-            AllowCreditSale = config.AllowCreditSale,
-            RequireCustomerForCredit = config.RequireCustomerForCredit,
-            ReceiptHeader = config.ReceiptHeader,
-            ReceiptFooter = config.ReceiptFooter,
-            PrinterName = config.PrinterName,
-            PrinterType = config.PrinterType,
-            PrinterWidth = config.PrinterWidth
-        };
-
-        // تعبئة طرق الدفع المرتبطة
-        var allowedPmIds = config.PaymentMethods.Select(pm => pm.PaymentMethodId).ToList();
-        var allowedPms = await context.PaymentMethods
-            .Where(pm => allowedPmIds.Contains(pm.Id))
-            .ToListAsync(cancellationToken);
-
-        foreach (var link in config.PaymentMethods)
-        {
-            var pm = allowedPms.FirstOrDefault(p => p.Id == link.PaymentMethodId);
-            if (pm != null)
+            var dto = new PosConfigDto
             {
-                dto.PaymentMethods.Add(new PosConfigPaymentMethodDto
+                Id = config.Id,
+                Code = config.Code,
+                NameAr = config.NameAr,
+                NameEn = config.NameEn,
+                IsActive = config.IsActive,
+                IsMaster = config.IsMaster,
+                BranchId = config.BranchId,
+                BranchName = config.BranchId.HasValue && branchMap.TryGetValue(config.BranchId.Value, out var bn) ? bn : null,
+                DefaultWarehouseId = config.DefaultWarehouseId,
+                DefaultWarehouseName = whMap.TryGetValue(config.DefaultWarehouseId, out var dwn) ? dwn : string.Empty,
+                AllowMultipleWarehouses = config.AllowMultipleWarehouses,
+                DefaultPriceListId = config.DefaultPriceListId,
+                DefaultPriceListName = plMap.TryGetValue(config.DefaultPriceListId, out var pln) ? pln : string.Empty,
+                CashPaymentMethodId = config.CashPaymentMethodId,
+                CashPaymentMethodName = pmMap.TryGetValue(config.CashPaymentMethodId, out var cpm) ? cpm.NameAr : string.Empty,
+                RevenueAccountId = config.RevenueAccountId,
+                RevenueAccountName = config.RevenueAccountId.HasValue && accMap.TryGetValue(config.RevenueAccountId.Value, out var ra) ? ra : string.Empty,
+                CostOfGoodsAccountId = config.CostOfGoodsAccountId,
+                CostOfGoodsAccountName = config.CostOfGoodsAccountId.HasValue && accMap.TryGetValue(config.CostOfGoodsAccountId.Value, out var ca) ? ca : string.Empty,
+                InventoryAccountId = config.InventoryAccountId,
+                InventoryAccountName = config.InventoryAccountId.HasValue && accMap.TryGetValue(config.InventoryAccountId.Value, out var ia) ? ia : string.Empty,
+                TaxAccountId = config.TaxAccountId,
+                TaxAccountName = config.TaxAccountId.HasValue && accMap.TryGetValue(config.TaxAccountId.Value, out var ta) ? ta : null,
+                DiscountAccountId = config.DiscountAccountId,
+                DiscountAccountName = config.DiscountAccountId.HasValue && accMap.TryGetValue(config.DiscountAccountId.Value, out var da) ? da : null,
+                CustomerReceivableAccountId = config.CustomerReceivableAccountId,
+                CustomerReceivableAccountName = config.CustomerReceivableAccountId.HasValue && accMap.TryGetValue(config.CustomerReceivableAccountId.Value, out var cra) ? cra : null,
+                DefaultCustomerId = config.DefaultCustomerId,
+                DefaultCustomerName = config.DefaultCustomerId.HasValue && custMap.TryGetValue(config.DefaultCustomerId.Value, out var cn) ? cn : null,
+                SafeId = config.SafeId,
+                SafeName = config.SafeId.HasValue && safeMap.TryGetValue(config.SafeId.Value, out var sn) ? sn : null,
+                CostCenterId = config.CostCenterId,
+                CostCenterName = config.CostCenterId.HasValue && ccMap.TryGetValue(config.CostCenterId.Value, out var ccn) ? ccn : null,
+                EnableTax = enableTax && config.EnableTax,
+                TaxRate = (enableTax && config.EnableTax) ? config.TaxRate : 0m,
+                TaxInclusive = (enableTax && config.EnableTax) && config.TaxInclusive,
+                RefundDaysLimit = config.RefundDaysLimit,
+                CashDropThreshold = config.CashDropThreshold,
+                AllowNegativeInventory = config.AllowNegativeInventory,
+                AllowCreditSale = config.AllowCreditSale,
+                RequireCustomerForCredit = config.RequireCustomerForCredit,
+                ReceiptHeader = config.ReceiptHeader,
+                ReceiptFooter = config.ReceiptFooter,
+                PrinterName = config.PrinterName,
+                PrinterType = config.PrinterType,
+                PrinterWidth = config.PrinterWidth
+            };
+
+            foreach (var link in config.PaymentMethods)
+            {
+                if (pmMap.TryGetValue(link.PaymentMethodId, out var pm))
                 {
-                    PaymentMethodId = pm.Id,
-                    PaymentMethodName = pm.NameAr,
-                    PaymentMethodCode = pm.Code,
-                    IsDefault = link.IsDefault,
-                    SortOrder = link.SortOrder,
-                    RequiresReference = link.RequiresReference,
-                    BankId = link.BankId,
-                    BankName = link.Bank?.NameAr
-                });
+                    dto.PaymentMethods.Add(new PosConfigPaymentMethodDto
+                    {
+                        PaymentMethodId = link.PaymentMethodId,
+                        PaymentMethodName = pm.NameAr,
+                        PaymentMethodCode = pm.Code,
+                        IsDefault = link.IsDefault,
+                        SortOrder = link.SortOrder,
+                        RequiresReference = link.RequiresReference,
+                        BankId = link.BankId,
+                        BankName = link.Bank?.NameAr
+                    });
+                }
             }
+
+            foreach (var link in config.Warehouses)
+            {
+                if (whMap.TryGetValue(link.WarehouseId, out var whName))
+                {
+                    dto.Warehouses.Add(new PosConfigWarehouseDto
+                    {
+                        WarehouseId = link.WarehouseId,
+                        WarehouseName = whName,
+                        IsDefault = link.IsDefault
+                    });
+                }
+            }
+
+            dtos.Add(dto);
         }
 
-        // تعبئة المستودعات المرتبطة
-        var allowedWhIds = config.Warehouses.Select(w => w.WarehouseId).ToList();
-        var allowedWhs = await context.Warehouses
-            .Where(w => allowedWhIds.Contains(w.Id))
-            .ToListAsync(cancellationToken);
-
-        foreach (var link in config.Warehouses)
-        {
-            var wh = allowedWhs.FirstOrDefault(w => w.Id == link.WarehouseId);
-            if (wh != null)
-            {
-                dto.Warehouses.Add(new PosConfigWarehouseDto
-                {
-                    WarehouseId = wh.Id,
-                    WarehouseName = wh.NameAr,
-                    IsDefault = link.IsDefault
-                });
-            }
-        }
-
-        return dto;
+        return dtos;
     }
 }

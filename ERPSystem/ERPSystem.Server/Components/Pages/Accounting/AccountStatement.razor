@@ -226,10 +226,17 @@ else if (showResults && result != null)
     {
         try
         {
-            accounts = await Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts");
-            allCostCenters = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters") ?? new();
-            var customers = await Http.GetFromJsonAsync<List<CustomerDto>>("api/Customers") ?? new();
-            var vendors = await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors") ?? new();
+            var accountsTask = Http.GetFromJsonAsync<List<AccountDto>>("api/Accounts");
+            var ccTask = Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters");
+            var customersTask = Http.GetFromJsonAsync<List<CustomerDto>>("api/Customers");
+            var vendorsTask = Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors");
+
+            await Task.WhenAll(accountsTask, ccTask, customersTask, vendorsTask);
+
+            accounts = await accountsTask;
+            allCostCenters = await ccTask ?? new();
+            var customers = await customersTask ?? new();
+            var vendors = await vendorsTask ?? new();
             allParties.AddRange(customers.Select(c => new PartyItem { Id = c.Id, Code = c.Code, NameAr = c.NameAr, IsCustomer = true }));
             allParties.AddRange(vendors.Select(v => new PartyItem { Id = v.Id, Code = v.Code, NameAr = v.NameAr, IsCustomer = false }));
 

@@ -28,8 +28,7 @@ public class GetSalesQuotesQueryHandler : IRequestHandler<GetSalesQuotesQuery, L
     public async Task<List<SalesQuoteDto>> Handle(GetSalesQuotesQuery request, CancellationToken cancellationToken)
     {
         var query = _context.SalesQuotes
-            .Include(q => q.Customer)
-            .Include(q => q.Branch)
+            .AsNoTracking()
             .AsQueryable();
 
         if (!string.IsNullOrEmpty(request.SearchTerm))
@@ -94,6 +93,7 @@ public class GetSalesQuoteByIdQueryHandler : IRequestHandler<GetSalesQuoteByIdQu
     public async Task<SalesQuoteDto?> Handle(GetSalesQuoteByIdQuery request, CancellationToken cancellationToken)
     {
         var quote = await _context.SalesQuotes
+            .AsNoTracking()
             .Include(q => q.Customer)
             .Include(q => q.Branch)
             .Include(q => q.Lines).ThenInclude(l => l.Item)

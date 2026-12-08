@@ -99,27 +99,30 @@ public class GetSalesInvoicesQueryHandler : IRequestHandler<GetSalesInvoicesQuer
             .Take(request.PageSize)
             .ToListAsync(cancellationToken);
 
+        if (list.Count == 0)
+            return list;
+
         // Fetch matching vouchers and movements
         var invoiceNumbers = list.Select(i => i.InvoiceNumber).ToList();
         var vouchers = await _context.Vouchers
-            .Include(v => v.JournalEntry)
-            .Where(v => v.VoucherType == ERPSystem.Domain.Accounting.Enums.VoucherType.Receipt && invoiceNumbers.Contains(v.Reference))
-            .Select(v => new { v.Id, v.VoucherNumber, v.Reference, v.JournalEntryId, JournalEntryNumber = v.JournalEntry != null ? v.JournalEntry.EntryNumber : null })
+            .AsNoTracking()
+            .Where(v => v.VoucherType == ERPSystem.Domain.Accounting.Enums.VoucherType.Receipt
+                     && v.Reference != null
+                     && invoiceNumbers.Contains(v.Reference))
+            .Select(v => new { v.Id, v.VoucherNumber, Reference = v.Reference!, v.JournalEntryId, JournalEntryNumber = v.JournalEntry != null ? v.JournalEntry.EntryNumber : null })
             .ToListAsync(cancellationToken);
 
         var movements = await _context.InventoryMovements
-            .Include(m => m.JournalEntry)
-            .Where(m => invoiceNumbers.Contains(m.Reference))
-            .Select(m => new { m.Id, m.Reference, m.JournalEntryId, JournalEntryNumber = m.JournalEntry != null ? m.JournalEntry.EntryNumber : null })
+            .AsNoTracking()
+            .Where(m => m.Reference != null && invoiceNumbers.Contains(m.Reference))
+            .Select(m => new { m.Id, Reference = m.Reference!, m.JournalEntryId, JournalEntryNumber = m.JournalEntry != null ? m.JournalEntry.EntryNumber : null })
             .ToListAsync(cancellationToken);
 
         var voucherDict = vouchers
-            .Where(v => !string.IsNullOrEmpty(v.Reference))
             .GroupBy(v => v.Reference)
             .ToDictionary(g => g.Key, g => g.First());
 
         var movementDict = movements
-            .Where(m => !string.IsNullOrEmpty(m.Reference))
             .GroupBy(m => m.Reference)
             .ToDictionary(g => g.Key, g => g.First());
 

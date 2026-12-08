@@ -24,7 +24,7 @@ public class GetSystemSettingsQueryHandler : IRequestHandler<GetSystemSettingsQu
 
     public async Task<List<SystemSetting>> Handle(GetSystemSettingsQuery request, CancellationToken cancellationToken)
     {
-        var query = _context.SystemSettings.AsQueryable();
+        var query = _context.SystemSettings.AsNoTracking().AsQueryable();
 
         if (!string.IsNullOrEmpty(request.Group))
         {

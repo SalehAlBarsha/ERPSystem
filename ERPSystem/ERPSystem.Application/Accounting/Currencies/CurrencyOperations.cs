@@ -27,6 +27,7 @@ public class GetCurrenciesQueryHandler : IRequestHandler<GetCurrenciesQuery, Lis
     public async Task<List<CurrencyDto>> Handle(GetCurrenciesQuery request, CancellationToken cancellationToken)
     {
         return await _context.Currencies
+            .AsNoTracking()
             .OrderByDescending(c => c.IsBaseCurrency).ThenBy(c => c.Code)
             .Select(c => new CurrencyDto
             {

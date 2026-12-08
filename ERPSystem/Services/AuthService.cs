@@ -58,6 +58,14 @@ public class AuthService
 
     public async Task LogoutAsync()
     {
+        try
+        {
+            await _httpClient.PostAsync("api/Auth/logout", null);
+        }
+        catch
+        {
+            // Ignore network errors during logout cleanup
+        }
         await _jsRuntime.InvokeVoidAsync("localStorage.removeItem", "authToken");
     }
 

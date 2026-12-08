@@ -42,7 +42,7 @@ else if (movements == null || !movements.Any())
 }
 else
 {
-    <MudTable Items="@movements" Hover="true" Striped="true" Elevation="2" Dense="true">
+    <MudTable Items="@movements" RowsPerPage="25" Hover="true" Striped="true" Elevation="2" Dense="true">
         <HeaderContent>
             <MudTh>الرقم</MudTh>
             <MudTh>التاريخ</MudTh>
@@ -148,6 +148,9 @@ else
                 </div>
             </MudTd>
         </RowTemplate>
+        <PagerContent>
+            <MudTablePager PageSizeOptions="new int[] { 10, 25, 50, 100 }" />
+        </PagerContent>
     </MudTable>
 }
 
@@ -699,9 +702,9 @@ else
         await LoadData();
     }
 
-    private async void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
     {
-        await InvokeAsync(async () =>
+        _ = InvokeAsync(async () =>
         {
             await HandleRouteTransition();
             StateHasChanged();
@@ -833,7 +836,7 @@ else
 
         var dialog = await DialogService.ShowAsync<SelectBatchDialog>("اختيار الدفعة", parameters);
         var result = await dialog.Result;
-        if (!result.Canceled && result.Data != null)
+        if (result is { Canceled: false, Data: not null })
         {
             var selected = (ERPSystem.Application.Inventory.Movements.Queries.SuggestedBatchDto)result.Data;
             line.BatchNumber = selected.BatchNumber;
@@ -862,7 +865,7 @@ else
         {
             var dialog = await DialogService.ShowAsync<EnterSerialsDialog>("إدخال الأرقام التسلسلية", parameters);
             var result = await dialog.Result;
-            if (!result.Canceled && result.Data != null)
+            if (result is { Canceled: false, Data: not null })
             {
                 line.SerialNumbers = (List<string>)result.Data;
             }
@@ -872,7 +875,7 @@ else
             parameters.Add("WarehouseId", createModel.WarehouseId);
             var dialog = await DialogService.ShowAsync<SelectSerialsDialog>("اختيار الأرقام التسلسلية", parameters);
             var result = await dialog.Result;
-            if (!result.Canceled && result.Data != null)
+            if (result is { Canceled: false, Data: not null })
             {
                 line.SerialNumbers = (List<string>)result.Data;
             }

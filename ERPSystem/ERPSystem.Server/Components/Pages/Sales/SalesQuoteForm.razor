@@ -1,5 +1,6 @@
 @page "/sales/quotes/new"
 @page "/sales/quotes/edit/{Id:int}"
+@page "/sales/quotes/view/{Id:int}"
 @using ERPSystem.Application.Sales.Commands
 @using ERPSystem.Application.Sales.Queries
 @using ERPSystem.Application.Sales.DTOs
@@ -382,7 +383,7 @@
 
             if (IsEdit)
             {
-                var dto = await Http.GetFromJsonAsync<SalesQuoteDto>($"api/SalesQuotes/{Id}");
+                var dto = await Http.GetFromJsonAsync<SalesQuoteDto>($"api/sales/quotes/{Id}");
                 if (dto != null)
                 {
                     command.CustomerId = dto.CustomerId;
@@ -706,7 +707,7 @@
             HttpResponseMessage response;
             if (IsEdit)
             {
-                response = await Http.PutAsJsonAsync($"api/SalesQuotes/{Id}", new UpdateSalesQuoteCommand
+                response = await Http.PutAsJsonAsync($"api/sales/quotes/{Id}", new UpdateSalesQuoteCommand
                 {
                     Id = Id,
                     CustomerId = command.CustomerId,
@@ -720,7 +721,7 @@
             }
             else
             {
-                response = await Http.PostAsJsonAsync("api/SalesQuotes", command);
+                response = await Http.PostAsJsonAsync("api/sales/quotes", command);
             }
 
             if (response.IsSuccessStatusCode)

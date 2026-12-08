@@ -318,7 +318,8 @@ public class ItemsController : ControllerBase
     public async Task<IActionResult> GetSerials(
         [FromQuery] int? warehouseId, 
         [FromQuery] int? itemId, 
-        [FromQuery] string? search,
+        [FromQuery] ItemSerialStatus? status = null,
+        [FromQuery] string? search = null,
         [FromQuery] int pageNumber = 0,
         [FromQuery] int pageSize = 10,
         [FromQuery] string? sortLabel = null,
@@ -332,6 +333,7 @@ public class ItemsController : ControllerBase
         { 
             WarehouseId = warehouseId, 
             ItemId = itemId, 
+            Status = status,
             Search = search,
             PageNumber = pageNumber,
             PageSize = pageSize,

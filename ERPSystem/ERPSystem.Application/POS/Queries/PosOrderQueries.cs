@@ -192,10 +192,11 @@ public class GetSessionSummaryQueryHandler : IRequestHandler<GetSessionSummaryQu
     public async Task<PosSessionSummaryDto> Handle(GetSessionSummaryQuery request, CancellationToken cancellationToken)
     {
         var session = await _context.PosSessions
+            .AsNoTracking()
             .Include(s => s.PosConfig)
             .Include(s => s.OpenedByUser)
             .Include(s => s.ClosedByUser)
-            .Include(s => s.Orders).ThenInclude(o => o.Payments).ThenInclude(p => p.PaymentMethod)
+            .Include(s => s.Orders)
             .Include(s => s.CashMovements)
             .FirstOrDefaultAsync(s => s.Id == request.SessionId, cancellationToken)
             ?? throw new Exception("الوردية غير موجودة.");
@@ -206,6 +207,7 @@ public class GetSessionSummaryQueryHandler : IRequestHandler<GetSessionSummaryQu
 
         // 1. جلب جميع مدفوعات هذه الوردية من قاعدة البيانات
         var allPayments = await _context.PosPayments
+            .AsNoTracking()
             .Include(p => p.PaymentMethod)
             .Where(p => p.SessionId == session.Id)
             .ToListAsync(cancellationToken);
@@ -327,26 +329,29 @@ public class GetPosProductsQueryHandler : IRequestHandler<GetPosProductsQuery, L
             .ToListAsync(cancellationToken);
 
         // جلب أرصدة المستودع المختار لنقطة البيع
-        var balances = await _context.ItemWarehouseBalances
+        var balancesMap = await _context.ItemWarehouseBalances
             .AsNoTracking()
             .Where(b => b.WarehouseId == warehouseId)
-            .ToListAsync(cancellationToken);
+            .ToDictionaryAsync(b => b.ItemId, cancellationToken);
 
         // جلب قوائم الأسعار لتقييم السعر ديناميكياً مع المكونات وتفاصيل الأصناف المكونة لها
         var priceLists = await _context.PriceLists.AsNoTracking().ToListAsync(cancellationToken);
+        var priceListsMap = priceLists.ToDictionary(pl => pl.Id);
         var priceListItems = await _context.PriceListItems
             .AsNoTracking()
             .Include(pi => pi.Components)
                 .ThenInclude(c => c.ComponentItem)
             .ToListAsync(cancellationToken);
+        var priceListItemMap = priceListItems
+            .GroupBy(pi => (pi.PriceListId, pi.ItemId))
+            .ToDictionary(g => g.Key, g => g.First());
 
-        var activePriceList = priceLists.FirstOrDefault(pl => pl.Id == config.DefaultPriceListId);
+        priceListsMap.TryGetValue(config.DefaultPriceListId, out var activePriceList);
 
-        var list = new List<PosProductDto>();
+        var list = new List<PosProductDto>(items.Count);
         foreach (var item in items)
         {
-            var activePriceListItem = priceListItems
-                .FirstOrDefault(pi => pi.PriceListId == config.DefaultPriceListId && pi.ItemId == item.Id);
+            priceListItemMap.TryGetValue((config.DefaultPriceListId, item.Id), out var activePriceListItem);
 
             decimal availableQty = 0m;
             decimal unitCost = 0m;
@@ -355,25 +360,27 @@ public class GetPosProductsQueryHandler : IRequestHandler<GetPosProductsQuery, L
             if (hasComponents)
             {
                 // صنف مجمع (Combo) - حساب الرصيد وتكلفة الوحدة بناءً على مكوناته
-                var compQtyLimits = new List<decimal>();
+                decimal minCompQty = decimal.MaxValue;
+                bool hasAnyComp = false;
                 foreach (var comp in activePriceListItem!.Components)
                 {
-                    var compBal = balances.FirstOrDefault(b => b.ItemId == comp.ComponentItemId);
+                    hasAnyComp = true;
+                    balancesMap.TryGetValue(comp.ComponentItemId, out var compBal);
                     var compAvail = compBal != null ? (compBal.Quantity - compBal.ReservedQuantity) : 0m;
                     var limit = comp.Quantity > 0 ? (compAvail / comp.Quantity) : 0m;
-                    compQtyLimits.Add(limit);
+                    if (limit < minCompQty) minCompQty = limit;
 
                     var compCost = compBal != null && compBal.AverageCost > 0 
                         ? compBal.AverageCost 
                         : comp.ComponentItem.CurrentCost;
                     unitCost += compCost * comp.Quantity;
                 }
-                availableQty = compQtyLimits.Any() ? compQtyLimits.Min() : 0m;
+                availableQty = hasAnyComp ? minCompQty : 0m;
             }
             else
             {
                 // صنف عادي
-                var bal = balances.FirstOrDefault(b => b.ItemId == item.Id);
+                balancesMap.TryGetValue(item.Id, out var bal);
                 availableQty = bal != null ? (bal.Quantity - bal.ReservedQuantity) : 0m;
                 unitCost = bal != null ? bal.AverageCost : (item.CurrentCost > 0 ? item.CurrentCost : item.LastPurchaseCost);
             }
@@ -386,7 +393,7 @@ public class GetPosProductsQueryHandler : IRequestHandler<GetPosProductsQuery, L
             }
 
             var price = activePriceList != null 
-                ? PosOrderQueriesHelper.CalculatePrice(item, activePriceList, priceListItems, priceLists)
+                ? PosOrderQueriesHelper.CalculatePrice(item, activePriceList, priceListItemMap, priceListsMap)
                 : item.LastPurchaseCost;
 
             list.Add(new PosProductDto
@@ -467,6 +474,15 @@ public static class PosOrderQueriesHelper
 
     public static decimal CalculatePrice(Item item, PriceList priceList, List<PriceListItem> allPriceListItems, List<PriceList> allPriceLists, HashSet<int>? visitedIds = null)
     {
+        var priceListItemMap = allPriceListItems
+            .GroupBy(pi => (pi.PriceListId, pi.ItemId))
+            .ToDictionary(g => g.Key, g => g.First());
+        var priceListsMap = allPriceLists.ToDictionary(pl => pl.Id);
+        return CalculatePrice(item, priceList, priceListItemMap, priceListsMap, visitedIds);
+    }
+
+    public static decimal CalculatePrice(Item item, PriceList priceList, Dictionary<(int PriceListId, int ItemId), PriceListItem> priceListItemMap, Dictionary<int, PriceList> priceListsMap, HashSet<int>? visitedIds = null)
+    {
         visitedIds ??= new HashSet<int>();
         if (!visitedIds.Add(priceList.Id))
         {
@@ -477,32 +493,23 @@ public static class PosOrderQueriesHelper
         if ((priceList.ValidFrom.HasValue && now < priceList.ValidFrom.Value.Date) ||
             (priceList.ValidTo.HasValue && now > priceList.ValidTo.Value.Date))
         {
-            if (priceList.BasePriceListId.HasValue)
+            if (priceList.BasePriceListId.HasValue && priceListsMap.TryGetValue(priceList.BasePriceListId.Value, out var fallbackBase))
             {
-                var fallbackBase = allPriceLists.FirstOrDefault(pl => pl.Id == priceList.BasePriceListId.Value);
-                if (fallbackBase != null)
-                {
-                    return CalculatePrice(item, fallbackBase, allPriceListItems, allPriceLists, visitedIds);
-                }
+                return CalculatePrice(item, fallbackBase, priceListItemMap, priceListsMap, visitedIds);
             }
             return 0m;
         }
 
         if (priceList.Type == PriceListType.Fixed)
         {
-            var itemPrice = allPriceListItems.FirstOrDefault(pi => pi.PriceListId == priceList.Id && pi.ItemId == item.Id);
-            if (itemPrice != null)
+            if (priceListItemMap.TryGetValue((priceList.Id, item.Id), out var itemPrice))
             {
                 return itemPrice.UnitPrice;
             }
 
-            if (priceList.BasePriceListId.HasValue)
+            if (priceList.BasePriceListId.HasValue && priceListsMap.TryGetValue(priceList.BasePriceListId.Value, out var baseList))
             {
-                var baseList = allPriceLists.FirstOrDefault(pl => pl.Id == priceList.BasePriceListId.Value);
-                if (baseList != null)
-                {
-                    return CalculatePrice(item, baseList, allPriceListItems, allPriceLists, visitedIds);
-                }
+                return CalculatePrice(item, baseList, priceListItemMap, priceListsMap, visitedIds);
             }
 
             return 0m;
@@ -510,13 +517,9 @@ public static class PosOrderQueriesHelper
         else // Dynamic (MarkupPercentage & DiscountPercentage are stored as decimal ratios, e.g., 0.15 for 15%)
         {
             decimal basePrice = 0m;
-            if (priceList.BasePriceListId.HasValue)
+            if (priceList.BasePriceListId.HasValue && priceListsMap.TryGetValue(priceList.BasePriceListId.Value, out var baseList))
             {
-                var baseList = allPriceLists.FirstOrDefault(pl => pl.Id == priceList.BasePriceListId.Value);
-                if (baseList != null)
-                {
-                    basePrice = CalculatePrice(item, baseList, allPriceListItems, allPriceLists, visitedIds);
-                }
+                basePrice = CalculatePrice(item, baseList, priceListItemMap, priceListsMap, visitedIds);
             }
             else
             {

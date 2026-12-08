@@ -197,7 +197,7 @@
     {
         try
         {
-            warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/Warehouses") ?? new();
+            warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses") ?? new();
             vendors = await Http.GetFromJsonAsync<List<VendorDto>>("api/Vendors") ?? new();
             items = await Http.GetFromJsonAsync<List<ItemDto>>("api/Items") ?? new();
             
@@ -391,7 +391,7 @@
 
     private async Task Submit()
     {
-        await form.Validate();
+        await form.ValidateAsync();
         if (form.IsValid)
         {
             if (Model.VendorId <= 0)

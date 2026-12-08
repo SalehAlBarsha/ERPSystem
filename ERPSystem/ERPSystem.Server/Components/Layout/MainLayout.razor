@@ -422,7 +422,7 @@
         try
         {
             var themeName = _isDarkMode ? "dark" : "light";
-            await JS.InvokeVoidAsync("eval", $"document.documentElement.setAttribute('data-theme', '{themeName}'); localStorage.setItem('erp-theme', '{themeName}');");
+            await JS.InvokeVoidAsync("erpHelpers.setTheme", themeName);
         }
         catch { }
     }
@@ -572,21 +572,7 @@
             }
             catch { }
 
-            await JS.InvokeVoidAsync("eval", @"
-                document.addEventListener('keypress', function (e) {
-                    if (e.target && e.target.tagName === 'INPUT') {
-                        var isNumeric = e.target.closest('.compact-table-input') || 
-                                        e.target.getAttribute('type') === 'number' || 
-                                        e.target.closest('.mud-input-numeric') ||
-                                        e.target.classList.contains('mud-input-number-input');
-                        if (isNumeric && (e.key === '.' || e.key === ',')) {
-                            if (e.target.value.includes('.') || e.target.value.includes(',')) {
-                                e.preventDefault();
-                            }
-                        }
-                    }
-                });
-            ");
+            await JS.InvokeVoidAsync("erpHelpers.registerNumericDecimalGuard");
         }
     }
 }

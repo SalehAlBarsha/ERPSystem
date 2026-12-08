@@ -1,0 +1,97 @@
+@page "/reports"
+@attribute [Authorize]
+@using Microsoft.AspNetCore.Authorization
+@inject NavigationManager Nav
+
+<PageTitle>مركز التقارير</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-4">
+    <MudText Typo="Typo.h4" Class="mb-2 font-weight-bold" Color="Color.Primary">مركز التقارير</MudText>
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-6">الوصول السريع إلى جميع التقارير المالية والتشغيلية في النظام</MudText>
+
+    <MudGrid Spacing="3">
+        <AuthorizeView Policy="Reports.TrialBalance">
+            <MudItem xs="12" sm="6" md="4">
+                <MudCard Elevation="2" Class="pa-4 cursor-pointer" @onclick='() => Nav.NavigateTo("/accounting/reports/financials")'>
+                    <div class="d-flex align-center gap-3">
+                        <MudIcon Icon="@Icons.Material.Filled.PieChart" Color="Color.Primary" Size="Size.Large" />
+                        <div>
+                            <MudText Typo="Typo.h6">التقارير المالية</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">ميزان المراجعة، قائمة الدخل، الميزانية، التدفقات</MudText>
+                        </div>
+                    </div>
+                </MudCard>
+            </MudItem>
+        </AuthorizeView>
+
+        <AuthorizeView Policy="Reports.AccountStatement">
+            <MudItem xs="12" sm="6" md="4">
+                <MudCard Elevation="2" Class="pa-4 cursor-pointer" @onclick='() => Nav.NavigateTo("/accounting/reports/account-statement")'>
+                    <div class="d-flex align-center gap-3">
+                        <MudIcon Icon="@Icons.Material.Filled.ListAlt" Color="Color.Secondary" Size="Size.Large" />
+                        <div>
+                            <MudText Typo="Typo.h6">كشف حساب تفصيلي</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">حركات الحسابات والأرصدة التفصيلية</MudText>
+                        </div>
+                    </div>
+                </MudCard>
+            </MudItem>
+        </AuthorizeView>
+
+        <AuthorizeView Policy="Sales.DebtReport.View">
+            <MudItem xs="12" sm="6" md="4">
+                <MudCard Elevation="2" Class="pa-4 cursor-pointer" @onclick='() => Nav.NavigateTo("/sales/reports")'>
+                    <div class="d-flex align-center gap-3">
+                        <MudIcon Icon="@Icons.Material.Filled.BarChart" Color="Color.Success" Size="Size.Large" />
+                        <div>
+                            <MudText Typo="Typo.h6">التقارير التجارية والمبيعات</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">أعمار الديون، الربحية، دورة حياة الأجهزة</MudText>
+                        </div>
+                    </div>
+                </MudCard>
+            </MudItem>
+        </AuthorizeView>
+
+        <AuthorizeView Policy="PosSession.View">
+            <MudItem xs="12" sm="6" md="4">
+                <MudCard Elevation="2" Class="pa-4 cursor-pointer" @onclick='() => Nav.NavigateTo("/pos/reports")'>
+                    <div class="d-flex align-center gap-3">
+                        <MudIcon Icon="@Icons.Material.Filled.Analytics" Color="Color.Warning" Size="Size.Large" />
+                        <div>
+                            <MudText Typo="Typo.h6">تقارير نقاط البيع</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">مبيعات الفروع والورديات والمحصلات</MudText>
+                        </div>
+                    </div>
+                </MudCard>
+            </MudItem>
+        </AuthorizeView>
+
+        <AuthorizeView Policy="InventoryReports.View">
+            <MudItem xs="12" sm="6" md="4">
+                <MudCard Elevation="2" Class="pa-4 cursor-pointer" @onclick='() => Nav.NavigateTo("/inventory/reports/stock-balance")'>
+                    <div class="d-flex align-center gap-3">
+                        <MudIcon Icon="@Icons.Material.Filled.Inventory" Color="Color.Info" Size="Size.Large" />
+                        <div>
+                            <MudText Typo="Typo.h6">تقارير المخزون</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">الأرصدة، التقييم، الصلاحية، والراكدة</MudText>
+                        </div>
+                    </div>
+                </MudCard>
+            </MudItem>
+        </AuthorizeView>
+
+        <AuthorizeView Policy="Employees.View">
+            <MudItem xs="12" sm="6" md="4">
+                <MudCard Elevation="2" Class="pa-4 cursor-pointer" @onclick='() => Nav.NavigateTo("/hr/reports")'>
+                    <div class="d-flex align-center gap-3">
+                        <MudIcon Icon="@Icons.Material.Filled.Assessment" Color="Color.Tertiary" Size="Size.Large" />
+                        <div>
+                            <MudText Typo="Typo.h6">تقارير الموظفين</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">تقارير الموارد البشرية والرواتب</MudText>
+                        </div>
+                    </div>
+                </MudCard>
+            </MudItem>
+        </AuthorizeView>
+    </MudGrid>
+</MudContainer>

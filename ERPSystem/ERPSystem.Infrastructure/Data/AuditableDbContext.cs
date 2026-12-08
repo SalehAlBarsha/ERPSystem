@@ -13,11 +13,12 @@ namespace ERPSystem.Infrastructure.Data;
 
 public class AuditableDbContext
 {
+    private static readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
+
     // This static method can be called from ERPDbContext's SaveChangesAsync override
     public static List<AuditLog> GetAuditEntries(ChangeTracker changeTracker, string? userName)
     {
         var auditEntries = new List<AuditLog>();
-        changeTracker.DetectChanges();
 
         foreach (var entry in changeTracker.Entries())
         {
@@ -72,8 +73,8 @@ public class AuditableDbContext
                 if (oldValues.Count == 0 && newValues.Count == 0)
                     continue;
 
-                auditLog.OldValues = oldValues.Count > 0 ? JsonSerializer.Serialize(oldValues, new JsonSerializerOptions { WriteIndented = true }) : null;
-                auditLog.NewValues = newValues.Count > 0 ? JsonSerializer.Serialize(newValues, new JsonSerializerOptions { WriteIndented = true }) : null;
+                auditLog.OldValues = oldValues.Count > 0 ? JsonSerializer.Serialize(oldValues, _jsonOptions) : null;
+                auditLog.NewValues = newValues.Count > 0 ? JsonSerializer.Serialize(newValues, _jsonOptions) : null;
             }
             else if (entry.State == EntityState.Added)
             {
@@ -82,7 +83,7 @@ public class AuditableDbContext
                 {
                     newValues[property.Metadata.Name] = property.CurrentValue;
                 }
-                auditLog.NewValues = JsonSerializer.Serialize(newValues, new JsonSerializerOptions { WriteIndented = true });
+                auditLog.NewValues = JsonSerializer.Serialize(newValues, _jsonOptions);
             }
             else if (entry.State == EntityState.Deleted)
             {
@@ -91,7 +92,7 @@ public class AuditableDbContext
                 {
                     oldValues[property.Metadata.Name] = property.OriginalValue;
                 }
-                auditLog.OldValues = JsonSerializer.Serialize(oldValues, new JsonSerializerOptions { WriteIndented = true });
+                auditLog.OldValues = JsonSerializer.Serialize(oldValues, _jsonOptions);
             }
 
             auditEntries.Add(auditLog);

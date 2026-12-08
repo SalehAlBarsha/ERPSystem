@@ -34,7 +34,7 @@
     </div>
 </MudPaper>
 
-<MudTable Items="returns" Hover="true" Striped="true" Elevation="3" Dense="true" Loading="@loading" Style="border-radius: 8px;">
+<MudTable Items="returns" RowsPerPage="25" Hover="true" Striped="true" Elevation="3" Dense="true" Loading="@loading" Style="border-radius: 8px;">
     <HeaderContent>
         <MudTh>رقم المرتجع</MudTh>
         <MudTh>التاريخ</MudTh>
@@ -73,6 +73,9 @@
     <NoRecordsContent>
         <MudText Align="Align.Center" Class="pa-4">لا توجد مرتجعات مبيعات متطابقة.</MudText>
     </NoRecordsContent>
+    <PagerContent>
+        <MudTablePager PageSizeOptions="new int[] { 10, 25, 50, 100 }" />
+    </PagerContent>
 </MudTable>
 
 @code {

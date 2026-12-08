@@ -455,6 +455,7 @@ public class GetItemSerialsQuery : IRequest<PagedResult<ItemSerialDetailDto>>
 {
     public int? WarehouseId { get; set; }
     public int? ItemId { get; set; }
+    public ItemSerialStatus? Status { get; set; }
     public string? Search { get; set; }
     public int PageNumber { get; set; } = 0;
     public int PageSize { get; set; } = 10;
@@ -480,6 +481,8 @@ public class GetItemSerialsQueryHandler : IRequestHandler<GetItemSerialsQuery, P
             query = query.Where(s => s.WarehouseId == request.WarehouseId.Value);
         if (request.ItemId.HasValue)
             query = query.Where(s => s.ItemId == request.ItemId.Value);
+        if (request.Status.HasValue)
+            query = query.Where(s => s.Status == request.Status.Value);
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
             var search = request.Search.Trim();

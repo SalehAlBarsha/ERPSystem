@@ -29,6 +29,7 @@ public class EmployeeAssetsController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Policy = "Employees.Create")]
     public async Task<ActionResult<int>> Create([FromBody] CreateEmployeeAssetCommand command)
     {
         try
@@ -43,6 +44,7 @@ public class EmployeeAssetsController : ControllerBase
     }
 
     [HttpPut("{id}")]
+    [Authorize(Policy = "Employees.Edit")]
     public async Task<ActionResult> Update(int id, [FromBody] UpdateEmployeeAssetCommand command)
     {
         if (id != command.Id)
@@ -63,6 +65,7 @@ public class EmployeeAssetsController : ControllerBase
     }
 
     [HttpDelete("{id}")]
+    [Authorize(Policy = "Employees.Delete")]
     public async Task<ActionResult> Delete(int id)
     {
         var success = await _mediator.Send(new DeleteEmployeeAssetCommand { Id = id });

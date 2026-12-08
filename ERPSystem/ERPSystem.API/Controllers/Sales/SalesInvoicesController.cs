@@ -19,6 +19,7 @@ public class SalesInvoicesController : ControllerBase
     public SalesInvoicesController(IMediator mediator) => _mediator = mediator;
 
     [HttpGet]
+    [Authorize(Policy = "SalesInvoices.View")]
     public async Task<IActionResult> Get([FromQuery] GetSalesInvoicesQuery query)
     {
         query.UserId = User.IsSystemAdmin() ? null : User.GetUserId();
@@ -26,6 +27,7 @@ public class SalesInvoicesController : ControllerBase
     }
 
     [HttpGet("{id}")]
+    [Authorize(Policy = "SalesInvoices.View")]
     public async Task<IActionResult> GetById(int id)
     {
         int? userId = User.IsSystemAdmin() ? null : User.GetUserId();

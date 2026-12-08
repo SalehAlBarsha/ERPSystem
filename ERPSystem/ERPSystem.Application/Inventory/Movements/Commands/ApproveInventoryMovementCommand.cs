@@ -65,6 +65,11 @@ public class ApproveInventoryMovementCommandHandler : IRequestHandler<ApproveInv
 
     private async Task UpdateBalances(InventoryMovement movement, CancellationToken cancellationToken)
     {
+        var allowNegativeSetting = await _context.SystemSettings
+            .AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Group == "Inventory" && s.Key == "AllowNegativeInventory", cancellationToken);
+        var allowNegative = allowNegativeSetting?.Value == "true";
+
         foreach (var line in movement.Lines)
         {
             var isIncoming = movement.MovementType is MovementType.GoodsReceipt or MovementType.StockAddition
@@ -136,7 +141,7 @@ public class ApproveInventoryMovementCommandHandler : IRequestHandler<ApproveInv
             }
             else if (isOutgoing)
             {
-                await DeductFromWarehouse(line.ItemId, movement.WarehouseId, line.Quantity, cancellationToken);
+                await DeductFromWarehouse(line.ItemId, movement.WarehouseId, line.Quantity, allowNegative, cancellationToken);
 
                 // Update Batch quantity if batch-tracked
                 if (item.IsBatchTracked)
@@ -147,11 +152,6 @@ public class ApproveInventoryMovementCommandHandler : IRequestHandler<ApproveInv
                     var batch = await _context.ItemBatches.FindAsync(new object[] { line.ItemBatchId.Value }, cancellationToken);
                     if (batch != null && batch.IsFrozen)
                         throw new Exception($"الدفعة {batch.BatchNumber} للصنف {item.NameAr} مجمدة ولا يمكن السحب منها.");
-
-                    var settings = await _context.SystemSettings
-                        .Where(s => s.Group == "Inventory")
-                        .ToDictionaryAsync(s => s.Key, s => s.Value, cancellationToken);
-                    var allowNegative = settings.TryGetValue("AllowNegativeInventory", out var anVal) && anVal == "true";
 
                     var batchBalance = await _context.ItemBatchBalances
                         .FirstOrDefaultAsync(b => b.ItemBatchId == line.ItemBatchId.Value && b.WarehouseId == movement.WarehouseId, cancellationToken);
@@ -206,13 +206,8 @@ public class ApproveInventoryMovementCommandHandler : IRequestHandler<ApproveInv
         }
     }
 
-    private async Task DeductFromWarehouse(int itemId, int warehouseId, decimal quantity, CancellationToken cancellationToken)
+    private async Task DeductFromWarehouse(int itemId, int warehouseId, decimal quantity, bool allowNegative, CancellationToken cancellationToken)
     {
-        var settings = await _context.SystemSettings
-            .Where(s => s.Group == "Inventory")
-            .ToDictionaryAsync(s => s.Key, s => s.Value, cancellationToken);
-        var allowNegative = settings.TryGetValue("AllowNegativeInventory", out var anVal) && anVal == "true";
-
         var balance = await _context.ItemWarehouseBalances
             .FirstOrDefaultAsync(b => b.ItemId == itemId && b.WarehouseId == warehouseId, cancellationToken);
 

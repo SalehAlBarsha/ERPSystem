@@ -317,6 +317,9 @@ public class UpdateInventoryMovementCommandHandler : IRequestHandler<UpdateInven
         if (movement.Status is not (MovementStatus.Draft or MovementStatus.Pending))
             throw new Exception("يمكن تعديل المسودات والمعلقات فقط.");
 
+        var useTx = _context.Database.ProviderName != "Microsoft.EntityFrameworkCore.InMemory" && _context.Database.CurrentTransaction == null;
+        await using var tx = useTx ? await _context.Database.BeginTransactionAsync(cancellationToken) : null;
+
         // Validate cost center requirement and negative inventory setting
         var settings = await _context.SystemSettings
             .Where(s => s.Group == "Inventory")
@@ -547,7 +550,6 @@ public class UpdateInventoryMovementCommandHandler : IRequestHandler<UpdateInven
                             CreatedAt = DateTime.UtcNow
                         };
                         _context.ItemSerials.Add(serial);
-                        await _context.SaveChangesAsync(cancellationToken);
                     }
                     else
                     {
@@ -585,6 +587,7 @@ public class UpdateInventoryMovementCommandHandler : IRequestHandler<UpdateInven
         }
 
         await _context.SaveChangesAsync(cancellationToken);
+        if (tx != null) await tx.CommitAsync(cancellationToken);
         return true;
     }
 }

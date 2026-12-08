@@ -1131,12 +1131,16 @@ namespace ERPSystem.Infrastructure.Migrations
 
                     b.HasIndex("CurrencyId");
 
+                    b.HasIndex("EntryDate");
+
                     b.HasIndex("EntryNumber")
                         .IsUnique();
 
                     b.HasIndex("FiscalPeriodId");
 
                     b.HasIndex("ReversedFromEntryId");
+
+                    b.HasIndex("Status", "EntryDate");
 
                     b.ToTable("JournalEntries");
                 });
@@ -1652,6 +1656,8 @@ namespace ERPSystem.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("TransactionDate");
+
                     b.HasIndex("VendorId");
 
                     b.ToTable("VendorLedgers");
@@ -1756,7 +1762,11 @@ namespace ERPSystem.Infrastructure.Migrations
 
                     b.HasIndex("JournalEntryId");
 
+                    b.HasIndex("Reference");
+
                     b.HasIndex("SafeId");
+
+                    b.HasIndex("VoucherDate");
 
                     b.HasIndex("VoucherNumber")
                         .IsUnique();
@@ -2879,14 +2889,16 @@ namespace ERPSystem.Infrastructure.Migrations
 
                     b.Property<string>("Action")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.Property<string>("EntityId")
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("EntityType")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
 
                     b.Property<string>("IpAddress")
                         .HasColumnType("nvarchar(max)");
@@ -2905,9 +2917,16 @@ namespace ERPSystem.Infrastructure.Migrations
 
                     b.Property<string>("UserName")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("EntityType");
+
+                    b.HasIndex("Timestamp");
+
+                    b.HasIndex("UserName");
 
                     b.ToTable("AuditLogs");
                 });
@@ -5581,6 +5600,8 @@ namespace ERPSystem.Infrastructure.Migrations
 
                     b.HasIndex("CustomerId");
 
+                    b.HasIndex("TransactionDate");
+
                     b.ToTable("CustomerLedgers");
                 });
 
@@ -5680,7 +5701,8 @@ namespace ERPSystem.Infrastructure.Migrations
 
                     b.Property<string>("InvoiceNumber")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.Property<int>("InvoiceType")
                         .HasColumnType("int");
@@ -5735,6 +5757,8 @@ namespace ERPSystem.Infrastructure.Migrations
 
                     b.HasIndex("GuarantorEmployeeId");
 
+                    b.HasIndex("InvoiceNumber");
+
                     b.HasIndex("JournalEntryId");
 
                     b.HasIndex("ModifiedFromInvoiceId");
@@ -5744,6 +5768,8 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.HasIndex("SourceQuoteId");
 
                     b.HasIndex("WarehouseId");
+
+                    b.HasIndex("Status", "InvoiceDate");
 
                     b.ToTable("SalesInvoices");
                 });
@@ -6267,17 +6293,23 @@ namespace ERPSystem.Infrastructure.Migrations
 
                     b.Property<string>("Group")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<string>("Key")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<string>("Value")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Group");
+
+                    b.HasIndex("Key");
 
                     b.ToTable("SystemSettings");
                 });

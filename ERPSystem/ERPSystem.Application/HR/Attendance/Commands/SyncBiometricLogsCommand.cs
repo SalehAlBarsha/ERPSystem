@@ -35,12 +35,30 @@ public class SyncBiometricLogsCommandHandler : IRequestHandler<SyncBiometricLogs
     public async Task<bool> Handle(SyncBiometricLogsCommand request, CancellationToken cancellationToken)
     {
         var logs = request.Logs.OrderBy(l => l.Timestamp).ToList();
+        if (logs.Count == 0)
+            return true;
+
         var employeeNumbers = logs.Select(l => l.EmployeeNumber).Distinct().ToList();
 
         var employees = await _context.Employees
+            .AsNoTracking()
             .Include(e => e.AttendancePolicy)
             .Where(e => employeeNumbers.Contains(e.EmployeeNumber))
             .ToDictionaryAsync(e => e.EmployeeNumber, cancellationToken);
+
+        var employeeIds = employees.Values.Select(e => e.Id).Distinct().ToList();
+        var minDate = logs.Min(l => l.Timestamp.Date);
+        var maxDate = logs.Max(l => l.Timestamp.Date);
+
+        var existingRecords = employeeIds.Count > 0
+            ? await _context.AttendanceRecords
+                .Where(r => employeeIds.Contains(r.EmployeeId) && r.Date >= minDate && r.Date <= maxDate)
+                .ToListAsync(cancellationToken)
+            : new List<AttendanceRecord>();
+
+        var recordMap = existingRecords
+            .GroupBy(r => (r.EmployeeId, r.Date.Date))
+            .ToDictionary(g => g.Key, g => g.First());
 
         foreach (var log in logs)
         {
@@ -48,9 +66,9 @@ public class SyncBiometricLogsCommandHandler : IRequestHandler<SyncBiometricLogs
                 continue;
 
             var dateOnly = log.Timestamp.Date;
+            var key = (employee.Id, dateOnly);
 
-            var record = await _context.AttendanceRecords
-                .FirstOrDefaultAsync(r => r.EmployeeId == employee.Id && r.Date == dateOnly, cancellationToken);
+            recordMap.TryGetValue(key, out var record);
 
             if (record == null)
             {
@@ -69,6 +87,7 @@ public class SyncBiometricLogsCommandHandler : IRequestHandler<SyncBiometricLogs
                     CreatedBy = "BiometricSystem"
                 };
                 _context.AttendanceRecords.Add(record);
+                recordMap[key] = record;
             }
             else
             {
@@ -115,9 +134,9 @@ public class SyncBiometricLogsCommandHandler : IRequestHandler<SyncBiometricLogs
                     record.UpdatedBy = "BiometricSystem";
                 }
             }
-
-            await _context.SaveChangesAsync(cancellationToken);
         }
+
+        await _context.SaveChangesAsync(cancellationToken);
 
         return true;
     }

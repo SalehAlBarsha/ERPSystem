@@ -176,6 +176,9 @@ internal static class PurchaseInvoiceProcessor
         if (invoice.Status != PurchaseInvoiceStatus.Draft)
             throw new Exception("لا يمكن ترحيل هذه الفاتورة لأنها ليست في حالة مسودة.");
 
+        var useTx = context.Database.ProviderName != "Microsoft.EntityFrameworkCore.InMemory" && context.Database.CurrentTransaction == null;
+        await using var tx = useTx ? await context.Database.BeginTransactionAsync(ct) : null;
+
         var period = await AccountingTreeHelper.GetOpenFiscalPeriodAsync(context, invoice.InvoiceDate, ct);
         var vendor = await context.Vendors.FirstOrDefaultAsync(v => v.Id == invoice.VendorId, ct)
             ?? throw new Exception("المورد غير موجود.");
@@ -426,6 +429,7 @@ internal static class PurchaseInvoiceProcessor
 
         await PartyBalanceService.ApplyJournalEntryToPartiesAsync(context, je, isReversal: false, "PurchaseInvoice", ct);
         await context.SaveChangesAsync(ct);
+        if (tx != null) await tx.CommitAsync(ct);
     }
 }
 

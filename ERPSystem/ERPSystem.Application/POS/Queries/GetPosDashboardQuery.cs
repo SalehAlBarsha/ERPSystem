@@ -34,6 +34,7 @@ public class GetPosDashboardQueryHandler : IRequestHandler<GetPosDashboardQuery,
 
         // 1. جلب فواتير اليوم المكتملة
         var todayOrders = await _context.PosOrders
+            .AsNoTracking()
             .Include(o => o.Session)
                 .ThenInclude(s => s.OpenedByUser)
             .Include(o => o.Session)
@@ -62,6 +63,7 @@ public class GetPosDashboardQueryHandler : IRequestHandler<GetPosDashboardQuery,
 
         // 2. جلب الورديات النشطة (التي ليست مغلقة نهائياً)
         var activeSessions = await _context.PosSessions
+            .AsNoTracking()
             .Include(s => s.PosConfig)
             .Include(s => s.OpenedByUser)
             .Include(s => s.ClosedByUser)
@@ -76,11 +78,13 @@ public class GetPosDashboardQueryHandler : IRequestHandler<GetPosDashboardQuery,
         var activeSessionIds = activeSessions.Select(s => s.Id).ToList();
 
         var activePayments = await _context.PosPayments
+            .AsNoTracking()
             .Include(p => p.PaymentMethod)
             .Where(p => p.SessionId.HasValue && activeSessionIds.Contains(p.SessionId.Value))
             .ToListAsync(cancellationToken);
 
         var activeCashMovements = await _context.PosCashMovements
+            .AsNoTracking()
             .Where(m => activeSessionIds.Contains(m.SessionId))
             .ToListAsync(cancellationToken);
 
@@ -132,7 +136,7 @@ public class GetPosDashboardQueryHandler : IRequestHandler<GetPosDashboardQuery,
         }
 
         // 4. تجميع المبيعات لكل فرع/نقطة بيع
-        var configs = await _context.PosConfigs.ToListAsync(cancellationToken);
+        var configs = await _context.PosConfigs.AsNoTracking().ToListAsync(cancellationToken);
         var salesByTerminal = configs.Select(c =>
         {
             var terminalOrders = todayOrders.Where(o => o.Session?.PosConfigId == c.Id).ToList();
@@ -186,6 +190,7 @@ public class GetPosDashboardQueryHandler : IRequestHandler<GetPosDashboardQuery,
 
         // 6. المنتجات الأكثر مبيعاً اليوم
         var todayLines = await _context.PosOrderLines
+            .AsNoTracking()
             .Include(l => l.Item)
             .Include(l => l.Order)
             .Where(l => l.Order.OrderDate >= targetDate && l.Order.OrderDate < nextDate && l.Order.Status == PosOrderStatus.Completed)

@@ -1208,22 +1208,21 @@
             Console.WriteLine($"Error selecting default employee: {ex.Message}");
         }
 
-        await LoadDailyAttendanceSheet();
+        var tasks = new List<Task>
+        {
+            LoadDailyAttendanceSheet(),
+            LoadComprehensiveReport(),
+            LoadCorrections(),
+            LoadDevices()
+        };
 
-        // Load calendar immediately if employee is selected
         if (calEmployeeId.HasValue)
-        {
-            await LoadCalendar();
-        }
+            tasks.Add(LoadCalendar());
 
-        // Load individual and comprehensive reports immediately
         if (reportEmployeeId.HasValue)
-        {
-            await LoadIndividualReport();
-        }
-        await LoadComprehensiveReport();
-        await LoadCorrections();
-        await LoadDevices();
+            tasks.Add(LoadIndividualReport());
+
+        await Task.WhenAll(tasks);
     }
 
     private async Task LoadEmployees()

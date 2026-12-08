@@ -11,13 +11,14 @@ using ERPSystem.Application.POS.DTOs;
 
 namespace ERPSystem.Services;
 
-public class PosSyncService
+public class PosSyncService : IAsyncDisposable
 {
     private readonly IJSRuntime _js;
     private readonly PosLocalStorageService _localStorage;
     private readonly PosApiService _api;
     private readonly HttpClient _http;
     private readonly SemaphoreSlim _syncLock = new(1, 1);
+    private DotNetObjectReference<PosSyncService>? _dotNetRef;
 
     public bool IsOnline { get; private set; } = true;
     public int PendingOrdersCount { get; private set; }
@@ -45,9 +46,26 @@ public class PosSyncService
     public async Task InitializeAsync()
     {
         IsOnline = await _js.InvokeAsync<bool>("posSync.isOnline");
-        var dotNetHelper = DotNetObjectReference.Create(this);
-        await _js.InvokeVoidAsync("posSync.registerConnectionChangeCallback", dotNetHelper);
+        _dotNetRef?.Dispose();
+        _dotNetRef = DotNetObjectReference.Create(this);
+        await _js.InvokeVoidAsync("posSync.registerConnectionChangeCallback", _dotNetRef);
         await UpdatePendingCountAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await _js.InvokeVoidAsync("posSync.cleanupConnectionChangeCallback");
+        }
+        catch
+        {
+            // Ignore JS interop failures during circuit teardown
+        }
+
+        _dotNetRef?.Dispose();
+        _dotNetRef = null;
+        _syncLock.Dispose();
     }
 
     // ميثود يتم استدعاؤها من طرف JavaScript عند تغير حالة الاتصال بالشبكة

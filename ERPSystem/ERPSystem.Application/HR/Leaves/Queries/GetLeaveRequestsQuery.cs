@@ -25,6 +25,7 @@ public class GetLeaveRequestsQueryHandler : IRequestHandler<GetLeaveRequestsQuer
     public async Task<List<LeaveRequest>> Handle(GetLeaveRequestsQuery request, CancellationToken cancellationToken)
     {
         var query = _context.LeaveRequests
+            .AsNoTracking()
             .Include(x => x.Employee)
             .Include(x => x.ApprovedBy)
             .AsQueryable();

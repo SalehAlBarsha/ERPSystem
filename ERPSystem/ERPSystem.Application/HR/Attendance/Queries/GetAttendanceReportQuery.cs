@@ -100,10 +100,17 @@ public class GetAttendanceReportQueryHandler : IRequestHandler<GetAttendanceRepo
 
         var employees = await employeesQuery.ToListAsync(cancellationToken);
 
-        // Fetch all attendance records for this month
-        var records = await _context.AttendanceRecords
-            .Where(a => a.Date >= startDate && a.Date <= endDate)
-            .ToListAsync(cancellationToken);
+        // Fetch attendance records for this month (filtered by employee if specified)
+        var recordsQuery = _context.AttendanceRecords
+            .AsNoTracking()
+            .Where(a => a.Date >= startDate && a.Date <= endDate);
+
+        if (request.EmployeeId.HasValue)
+        {
+            recordsQuery = recordsQuery.Where(a => a.EmployeeId == request.EmployeeId.Value);
+        }
+
+        var records = await recordsQuery.ToListAsync(cancellationToken);
 
         foreach (var emp in employees)
         {

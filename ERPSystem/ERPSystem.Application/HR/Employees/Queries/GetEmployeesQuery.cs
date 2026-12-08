@@ -24,6 +24,7 @@ public class GetEmployeesQueryHandler : IRequestHandler<GetEmployeesQuery, List<
     public async Task<List<Employee>> Handle(GetEmployeesQuery request, CancellationToken cancellationToken)
     {
         return await _context.Employees
+            .AsNoTracking()
             .Include(e => e.User)
             .Include(e => e.Department)
             .Include(e => e.Position)

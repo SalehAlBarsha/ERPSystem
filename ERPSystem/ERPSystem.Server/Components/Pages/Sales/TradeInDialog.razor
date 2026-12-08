@@ -130,7 +130,7 @@
         {
             customers = await Http.GetFromJsonAsync<List<CustomerDto>>("api/customers") ?? new();
             branches = await Http.GetFromJsonAsync<List<BranchDto>>("api/branches") ?? new();
-            warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/warehouses") ?? new();
+            warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses") ?? new();
             
             var itemsPaged = await Http.GetFromJsonAsync<PagedResult<ItemDto>>("api/inventory/items?pageSize=200");
             items = itemsPaged?.Items ?? new();

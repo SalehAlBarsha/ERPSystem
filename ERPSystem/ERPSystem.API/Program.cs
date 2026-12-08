@@ -19,7 +19,9 @@ builder.Services.AddOpenApi();
 
 // Configure EF Core with SQL Server
 builder.Services.AddDbContext<ERPDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseSqlServer(
+        builder.Configuration.GetConnectionString("DefaultConnection"),
+        sql => sql.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
     
 builder.Services.AddScoped<IERPDbContext>(provider => provider.GetRequiredService<ERPDbContext>());
 builder.Services.AddHttpContextAccessor();
@@ -58,7 +60,19 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowBlazorClient", policy =>
     {
-        policy.WithOrigins("https://localhost:7015", "http://localhost:5054", "https://localhost:5001")
+        var configuredOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>();
+        var origins = configuredOrigins is { Length: > 0 }
+            ? configuredOrigins
+            : new[]
+            {
+                "https://localhost:7015",
+                "http://localhost:5054",
+                "https://localhost:5001",
+                "https://localhost:56686",
+                "http://localhost:56687"
+            };
+
+        policy.WithOrigins(origins)
               .AllowAnyMethod()
               .AllowAnyHeader()
               .AllowCredentials();
@@ -98,6 +112,20 @@ using (var scope = app.Services.CreateScope())
 }
 
 // Configure the HTTP request pipeline.
+app.UseExceptionHandler(errorApp =>
+{
+    errorApp.Run(async context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        context.Response.ContentType = "application/json";
+        var feature = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>();
+        var message = app.Environment.IsDevelopment()
+            ? feature?.Error.Message ?? "حدث خطأ داخلي في الخادم."
+            : "حدث خطأ داخلي في الخادم.";
+        await context.Response.WriteAsJsonAsync(new { error = message });
+    });
+});
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();

@@ -37,10 +37,8 @@ public class GetDebtAgingQueryHandler : IRequestHandler<GetDebtAgingQuery, List<
     public async Task<List<DebtAgingDto>> Handle(GetDebtAgingQuery request, CancellationToken cancellationToken)
     {
         var query = _context.SalesInvoices
-            .Include(i => i.Customer)
-            .Include(i => i.GuarantorEmployee)
-            .Where(i => i.Status == SalesInvoiceStatus.Approved && i.RemainingAmount > 0)
-            .AsQueryable();
+            .AsNoTracking()
+            .Where(i => i.Status == SalesInvoiceStatus.Approved && i.RemainingAmount > 0);
 
         if (request.BranchId.HasValue)
         {
@@ -52,19 +50,30 @@ public class GetDebtAgingQueryHandler : IRequestHandler<GetDebtAgingQuery, List<
             query = query.Where(i => i.CustomerId == request.CustomerId.Value);
         }
 
-        var invoices = await query.ToListAsync(cancellationToken);
+        var invoices = await query
+            .Select(i => new
+            {
+                i.CustomerId,
+                CustomerName = i.Customer.NameAr,
+                i.RemainingAmount,
+                i.InvoiceDate,
+                GuarantorName = i.GuarantorEmployee != null
+                    ? (i.GuarantorEmployee.FirstNameAr + " " + i.GuarantorEmployee.LastNameAr)
+                    : null
+            })
+            .ToListAsync(cancellationToken);
         var today = DateTime.Today;
 
         var grouped = invoices
-            .GroupBy(i => new { i.CustomerId, i.Customer.NameAr })
+            .GroupBy(i => new { i.CustomerId, i.CustomerName })
             .Select(g =>
             {
                 var result = new DebtAgingDto
                 {
                     CustomerId = g.Key.CustomerId,
-                    CustomerName = g.Key.NameAr,
+                    CustomerName = g.Key.CustomerName,
                     TotalDebt = g.Sum(i => i.RemainingAmount),
-                    GuarantorNames = string.Join(", ", g.Where(i => i.GuarantorEmployee != null).Select(i => $"{i.GuarantorEmployee!.FirstNameAr} {i.GuarantorEmployee.LastNameAr}").Distinct())
+                    GuarantorNames = string.Join(", ", g.Where(i => i.GuarantorName != null).Select(i => i.GuarantorName!).Distinct())
                 };
 
                 foreach (var inv in g)
@@ -121,6 +130,7 @@ public class GetDeviceLifecycleQueryHandler : IRequestHandler<GetDeviceLifecycle
     public async Task<DeviceLifecycleDto?> Handle(GetDeviceLifecycleQuery request, CancellationToken cancellationToken)
     {
         var serial = await _context.ItemSerials
+            .AsNoTracking()
             .Include(s => s.Item)
             .FirstOrDefaultAsync(s => s.SerialNumber == request.SerialNumber, cancellationToken);
 
@@ -135,6 +145,7 @@ public class GetDeviceLifecycleQueryHandler : IRequestHandler<GetDeviceLifecycle
 
         // Trace purchases/receipts (via Inventory Movement)
         var movements = await _context.InventoryMovementLines
+            .AsNoTracking()
             .Include(l => l.InventoryMovement)
             .ThenInclude(m => m.Warehouse)
             .Where(l => l.SerialLinks.Any(s => s.ItemSerialId == serial.Id))
@@ -155,6 +166,7 @@ public class GetDeviceLifecycleQueryHandler : IRequestHandler<GetDeviceLifecycle
 
         // Trace sales (via SalesInvoiceLine)
         var sales = await _context.SalesInvoiceLines
+            .AsNoTracking()
             .Include(l => l.SalesInvoice)
             .ThenInclude(i => i.Customer)
             .Include(l => l.SalesInvoice)
@@ -177,6 +189,7 @@ public class GetDeviceLifecycleQueryHandler : IRequestHandler<GetDeviceLifecycle
 
         // Trace trade-ins (via TradeInTransaction)
         var tradeins = await _context.TradeInTransactions
+            .AsNoTracking()
             .Include(t => t.Customer)
             .Include(t => t.Branch)
             .Where(t => t.SerialNumber == request.SerialNumber)
@@ -230,11 +243,8 @@ public class GetProfitabilityQueryHandler : IRequestHandler<GetProfitabilityQuer
     public async Task<List<ProfitabilityReportDto>> Handle(GetProfitabilityQuery request, CancellationToken cancellationToken)
     {
         var query = _context.SalesInvoices
-            .Include(i => i.Customer)
-            .Include(i => i.Branch)
-            .Include(i => i.Lines)
-            .Where(i => i.Status == SalesInvoiceStatus.Approved)
-            .AsQueryable();
+            .AsNoTracking()
+            .Where(i => i.Status == SalesInvoiceStatus.Approved);
 
         if (request.FromDate.HasValue)
         {
@@ -251,11 +261,23 @@ public class GetProfitabilityQueryHandler : IRequestHandler<GetProfitabilityQuer
             query = query.Where(i => i.BranchId == request.BranchId.Value);
         }
 
-        var invoices = await query.ToListAsync(cancellationToken);
+        var invoices = await query
+            .Select(i => new
+            {
+                i.Id,
+                i.InvoiceNumber,
+                i.InvoiceDate,
+                CustomerName = i.Customer.NameAr,
+                BranchName = i.Branch.NameAr,
+                i.TotalAmount,
+                i.TaxAmount,
+                Cost = i.Lines.Sum(l => l.CostPrice * l.Quantity)
+            })
+            .ToListAsync(cancellationToken);
 
         var result = invoices.Select(i =>
         {
-            var cost = i.Lines.Sum(l => l.CostPrice * l.Quantity);
+            var cost = i.Cost;
             var netSales = i.TotalAmount - i.TaxAmount;
             var profit = netSales - cost;
             var margin = netSales > 0 ? (profit / netSales) * 100 : 0m;
@@ -265,8 +287,8 @@ public class GetProfitabilityQueryHandler : IRequestHandler<GetProfitabilityQuer
                 InvoiceId = i.Id,
                 InvoiceNumber = i.InvoiceNumber,
                 InvoiceDate = i.InvoiceDate,
-                CustomerName = i.Customer.NameAr,
-                BranchName = i.Branch.NameAr,
+                CustomerName = i.CustomerName,
+                BranchName = i.BranchName,
                 TotalAmount = i.TotalAmount,
                 TaxAmount = i.TaxAmount,
                 CostAmount = cost,

@@ -29,6 +29,7 @@ public class GetAttendanceRecordsQueryHandler : IRequestHandler<GetAttendanceRec
     public async Task<List<AttendanceRecord>> Handle(GetAttendanceRecordsQuery request, CancellationToken cancellationToken)
     {
         var query = _context.AttendanceRecords
+            .AsNoTracking()
             .Include(a => a.Employee)
             .AsQueryable();
 

@@ -22,6 +22,7 @@ public class GetPriceListsQueryHandler : IRequestHandler<GetPriceListsQuery, Lis
     public async Task<List<PriceListDto>> Handle(GetPriceListsQuery request, CancellationToken cancellationToken)
     {
         var query = _context.PriceLists
+            .AsNoTracking()
             .Include(p => p.BasePriceList)
             .AsQueryable();
 
@@ -64,6 +65,7 @@ public class GetPriceListByIdQueryHandler : IRequestHandler<GetPriceListByIdQuer
     public async Task<PriceListDto?> Handle(GetPriceListByIdQuery request, CancellationToken cancellationToken)
     {
         var p = await _context.PriceLists
+            .AsNoTracking()
             .Include(x => x.BasePriceList)
             .Include(x => x.Items).ThenInclude(i => i.Item)
             .FirstOrDefaultAsync(x => x.Id == request.Id, cancellationToken);

@@ -143,7 +143,6 @@ public class CustomAuthStateProvider : AuthenticationStateProvider
 
     private IEnumerable<Claim> ParseClaimsManually(string jwt)
     {
-        Console.WriteLine("[Auth Debug] Parsing claims manually on client-side.");
         var claims = new List<Claim>();
         var payload = jwt.Split('.')[1];
         var jsonBytes = ParseBase64WithoutPadding(payload);
@@ -170,13 +169,11 @@ public class CustomAuthStateProvider : AuthenticationStateProvider
                 {
                     foreach (var item in value.EnumerateArray())
                     {
-                        Console.WriteLine($"[Auth Debug] Manual Claim (Array): {claimType} = {item}");
                         claims.Add(new Claim(claimType, item.ToString()));
                     }
                 }
                 else
                 {
-                    Console.WriteLine($"[Auth Debug] Manual Claim: {claimType} = {value}");
                     claims.Add(new Claim(claimType, value.ToString()));
                 }
             }

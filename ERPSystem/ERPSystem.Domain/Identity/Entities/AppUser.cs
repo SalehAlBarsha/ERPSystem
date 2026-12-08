@@ -9,7 +9,9 @@ public class AppUser : AuditableEntity
     public string FullNameAr { get; set; } = string.Empty;
     public string? FullNameEn { get; set; }
     public string Email { get; set; } = string.Empty;
+    [global::System.Text.Json.Serialization.JsonIgnore]
     public string PasswordHash { get; set; } = string.Empty;
+    [global::System.Text.Json.Serialization.JsonIgnore]
     public string? PosPinHash { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTime? LastLoginAt { get; set; }

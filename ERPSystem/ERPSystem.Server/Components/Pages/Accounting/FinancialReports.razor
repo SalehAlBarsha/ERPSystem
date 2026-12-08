@@ -114,12 +114,12 @@
                         }
                         <tr class="total-row">
                             <td colspan="2" style="text-align: center; font-weight: bold;">الإجمالي</td>
-                            <td class="num">@trialBalanceResult.TotalOpeningDebit.ToString("N2")</td>
-                            <td class="num">@trialBalanceResult.TotalOpeningCredit.ToString("N2")</td>
-                            <td class="num">@trialBalanceResult.TotalPeriodDebit.ToString("N2")</td>
-                            <td class="num">@trialBalanceResult.TotalPeriodCredit.ToString("N2")</td>
-                            <td class="num">@trialBalanceResult.TotalClosingDebit.ToString("N2")</td>
-                            <td class="num">@trialBalanceResult.TotalClosingCredit.ToString("N2")</td>
+                            <td class="num">@trialBalanceResult.TotalOpeningDebit.ToString(AmountFormat)</td>
+                            <td class="num">@trialBalanceResult.TotalOpeningCredit.ToString(AmountFormat)</td>
+                            <td class="num">@trialBalanceResult.TotalPeriodDebit.ToString(AmountFormat)</td>
+                            <td class="num">@trialBalanceResult.TotalPeriodCredit.ToString(AmountFormat)</td>
+                            <td class="num">@trialBalanceResult.TotalClosingDebit.ToString(AmountFormat)</td>
+                            <td class="num">@trialBalanceResult.TotalClosingCredit.ToString(AmountFormat)</td>
                         </tr>
                     </tbody>
                 </table>
@@ -179,7 +179,7 @@
                             
                             <div class="d-flex justify-between py-2 px-4 mt-2 font-weight-bold" style="border-top: 1px solid #ccc;">
                                 <MudText>إجمالي @section.TitleAr</MudText>
-                                <MudText Color="Color.Primary">@section.Total.ToString("N2")</MudText>
+                                <MudText Color="Color.Primary">@section.Total.ToString(AmountFormat)</MudText>
                             </div>
                         }
 
@@ -187,17 +187,17 @@
 
                         <div class="d-flex justify-between py-2 px-4 font-weight-bold">
                             <MudText Typo="Typo.h6">مجمل الربح</MudText>
-                            <MudText Typo="Typo.h6">@incomeStatementResult.GrossProfit.ToString("N2")</MudText>
+                            <MudText Typo="Typo.h6">@incomeStatementResult.GrossProfit.ToString(AmountFormat)</MudText>
                         </div>
                         <div class="d-flex justify-between py-2 px-4 font-weight-bold">
                             <MudText Typo="Typo.h6">الربح التشغيلي</MudText>
-                            <MudText Typo="Typo.h6">@incomeStatementResult.OperatingIncome.ToString("N2")</MudText>
+                            <MudText Typo="Typo.h6">@incomeStatementResult.OperatingIncome.ToString(AmountFormat)</MudText>
                         </div>
                         
                         <div class="d-flex justify-between pa-4 mt-4 font-weight-bold alert-success-box" 
                              style="border-radius: 6px; background-color: @(incomeStatementResult.NetIncome >= 0 ? "#e8f5e9" : "#ffebee"); color: @(incomeStatementResult.NetIncome >= 0 ? "#2e7d32" : "#c62828");">
                             <MudText Typo="Typo.h5">صافي الربح / (الخسارة)</MudText>
-                            <MudText Typo="Typo.h5">@incomeStatementResult.NetIncome.ToString("N2")</MudText>
+                            <MudText Typo="Typo.h5">@incomeStatementResult.NetIncome.ToString(AmountFormat)</MudText>
                         </div>
                     </MudPaper>
                 </MudItem>
@@ -248,7 +248,7 @@
                         </MudTable>
                         <div class="d-flex justify-between mt-4 pa-2 font-weight-bold" style="background: #e8f5e9;">
                             <MudText>إجمالي الإيرادات</MudText>
-                            <MudText Color="Color.Success">@revenueExpenseResult.TotalRevenues.ToString("N2")</MudText>
+                            <MudText Color="Color.Success">@revenueExpenseResult.TotalRevenues.ToString(AmountFormat)</MudText>
                         </div>
                     </MudPaper>
                 </MudItem>
@@ -281,7 +281,7 @@
                         </MudTable>
                         <div class="d-flex justify-between mt-4 pa-2 font-weight-bold" style="background: #ffebee;">
                             <MudText>إجمالي المصروفات</MudText>
-                            <MudText Color="Color.Error">@revenueExpenseResult.TotalExpenses.ToString("N2")</MudText>
+                            <MudText Color="Color.Error">@revenueExpenseResult.TotalExpenses.ToString(AmountFormat)</MudText>
                         </div>
                     </MudPaper>
                 </MudItem>
@@ -290,7 +290,7 @@
                     <MudPaper Class="pa-6 mb-6 d-flex align-center justify-between" Elevation="3"
                               Style="@($"background: {(revenueExpenseResult.Surplus >= 0 ? "#e8f5e9" : "#ffebee")}; color: {(revenueExpenseResult.Surplus >= 0 ? "#2e7d32" : "#c62828")};")">
                         <MudText Typo="Typo.h5" Class="font-weight-bold">الفائض / (العجز) المالي</MudText>
-                        <MudText Typo="Typo.h4" Class="font-weight-bold">@revenueExpenseResult.Surplus.ToString("N2")</MudText>
+                        <MudText Typo="Typo.h4" Class="font-weight-bold">@revenueExpenseResult.Surplus.ToString(AmountFormat)</MudText>
                     </MudPaper>
                 </MudItem>
 
@@ -339,7 +339,7 @@
                         @if (!balanceSheetResult.IsBalanced)
                         {
                             <MudAlert Severity="Severity.Warning" Class="mb-4" Variant="Variant.Filled">
-                                الميزانية العمومية غير متوازنة! الفارق: @balanceSheetResult.Difference.ToString("N2")
+                                الميزانية العمومية غير متوازنة! الفارق: @balanceSheetResult.Difference.ToString(AmountFormat)
                             </MudAlert>
                         }
 
@@ -371,7 +371,7 @@
 
                                 <div class="d-flex justify-between py-3 px-4 mt-4 font-weight-bold" style="background-color: var(--mud-palette-background-grey); border-top: 2px solid var(--mud-palette-primary);">
                                     <MudText>إجمالي الأصول</MudText>
-                                    <MudText Color="Color.Primary">@balanceSheetResult.TotalAssets.ToString("N2")</MudText>
+                                    <MudText Color="Color.Primary">@balanceSheetResult.TotalAssets.ToString(AmountFormat)</MudText>
                                 </div>
                             </MudItem>
 
@@ -403,7 +403,7 @@
 
                                 <div class="d-flex justify-between py-3 px-4 mt-2 font-weight-bold" style="background-color: var(--mud-palette-background-grey); border-top: 1px solid #ccc;">
                                     <MudText>إجمالي الالتزامات</MudText>
-                                    <MudText Color="Color.Secondary">@balanceSheetResult.TotalLiabilities.ToString("N2")</MudText>
+                                    <MudText Color="Color.Secondary">@balanceSheetResult.TotalLiabilities.ToString(AmountFormat)</MudText>
                                 </div>
 
                                 <!-- Equity -->
@@ -432,27 +432,27 @@
                                     <!-- Current Period Net Income -->
                                     <div class="d-flex justify-between py-2 px-4 border-bottom italic" style="padding-right: 24px !important;">
                                         <MudText>صافي ربح / (خسارة) الفترة الحالية</MudText>
-                                        <MudText Class="font-weight-bold">@balanceSheetResult.CurrentPeriodNetIncome.ToString("N2")</MudText>
+                                        <MudText Class="font-weight-bold">@balanceSheetResult.CurrentPeriodNetIncome.ToString(AmountFormat)</MudText>
                                     </div>
                                     @if (balanceSheetResult.UnclosedPriorIncome != 0)
                                     {
                                         <div class="d-flex justify-between py-2 px-4 border-bottom italic" style="padding-right: 24px !important;">
                                             <MudText>أرباح / (خسائر) سنوات سابقة غير مرحلة</MudText>
-                                            <MudText Class="font-weight-bold">@balanceSheetResult.UnclosedPriorIncome.ToString("N2")</MudText>
+                                            <MudText Class="font-weight-bold">@balanceSheetResult.UnclosedPriorIncome.ToString(AmountFormat)</MudText>
                                         </div>
                                     }
                                 </div>
 
                                 <div class="d-flex justify-between py-3 px-4 mt-2 font-weight-bold" style="background-color: var(--mud-palette-background-grey); border-top: 1px solid #ccc;">
                                     <MudText>إجمالي حقوق الملكية</MudText>
-                                    <MudText Color="Color.Info">@balanceSheetResult.TotalEquity.ToString("N2")</MudText>
+                                    <MudText Color="Color.Info">@balanceSheetResult.TotalEquity.ToString(AmountFormat)</MudText>
                                 </div>
 
                                 <!-- Total Liabilities & Equity -->
                                 <div class="d-flex justify-between py-3 px-4 mt-4 font-weight-bold" 
                                      style="border-top: 2px solid var(--mud-palette-success); background-color: @(balanceSheetResult.IsBalanced ? "#e8f5e9" : "#ffebee"); color: @(balanceSheetResult.IsBalanced ? "#2e7d32" : "#c62828");">
                                     <MudText Typo="Typo.subtitle1">إجمالي الالتزامات وحقوق الملكية</MudText>
-                                    <MudText Typo="Typo.subtitle1">@balanceSheetResult.TotalLiabilitiesAndEquity.ToString("N2")</MudText>
+                                    <MudText Typo="Typo.subtitle1">@balanceSheetResult.TotalLiabilitiesAndEquity.ToString(AmountFormat)</MudText>
                                 </div>
                             </MudItem>
                         </MudGrid>
@@ -490,26 +490,26 @@
                             {
                                 <div class="d-flex justify-between py-2 px-4 border-bottom">
                                     <MudText>@item.AccountCode - @item.Description</MudText>
-                                    <MudText Class="font-weight-bold">@item.Amount.ToString("N2")</MudText>
+                                    <MudText Class="font-weight-bold">@item.Amount.ToString(AmountFormat)</MudText>
                                 </div>
                             }
                             <div class="d-flex justify-between py-2 px-4 mt-2 font-weight-bold" style="border-top: 1px solid #ccc;">
                                 <MudText>صافي @sec.TitleAr</MudText>
-                                <MudText Color="Color.Primary">@sec.Total.ToString("N2")</MudText>
+                                <MudText Color="Color.Primary">@sec.Total.ToString(AmountFormat)</MudText>
                             </div>
                         }
                         <hr class="my-4" />
                         <div class="d-flex justify-between py-2 px-4 font-weight-bold">
                             <MudText>صافي الزيادة / (النقص) في النقدية</MudText>
-                            <MudText>@cashFlowResult.NetCashFlow.ToString("N2")</MudText>
+                            <MudText>@cashFlowResult.NetCashFlow.ToString(AmountFormat)</MudText>
                         </div>
                         <div class="d-flex justify-between py-2 px-4">
                             <MudText>رصيد النقدية أول الفترة</MudText>
-                            <MudText>@cashFlowResult.OpeningCashBalance.ToString("N2")</MudText>
+                            <MudText>@cashFlowResult.OpeningCashBalance.ToString(AmountFormat)</MudText>
                         </div>
                         <div class="d-flex justify-between pa-4 mt-2 font-weight-bold" style="border-radius: 6px; background-color: #e8f5e9; color: #2e7d32;">
                             <MudText Typo="Typo.h6">رصيد النقدية آخر الفترة</MudText>
-                            <MudText Typo="Typo.h6">@cashFlowResult.ClosingCashBalance.ToString("N2")</MudText>
+                            <MudText Typo="Typo.h6">@cashFlowResult.ClosingCashBalance.ToString(AmountFormat)</MudText>
                         </div>
                     </MudPaper>
                 </MudItem>
@@ -545,10 +545,10 @@
                     <RowTemplate>
                         <MudTd>@context.AccountCode</MudTd>
                         <MudTd>@context.AccountNameAr</MudTd>
-                        <MudTd Style="text-align:left;">@context.OpeningBalance.ToString("N2")</MudTd>
-                        <MudTd Style="text-align:left; color:#10b981;">@context.Additions.ToString("N2")</MudTd>
-                        <MudTd Style="text-align:left; color:#ef4444;">@context.Deductions.ToString("N2")</MudTd>
-                        <MudTd Style="text-align:left; font-weight:bold;">@context.ClosingBalance.ToString("N2")</MudTd>
+                        <MudTd Style="text-align:left;">@context.OpeningBalance.ToString(AmountFormat)</MudTd>
+                        <MudTd Style="text-align:left; color:#10b981;">@context.Additions.ToString(AmountFormat)</MudTd>
+                        <MudTd Style="text-align:left; color:#ef4444;">@context.Deductions.ToString(AmountFormat)</MudTd>
+                        <MudTd Style="text-align:left; font-weight:bold;">@context.ClosingBalance.ToString(AmountFormat)</MudTd>
                     </RowTemplate>
                     <FooterContent>
                         @if (equityChangesResult.CurrentPeriodNetIncome != 0)
@@ -557,17 +557,17 @@
                                 <MudTd>-</MudTd>
                                 <MudTd>صافي ربح / (خسارة) الفترة الحالية (غير مرحّل)</MudTd>
                                 <MudTd Style="text-align:left;">0.00</MudTd>
-                                <MudTd Style="text-align:left; color:#10b981;">@(equityChangesResult.CurrentPeriodNetIncome > 0 ? equityChangesResult.CurrentPeriodNetIncome.ToString("N2") : "0.00")</MudTd>
-                                <MudTd Style="text-align:left; color:#ef4444;">@(equityChangesResult.CurrentPeriodNetIncome < 0 ? Math.Abs(equityChangesResult.CurrentPeriodNetIncome).ToString("N2") : "0.00")</MudTd>
-                                <MudTd Style="text-align:left; font-weight:bold;">@equityChangesResult.CurrentPeriodNetIncome.ToString("N2")</MudTd>
+                                <MudTd Style="text-align:left; color:#10b981;">@(equityChangesResult.CurrentPeriodNetIncome > 0 ? equityChangesResult.CurrentPeriodNetIncome.ToString(AmountFormat) : "0.00")</MudTd>
+                                <MudTd Style="text-align:left; color:#ef4444;">@(equityChangesResult.CurrentPeriodNetIncome < 0 ? Math.Abs(equityChangesResult.CurrentPeriodNetIncome).ToString(AmountFormat) : "0.00")</MudTd>
+                                <MudTd Style="text-align:left; font-weight:bold;">@equityChangesResult.CurrentPeriodNetIncome.ToString(AmountFormat)</MudTd>
                             </MudTFootRow>
                         }
                         <MudTFootRow Style="font-weight:bold; background:#eceff1;">
                             <MudTd colspan="2">الإجمالي</MudTd>
-                            <MudTd Style="text-align:left;">@equityChangesResult.TotalOpeningBalance.ToString("N2")</MudTd>
-                            <MudTd Style="text-align:left; color:#10b981;">@equityChangesResult.TotalAdditions.ToString("N2")</MudTd>
-                            <MudTd Style="text-align:left; color:#ef4444;">@equityChangesResult.TotalDeductions.ToString("N2")</MudTd>
-                            <MudTd Style="text-align:left;">@equityChangesResult.TotalClosingBalance.ToString("N2")</MudTd>
+                            <MudTd Style="text-align:left;">@equityChangesResult.TotalOpeningBalance.ToString(AmountFormat)</MudTd>
+                            <MudTd Style="text-align:left; color:#10b981;">@equityChangesResult.TotalAdditions.ToString(AmountFormat)</MudTd>
+                            <MudTd Style="text-align:left; color:#ef4444;">@equityChangesResult.TotalDeductions.ToString(AmountFormat)</MudTd>
+                            <MudTd Style="text-align:left;">@equityChangesResult.TotalClosingBalance.ToString(AmountFormat)</MudTd>
                         </MudTFootRow>
                     </FooterContent>
                 </MudTable>
@@ -902,9 +902,9 @@
         }
         catch { }
 
-        await LoadAccounts();
-        if (_canTrialBalance)
-            await LoadTrialBalance();
+        var accountsTask = LoadAccounts();
+        var tbTask = _canTrialBalance ? LoadTrialBalance() : Task.CompletedTask;
+        await Task.WhenAll(accountsTask, tbTask);
     }
 
     private async Task OnTabChanged(int index)
@@ -1264,15 +1264,16 @@
         Nav.NavigateTo(url);
     }
 
+    private List<CostCenterDto>? _cachedCostCenters;
+
     private async Task<IEnumerable<CostCenterDto>> SearchCostCenter(string value, CancellationToken cancellationToken)
     {
         try
         {
-            var list = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/costcenters", cancellationToken);
-            if (list == null) return new List<CostCenterDto>();
-            if (string.IsNullOrEmpty(value)) return list;
-            return list.Where(c => c.Code.Contains(value, StringComparison.OrdinalIgnoreCase) || 
-                                   c.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase));
+            _cachedCostCenters ??= await Http.GetFromJsonAsync<List<CostCenterDto>>("api/costcenters", cancellationToken) ?? new();
+            if (string.IsNullOrEmpty(value)) return _cachedCostCenters;
+            return _cachedCostCenters.Where(c => c.Code.Contains(value, StringComparison.OrdinalIgnoreCase) || 
+                                                 c.NameAr.Contains(value, StringComparison.OrdinalIgnoreCase));
         }
         catch { return new List<CostCenterDto>(); }
     }

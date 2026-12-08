@@ -285,7 +285,7 @@
             var ccResult = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters");
             if (ccResult != null) costCenters = ccResult;
 
-            var warehousesResult = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/warehouses");
+            var warehousesResult = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses");
             if (warehousesResult != null) warehouses = warehousesResult;
         }
         catch (Exception ex)

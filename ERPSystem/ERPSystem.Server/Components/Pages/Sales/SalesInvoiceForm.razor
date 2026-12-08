@@ -207,6 +207,9 @@
                                                          Style="text-align: right; background-color: var(--erp-surface);"
                                                          FullWidth="true" />
                                     </MudTd>
+                                    <MudTd Style="padding: 4px 6px; width: 85px; min-width: 85px; max-width: 85px; text-align: right; font-size: 0.8rem; color: #64748b; background-color: var(--erp-hover); border-top: 2px solid var(--mud-palette-primary);">
+                                        @(selectedManualItem != null ? selectedManualItem.CurrentCost.ToString("N2") : "-")
+                                    </MudTd>
                                     <MudTd Style="padding: 4px 6px; width: 95px; min-width: 95px; max-width: 95px; background-color: var(--erp-hover); border-top: 2px solid var(--mud-palette-primary);">
                                         <MudNumericField T="decimal" 
                                                          @bind-Value="manualPrice" 
@@ -717,8 +720,8 @@
             var settingsTask = Http.GetFromJsonAsync<List<SystemSetting>>("api/SystemSettings/runtime");
             var customersTask = Http.GetFromJsonAsync<List<CustomerDto>>("api/customers");
             var branchesTask = Http.GetFromJsonAsync<List<BranchDto>>("api/branches");
-            var warehousesTask = Http.GetFromJsonAsync<List<WarehouseDto>>("api/warehouses");
-            var priceListsTask = Http.GetFromJsonAsync<List<PriceListDto>>("api/pricelists");
+            var warehousesTask = Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses");
+            var priceListsTask = Http.GetFromJsonAsync<List<PriceListDto>>("api/inventory/price-lists");
             var employeesTask = Http.GetFromJsonAsync<List<EmployeeDto>>("api/employees");
             var paymentMethodsTask = Http.GetFromJsonAsync<List<PaymentMethodDto>>("api/PaymentMethods");
             var salesSettingsTask = Http.GetFromJsonAsync<SalesSettingsDto>("api/sales/settings");
@@ -1183,19 +1186,7 @@
     {
         if (firstRender)
         {
-            await JS.InvokeVoidAsync("eval", @"
-                document.addEventListener('keypress', function (e) {
-                    if (e.target && e.target.tagName === 'INPUT') {
-                        var isNumericInput = e.target.closest('.compact-table-input') || 
-                                             e.target.getAttribute('type') === 'number';
-                        if (isNumericInput && (e.key === '.' || e.key === ',')) {
-                            if (e.target.value.includes('.') || e.target.value.includes(',')) {
-                                e.preventDefault();
-                            }
-                        }
-                    }
-                });
-            ");
+            await JS.InvokeVoidAsync("erpHelpers.registerNumericDecimalGuard");
         }
     }
 
@@ -1281,55 +1272,7 @@
         {
             InvokeAsync(async () => {
                 await Task.Delay(200);
-                await JS.InvokeVoidAsync("eval", @"
-                    var canvas = document.getElementById('sigCanvas');
-                    if (canvas) {
-                        var ctx = canvas.getContext('2d');
-                        ctx.strokeStyle = '#2d3748';
-                        ctx.lineWidth = 3;
-                        var drawing = false;
- 
-                        function getMousePos(canvasDom, touchOrMouseEvent) {
-                            var rect = canvasDom.getBoundingClientRect();
-                            var clientX = touchOrMouseEvent.clientX || (touchOrMouseEvent.touches && touchOrMouseEvent.touches[0].clientX);
-                            var clientY = touchOrMouseEvent.clientY || (touchOrMouseEvent.touches && touchOrMouseEvent.touches[0].clientY);
-                            return {
-                                x: clientX - rect.left,
-                                y: clientY - rect.top
-                            };
-                        }
- 
-                        function draw(e) {
-                            if (!drawing) return;
-                            var pos = getMousePos(canvas, e);
-                            ctx.lineTo(pos.x, pos.y);
-                            ctx.stroke();
-                        }
- 
-                        canvas.addEventListener('mousedown', function(e) {
-                            drawing = true;
-                            ctx.beginPath();
-                            var pos = getMousePos(canvas, e);
-                            ctx.moveTo(pos.x, pos.y);
-                        });
-                        canvas.addEventListener('mousemove', draw);
-                        canvas.addEventListener('mouseup', function() { drawing = false; });
-                        canvas.addEventListener('mouseleave', function() { drawing = false; });
- 
-                        canvas.addEventListener('touchstart', function(e) {
-                            drawing = true;
-                            ctx.beginPath();
-                            var pos = getMousePos(canvas, e);
-                            ctx.moveTo(pos.x, pos.y);
-                            e.preventDefault();
-                        });
-                        canvas.addEventListener('touchmove', function(e) {
-                            draw(e);
-                            e.preventDefault();
-                        });
-                        canvas.addEventListener('touchend', function(e) { drawing = false; e.preventDefault(); });
-                    }
-                ");
+                await JS.InvokeVoidAsync("erpHelpers.initSignaturePad", "sigCanvas");
             });
         }
     }
@@ -1338,7 +1281,7 @@
     {
         try
         {
-            var quote = await Http.GetFromJsonAsync<SalesQuoteDto>($"api/SalesQuotes/{quoteId}");
+            var quote = await Http.GetFromJsonAsync<SalesQuoteDto>($"api/sales/quotes/{quoteId}");
             if (quote != null)
             {
                 originalQuotePrices.Clear();
@@ -1407,12 +1350,14 @@
 
         try
         {
-            var url = $"api/inventory/item-serials?itemId={itemId}&warehouseId={command.WarehouseId}&status=Available";
-            var result = await Http.GetFromJsonAsync<List<ItemSerialDto>>(url);
-            if (result != null)
+            var url = $"api/inventory/items/serials?itemId={itemId}&warehouseId={command.WarehouseId}&status=Available&pageSize=200";
+            var result = await Http.GetFromJsonAsync<PagedResult<ERPSystem.Application.Inventory.Items.DTOs.ItemSerialDetailDto>>(url);
+            if (result?.Items != null)
             {
-                itemSerials[itemId] = result;
-                if (result.Count == 0)
+                itemSerials[itemId] = result.Items
+                    .Select(s => new ItemSerialDto { Id = s.SerialId, SerialNumber = s.SerialNumber })
+                    .ToList();
+                if (itemSerials[itemId].Count == 0)
                 {
                     Snackbar.Add($"تحذير: لا توجد أرقام تسلسلية متاحة للصنف في المستودع المختار.", Severity.Warning);
                 }
@@ -1812,7 +1757,7 @@
         {
             try
             {
-                var priceList = await Http.GetFromJsonAsync<ERPSystem.Application.Inventory.PriceLists.DTOs.PriceListDto>($"api/pricelists/{priceListId.Value}");
+                var priceList = await Http.GetFromJsonAsync<ERPSystem.Application.Inventory.PriceLists.DTOs.PriceListDto>($"api/inventory/price-lists/{priceListId.Value}");
                 if (priceList?.Items != null)
                 {
                     foreach (var item in priceList.Items)

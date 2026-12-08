@@ -17,6 +17,7 @@ public class InstallmentsController : ControllerBase
     public InstallmentsController(IMediator mediator) => _mediator = mediator;
 
     [HttpGet]
+    [Authorize(Policy = "Installments.View")]
     public async Task<IActionResult> Get([FromQuery] GetInstallmentsQuery query)
     {
         return Ok(await _mediator.Send(query));

@@ -24,6 +24,7 @@ public class GetRolesQueryHandler : IRequestHandler<GetRolesQuery, List<AppRole>
     public async Task<List<AppRole>> Handle(GetRolesQuery request, CancellationToken cancellationToken)
     {
         return await _context.AppRoles
+            .AsNoTracking()
             .Include(r => r.Permissions)
             .ThenInclude(rp => rp.Permission)
             .ToListAsync(cancellationToken);

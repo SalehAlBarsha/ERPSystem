@@ -46,6 +46,9 @@ public class UpdateGoodsReceiptStatusCommandHandler : IRequestHandler<UpdateGood
             .FirstOrDefaultAsync(p => p.Id == request.Id, cancellationToken)
             ?? throw new Exception("محضر الاستلام غير موجود.");
 
+        var useTx = _context.Database.ProviderName != "Microsoft.EntityFrameworkCore.InMemory" && _context.Database.CurrentTransaction == null;
+        await using var tx = useTx ? await _context.Database.BeginTransactionAsync(cancellationToken) : null;
+
         var resultObj = new UpdateGoodsReceiptStatusResult { Success = true };
         
         if (request.NewStatus == GoodsReceiptStatus.Confirmed && gr.Status == GoodsReceiptStatus.Draft)
@@ -214,6 +217,7 @@ public class UpdateGoodsReceiptStatusCommandHandler : IRequestHandler<UpdateGood
 
         gr.Status = request.NewStatus;
         await _context.SaveChangesAsync(cancellationToken);
+        if (tx != null) await tx.CommitAsync(cancellationToken);
         return resultObj;
     }
 }

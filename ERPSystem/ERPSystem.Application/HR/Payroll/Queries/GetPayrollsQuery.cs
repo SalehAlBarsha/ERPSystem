@@ -24,6 +24,7 @@ public class GetPayrollsQueryHandler : IRequestHandler<GetPayrollsQuery, List<Do
     public async Task<List<Domain.HR.Entities.Payroll>> Handle(GetPayrollsQuery request, CancellationToken cancellationToken)
     {
         return await _context.Payrolls
+            .AsNoTracking()
             .Include(p => p.FiscalPeriod)
             .Include(p => p.JournalEntry)
             .Include(p => p.Lines)

@@ -41,9 +41,24 @@ public static class PartyBalanceService
                 .Where(c => customerIds.Contains(c.Id))
                 .ToDictionaryAsync(c => c.Id, cancellationToken);
 
+            HashSet<int> alreadyRecordedCustomers = new();
+            if (!isReversal && !string.IsNullOrWhiteSpace(entry.Reference))
+            {
+                var recordedIds = await context.CustomerLedgers
+                    .AsNoTracking()
+                    .Where(cl => customerIds.Contains(cl.CustomerId)
+                              && cl.ReferenceNumber == entry.Reference
+                              && cl.TransactionType != "JournalEntry")
+                    .Select(cl => cl.CustomerId)
+                    .Distinct()
+                    .ToListAsync(cancellationToken);
+                alreadyRecordedCustomers = recordedIds.ToHashSet();
+            }
+
             foreach (var line in entry.Lines.Where(l => l.CustomerId.HasValue))
             {
                 if (!customers.TryGetValue(line.CustomerId!.Value, out var customer)) continue;
+                if (alreadyRecordedCustomers.Contains(customer.Id)) continue;
 
                 decimal debit = isReversal
                     ? (line.BaseCreditAmount != 0 ? line.BaseCreditAmount : line.CreditAmount)
@@ -51,16 +66,6 @@ public static class PartyBalanceService
                 decimal credit = isReversal
                     ? (line.BaseDebitAmount != 0 ? line.BaseDebitAmount : line.DebitAmount)
                     : (line.BaseCreditAmount != 0 ? line.BaseCreditAmount : line.CreditAmount);
-
-                if (!isReversal && !string.IsNullOrWhiteSpace(entry.Reference))
-                {
-                    bool alreadyRecorded = await context.CustomerLedgers
-                        .AsNoTracking()
-                        .AnyAsync(cl => cl.CustomerId == customer.Id
-                                     && cl.ReferenceNumber == entry.Reference
-                                     && cl.TransactionType != "JournalEntry", cancellationToken);
-                    if (alreadyRecorded) continue;
-                }
 
                 // Customer is Debit-nature: Debit increases Balance, Credit decreases Balance
                 customer.Balance += (debit - credit);
@@ -95,9 +100,24 @@ public static class PartyBalanceService
                 .Where(v => vendorIds.Contains(v.Id))
                 .ToDictionaryAsync(v => v.Id, cancellationToken);
 
+            HashSet<int> alreadyRecordedVendors = new();
+            if (!isReversal && !string.IsNullOrWhiteSpace(entry.Reference))
+            {
+                var recordedIds = await context.VendorLedgers
+                    .AsNoTracking()
+                    .Where(vl => vendorIds.Contains(vl.VendorId)
+                              && vl.ReferenceNumber == entry.Reference
+                              && vl.TransactionType != "JournalEntry")
+                    .Select(vl => vl.VendorId)
+                    .Distinct()
+                    .ToListAsync(cancellationToken);
+                alreadyRecordedVendors = recordedIds.ToHashSet();
+            }
+
             foreach (var line in entry.Lines.Where(l => l.VendorId.HasValue))
             {
                 if (!vendors.TryGetValue(line.VendorId!.Value, out var vendor)) continue;
+                if (alreadyRecordedVendors.Contains(vendor.Id)) continue;
 
                 decimal debit = isReversal
                     ? (line.BaseCreditAmount != 0 ? line.BaseCreditAmount : line.CreditAmount)
@@ -105,16 +125,6 @@ public static class PartyBalanceService
                 decimal credit = isReversal
                     ? (line.BaseDebitAmount != 0 ? line.BaseDebitAmount : line.DebitAmount)
                     : (line.BaseCreditAmount != 0 ? line.BaseCreditAmount : line.CreditAmount);
-
-                if (!isReversal && !string.IsNullOrWhiteSpace(entry.Reference))
-                {
-                    bool alreadyRecorded = await context.VendorLedgers
-                        .AsNoTracking()
-                        .AnyAsync(vl => vl.VendorId == vendor.Id
-                                     && vl.ReferenceNumber == entry.Reference
-                                     && vl.TransactionType != "JournalEntry", cancellationToken);
-                    if (alreadyRecorded) continue;
-                }
 
                 // Vendor is Credit-nature: Credit increases Balance owed to vendor, Debit decreases it
                 vendor.Balance += (credit - debit);

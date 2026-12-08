@@ -9,6 +9,7 @@ using ERPSystem.Domain.Common.Entities;
 using ERPSystem.Domain.POS.Entities;
 using ERPSystem.Domain.Sales.Entities;
 using Microsoft.EntityFrameworkCore;
+using System.Collections.Concurrent;
 
 using System;
 using System.Linq;
@@ -20,6 +21,7 @@ namespace ERPSystem.Infrastructure.Data;
 
 public class ERPDbContext : DbContext, IERPDbContext
 {
+    private static readonly ConcurrentDictionary<string, (bool Enabled, DateTime ExpiresAtUtc)> _auditSettingCache = new();
     private string? _currentUserName;
 
     public ERPDbContext(DbContextOptions<ERPDbContext> options) : base(options)
@@ -169,30 +171,70 @@ public class ERPDbContext : DbContext, IERPDbContext
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
-        // Check if audit logging is enabled
-        bool auditEnabled = false;
-        try
+        if (!ChangeTracker.HasChanges())
+            return 0;
+
+        bool isInMemory = Database.ProviderName == "Microsoft.EntityFrameworkCore.InMemory";
+        string cacheKey = isInMemory
+            ? string.Empty
+            : (Database.GetConnectionString() ?? Database.ProviderName ?? "default");
+
+        // Invalidate cached EnableAuditLog immediately if it is being modified in this save
+        bool modifyingAuditSetting = ChangeTracker.Entries<SystemSetting>()
+            .Any(e => e.State != EntityState.Unchanged &&
+                      string.Equals(e.Entity.Key, "EnableAuditLog", StringComparison.OrdinalIgnoreCase));
+        if (modifyingAuditSetting && !string.IsNullOrEmpty(cacheKey))
         {
-            var setting = await SystemSettings
-                .AsNoTracking()
-                .FirstOrDefaultAsync(s => s.Key == "EnableAuditLog", cancellationToken);
-            auditEnabled = setting?.Value == "true";
+            _auditSettingCache.TryRemove(cacheKey, out _);
         }
-        catch
+
+        // Check if audit logging is enabled (with 30s cache for relational DBs)
+        bool auditEnabled = false;
+        if (!isInMemory &&
+            _auditSettingCache.TryGetValue(cacheKey, out var cached) &&
+            cached.ExpiresAtUtc > DateTime.UtcNow)
         {
-            // Table might not exist yet during initial migration
+            auditEnabled = cached.Enabled;
+        }
+        else
+        {
+            try
+            {
+                var setting = await SystemSettings
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.Key == "EnableAuditLog", cancellationToken);
+                auditEnabled = setting?.Value == "true";
+                if (!isInMemory && !string.IsNullOrEmpty(cacheKey))
+                {
+                    _auditSettingCache[cacheKey] = (auditEnabled, DateTime.UtcNow.AddSeconds(30));
+                }
+            }
+            catch
+            {
+                // Table might not exist yet during initial migration
+            }
         }
 
         if (auditEnabled)
         {
             var auditEntries = AuditableDbContext.GetAuditEntries(ChangeTracker, _currentUserName);
+            if (auditEntries.Count == 0)
+            {
+                return await base.SaveChangesAsync(cancellationToken);
+            }
+
+            var useLocalTx = !isInMemory && Database.CurrentTransaction == null;
+            await using var tx = useLocalTx ? await Database.BeginTransactionAsync(cancellationToken) : null;
+
             var result = await base.SaveChangesAsync(cancellationToken);
 
             // Save audit entries after the main save (so we have generated IDs)
-            if (auditEntries.Count > 0)
+            AuditLogs.AddRange(auditEntries);
+            await base.SaveChangesAsync(cancellationToken);
+
+            if (tx != null)
             {
-                AuditLogs.AddRange(auditEntries);
-                await base.SaveChangesAsync(cancellationToken);
+                await tx.CommitAsync(cancellationToken);
             }
 
             return result;
@@ -233,12 +275,13 @@ public class ERPDbContext : DbContext, IERPDbContext
                   .WithMany()
                   .HasForeignKey(e => e.CurrencyId)
                   .OnDelete(DeleteBehavior.NoAction);
+            entity.HasIndex(e => e.Reference);
+            entity.HasIndex(e => e.VoucherDate);
             entity.Property(e => e.ExchangeRate).HasPrecision(18, 6);
         });
 
         modelBuilder.Entity<JournalEntry>(entity =>
         {
-            entity.HasIndex(e => e.EntryNumber).IsUnique();
             entity.HasOne(e => e.ReversedFromEntry)
                   .WithMany()
                   .HasForeignKey(e => e.ReversedFromEntryId)
@@ -470,6 +513,9 @@ public class ERPDbContext : DbContext, IERPDbContext
 
         modelBuilder.Entity<SalesInvoice>(entity =>
         {
+            entity.Property(e => e.InvoiceNumber).HasMaxLength(50);
+            entity.HasIndex(e => e.InvoiceNumber);
+            entity.HasIndex(e => new { e.Status, e.InvoiceDate });
             entity.HasOne(e => e.Customer).WithMany().HasForeignKey(e => e.CustomerId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(e => e.Branch).WithMany().HasForeignKey(e => e.BranchId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(e => e.Warehouse).WithMany().HasForeignKey(e => e.WarehouseId).OnDelete(DeleteBehavior.Restrict);
@@ -513,7 +559,31 @@ public class ERPDbContext : DbContext, IERPDbContext
 
         modelBuilder.Entity<CustomerLedger>(entity =>
         {
+            entity.HasIndex(e => e.TransactionDate);
             entity.HasOne(e => e.Customer).WithMany().HasForeignKey(e => e.CustomerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<VendorLedger>(entity =>
+        {
+            entity.HasIndex(e => e.TransactionDate);
+        });
+
+        modelBuilder.Entity<SystemSetting>(entity =>
+        {
+            entity.Property(e => e.Key).HasMaxLength(200);
+            entity.Property(e => e.Group).HasMaxLength(100);
+            entity.HasIndex(e => e.Key);
+            entity.HasIndex(e => e.Group);
+        });
+
+        modelBuilder.Entity<AuditLog>(entity =>
+        {
+            entity.Property(e => e.UserName).HasMaxLength(200);
+            entity.Property(e => e.EntityType).HasMaxLength(150);
+            entity.Property(e => e.Action).HasMaxLength(50);
+            entity.HasIndex(e => e.Timestamp);
+            entity.HasIndex(e => e.UserName);
+            entity.HasIndex(e => e.EntityType);
         });
 
         modelBuilder.Entity<ClearingTransaction>(entity =>

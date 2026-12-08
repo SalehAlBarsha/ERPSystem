@@ -224,7 +224,7 @@ else
 
             // Load master data
             branches = await Http.GetFromJsonAsync<List<BranchDto>>("api/branches") ?? new();
-            warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/warehouses") ?? new();
+            warehouses = await Http.GetFromJsonAsync<List<WarehouseDto>>("api/inventory/warehouses") ?? new();
             accounts = await Http.GetFromJsonAsync<List<AccountDto>>("api/accounts") ?? new();
             
             var cats = await Http.GetFromJsonAsync<List<ItemCategoryDto>>("api/inventory/item-categories") ?? new();

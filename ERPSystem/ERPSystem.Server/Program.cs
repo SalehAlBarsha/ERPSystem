@@ -17,7 +17,9 @@ builder.Services.AddRazorComponents()
 
 // Configure EF Core with SQL Server (same as API)
 builder.Services.AddDbContext<ERPDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseSqlServer(
+        builder.Configuration.GetConnectionString("DefaultConnection"),
+        sql => sql.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
 
 builder.Services.AddScoped<IERPDbContext>(provider => provider.GetRequiredService<ERPDbContext>());
 builder.Services.AddHttpContextAccessor();
@@ -47,18 +49,20 @@ builder.Services.AddAuthentication(options =>
 
 builder.Services.AddAuthorization();
 
-// Register HttpClient to communicate with ERPSystem.API (needed for WASM components and general services)
+// Register HttpClient to communicate with ERPSystem.API using IHttpMessageHandlerFactory pooling
+builder.Services.AddHttpClient("ERPApi");
 builder.Services.AddScoped<AuthTokenHandler>();
 builder.Services.AddScoped(sp =>
 {
     var handler = sp.GetRequiredService<AuthTokenHandler>();
     if (handler.InnerHandler == null)
     {
-        handler.InnerHandler = new HttpClientHandler();
+        handler.InnerHandler = sp.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler("ERPApi");
     }
+    var baseUrl = builder.Configuration["ApiSettings:BaseUrl"] ?? "https://localhost:7107";
     return new HttpClient(handler)
     {
-        BaseAddress = new Uri("https://localhost:7107")
+        BaseAddress = new Uri(baseUrl)
     };
 });
 

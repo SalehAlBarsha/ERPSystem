@@ -24,8 +24,7 @@ public class GetClearingsQueryHandler : IRequestHandler<GetClearingsQuery, List<
     public async Task<List<ClearingTransactionDto>> Handle(GetClearingsQuery request, CancellationToken cancellationToken)
     {
         var query = _context.ClearingTransactions
-            .Include(c => c.Customer)
-            .Include(c => c.Vendor)
+            .AsNoTracking()
             .AsQueryable();
 
         if (request.CustomerId.HasValue)

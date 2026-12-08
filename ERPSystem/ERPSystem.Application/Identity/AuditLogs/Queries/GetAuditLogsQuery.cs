@@ -40,7 +40,7 @@ public class GetAuditLogsQueryHandler : IRequestHandler<GetAuditLogsQuery, Audit
 
     public async Task<AuditLogsResultDto> Handle(GetAuditLogsQuery request, CancellationToken cancellationToken)
     {
-        var query = _context.AuditLogs.AsQueryable();
+        var query = _context.AuditLogs.AsNoTracking().AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(request.UserName))
             query = query.Where(a => a.UserName.Contains(request.UserName));

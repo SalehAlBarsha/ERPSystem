@@ -158,7 +158,7 @@
 
     private async Task SearchOrder()
     {
-        await _searchForm.Validate();
+        await _searchForm.ValidateAsync();
         if (!_isSearchValid) return;
 
         if (!SyncService.IsOnline)

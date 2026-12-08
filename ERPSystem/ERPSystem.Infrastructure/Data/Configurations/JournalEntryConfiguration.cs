@@ -11,6 +11,8 @@ public class JournalEntryConfiguration : IEntityTypeConfiguration<JournalEntry>
         builder.HasKey(j => j.Id);
 
         builder.HasIndex(j => j.EntryNumber).IsUnique();
+        builder.HasIndex(j => j.EntryDate);
+        builder.HasIndex(j => new { j.Status, j.EntryDate });
 
         builder.Property(j => j.EntryNumber).IsRequired().HasMaxLength(50);
         builder.Property(j => j.Description).IsRequired().HasMaxLength(500);

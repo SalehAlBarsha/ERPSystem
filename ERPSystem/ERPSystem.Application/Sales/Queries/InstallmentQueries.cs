@@ -25,7 +25,7 @@ public class GetInstallmentsQueryHandler : IRequestHandler<GetInstallmentsQuery,
     public async Task<List<InstallmentScheduleDto>> Handle(GetInstallmentsQuery request, CancellationToken cancellationToken)
     {
         var query = _context.InstallmentSchedules
-            .Include(ins => ins.SalesInvoice)
+            .AsNoTracking()
             .AsQueryable();
 
         if (request.CustomerId.HasValue)
