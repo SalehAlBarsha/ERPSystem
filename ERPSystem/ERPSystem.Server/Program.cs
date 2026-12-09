@@ -1,5 +1,6 @@
 using ERPSystem.Application;
 using ERPSystem.Infrastructure.Data;
+using ERPSystem.Infrastructure.Services;
 using ERPSystem.Application.Common.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using MudBlazor.Services;
@@ -22,6 +23,7 @@ builder.Services.AddDbContext<ERPDbContext>(options =>
         sql => sql.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
 
 builder.Services.AddScoped<IERPDbContext>(provider => provider.GetRequiredService<ERPDbContext>());
+builder.Services.AddScoped<IJournalEntryBulkInserter, SqlBulkJournalEntryInserter>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserService, ERPSystem.Server.Security.ServerCurrentUserService>();
 builder.Services.AddApplication();

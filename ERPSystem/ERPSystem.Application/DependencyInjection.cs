@@ -7,6 +7,7 @@ using ERPSystem.Application.Accounting.CostCenters.Commands;
 using ERPSystem.Application.Accounting.Customers.Commands;
 using ERPSystem.Application.Accounting.Vendors.Commands;
 using ERPSystem.Application.Accounting.JournalEntries.Commands;
+using ERPSystem.Application.Accounting.JournalEntries.Services;
 using ERPSystem.Application.Accounting.FiscalYears.Commands;
 using ERPSystem.Application.HR.Employees.Commands;
 using FluentValidation;
@@ -50,6 +51,7 @@ public static class DependencyInjection
         services.AddScoped<VendorsExcelImportService>();
         services.AddScoped<JournalEntriesExcelParser>();
         services.AddScoped<JournalEntriesExcelImportService>();
+        services.AddScoped<StreamingJournalEntriesExcelImporter>();
         services.AddScoped<OpeningBalancesExcelParser>();
         services.AddScoped<EmployeesExcelParser>();
         services.AddScoped<EmployeesExcelImportService>();

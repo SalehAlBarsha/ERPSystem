@@ -4,6 +4,7 @@ using ERPSystem.Application;
 using ERPSystem.Application.Common.Exceptions;
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Infrastructure.Data;
+using ERPSystem.Infrastructure.Services;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.RateLimiting;
@@ -12,6 +13,12 @@ using Microsoft.IdentityModel.Tokens;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Allow large Excel uploads (up to 250 MB for 500,000+ journal entry rows)
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.Limits.MaxRequestBodySize = 262_144_000; // 250 MB
+});
 
 // Add services to the container.
 builder.Services.AddControllers()
@@ -28,15 +35,15 @@ builder.Services.AddDbContext<ERPDbContext>(options =>
         sql => sql.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
 
 builder.Services.AddScoped<IERPDbContext>(provider => provider.GetRequiredService<ERPDbContext>());
+builder.Services.AddScoped<IJournalEntryBulkInserter, SqlBulkJournalEntryInserter>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserService, ERPSystem.API.Security.HttpContextCurrentUserService>();
 builder.Services.AddApplication();
 
-// Background automation services
+// Background automation & large-file import services
+builder.Services.AddSingleton<JournalImportJobQueue>();
+builder.Services.AddHostedService<JournalImportBackgroundService>();
 builder.Services.AddHostedService<RecurringJournalBackgroundService>();
-builder.Services.AddSingleton<JournalEntryImportJobQueue>();
-builder.Services.AddHostedService(serviceProvider =>
-    serviceProvider.GetRequiredService<JournalEntryImportJobQueue>());
 
 // Health Checks
 builder.Services.AddHealthChecks()

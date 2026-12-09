@@ -1,3 +1,4 @@
+using ERPSystem.API.BackgroundServices;
 using Microsoft.AspNetCore.RateLimiting;
 using ClosedXML.Excel;
 using ERPSystem.Application.Accounting.Accounts.Queries;
@@ -9,9 +10,7 @@ using ERPSystem.Application.Accounting.JournalEntries.Commands;
 using ERPSystem.Application.Accounting.JournalEntries.DTOs;
 using ERPSystem.Application.Accounting.JournalEntries.Queries;
 using ERPSystem.Application.Accounting.Vendors;
-using ERPSystem.Application.Common.Excel;
 using ERPSystem.Application.Common.Extensions;
-using ERPSystem.API.BackgroundServices;
 using ERPSystem.Domain.Accounting.Enums;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -23,15 +22,13 @@ namespace ERPSystem.API.Controllers;
 [Route("api/[controller]")]
 public class JournalEntriesController : ControllerBase
 {
-    private const long MaxExcelFileSizeBytes = 20 * 1024 * 1024;
-
     private readonly IMediator _mediator;
-    private readonly JournalEntryImportJobQueue _importJobs;
+    private readonly JournalImportJobQueue _importJobQueue;
 
-    public JournalEntriesController(IMediator mediator, JournalEntryImportJobQueue importJobs)
+    public JournalEntriesController(IMediator mediator, JournalImportJobQueue importJobQueue)
     {
         _mediator = mediator;
-        _importJobs = importJobs;
+        _importJobQueue = importJobQueue;
     }
 
     [HttpGet]
@@ -165,16 +162,12 @@ public class JournalEntriesController : ControllerBase
     }
 
     [HttpPost("parse-excel")]
-    [RequestSizeLimit(MaxExcelFileSizeBytes + 1024 * 1024)]
     [EnableRateLimiting("HeavyExportImportPolicy")]
     [Authorize(Policy = "JournalEntries.Create")]
     public async Task<IActionResult> ParseExcel(IFormFile file)
     {
         if (file == null || file.Length == 0)
             return BadRequest("الرجاء اختيار ملف صالح.");
-
-        if (file.Length > MaxExcelFileSizeBytes)
-            return BadRequest("حجم ملف Excel يتجاوز الحد الأقصى المسموح به وهو 20 ميجابايت.");
 
         if (!file.FileName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
             return BadRequest("يجب أن يكون الملف بصيغة إكسيل (.xlsx).");
@@ -221,47 +214,62 @@ public class JournalEntriesController : ControllerBase
         return Ok(result);
     }
 
-    [HttpPost("import-excel")]
-    [RequestSizeLimit(MaxExcelFileSizeBytes + 1024 * 1024)]
+    /// <summary>
+    /// High-throughput background Excel import for huge files (500,000+ rows).
+    /// Streams the uploaded .xlsx directly to a temp file, enqueues it in the background
+    /// processor (OpenXmlReader + SqlBulkCopy), and returns a jobId immediately to avoid
+    /// HTTP timeouts or browser/SignalR disconnections.
+    /// </summary>
+    [HttpPost("import-excel-job")]
     [EnableRateLimiting("HeavyExportImportPolicy")]
     [Authorize(Policy = "JournalEntries.Create")]
-    public async Task<IActionResult> ImportExcel([FromForm] IFormFile file, CancellationToken cancellationToken)
+    [RequestSizeLimit(262_144_000)] // 250 MB
+    [RequestFormLimits(MultipartBodyLengthLimit = 262_144_000)]
+    public async Task<IActionResult> StartImportExcelJob(IFormFile file, [FromQuery] bool skipInvalidEntries = false, [FromQuery] bool autoPost = false)
     {
         if (file == null || file.Length == 0)
-            return BadRequest(new ExcelImportResult { Errors = { "الرجاء اختيار ملف صالح." } });
-
-        if (file.Length > MaxExcelFileSizeBytes)
-            return BadRequest(new ExcelImportResult { Errors = { "حجم ملف Excel يتجاوز الحد الأقصى المسموح به وهو 20 ميجابايت." } });
+            return BadRequest(new { Error = "الرجاء اختيار ملف صالح." });
 
         if (!file.FileName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
-            return BadRequest(new ExcelImportResult { Errors = { "يجب أن يكون الملف بصيغة إكسيل (.xlsx)." } });
+            return BadRequest(new { Error = "يجب أن يكون الملف بصيغة إكسيل (.xlsx)." });
 
-        using var stream = new MemoryStream();
-        await file.CopyToAsync(stream, cancellationToken);
+        var tempDir = Path.Combine(Path.GetTempPath(), "ERPSystem_JournalImports");
+        Directory.CreateDirectory(tempDir);
+        var tempPath = Path.Combine(tempDir, $"{Guid.NewGuid():N}.xlsx");
 
         try
         {
-            var jobId = _importJobs.Enqueue(
-                stream.ToArray(),
-                file.FileName,
-                User.GetUsername() ?? "System");
-            return Accepted(new { JobId = jobId });
+            await using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+            {
+                await file.CopyToAsync(fs);
+            }
+
+            var importedBy = User.GetUsername() ?? "System";
+            var jobId = _importJobQueue.Enqueue(tempPath, file.FileName, importedBy, skipInvalidEntries, autoPost);
+
+            return Accepted(new JournalImportJobStartResponse
+            {
+                JobId = jobId,
+                FileName = file.FileName,
+                Message = "تم رفع الملف وبدء المعالجة السريعة في الخلفية."
+            });
         }
-        catch (InvalidOperationException ex)
+        catch (Exception ex)
         {
-            return StatusCode(StatusCodes.Status503ServiceUnavailable,
-                new ExcelImportResult { Errors = { ex.Message } });
+            try { if (System.IO.File.Exists(tempPath)) System.IO.File.Delete(tempPath); } catch { }
+            return BadRequest(new { Error = $"فشل استلام الملف: {ex.Message}" });
         }
     }
 
-    [HttpGet("import-excel/{jobId:guid}")]
+    [HttpGet("import-jobs/{jobId}")]
     [Authorize(Policy = "JournalEntries.Create")]
-    public IActionResult GetImportStatus(Guid jobId)
+    public IActionResult GetImportJobStatus(string jobId)
     {
-        if (!_importJobs.TryGetSnapshot(jobId, User.GetUsername() ?? "System", out var snapshot))
-            return NotFound();
+        var status = _importJobQueue.GetStatus(jobId);
+        if (status == null)
+            return NotFound(new { Error = "مهمة الاستيراد غير موجودة أو انتهت صلاحيتها." });
 
-        return Ok(snapshot);
+        return Ok(status);
     }
 
     [HttpGet("download-template")]
@@ -397,7 +405,7 @@ public class JournalEntriesController : ControllerBase
     [Authorize(Policy = "JournalEntries.Post")]
     public async Task<IActionResult> BulkPost([FromBody] BulkPostJournalEntriesCommand command)
     {
-        if (command?.EntryIds == null || !command.EntryIds.Any())
+        if (command == null || (!command.PostAllMatchingDrafts && (command.EntryIds == null || !command.EntryIds.Any())))
             return BadRequest(new { Error = "يرجى تحديد قيد واحد على الأقل للترحيل." });
 
         var result = await _mediator.Send(command);

@@ -3,6 +3,7 @@ using ERPSystem.Application.Accounting.CostCenters.Commands;
 using ERPSystem.Application.Accounting.Customers.Commands;
 using ERPSystem.Application.Accounting.FiscalYears.Commands;
 using ERPSystem.Application.Accounting.JournalEntries.Commands;
+using ERPSystem.Application.Accounting.JournalEntries.Services;
 using ERPSystem.Application.Accounting.Vendors.Commands;
 using ERPSystem.Domain.Accounting.Entities;
 using ERPSystem.Domain.Accounting.Enums;
@@ -256,5 +257,132 @@ public class ExcelImportAndAuditFixesTests
         await new ReopenFiscalYearCommandHandler(ctx).Handle(new ReopenFiscalYearCommand { FiscalYearId = 1 }, default);
 
         (await ctx.FiscalYearOpeningBalances.AnyAsync(ob => ob.FiscalYearId == 2)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task JournalEntries_StreamingImporter_ImportsBalancedEntriesViaOpenXmlReader()
+    {
+        using var ctx = AccountingTestDbHelper.CreateContext();
+        var fileBytes = BuildWorkbook(ws =>
+        {
+            ws.Cell(1, 1).Value = "رقم المجموعة / القيد";
+            ws.Cell(1, 2).Value = "تاريخ القيد";
+            ws.Cell(1, 3).Value = "البيان العام";
+            ws.Cell(1, 7).Value = "رمز الحساب";
+            ws.Cell(1, 8).Value = "مدين";
+            ws.Cell(1, 9).Value = "دائن";
+
+            ws.Cell(2, 1).Value = "G-100";
+            ws.Cell(2, 2).Value = "2026-03-10";
+            ws.Cell(2, 3).Value = "قيد تدفقي 1";
+            ws.Cell(2, 7).Value = "5101";
+            ws.Cell(2, 8).Value = 1200;
+            ws.Cell(2, 9).Value = 0;
+
+            ws.Cell(3, 1).Value = "G-100";
+            ws.Cell(3, 7).Value = "1101";
+            ws.Cell(3, 8).Value = 0;
+            ws.Cell(3, 9).Value = 1200;
+        });
+
+        var tempFile = Path.Combine(Path.GetTempPath(), $"stream_je_{Guid.NewGuid():N}.xlsx");
+        await File.WriteAllBytesAsync(tempFile, fileBytes);
+        try
+        {
+            var importer = new StreamingJournalEntriesExcelImporter(
+                ctx,
+                NullLogger<StreamingJournalEntriesExcelImporter>.Instance);
+
+            var status = await importer.ImportFromFileAsync(tempFile, "stream.xlsx", "tester");
+
+            status.Success.Should().BeTrue();
+            status.EntriesInserted.Should().Be(1);
+            status.LinesInserted.Should().Be(2);
+            status.ErrorCount.Should().Be(0);
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
+
+    [Fact]
+    public async Task JournalEntries_StreamingImporter_AutoPost_And_BulkPostByFilter_Work()
+    {
+        using var ctx = AccountingTestDbHelper.CreateContext();
+        var fileBytes = BuildWorkbook(ws =>
+        {
+            ws.Cell(1, 1).Value = "رقم المجموعة / القيد";
+            ws.Cell(1, 2).Value = "تاريخ القيد";
+            ws.Cell(1, 3).Value = "البيان العام";
+            ws.Cell(1, 7).Value = "رمز الحساب";
+            ws.Cell(1, 8).Value = "مدين";
+            ws.Cell(1, 9).Value = "دائن";
+
+            ws.Cell(2, 1).Value = "AUTO-1";
+            ws.Cell(2, 2).Value = "2026-03-11";
+            ws.Cell(2, 3).Value = "قيد مرحل تلقائياً";
+            ws.Cell(2, 7).Value = "5101";
+            ws.Cell(2, 8).Value = 500;
+            ws.Cell(2, 9).Value = 0;
+
+            ws.Cell(3, 1).Value = "AUTO-1";
+            ws.Cell(3, 7).Value = "1101";
+            ws.Cell(3, 8).Value = 0;
+            ws.Cell(3, 9).Value = 500;
+        });
+
+        var tempFile = Path.Combine(Path.GetTempPath(), $"stream_autopost_{Guid.NewGuid():N}.xlsx");
+        await File.WriteAllBytesAsync(tempFile, fileBytes);
+        try
+        {
+            var importer = new StreamingJournalEntriesExcelImporter(
+                ctx,
+                NullLogger<StreamingJournalEntriesExcelImporter>.Instance);
+
+            var status = await importer.ImportFromFileAsync(tempFile, "autopost.xlsx", "tester", autoPost: true);
+
+            status.Success.Should().BeTrue();
+            status.EntriesInserted.Should().Be(1);
+            var posted = await ctx.JournalEntries.FirstAsync(j => j.Description == "قيد مرحل تلقائياً");
+            posted.Status.Should().Be(JournalEntryStatus.Posted);
+            posted.PostedBy.Should().Be("tester");
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+
+        // Also verify BulkPostAllMatchingDrafts by date filter
+        var draft = new JournalEntry
+        {
+            EntryNumber = "JE-DRAFT-TEST",
+            EntryDate = new DateTime(2026, 3, 12),
+            Description = "مسودة للترحيل الجماعي",
+            Status = JournalEntryStatus.Draft,
+            FiscalPeriodId = 1,
+            CurrencyId = 1,
+            ExchangeRate = 1m,
+            CreatedAt = DateTime.UtcNow,
+            Lines = new List<JournalEntryLine>
+            {
+                new() { AccountId = 5101, DebitAmount = 200, BaseDebitAmount = 200, LineOrder = 1 },
+                new() { AccountId = 1101, CreditAmount = 200, BaseCreditAmount = 200, LineOrder = 2 }
+            }
+        };
+        ctx.JournalEntries.Add(draft);
+        await ctx.SaveChangesAsync();
+
+        var bulkRes = await new BulkPostJournalEntriesCommandHandler(ctx).Handle(
+            new BulkPostJournalEntriesCommand
+            {
+                PostAllMatchingDrafts = true,
+                FromDate = new DateTime(2026, 3, 12),
+                ToDate = new DateTime(2026, 3, 12)
+            },
+            default);
+
+        bulkRes.PostedCount.Should().Be(1);
+        bulkRes.FailedCount.Should().Be(0);
     }
 }

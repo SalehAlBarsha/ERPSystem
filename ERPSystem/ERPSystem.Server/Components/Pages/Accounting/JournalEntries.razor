@@ -525,27 +525,39 @@
     {
         try
         {
-            var qs = new List<string> { $"status={(int)JournalEntryStatus.Draft}" };
+            var qs = new List<string>
+            {
+                $"status={(int)JournalEntryStatus.Draft}",
+                "pageNumber=0",
+                "pageSize=1"
+            };
             if (fromDate.HasValue) qs.Add($"fromDate={fromDate.Value:yyyy-MM-dd}");
             if (toDate.HasValue) qs.Add($"toDate={toDate.Value:yyyy-MM-dd}");
-            var drafts = await Http.GetFromJsonAsync<List<JournalEntryDto>>("api/JournalEntries?" + string.Join("&", qs)) ?? new();
-            if (!drafts.Any())
+
+            var paged = await Http.GetFromJsonAsync<PagedResult<JournalEntryDto>>("api/JournalEntries/paged?" + string.Join("&", qs));
+            var totalDrafts = paged?.TotalItems ?? 0;
+            if (totalDrafts == 0)
             {
                 Snackbar.Add("لا توجد قيود مسودة في النطاق المحدد للترحيل.", Severity.Info);
                 return;
             }
 
             bool? confirmed = await Dialog.ShowMessageBoxAsync(
-                "ترحيل جماعي للمسودات",
-                $"هل أنت متأكد من ترحيل {drafts.Count} قيد مسودة دفعة واحدة؟",
+                "ترحيل جماعي سريع للمسودات",
+                $"هل أنت متأكد من ترحيل {totalDrafts:N0} قيد مسودة دفعة واحدة؟",
                 yesText: "نعم، ترحيل الكل",
                 cancelText: "إلغاء");
 
             if (confirmed != true) return;
 
+            _loading = true;
+            StateHasChanged();
+
             var resp = await Http.PostAsJsonAsync("api/JournalEntries/bulk-post", new BulkPostJournalEntriesCommand
             {
-                EntryIds = drafts.Select(d => d.Id).ToList()
+                PostAllMatchingDrafts = true,
+                FromDate = fromDate,
+                ToDate = toDate
             });
 
             if (resp.IsSuccessStatusCode)
@@ -553,7 +565,9 @@
                 var result = await resp.Content.ReadFromJsonAsync<BulkPostJournalEntriesResult>();
                 if (result != null)
                 {
-                    Snackbar.Add($"تم ترحيل {result.PostedCount} قيد بنجاح" + (result.FailedCount > 0 ? $" (فشل {result.FailedCount})" : "."),
+                    Snackbar.Add(
+                        $"تم ترحيل {result.PostedCount:N0} قيد بنجاح في {result.DurationSeconds:F1} ثانية" +
+                        (result.FailedCount > 0 ? $" (فشل {result.FailedCount:N0})" : "."),
                         result.FailedCount > 0 ? Severity.Warning : Severity.Success);
                 }
                 await LoadEntries();
@@ -567,6 +581,10 @@
         catch (Exception ex)
         {
             Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
         }
     }
 }

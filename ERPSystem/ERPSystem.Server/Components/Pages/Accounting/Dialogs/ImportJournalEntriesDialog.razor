@@ -2,6 +2,7 @@
 @using ERPSystem.Application.Common.Excel
 @using System.IO
 @using System.Net.Http.Headers
+@implements IDisposable
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
@@ -11,23 +12,107 @@
         <div class="d-flex align-center justify-space-between w-100">
             <div class="d-flex align-center">
                 <MudIcon Icon="@Icons.Material.Filled.FileUpload" Class="mr-2 text-primary" Size="Size.Large" />
-                <MudText Typo="Typo.h5" Class="font-weight-bold" Style="margin-right: 8px;">معاينة واستيراد القيود اليومية من ملف Excel</MudText>
+                <MudText Typo="Typo.h5" Class="font-weight-bold" Style="margin-right: 8px;">استيراد القيود اليومية من ملف Excel</MudText>
             </div>
-            <MudIconButton Icon="@Icons.Material.Filled.Close" OnClick="Cancel" Size="Size.Medium" Disabled="_isImporting" />
+            <MudIconButton Icon="@Icons.Material.Filled.Close" OnClick="Cancel" Size="Size.Medium" Disabled="_isUploading" />
         </div>
     </TitleContent>
     <DialogContent>
-        @if (_isUploading)
+        @* ── Direct Fast Background Job View ── *@
+        @if (_fastJobStatus != null)
+        {
+            <div class="d-flex flex-column gap-4 my-4 p-5" style="border-radius: 12px; background-color: var(--mud-palette-background-grey); border: 1px solid var(--mud-palette-divider);">
+                <div class="d-flex justify-space-between align-center flex-wrap gap-2">
+                    <div>
+                        <MudText Typo="Typo.h6" Class="font-weight-bold">@_fastJobStatus.FileName</MudText>
+                        <MudText Typo="Typo.body2" Class="text-secondary">@_fastJobStatus.PhaseMessage</MudText>
+                    </div>
+                    <MudChip T="string"
+                             Color="@(_fastJobStatus.IsCompleted ? (_fastJobStatus.Success ? Color.Success : Color.Error) : Color.Primary)"
+                             Variant="Variant.Filled">
+                        @GetStateLabel(_fastJobStatus.State)
+                    </MudChip>
+                </div>
+
+                <MudProgressLinear Color="@(_fastJobStatus.IsCompleted ? (_fastJobStatus.Success ? Color.Success : Color.Error) : Color.Primary)"
+                                   Rounded="true"
+                                   Value="@_fastJobStatus.ProgressPercent"
+                                   Max="100"
+                                   Style="height: 14px;" />
+
+                <div class="d-flex flex-wrap gap-2">
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Label="true">السطور المقروءة: @_fastJobStatus.RowsRead.ToString("N0")</MudChip>
+                    <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Label="true">إجمالي القيود: @_fastJobStatus.TotalGroups.ToString("N0")</MudChip>
+                    <MudChip T="string" Color="Color.Success" Variant="Variant.Filled" Label="true">قيود تم إدخالها: @_fastJobStatus.EntriesInserted.ToString("N0")</MudChip>
+                    <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Label="true">سطور تم إدخالها: @_fastJobStatus.LinesInserted.ToString("N0")</MudChip>
+                    @if (_fastJobStatus.SkippedEntries > 0)
+                    {
+                        <MudChip T="string" Color="Color.Warning" Variant="Variant.Filled" Label="true">قيود متخطاة: @_fastJobStatus.SkippedEntries.ToString("N0")</MudChip>
+                    }
+                    @if (_fastJobStatus.ErrorCount > 0)
+                    {
+                        <MudChip T="string" Color="Color.Error" Variant="Variant.Filled" Label="true">أخطاء: @_fastJobStatus.ErrorCount.ToString("N0")</MudChip>
+                    }
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Text" Icon="@Icons.Material.Filled.Timer" Label="true">المدة: @_fastJobStatus.ElapsedSeconds.ToString("F1") ث</MudChip>
+                </div>
+
+                @if (!_fastJobStatus.IsCompleted)
+                {
+                    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true">
+                        المعالجة تعمل في الخلفية على الخادم باستخدام القراءة التدفقية (Streaming) و SqlBulkCopy — لا يوجد خطر لانقطاع الاتصال أو توقف المتصفح.
+                    </MudAlert>
+                }
+                else if (_fastJobStatus.Success)
+                {
+                    <MudAlert Severity="Severity.Success" Variant="Variant.Filled">
+                        @_fastJobStatus.PhaseMessage
+                    </MudAlert>
+                }
+                else
+                {
+                    <MudAlert Severity="Severity.Error" Variant="Variant.Filled">
+                        @_fastJobStatus.PhaseMessage
+                    </MudAlert>
+                }
+
+                @if (_fastJobStatus.Errors.Any())
+                {
+                    <div style="max-height: 280px; overflow-y: auto; border: 1px solid var(--mud-palette-divider); border-radius: 8px; padding: 12px; background-color: var(--mud-palette-surface);">
+                        <MudText Typo="Typo.subtitle2" Color="Color.Error" Class="font-weight-bold mb-2">
+                            تفاصيل الأخطاء (عرض أول @_fastJobStatus.Errors.Count من أصل @_fastJobStatus.ErrorCount.ToString("N0")):
+                        </MudText>
+                        <div class="d-flex flex-column gap-1">
+                            @foreach (var err in _fastJobStatus.Errors)
+                            {
+                                <MudText Typo="Typo.caption" Color="Color.Error">❌ @err</MudText>
+                            }
+                        </div>
+                    </div>
+                }
+
+                @if (_fastJobStatus.IsCompleted)
+                {
+                    <div class="d-flex justify-end gap-2">
+                        <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Refresh" OnClick="ResetToUpload">
+                            استيراد ملف آخر
+                        </MudButton>
+                    </div>
+                }
+            </div>
+        }
+        else if (_isUploading)
         {
             <div class="d-flex flex-column align-center justify-center my-8">
                 <MudProgressCircular Color="Color.Primary" Size="Size.Large" Indeterminate="true" Class="mb-3" />
-                <MudText Typo="Typo.body1" Class="text-secondary font-weight-bold">جاري تحميل وتحليل ملف القيود والتحقق من التوازن...</MudText>
+                <MudText Typo="Typo.body1" Class="text-secondary font-weight-bold">
+                    @(_useFastDirectMode ? "جاري رفع الملف إلى الخادم لبدء المعالجة السريعة..." : "جاري تحميل وتحليل ملف القيود والتحقق من التوازن...")
+                </MudText>
             </div>
         }
         else if (_parsedLines == null)
         {
-            <div class="d-flex flex-column align-center justify-center my-8 p-6" style="border: 2px dashed var(--mud-palette-divider); border-radius: 12px; background-color: var(--mud-palette-background-grey);">
-                <MudIcon Icon="@Icons.Material.Filled.CloudUpload" Size="Size.Large" Color="Color.Primary" Class="mb-4" Style="font-size: 3rem;" />
+            <div class="d-flex flex-column align-center justify-center my-4 p-6" style="border: 2px dashed var(--mud-palette-divider); border-radius: 12px; background-color: var(--mud-palette-background-grey);">
+                <MudIcon Icon="@Icons.Material.Filled.CloudUpload" Size="Size.Large" Color="Color.Primary" Class="mb-3" Style="font-size: 3rem;" />
                 <MudText Typo="Typo.h6" Class="mb-2 font-weight-bold">قم باختيار ملف إكسيل للبدء</MudText>
                 <MudText Typo="Typo.body2" Class="text-secondary mb-2">
                     كل سطر يمثل طرف قيد، ويتم تجميع سطور القيد الواحد باستخدام عمود <b>رقم المجموعة / القيد</b>.
@@ -35,6 +120,27 @@
                 <MudText Typo="Typo.caption" Class="text-secondary mb-4">
                     يتم حفظ القيود المستوردة بحالة "مسودة" لمراجعتها قبل الترحيل.
                 </MudText>
+
+                <div class="d-flex flex-column align-start gap-2 mb-4 p-4" style="background-color: var(--mud-palette-surface); border-radius: 10px; border: 1px solid var(--mud-palette-divider); width: 100%; max-width: 680px;">
+                    <MudSwitch T="bool" @bind-Value="_useFastDirectMode" Color="Color.Primary" Label="وضع الاستيراد المباشر فائق السرعة (موصى به للملفات الكبيرة حتى 500,000+ سطر / 250 ميجابايت)" />
+                    @if (_useFastDirectMode)
+                    {
+                        <MudText Typo="Typo.caption" Class="text-secondary">
+                            يقرأ الملف تدفقياً على الخادم دون استهلاك ذاكرة المتصفح، ويُدخل القيود عبر <b>SqlBulkCopy</b> في الخلفية بدون انقطاع اتصال.
+                        </MudText>
+                        <MudCheckBox T="bool" @bind-Value="_autoPost" Color="Color.Success" Dense="true"
+                                     Label="ترحيل القيود تلقائياً فور الاستيراد (Posted) بدلاً من حفظها كمسودة" />
+                        <MudCheckBox T="bool" @bind-Value="_skipInvalidEntries" Color="Color.Warning" Dense="true"
+                                     Label="تخطي القيود التي بها أخطاء واستيراد القيود السليمة فقط (اتركه غير محدد لإيقاف الاستيراد عند وجود أي خطأ)" />
+                    }
+                    else
+                    {
+                        <MudText Typo="Typo.caption" Class="text-secondary">
+                            وضع المعاينة يعرض جميع السطور في جدول داخل المتصفح قبل التأكيد (مناسب للملفات الصغيرة حتى 5,000 سطر).
+                        </MudText>
+                    }
+                </div>
+
                 <div class="d-flex gap-4">
                     <MudFileUpload T="IBrowserFile" FilesChanged="OnFileUploaded" Accept=".xlsx">
                         <ActivatorContent>
@@ -51,6 +157,7 @@
         }
         else
         {
+            @* ── Preview Mode (for small files) ── *@
             <div class="d-flex justify-space-between align-center flex-wrap gap-2 mb-4 p-4" style="background-color: var(--mud-palette-background-grey); border-radius: 8px; border-right: 4px solid var(--mud-palette-primary);">
                 <div class="d-flex flex-wrap gap-2">
                     <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Label="true">عدد القيود: @EntriesCount</MudChip>
@@ -78,11 +185,7 @@
             {
                 <div class="d-flex flex-column align-center p-6 my-4" style="border-radius: 16px; background-color: var(--mud-palette-background-grey); border: 1px solid var(--mud-palette-divider);">
                     <MudProgressLinear Color="Color.Primary" Rounded="true" Value="_importProgress" Max="100" Class="mb-4" Style="height: 12px; width: 100%;" />
-                    <MudText Typo="Typo.h5" Class="font-weight-bold mb-1" Color="Color.Primary">@_importStage</MudText>
-                    <MudText Typo="Typo.body2" Class="mt-2">
-                        تمت معالجة @_processedImportRows.ToString("N0") من @ImportTotalRows.ToString("N0") سطرًا،
-                        و @_processedImportEntries.ToString("N0") من @ImportTotalEntries.ToString("N0") قيدًا.
-                    </MudText>
+                    <MudText Typo="Typo.h5" Class="font-weight-bold mb-1" Color="Color.Primary">جاري حفظ القيود اليومية...</MudText>
                 </div>
             }
 
@@ -195,43 +298,62 @@
         }
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Cancel" Variant="Variant.Text" Disabled="_isImporting">إلغاء</MudButton>
-        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="ImportEntries" Disabled="@(_parsedLines == null || !_parsedLines.Any() || InvalidCount > 0 || _isImporting)">
-            @if (_isImporting)
+        @if (_fastJobStatus != null)
+        {
+            @if (_fastJobStatus.IsCompleted && _fastJobStatus.Success)
             {
-                <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" />
-                <span class="ms-2">جاري الاستيراد...</span>
+                <MudButton Color="Color.Success" Variant="Variant.Filled" OnClick="@(() => MudDialog.Close(DialogResult.Ok(true)))">
+                    إغلاق وتحديث القيود
+                </MudButton>
             }
             else
             {
-                <span>تأكيد واستيراد القيود (@EntriesCount)</span>
+                <MudButton OnClick="Cancel" Variant="Variant.Text">إغلاق</MudButton>
             }
-        </MudButton>
+        }
+        else
+        {
+            <MudButton OnClick="Cancel" Variant="Variant.Text" Disabled="_isImporting">إلغاء</MudButton>
+            @if (!_useFastDirectMode)
+            {
+                <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="ImportEntries" Disabled="@(_parsedLines == null || !_parsedLines.Any() || InvalidCount > 0 || _isImporting)">
+                    @if (_isImporting)
+                    {
+                        <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" />
+                        <span class="ms-2">جاري الاستيراد...</span>
+                    }
+                    else
+                    {
+                        <span>تأكيد واستيراد القيود (@EntriesCount)</span>
+                    }
+                </MudButton>
+            }
+        }
     </DialogActions>
 </MudDialog>
 
 @code {
     [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
 
+    private const long MaxFastFileSizeBytes = 250L * 1024 * 1024; // 250 MB
+    private const long MaxPreviewFileSizeBytes = 10L * 1024 * 1024; // 10 MB
+
+    private bool _useFastDirectMode = true;
+    private bool _skipInvalidEntries = false;
+    private bool _autoPost = false;
     private bool _isUploading;
     private bool _isImporting;
     private double _importProgress;
-    private string _importStage = "جاري تجهيز الاستيراد";
-    private int _processedImportRows;
-    private int _processedImportEntries;
-    private int _serverTotalRows;
-    private int _serverTotalEntries;
     private List<ParsedJournalEntryLineDto>? _parsedLines;
     private ExcelImportResult? _importResult;
-    private byte[]? _uploadedFileBytes;
-    private string _uploadedFileName = "JournalEntriesImport.xlsx";
+    private JournalImportJobStatusDto? _fastJobStatus;
+    private CancellationTokenSource? _pollCts;
     private string _searchText = "";
     private string _statusFilter = "All";
+    private string _uploadedFileName = "JournalEntriesImport.xlsx";
 
     private int ValidCount => _parsedLines?.Count(x => x.IsValid) ?? 0;
     private int InvalidCount => _parsedLines?.Count(x => !x.IsValid) ?? 0;
-    private int ImportTotalRows => _serverTotalRows > 0 ? _serverTotalRows : _parsedLines?.Count ?? 0;
-    private int ImportTotalEntries => _serverTotalEntries > 0 ? _serverTotalEntries : EntriesCount;
     private int EntriesCount => _parsedLines?
         .Where(x => !string.IsNullOrWhiteSpace(x.GroupKey))
         .Select(x => x.GroupKey.Trim())
@@ -253,21 +375,23 @@
     private string GetRowStyle(ParsedJournalEntryLineDto line, int index) =>
         line.IsValid ? "" : "background-color: rgba(244, 67, 54, 0.1);";
 
-    private sealed class ImportJobStarted
+    private static string GetStateLabel(string state) => state switch
     {
-        public Guid JobId { get; set; }
-    }
+        "Queued" => "في الطابور",
+        "Reading" => "قراءة الملف",
+        "Validating" => "التحقق من التوازن",
+        "Inserting" => "إدخال سريع لقاعدة البيانات",
+        "Completed" => "اكتمل بنجاح",
+        "Failed" => "فشل / توجد أخطاء",
+        _ => state
+    };
 
-    private sealed class ImportJobStatus
+    private void ResetToUpload()
     {
-        public string Status { get; set; } = "Queued";
-        public string Stage { get; set; } = "في قائمة الانتظار";
-        public int TotalRows { get; set; }
-        public int ProcessedRows { get; set; }
-        public int TotalEntries { get; set; }
-        public int ProcessedEntries { get; set; }
-        public ExcelImportResult? Result { get; set; }
-        public string? Error { get; set; }
+        _pollCts?.Cancel();
+        _fastJobStatus = null;
+        _parsedLines = null;
+        _importResult = null;
     }
 
     private async Task DownloadTemplate()
@@ -295,21 +419,32 @@
     private async Task OnFileUploaded(IBrowserFile file)
     {
         if (file == null) return;
-        _isUploading = true;
+        _uploadedFileName = file.Name;
         _parsedLines = null;
         _importResult = null;
-        _uploadedFileBytes = null;
-        _uploadedFileName = file.Name;
+        _fastJobStatus = null;
 
+        // Automatically switch to fast streaming mode for files > 2 MB
+        if (!_useFastDirectMode && file.Size > 2 * 1024 * 1024)
+        {
+            _useFastDirectMode = true;
+            Snackbar.Add("تم التحويل تلقائياً إلى وضع الاستيراد السريع لأن حجم الملف كبير.", Severity.Info);
+        }
+
+        if (_useFastDirectMode)
+        {
+            await StartFastBackgroundImportAsync(file);
+            return;
+        }
+
+        _isUploading = true;
         try
         {
-            using var ms = new MemoryStream();
-            await file.OpenReadStream(maxAllowedSize: 20 * 1024 * 1024).CopyToAsync(ms);
-            _uploadedFileBytes = ms.ToArray();
+            await using var stream = file.OpenReadStream(maxAllowedSize: MaxPreviewFileSizeBytes);
             using var content = new MultipartFormDataContent();
-            var fileContent = new ByteArrayContent(_uploadedFileBytes);
-            fileContent.Headers.ContentType = new MediaTypeHeaderValue("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-            content.Add(fileContent, "file", _uploadedFileName);
+            using var streamContent = new StreamContent(stream);
+            streamContent.Headers.ContentType = new MediaTypeHeaderValue("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            content.Add(streamContent, "file", file.Name);
 
             var response = await Http.PostAsync("api/JournalEntries/parse-excel", content);
             if (!response.IsSuccessStatusCode)
@@ -331,90 +466,119 @@
         }
     }
 
+    private async Task StartFastBackgroundImportAsync(IBrowserFile file)
+    {
+        _isUploading = true;
+        StateHasChanged();
+
+        try
+        {
+            await using var stream = file.OpenReadStream(maxAllowedSize: MaxFastFileSizeBytes);
+            using var content = new MultipartFormDataContent();
+            using var streamContent = new StreamContent(stream, bufferSize: 81920);
+            streamContent.Headers.ContentType = new MediaTypeHeaderValue("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            content.Add(streamContent, "file", file.Name);
+
+            var url = $"api/JournalEntries/import-excel-job?skipInvalidEntries={_skipInvalidEntries.ToString().ToLowerInvariant()}&autoPost={_autoPost.ToString().ToLowerInvariant()}";
+            var response = await Http.PostAsync(url, content);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var err = await response.Content.ReadAsStringAsync();
+                throw new Exception(err);
+            }
+
+            var startResult = await response.Content.ReadFromJsonAsync<JournalImportJobStartResponse>();
+            if (startResult == null || string.IsNullOrWhiteSpace(startResult.JobId))
+                throw new Exception("لم يتم استلام معرف مهمة الاستيراد من الخادم.");
+
+            _fastJobStatus = new JournalImportJobStatusDto
+            {
+                JobId = startResult.JobId,
+                FileName = file.Name,
+                State = "Queued",
+                PhaseMessage = startResult.Message,
+                ProgressPercent = 2
+            };
+
+            _isUploading = false;
+            StateHasChanged();
+
+            await PollJobStatusAsync(startResult.JobId);
+        }
+        catch (Exception ex)
+        {
+            _isUploading = false;
+            Snackbar.Add($"فشل رفع الملف للاستيراد السريع: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task PollJobStatusAsync(string jobId)
+    {
+        _pollCts?.Cancel();
+        _pollCts?.Dispose();
+        _pollCts = new CancellationTokenSource();
+        var token = _pollCts.Token;
+
+        try
+        {
+            while (!token.IsCancellationRequested)
+            {
+                var status = await Http.GetFromJsonAsync<JournalImportJobStatusDto>($"api/JournalEntries/import-jobs/{jobId}", token);
+                if (status != null)
+                {
+                    _fastJobStatus = status;
+                    await InvokeAsync(StateHasChanged);
+
+                    if (status.IsCompleted)
+                    {
+                        if (status.Success)
+                            Snackbar.Add($"تم استيراد {status.EntriesInserted:N0} قيد ({status.LinesInserted:N0} سطر) بنجاح!", Severity.Success);
+                        else
+                            Snackbar.Add(status.PhaseMessage, Severity.Error);
+                        break;
+                    }
+                }
+
+                await Task.Delay(1200, token);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Dialog closed; background job keeps running safely on API
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"انقطع تحديث التقدم مؤقتاً: {ex.Message}", Severity.Warning);
+        }
+    }
+
     private async Task ImportEntries()
     {
         if (_parsedLines == null || InvalidCount > 0) return;
-        var uploadedFileBytes = _uploadedFileBytes;
-        if (uploadedFileBytes == null)
-        {
-            Snackbar.Add("تعذر الوصول إلى ملف القيود. يرجى رفعه مرة أخرى.", Severity.Error);
-            return;
-        }
-
         _isImporting = true;
-        _importProgress = 0;
-        _importStage = "جاري إرسال الملف للخادم";
-        _processedImportRows = 0;
-        _processedImportEntries = 0;
-        _serverTotalRows = 0;
-        _serverTotalEntries = 0;
+        _importProgress = 50;
         _importResult = null;
 
         try
         {
-            using var fileContent = new ByteArrayContent(uploadedFileBytes);
-            fileContent.Headers.ContentType = new MediaTypeHeaderValue("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-            using var content = new MultipartFormDataContent();
-            content.Add(fileContent, "file", _uploadedFileName);
+            var response = await Http.PostAsJsonAsync($"api/JournalEntries/import-bulk?fileName={Uri.EscapeDataString(_uploadedFileName)}", _parsedLines);
+            _importProgress = 100;
 
-            var response = await Http.PostAsync("api/JournalEntries/import-excel", content);
-            if (!response.IsSuccessStatusCode)
+            _importResult = await response.Content.ReadFromJsonAsync<ExcelImportResult>();
+            if (response.IsSuccessStatusCode && _importResult != null && _importResult.Success)
             {
-                _importResult = await response.Content.ReadFromJsonAsync<ExcelImportResult>();
-                if (_importResult != null)
-                {
-                    foreach (var err in _importResult.Errors.Take(10))
-                        Snackbar.Add(err, Severity.Error);
-                }
-                else
-                {
-                    Snackbar.Add($"تعذر بدء الاستيراد: {await response.Content.ReadAsStringAsync()}", Severity.Error);
-                }
-                return;
+                Snackbar.Add($"تم استيراد {_importResult.ImportedCount} قيد يومي بنجاح (بحالة مسودة).", Severity.Success);
+                MudDialog.Close(DialogResult.Ok(true));
             }
-
-            var started = await response.Content.ReadFromJsonAsync<ImportJobStarted>();
-            if (started == null || started.JobId == Guid.Empty)
-                throw new InvalidOperationException("لم يُرجع الخادم رقم مهمة الاستيراد.");
-
-            while (true)
+            else if (_importResult != null)
             {
-                var job = await Http.GetFromJsonAsync<ImportJobStatus>($"api/JournalEntries/import-excel/{started.JobId}");
-                if (job == null)
-                    throw new InvalidOperationException("تعذر الحصول على حالة مهمة الاستيراد.");
-
-                _importStage = job.Stage;
-                _serverTotalRows = job.TotalRows;
-                _serverTotalEntries = job.TotalEntries;
-                _processedImportRows = job.ProcessedRows;
-                _processedImportEntries = job.ProcessedEntries;
-                _importProgress = job.TotalEntries > 0
-                    ? 100d * job.ProcessedEntries / job.TotalEntries
-                    : 0;
-                await InvokeAsync(StateHasChanged);
-
-                if (job.Status is "Completed" or "Failed")
-                {
-                    _importResult = job.Result;
-                    if (job.Status == "Completed" && _importResult?.Success == true)
-                    {
-                        _importProgress = 100;
-                        Snackbar.Add($"تم استيراد {_importResult.ImportedCount} قيد يومي بنجاح (بحالة مسودة).", Severity.Success);
-                        MudDialog.Close(DialogResult.Ok(true));
-                    }
-                    else if (_importResult != null)
-                    {
-                        foreach (var err in _importResult.Errors.Take(10))
-                            Snackbar.Add(err, Severity.Error);
-                    }
-                    else
-                    {
-                        Snackbar.Add($"فشل استيراد القيود: {job.Error ?? "خطأ غير معروف"}", Severity.Error);
-                    }
-                    break;
-                }
-
-                await Task.Delay(TimeSpan.FromSeconds(1));
+                foreach (var err in _importResult.Errors.Take(10))
+                    Snackbar.Add(err, Severity.Error);
+            }
+            else
+            {
+                Snackbar.Add("فشل استيراد القيود اليومية.", Severity.Error);
             }
         }
         catch (Exception ex)
@@ -428,4 +592,10 @@
     }
 
     private void Cancel() => MudDialog.Cancel();
+
+    public void Dispose()
+    {
+        _pollCts?.Cancel();
+        _pollCts?.Dispose();
+    }
 }
