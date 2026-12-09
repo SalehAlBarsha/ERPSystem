@@ -1,3 +1,4 @@
+using ERPSystem.Application.Common.Excel;
 using ERPSystem.Application.Accounting.Accounts.Commands;
 using ERPSystem.Application.Accounting.Accounts.Queries;
 using ERPSystem.Application.Accounting.Accounts.DTOs;
@@ -280,32 +281,25 @@ public class AccountsController : ControllerBase
         var accounts = (await _mediator.Send(accQuery)).ToList();
         var byId = accounts.ToDictionary(a => a.Id);
 
-        using var workbook = new ClosedXML.Excel.XLWorkbook();
-        var worksheet = workbook.Worksheets.Add("دليل الحسابات");
-        worksheet.RightToLeft = true;
-
-        worksheet.Cell(1, 1).Value = "رمز الحساب";
-        worksheet.Cell(1, 2).Value = "اسم الحساب (عربي)";
-        worksheet.Cell(1, 3).Value = "اسم الحساب (إنجليزي)";
-        worksheet.Cell(1, 4).Value = "نوع الحساب";
-        worksheet.Cell(1, 5).Value = "طبيعة الحساب";
-        worksheet.Cell(1, 6).Value = "رمز الحساب الأب";
-        worksheet.Cell(1, 7).Value = "تجميعي؟";
-        worksheet.Cell(1, 8).Value = "الرصيد الافتتاحي";
-        worksheet.Cell(1, 9).Value = "الحالة";
-
-        var headerRange = worksheet.Range("A1:I1");
-        headerRange.Style.Font.Bold = true;
-        headerRange.Style.Fill.BackgroundColor = ClosedXML.Excel.XLColor.FromHtml("#3f51b5");
-        headerRange.Style.Font.FontColor = ClosedXML.Excel.XLColor.White;
-
-        int row = 2;
-        foreach (var acc in accounts)
+        var columns = new[]
         {
-            worksheet.Cell(row, 1).Value = acc.AccountCode;
-            worksheet.Cell(row, 2).Value = acc.AccountNameAr;
-            worksheet.Cell(row, 3).Value = acc.AccountNameEn;
-            worksheet.Cell(row, 4).Value = acc.AccountType switch
+            new FastExcelColumn("رمز الحساب", 16),
+            new FastExcelColumn("اسم الحساب (عربي)", 32),
+            new FastExcelColumn("اسم الحساب (إنجليزي)", 28),
+            new FastExcelColumn("نوع الحساب", 16),
+            new FastExcelColumn("طبيعة الحساب", 14),
+            new FastExcelColumn("رمز الحساب الأب", 16),
+            new FastExcelColumn("تجميعي؟", 10),
+            new FastExcelColumn("الرصيد الافتتاحي", 18, true),
+            new FastExcelColumn("الحالة", 12)
+        };
+
+        var rows = accounts.Select(acc => new object?[]
+        {
+            acc.AccountCode,
+            acc.AccountNameAr,
+            acc.AccountNameEn,
+            acc.AccountType switch
             {
                 ERPSystem.Domain.Accounting.Enums.AccountType.Asset => "أصول",
                 ERPSystem.Domain.Accounting.Enums.AccountType.Liability => "خصوم",
@@ -313,22 +307,15 @@ public class AccountsController : ControllerBase
                 ERPSystem.Domain.Accounting.Enums.AccountType.Revenue => "إيرادات",
                 ERPSystem.Domain.Accounting.Enums.AccountType.Expense => "مصروفات",
                 _ => ""
-            };
-            worksheet.Cell(row, 5).Value = acc.AccountNature == ERPSystem.Domain.Accounting.Enums.AccountNature.Debit ? "مدين" : "دائن";
-            worksheet.Cell(row, 6).Value = acc.ParentAccountId.HasValue && byId.TryGetValue(acc.ParentAccountId.Value, out var parent)
-                ? parent.AccountCode
-                : "";
-            worksheet.Cell(row, 7).Value = acc.IsSummary ? "نعم" : "لا";
-            worksheet.Cell(row, 8).Value = acc.OpeningBalance;
-            worksheet.Cell(row, 8).Style.NumberFormat.Format = "#,##0.000";
-            worksheet.Cell(row, 9).Value = acc.IsActive ? "نشط" : "موقوف";
-            if (acc.IsSummary) worksheet.Range($"A{row}:I{row}").Style.Font.Bold = true;
-            row++;
-        }
+            },
+            acc.AccountNature == ERPSystem.Domain.Accounting.Enums.AccountNature.Debit ? "مدين" : "دائن",
+            acc.ParentAccountId.HasValue && byId.TryGetValue(acc.ParentAccountId.Value, out var parent) ? parent.AccountCode : "",
+            acc.IsSummary ? "نعم" : "لا",
+            acc.OpeningBalance,
+            acc.IsActive ? "نشط" : "موقوف"
+        });
 
-        worksheet.Columns().AdjustToContents();
-        using var stream = new System.IO.MemoryStream();
-        workbook.SaveAs(stream);
-        return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"ChartOfAccounts_{DateTime.Now:yyyyMMdd}.xlsx");
+        var bytes = FastExcelExporter.BuildWorkbook("دليل الحسابات", columns, rows);
+        return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"ChartOfAccounts_{DateTime.Now:yyyyMMdd}.xlsx");
     }
 }

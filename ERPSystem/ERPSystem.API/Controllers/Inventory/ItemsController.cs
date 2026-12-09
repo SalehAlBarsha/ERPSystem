@@ -533,7 +533,7 @@ public class ItemsController : ControllerBase
             }
         }
 
-        worksheet.Columns().AdjustToContents();
+        worksheet.Columns().AdjustToContents(1, 50);
 
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
@@ -667,7 +667,7 @@ public class ItemsController : ControllerBase
             }
         }
 
-        worksheet.Columns().AdjustToContents();
+        worksheet.Columns().AdjustToContents(1, 50);
 
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
@@ -740,7 +740,7 @@ public class ItemsController : ControllerBase
             }
         }
 
-        worksheet.Columns().AdjustToContents();
+        worksheet.Columns().AdjustToContents(1, 50);
 
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);

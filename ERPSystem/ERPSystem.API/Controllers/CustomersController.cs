@@ -1,3 +1,4 @@
+using ERPSystem.Application.Common.Excel;
 using Microsoft.AspNetCore.RateLimiting;
 using ClosedXML.Excel;
 using ERPSystem.Application.Accounting.Accounts.Queries;
@@ -282,36 +283,26 @@ public class CustomersController : ControllerBase
         if (!User.IsSystemAdmin()) query.UserId = User.GetUserIdString();
         var customers = await _mediator.Send(query);
 
-        using var workbook = new XLWorkbook();
-        var ws = workbook.Worksheets.Add("العملاء");
-        ws.RightToLeft = true;
-
-        var headers = new[] { "الرمز", "الاسم (عربي)", "الاسم (إنجليزي)", "الجوال", "البريد الإلكتروني", "التصنيف", "رمز الحساب", "الحد الائتماني", "الرصيد", "الحالة" };
-        for (int i = 0; i < headers.Length; i++) ws.Cell(1, i + 1).Value = headers[i];
-        var hr = ws.Range("A1:J1");
-        hr.Style.Font.Bold = true;
-        hr.Style.Fill.BackgroundColor = XLColor.FromHtml("#3f51b5");
-        hr.Style.Font.FontColor = XLColor.White;
-
-        int row = 2;
-        foreach (var c in customers)
+        var columns = new[]
         {
-            ws.Cell(row, 1).Value = c.Code;
-            ws.Cell(row, 2).Value = c.NameAr;
-            ws.Cell(row, 3).Value = c.NameEn;
-            ws.Cell(row, 4).Value = c.Phone ?? "";
-            ws.Cell(row, 5).Value = c.Email ?? "";
-            ws.Cell(row, 6).Value = c.CategoryName ?? "";
-            ws.Cell(row, 7).Value = c.AccountCode ?? "";
-            ws.Cell(row, 8).Value = c.CreditLimit;
-            ws.Cell(row, 9).Value = c.Balance;
-            ws.Cell(row, 10).Value = c.IsActive ? "نشط" : "غير نشط";
-            row++;
-        }
-
-        ws.Columns().AdjustToContents();
-        using var stream = new MemoryStream();
-        workbook.SaveAs(stream);
-        return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"Customers_{DateTime.Now:yyyyMMdd}.xlsx");
+            new FastExcelColumn("الرمز", 14),
+            new FastExcelColumn("الاسم (عربي)", 28),
+            new FastExcelColumn("الاسم (إنجليزي)", 24),
+            new FastExcelColumn("الجوال", 16),
+            new FastExcelColumn("البريد الإلكتروني", 24),
+            new FastExcelColumn("التصنيف", 18),
+            new FastExcelColumn("رمز الحساب", 14),
+            new FastExcelColumn("الحد الائتماني", 16, true),
+            new FastExcelColumn("الرصيد", 16, true),
+            new FastExcelColumn("الحالة", 12)
+        };
+        var rows = customers.Select(c => new object?[]
+        {
+            c.Code, c.NameAr, c.NameEn, c.Phone ?? "", c.Email ?? "",
+            c.CategoryName ?? "", c.AccountCode ?? "", c.CreditLimit, c.Balance,
+            c.IsActive ? "نشط" : "غير نشط"
+        });
+        var bytes = FastExcelExporter.BuildWorkbook("العملاء", columns, rows);
+        return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"Customers_{DateTime.Now:yyyyMMdd}.xlsx");
     }
 }

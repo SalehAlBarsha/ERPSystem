@@ -130,25 +130,38 @@ public class GetAccountStatementQueryHandler : IRequestHandler<GetAccountStateme
         openingBalance += priorDiff;
 
         var periodLines = await baseLinesQuery
-            .Include(l => l.JournalEntry)
-                .ThenInclude(j => j.Currency)
-            .Include(l => l.Account)
-            .Include(l => l.CostCenter)
-            .Include(l => l.Customer)
-            .Include(l => l.Vendor)
             .Where(l => l.JournalEntry.EntryDate >= fromDate && l.JournalEntry.EntryDate < toDateExclusive)
             .OrderBy(l => l.JournalEntry.EntryDate)
             .ThenBy(l => l.JournalEntry.EntryNumber)
             .ThenBy(l => l.LineOrder)
+            .Select(l => new
+            {
+                EntryDate = l.JournalEntry.EntryDate,
+                EntryNumber = l.JournalEntry.EntryNumber,
+                EntryId = l.JournalEntryId,
+                EntryDescription = l.JournalEntry.Description,
+                CurrencyCode = l.JournalEntry.Currency != null ? l.JournalEntry.Currency.Code : null,
+                ExchangeRate = l.JournalEntry.ExchangeRate,
+                AccountCode = l.Account.AccountCode,
+                AccountNameAr = l.Account.AccountNameAr,
+                LineDescription = l.Description,
+                l.DebitAmount,
+                l.CreditAmount,
+                l.BaseDebitAmount,
+                l.BaseCreditAmount,
+                CostCenterName = l.CostCenter != null ? l.CostCenter.NameAr : null,
+                CustomerName = l.Customer != null ? l.Customer.NameAr : null,
+                VendorName = l.Vendor != null ? l.Vendor.NameAr : null
+            })
             .ToListAsync(cancellationToken);
 
         var sourceLookup = await AccountingTreeHelper.BuildEntrySourceLookupAsync(
-            _context, periodLines.Select(l => l.JournalEntry.Id), cancellationToken);
+            _context, periodLines.Select(l => l.EntryId), cancellationToken);
 
         decimal runningBalance = openingBalance;
         decimal totalDebit = 0m;
         decimal totalCredit = 0m;
-        var resultLines = new List<AccountStatementLine>();
+        var resultLines = new List<AccountStatementLine>(periodLines.Count);
 
         foreach (var line in periodLines)
         {
@@ -158,26 +171,26 @@ public class GetAccountStatementQueryHandler : IRequestHandler<GetAccountStateme
             totalCredit += credit;
             runningBalance += debit - credit;
 
-            string source = sourceLookup.TryGetValue(line.JournalEntry.Id, out var src)
+            string source = sourceLookup.TryGetValue(line.EntryId, out var src)
                 ? src
-                : $"قيد يومية ({line.JournalEntry.EntryNumber})";
+                : $"قيد يومية ({line.EntryNumber})";
 
             resultLines.Add(new AccountStatementLine
             {
-                Date = line.JournalEntry.EntryDate,
-                EntryNumber = line.JournalEntry.EntryNumber,
-                EntryId = line.JournalEntry.Id,
-                AccountCode = line.Account.AccountCode,
-                AccountNameAr = line.Account.AccountNameAr,
-                Description = string.IsNullOrWhiteSpace(line.Description) ? line.JournalEntry.Description : line.Description,
+                Date = line.EntryDate,
+                EntryNumber = line.EntryNumber,
+                EntryId = line.EntryId,
+                AccountCode = line.AccountCode,
+                AccountNameAr = line.AccountNameAr,
+                Description = string.IsNullOrWhiteSpace(line.LineDescription) ? line.EntryDescription : line.LineDescription,
                 Debit = debit,
                 Credit = credit,
                 RunningBalance = runningBalance,
-                CostCenterName = line.CostCenter?.NameAr,
-                CurrencyName = line.JournalEntry.Currency?.Code,
-                ExchangeRate = line.JournalEntry.ExchangeRate,
-                CustomerName = line.Customer?.NameAr,
-                VendorName = line.Vendor?.NameAr,
+                CostCenterName = line.CostCenterName,
+                CurrencyName = line.CurrencyCode,
+                ExchangeRate = line.ExchangeRate,
+                CustomerName = line.CustomerName,
+                VendorName = line.VendorName,
                 Source = source
             });
         }

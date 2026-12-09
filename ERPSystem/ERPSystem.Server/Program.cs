@@ -1,3 +1,6 @@
+using Microsoft.AspNetCore.ResponseCompression;
+using System.IO.Compression;
+using System.Net;
 using ERPSystem.Application;
 using ERPSystem.Infrastructure.Data;
 using ERPSystem.Infrastructure.Services;
@@ -17,10 +20,24 @@ builder.Services.AddRazorComponents()
     .AddInteractiveWebAssemblyComponents();
 
 // Configure EF Core with SQL Server (same as API)
+// Response Compression (Brotli + Gzip) for faster Blazor & static delivery
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.Providers.Add<BrotliCompressionProvider>();
+    options.Providers.Add<GzipCompressionProvider>();
+});
+builder.Services.Configure<BrotliCompressionProviderOptions>(opt => opt.Level = CompressionLevel.Fastest);
+builder.Services.Configure<GzipCompressionProviderOptions>(opt => opt.Level = CompressionLevel.Fastest);
+
 builder.Services.AddDbContext<ERPDbContext>(options =>
     options.UseSqlServer(
         builder.Configuration.GetConnectionString("DefaultConnection"),
-        sql => sql.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
+        sql =>
+        {
+            sql.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery);
+            sql.CommandTimeout(120);
+        }));
 
 builder.Services.AddScoped<IERPDbContext>(provider => provider.GetRequiredService<ERPDbContext>());
 builder.Services.AddScoped<IJournalEntryBulkInserter, SqlBulkJournalEntryInserter>();
@@ -52,7 +69,11 @@ builder.Services.AddAuthentication(options =>
 builder.Services.AddAuthorization();
 
 // Register HttpClient to communicate with ERPSystem.API using IHttpMessageHandlerFactory pooling
-builder.Services.AddHttpClient("ERPApi");
+builder.Services.AddHttpClient("ERPApi")
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+    {
+        AutomaticDecompression = DecompressionMethods.All
+    });
 builder.Services.AddScoped<AuthTokenHandler>();
 builder.Services.AddScoped(sp =>
 {
@@ -96,6 +117,7 @@ else
     app.UseHsts();
 }
 
+app.UseResponseCompression();
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseAntiforgery();

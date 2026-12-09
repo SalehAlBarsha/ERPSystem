@@ -230,7 +230,7 @@ public class FinancialReportsController : ControllerBase
             totalRange.Style.Border.TopBorder = XLBorderStyleValues.Double;
             totalRange.Style.Border.BottomBorder = XLBorderStyleValues.Double;
 
-            worksheet.Columns().AdjustToContents();
+            worksheet.Columns().AdjustToContents(1, 50);
 
             using var stream = new MemoryStream();
             workbook.SaveAs(stream);
@@ -317,7 +317,7 @@ public class FinancialReportsController : ControllerBase
             worksheet.Range($"A{rowIdx}:B{rowIdx}").Style.Border.TopBorder = XLBorderStyleValues.Thin;
             worksheet.Range($"A{rowIdx}:B{rowIdx}").Style.Border.BottomBorder = XLBorderStyleValues.Double;
 
-            worksheet.Columns().AdjustToContents();
+            worksheet.Columns().AdjustToContents(1, 50);
 
             using var stream = new MemoryStream();
             workbook.SaveAs(stream);
@@ -490,7 +490,7 @@ public class FinancialReportsController : ControllerBase
             totalLiabEquityRange.Style.Border.TopBorder = XLBorderStyleValues.Thin;
             totalLiabEquityRange.Style.Border.BottomBorder = XLBorderStyleValues.Double;
 
-            worksheet.Columns().AdjustToContents();
+            worksheet.Columns().AdjustToContents(1, 50);
 
             using var stream = new MemoryStream();
             workbook.SaveAs(stream);
@@ -584,7 +584,7 @@ public class FinancialReportsController : ControllerBase
             ws.Cell(r, 2).Value = "رصيد النقدية أول الفترة"; ws.Cell(r, 3).Value = data.OpeningCashBalance; r++;
             ws.Cell(r, 2).Value = "رصيد النقدية آخر الفترة"; ws.Cell(r, 3).Value = data.ClosingCashBalance;
 
-            ws.Columns().AdjustToContents();
+            ws.Columns().AdjustToContents(1, 50);
             using var stream = new MemoryStream();
             workbook.SaveAs(stream);
             return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"CashFlow_{toDate:yyyyMMdd}.xlsx");
@@ -663,7 +663,7 @@ public class FinancialReportsController : ControllerBase
             ws.Cell(r, 6).Value = data.TotalClosingBalance;
             ws.Range(r, 1, r, 6).Style.Font.Bold = true;
 
-            ws.Columns().AdjustToContents();
+            ws.Columns().AdjustToContents(1, 50);
             using var stream = new MemoryStream();
             workbook.SaveAs(stream);
             return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"EquityChanges_{toDate:yyyyMMdd}.xlsx");
@@ -743,7 +743,7 @@ public class FinancialReportsController : ControllerBase
                 r++;
             }
 
-            ws.Columns().AdjustToContents();
+            ws.Columns().AdjustToContents(1, 50);
             using var stream = new MemoryStream();
             workbook.SaveAs(stream);
             return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"SummaryStatement_{toDate:yyyyMMdd}.xlsx");
@@ -793,7 +793,7 @@ public class FinancialReportsController : ControllerBase
                 ws1.Cell(r1, 7).Value = s.ClosingBalance;
                 r1++;
             }
-            ws1.Columns().AdjustToContents();
+            ws1.Columns().AdjustToContents(1, 50);
 
             var ws2 = workbook.Worksheets.Add("الحركات التفصيلية");
             ws2.RightToLeft = true;
@@ -813,7 +813,7 @@ public class FinancialReportsController : ControllerBase
                 ws2.Cell(r2, 9).Value = l.RunningBalance;
                 r2++;
             }
-            ws2.Columns().AdjustToContents();
+            ws2.Columns().AdjustToContents(1, 50);
 
             using var stream = new MemoryStream();
             workbook.SaveAs(stream);
@@ -891,7 +891,7 @@ public class FinancialReportsController : ControllerBase
             ws.Cell(r, 4).Value = data.NetVatPayable;
             ws.Row(r).Style.Font.Bold = true;
 
-            ws.Columns().AdjustToContents();
+            ws.Columns().AdjustToContents(1, 50);
             using var stream = new MemoryStream();
             workbook.SaveAs(stream);
             return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"VAT_Return_{toDate:yyyyMMdd}.xlsx");

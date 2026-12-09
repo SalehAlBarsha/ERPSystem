@@ -1,3 +1,4 @@
+using ERPSystem.Application.Common.Excel;
 using ERPSystem.API.BackgroundServices;
 using Microsoft.AspNetCore.RateLimiting;
 using ClosedXML.Excel;
@@ -417,7 +418,7 @@ public class JournalEntriesController : ControllerBase
     [EnableRateLimiting("HeavyExportImportPolicy")]
     public async Task<IActionResult> ExportExcel([FromQuery] DateTime? fromDate, [FromQuery] DateTime? toDate, [FromQuery] int? status)
     {
-        var query = new GetJournalEntriesQuery
+        var query = new GetJournalEntriesForExportQuery
         {
             FromDate = fromDate,
             ToDate = toDate,
@@ -426,40 +427,36 @@ public class JournalEntriesController : ControllerBase
         };
         var entries = await _mediator.Send(query);
 
-        using var workbook = new XLWorkbook();
-        var ws = workbook.Worksheets.Add("القيود اليومية");
-        ws.RightToLeft = true;
-
-        var headers = new[] { "رقم القيد", "التاريخ", "البيان", "المرجع", "إجمالي المدين", "إجمالي الدائن", "الحالة" };
-        for (int i = 0; i < headers.Length; i++) ws.Cell(1, i + 1).Value = headers[i];
-        var hr = ws.Range("A1:G1");
-        hr.Style.Font.Bold = true;
-        hr.Style.Fill.BackgroundColor = XLColor.FromHtml("#3f51b5");
-        hr.Style.Font.FontColor = XLColor.White;
-
-        int row = 2;
-        foreach (var e in entries)
+        var columns = new[]
         {
-            ws.Cell(row, 1).Value = e.EntryNumber;
-            ws.Cell(row, 2).Value = e.EntryDate.ToString("yyyy/MM/dd");
-            ws.Cell(row, 3).Value = e.Description;
-            ws.Cell(row, 4).Value = e.Reference ?? "";
-            ws.Cell(row, 5).Value = e.TotalDebit;
-            ws.Cell(row, 6).Value = e.TotalCredit;
-            ws.Cell(row, 7).Value = e.Status switch
+            new FastExcelColumn("رقم القيد", 16),
+            new FastExcelColumn("التاريخ", 14),
+            new FastExcelColumn("البيان", 42),
+            new FastExcelColumn("المرجع", 18),
+            new FastExcelColumn("إجمالي المدين", 18, true),
+            new FastExcelColumn("إجمالي الدائن", 18, true),
+            new FastExcelColumn("الحالة", 12)
+        };
+
+        var rows = entries.Select(e => new object?[]
+        {
+            e.EntryNumber,
+            e.EntryDate.ToString("yyyy/MM/dd"),
+            e.Description,
+            e.Reference ?? "",
+            e.TotalDebit,
+            e.TotalCredit,
+            e.Status switch
             {
                 JournalEntryStatus.Draft => "مسودة",
                 JournalEntryStatus.Posted => "مرحّل",
                 JournalEntryStatus.Voided => "ملغي",
                 _ => ""
-            };
-            row++;
-        }
+            }
+        });
 
-        ws.Columns().AdjustToContents();
-        using var stream = new MemoryStream();
-        workbook.SaveAs(stream);
-        return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"JournalEntries_{DateTime.Now:yyyyMMdd}.xlsx");
+        var bytes = FastExcelExporter.BuildWorkbook("القيود اليومية", columns, rows);
+        return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"JournalEntries_{DateTime.Now:yyyyMMdd}.xlsx");
     }
 }
 
@@ -522,44 +519,39 @@ public class AccountStatementController : ControllerBase
                 CurrentUserId = User.IsSystemAdmin() ? null : User.GetUserIdString()
             });
 
-            using var workbook = new XLWorkbook();
-            var ws = workbook.Worksheets.Add("كشف الحساب");
-            ws.RightToLeft = true;
-
-            ws.Cell(1, 1).Value = $"كشف حساب: {data.AccountCode} - {data.AccountNameAr}";
-            ws.Range(1, 1, 1, 8).Merge().Style.Font.Bold = true;
-            ws.Cell(2, 1).Value = $"الفترة من {fromDate:yyyy/MM/dd} إلى {toDate:yyyy/MM/dd}";
-            ws.Cell(3, 1).Value = $"الرصيد الافتتاحي: {data.OpeningBalance:N2}";
-            ws.Cell(3, 4).Value = $"إجمالي مدين: {data.TotalDebit:N2}";
-            ws.Cell(3, 6).Value = $"إجمالي دائن: {data.TotalCredit:N2}";
-            ws.Cell(3, 8).Value = $"الرصيد الختامي: {data.ClosingBalance:N2}";
-
-            var headers = new[] { "التاريخ", "رقم القيد", "المصدر", "البيان", "مركز التكلفة", "مدين", "دائن", "الرصيد" };
-            for (int c = 0; c < headers.Length; c++)
+            var banner = new[]
             {
-                ws.Cell(5, c + 1).Value = headers[c];
-                ws.Cell(5, c + 1).Style.Font.Bold = true;
-                ws.Cell(5, c + 1).Style.Fill.BackgroundColor = XLColor.LightGray;
-            }
+                $"كشف حساب: {data.AccountCode} - {data.AccountNameAr}",
+                $"الفترة من {fromDate:yyyy/MM/dd} إلى {toDate:yyyy/MM/dd}",
+                $"الرصيد الافتتاحي: {data.OpeningBalance:N2}  |  إجمالي مدين: {data.TotalDebit:N2}  |  إجمالي دائن: {data.TotalCredit:N2}  |  الرصيد الختامي: {data.ClosingBalance:N2}"
+            };
 
-            int r = 6;
-            foreach (var line in data.Lines)
+            var columns = new[]
             {
-                ws.Cell(r, 1).Value = line.Date.ToString("yyyy/MM/dd");
-                ws.Cell(r, 2).Value = line.EntryNumber;
-                ws.Cell(r, 3).Value = line.Source;
-                ws.Cell(r, 4).Value = line.Description;
-                ws.Cell(r, 5).Value = line.CostCenterName ?? "-";
-                ws.Cell(r, 6).Value = line.Debit;
-                ws.Cell(r, 7).Value = line.Credit;
-                ws.Cell(r, 8).Value = line.RunningBalance;
-                r++;
-            }
+                new FastExcelColumn("التاريخ", 14),
+                new FastExcelColumn("رقم القيد", 16),
+                new FastExcelColumn("المصدر", 24),
+                new FastExcelColumn("البيان", 42),
+                new FastExcelColumn("مركز التكلفة", 20),
+                new FastExcelColumn("مدين", 16, true),
+                new FastExcelColumn("دائن", 16, true),
+                new FastExcelColumn("الرصيد", 18, true)
+            };
 
-            ws.Columns().AdjustToContents();
-            using var stream = new MemoryStream();
-            workbook.SaveAs(stream);
-            return File(stream.ToArray(),
+            var rows = data.Lines.Select(line => new object?[]
+            {
+                line.Date.ToString("yyyy/MM/dd"),
+                line.EntryNumber,
+                line.Source,
+                line.Description,
+                line.CostCenterName ?? "-",
+                line.Debit,
+                line.Credit,
+                line.RunningBalance
+            });
+
+            var bytes = FastExcelExporter.BuildWorkbook("كشف الحساب", columns, rows, banner);
+            return File(bytes,
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 $"AccountStatement_{data.AccountCode}_{fromDate:yyyyMMdd}_{toDate:yyyyMMdd}.xlsx");
         }

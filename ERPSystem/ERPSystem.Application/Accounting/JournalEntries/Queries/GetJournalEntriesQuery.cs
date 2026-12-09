@@ -30,6 +30,7 @@ public class GetJournalEntriesQueryHandler : IRequestHandler<GetJournalEntriesQu
     public async Task<List<JournalEntryDto>> Handle(GetJournalEntriesQuery request, CancellationToken cancellationToken)
     {
         var query = _context.JournalEntries
+            .AsNoTracking()
             .Include(j => j.Currency)
             .Include(j => j.Lines)
                 .ThenInclude(l => l.Account)
@@ -372,8 +373,6 @@ public class GetJournalEntriesPagedQueryHandler : IRequestHandler<GetJournalEntr
     {
         var query = _context.JournalEntries
             .AsNoTracking()
-            .Include(j => j.Currency)
-            .Include(j => j.Lines).ThenInclude(l => l.Account)
             .AsQueryable();
 
         // Date filters (inclusive ToDate)
@@ -405,6 +404,8 @@ public class GetJournalEntriesPagedQueryHandler : IRequestHandler<GetJournalEntr
         }
 
         var totalItems = await query.CountAsync(cancellationToken);
+        if (totalItems == 0)
+            return new PagedResult<JournalEntryDto>(new List<JournalEntryDto>(), 0, request.PageNumber, request.PageSize);
 
         // Sorting
         if (!string.IsNullOrWhiteSpace(request.SortLabel))
@@ -428,69 +429,61 @@ public class GetJournalEntriesPagedQueryHandler : IRequestHandler<GetJournalEntr
             itemsQuery = itemsQuery.Skip(request.PageNumber * request.PageSize).Take(request.PageSize);
         }
 
-        var entries = await itemsQuery.ToListAsync(cancellationToken);
+        // SQL-side projection: avoids loading all JournalEntryLines + Accounts into memory for grid display
+        var entries = await itemsQuery
+            .Select(e => new JournalEntryDto
+            {
+                Id = e.Id,
+                EntryNumber = e.EntryNumber,
+                EntryDate = e.EntryDate,
+                Description = e.Description,
+                Reference = e.Reference,
+                Status = e.Status,
+                TotalDebit = e.Lines.Sum(l => l.DebitAmount),
+                TotalCredit = e.Lines.Sum(l => l.CreditAmount),
+                IsDistributed = e.Lines.Any(l => l.CostCenterId.HasValue),
+                CurrencyId = e.CurrencyId,
+                CurrencyName = e.Currency != null ? e.Currency.Code : "",
+                ExchangeRate = e.ExchangeRate,
+                ReversedFromEntryId = e.ReversedFromEntryId,
+                IsReversal = e.IsReversal
+            })
+            .ToListAsync(cancellationToken);
+
         var entryIds = entries.Select(e => e.Id).ToList();
-
-        var linkedVouchers = await _context.Vouchers
-            .AsNoTracking()
-            .Where(v => v.JournalEntryId.HasValue && entryIds.Contains(v.JournalEntryId.Value))
-            .ToListAsync(cancellationToken);
-
-        var linkedPosSessions = await _context.PosSessions
-            .AsNoTracking()
-            .Where(s => (s.JournalEntryId.HasValue && entryIds.Contains(s.JournalEntryId.Value)) || (s.CogsJournalEntryId.HasValue && entryIds.Contains(s.CogsJournalEntryId.Value)))
-            .ToListAsync(cancellationToken);
-
-        var linkedMovements = await _context.InventoryMovements
-            .AsNoTracking()
-            .Where(m => m.JournalEntryId.HasValue && entryIds.Contains(m.JournalEntryId.Value))
-            .ToListAsync(cancellationToken);
-
-        var linkedSalesInvoices = await _context.SalesInvoices
-            .AsNoTracking()
-            .Where(i => i.JournalEntryId.HasValue && entryIds.Contains(i.JournalEntryId.Value))
-            .ToListAsync(cancellationToken);
-
-        var linkedPayrolls = await _context.Payrolls
-            .AsNoTracking()
-            .Where(p => p.JournalEntryId.HasValue && entryIds.Contains(p.JournalEntryId.Value))
-            .ToListAsync(cancellationToken);
-
-        var linkedClearings = await _context.ClearingTransactions
-            .AsNoTracking()
-            .Where(c => c.JournalEntryId.HasValue && entryIds.Contains(c.JournalEntryId.Value))
-            .ToListAsync(cancellationToken);
-
-        var linkedTradeIns = await _context.TradeInTransactions
-            .AsNoTracking()
-            .Where(t => t.JournalEntryId.HasValue && entryIds.Contains(t.JournalEntryId.Value))
-            .ToListAsync(cancellationToken);
-
-        var mapped = entries.Select(e =>
+        if (entryIds.Count > 0)
         {
-            var voucher = linkedVouchers.FirstOrDefault(v => v.JournalEntryId == e.Id);
-            var posSession = linkedPosSessions.FirstOrDefault(s => s.JournalEntryId == e.Id || s.CogsJournalEntryId == e.Id);
-            var movement = linkedMovements.FirstOrDefault(m => m.JournalEntryId == e.Id);
-            var salesInvoice = linkedSalesInvoices.FirstOrDefault(i => i.JournalEntryId == e.Id);
-            var payroll = linkedPayrolls.FirstOrDefault(p => p.JournalEntryId == e.Id);
-            var clearing = linkedClearings.FirstOrDefault(c => c.JournalEntryId == e.Id);
-            var tradeIn = linkedTradeIns.FirstOrDefault(t => t.JournalEntryId == e.Id);
+            var depMap = new Dictionary<int, string>();
 
-            bool hasDependent = voucher != null || posSession != null || movement != null || salesInvoice != null || payroll != null || clearing != null || tradeIn != null;
-            string? depDescription = null;
+            var vouchers = await _context.Vouchers
+                .AsNoTracking()
+                .Where(v => v.JournalEntryId.HasValue && entryIds.Contains(v.JournalEntryId.Value))
+                .Select(v => new { JournalEntryId = v.JournalEntryId!.Value, v.VoucherType, v.VoucherNumber })
+                .ToListAsync(cancellationToken);
+            foreach (var v in vouchers)
+                depMap.TryAdd(v.JournalEntryId, $"سند {(v.VoucherType == Domain.Accounting.Enums.VoucherType.Receipt ? "قبض" : "صرف")} رقم {v.VoucherNumber}");
 
-            if (voucher != null)
+            var posSessions = await _context.PosSessions
+                .AsNoTracking()
+                .Where(s => (s.JournalEntryId.HasValue && entryIds.Contains(s.JournalEntryId.Value)) || (s.CogsJournalEntryId.HasValue && entryIds.Contains(s.CogsJournalEntryId.Value)))
+                .Select(s => new { s.JournalEntryId, s.CogsJournalEntryId, s.SessionNumber })
+                .ToListAsync(cancellationToken);
+            foreach (var s in posSessions)
             {
-                depDescription = $"سند {(voucher.VoucherType == Domain.Accounting.Enums.VoucherType.Receipt ? "قبض" : "صرف")} رقم {voucher.VoucherNumber}";
+                if (s.JournalEntryId.HasValue)
+                    depMap.TryAdd(s.JournalEntryId.Value, $"وردية نقاط بيع رقم {s.SessionNumber} (قيد المبيعات)");
+                if (s.CogsJournalEntryId.HasValue)
+                    depMap.TryAdd(s.CogsJournalEntryId.Value, $"وردية نقاط بيع رقم {s.SessionNumber} (قيد التكلفة)");
             }
-            else if (posSession != null)
+
+            var movements = await _context.InventoryMovements
+                .AsNoTracking()
+                .Where(m => m.JournalEntryId.HasValue && entryIds.Contains(m.JournalEntryId.Value))
+                .Select(m => new { JournalEntryId = m.JournalEntryId!.Value, m.MovementType, m.MovementNumber })
+                .ToListAsync(cancellationToken);
+            foreach (var m in movements)
             {
-                var isCogs = posSession.CogsJournalEntryId == e.Id;
-                depDescription = $"وردية نقاط بيع رقم {posSession.SessionNumber} (قيد {(isCogs ? "التكلفة" : "المبيعات")})";
-            }
-            else if (movement != null)
-            {
-                string typeAr = movement.MovementType switch
+                string typeAr = m.MovementType switch
                 {
                     Domain.Inventory.Enums.MovementType.GoodsReceipt => "إذن استلام مخزني",
                     Domain.Inventory.Enums.MovementType.StockAddition => "إذن إضافة مخزني",
@@ -503,51 +496,107 @@ public class GetJournalEntriesPagedQueryHandler : IRequestHandler<GetJournalEntr
                     Domain.Inventory.Enums.MovementType.OpeningBalance => "رصيد افتتاحي",
                     _ => "حركة مخزنية"
                 };
-                depDescription = $"{typeAr} رقم {movement.MovementNumber}";
-            }
-            else if (salesInvoice != null)
-            {
-                depDescription = $"فاتورة مبيعات رقم {salesInvoice.InvoiceNumber}";
-            }
-            else if (payroll != null)
-            {
-                depDescription = $"مسير رواتب شهر {payroll.PeriodName}";
-            }
-            else if (clearing != null)
-            {
-                depDescription = $"تسوية مقاصة رقم {clearing.ClearingNumber}";
-            }
-            else if (tradeIn != null)
-            {
-                depDescription = $"عملية مقايضة رقم {tradeIn.TransactionNumber}";
+                depMap.TryAdd(m.JournalEntryId, $"{typeAr} رقم {m.MovementNumber}");
             }
 
-            return new JournalEntryDto
-            {
-                Id = e.Id,
-                EntryNumber = e.EntryNumber,
-                EntryDate = e.EntryDate,
-                Description = e.Description,
-                Reference = e.Reference,
-                Status = e.Status,
-                TotalDebit = e.Lines.Sum(l => l.DebitAmount),
-                TotalCredit = e.Lines.Sum(l => l.CreditAmount),
-                IsDistributed = e.Lines.Any(l => l.CostCenterId.HasValue),
-                HasDependentTransactions = hasDependent,
-                DependentTransactionDescription = depDescription,
-                CurrencyId = e.CurrencyId,
-                CurrencyName = e.Currency?.Code ?? "",
-                ExchangeRate = e.ExchangeRate,
-                ReversedFromEntryId = e.ReversedFromEntryId,
-                IsReversal = e.IsReversal
-            };
-        }).ToList();
+            var salesInvoices = await _context.SalesInvoices
+                .AsNoTracking()
+                .Where(i => i.JournalEntryId.HasValue && entryIds.Contains(i.JournalEntryId.Value))
+                .Select(i => new { JournalEntryId = i.JournalEntryId!.Value, i.InvoiceNumber })
+                .ToListAsync(cancellationToken);
+            foreach (var i in salesInvoices)
+                depMap.TryAdd(i.JournalEntryId, $"فاتورة مبيعات رقم {i.InvoiceNumber}");
 
-        if (request.IsDistributed.HasValue)
-        {
-            mapped = mapped.Where(e => e.IsDistributed == request.IsDistributed.Value).ToList();
+            var payrolls = await _context.Payrolls
+                .AsNoTracking()
+                .Where(p => p.JournalEntryId.HasValue && entryIds.Contains(p.JournalEntryId.Value))
+                .Select(p => new { JournalEntryId = p.JournalEntryId!.Value, p.PeriodName })
+                .ToListAsync(cancellationToken);
+            foreach (var p in payrolls)
+                depMap.TryAdd(p.JournalEntryId, $"مسير رواتب شهر {p.PeriodName}");
+
+            var clearings = await _context.ClearingTransactions
+                .AsNoTracking()
+                .Where(c => c.JournalEntryId.HasValue && entryIds.Contains(c.JournalEntryId.Value))
+                .Select(c => new { JournalEntryId = c.JournalEntryId!.Value, c.ClearingNumber })
+                .ToListAsync(cancellationToken);
+            foreach (var c in clearings)
+                depMap.TryAdd(c.JournalEntryId, $"تسوية مقاصة رقم {c.ClearingNumber}");
+
+            var tradeIns = await _context.TradeInTransactions
+                .AsNoTracking()
+                .Where(t => t.JournalEntryId.HasValue && entryIds.Contains(t.JournalEntryId.Value))
+                .Select(t => new { JournalEntryId = t.JournalEntryId!.Value, t.TransactionNumber })
+                .ToListAsync(cancellationToken);
+            foreach (var t in tradeIns)
+                depMap.TryAdd(t.JournalEntryId, $"عملية مقايضة رقم {t.TransactionNumber}");
+
+            foreach (var e in entries)
+            {
+                if (depMap.TryGetValue(e.Id, out var desc))
+                {
+                    e.HasDependentTransactions = true;
+                    e.DependentTransactionDescription = desc;
+                }
+            }
         }
 
-        return new PagedResult<JournalEntryDto>(mapped, totalItems, request.PageNumber, request.PageSize);
+        return new PagedResult<JournalEntryDto>(entries, totalItems, request.PageNumber, request.PageSize);
+    }
+}
+
+public sealed class JournalEntryExportRow
+{
+    public string EntryNumber { get; set; } = string.Empty;
+    public DateTime EntryDate { get; set; }
+    public string Description { get; set; } = string.Empty;
+    public string? Reference { get; set; }
+    public decimal TotalDebit { get; set; }
+    public decimal TotalCredit { get; set; }
+    public JournalEntryStatus Status { get; set; }
+}
+
+public sealed class GetJournalEntriesForExportQuery : IRequest<List<JournalEntryExportRow>>
+{
+    public DateTime? FromDate { get; set; }
+    public DateTime? ToDate { get; set; }
+    public JournalEntryStatus? Status { get; set; }
+    public string? CurrentUserId { get; set; }
+}
+
+public sealed class GetJournalEntriesForExportQueryHandler : IRequestHandler<GetJournalEntriesForExportQuery, List<JournalEntryExportRow>>
+{
+    private readonly IERPDbContext _context;
+    public GetJournalEntriesForExportQueryHandler(IERPDbContext context) => _context = context;
+
+    public async Task<List<JournalEntryExportRow>> Handle(GetJournalEntriesForExportQuery request, CancellationToken cancellationToken)
+    {
+        var query = _context.JournalEntries
+            .AsNoTracking()
+            .AsQueryable();
+
+        if (request.FromDate.HasValue)
+            query = query.Where(j => j.EntryDate >= request.FromDate.Value.Date);
+        if (request.ToDate.HasValue)
+            query = query.Where(j => j.EntryDate < request.ToDate.Value.Date.AddDays(1));
+        if (request.Status.HasValue)
+            query = query.Where(j => j.Status == request.Status.Value);
+        if (!string.IsNullOrEmpty(request.CurrentUserId))
+            query = query.Where(j => j.Lines.All(l => _context.UserAccounts.Any(ua => ua.AccountId == l.AccountId && ua.UserId == request.CurrentUserId)));
+
+        return await query
+            .OrderByDescending(j => j.EntryDate)
+            .ThenByDescending(j => j.EntryNumber)
+            .Select(j => new JournalEntryExportRow
+            {
+                EntryNumber = j.EntryNumber,
+                EntryDate = j.EntryDate,
+                Description = j.Description,
+                Reference = j.Reference,
+                TotalDebit = j.Lines.Sum(l => l.DebitAmount),
+                TotalCredit = j.Lines.Sum(l => l.CreditAmount),
+                Status = j.Status
+            })
+            .ToListAsync(cancellationToken);
     }
 }

@@ -342,97 +342,104 @@ public static class AccountingTreeHelper
         var result = new Dictionary<int, string>();
         if (!ids.Any()) return result;
 
-        var vouchers = await context.Vouchers
-            .AsNoTracking()
-            .Where(v => v.JournalEntryId.HasValue && ids.Contains(v.JournalEntryId.Value))
-            .Select(v => new { JournalEntryId = v.JournalEntryId!.Value, v.VoucherType, v.VoucherNumber })
-            .ToListAsync(cancellationToken);
-
-        foreach (var v in vouchers)
+        // Chunk by 1500 to avoid SQL Server's 2100-parameter limit on large statements
+        const int batchSize = 1500;
+        for (int offset = 0; offset < ids.Count; offset += batchSize)
         {
-            var name = v.VoucherType == VoucherType.Receipt ? "سند قبض" : "سند صرف";
-            result.TryAdd(v.JournalEntryId, $"{name} ({v.VoucherNumber})");
-        }
+            var batch = ids.Skip(offset).Take(batchSize).ToList();
 
-        var movements = await context.InventoryMovements
-            .AsNoTracking()
-            .Where(im => im.JournalEntryId.HasValue && ids.Contains(im.JournalEntryId.Value))
-            .Select(im => new { JournalEntryId = im.JournalEntryId!.Value, im.MovementType, im.MovementNumber })
-            .ToListAsync(cancellationToken);
+            var vouchers = await context.Vouchers
+                .AsNoTracking()
+                .Where(v => v.JournalEntryId.HasValue && batch.Contains(v.JournalEntryId.Value))
+                .Select(v => new { JournalEntryId = v.JournalEntryId!.Value, v.VoucherType, v.VoucherNumber })
+                .ToListAsync(cancellationToken);
 
-        foreach (var im in movements)
-        {
-            string mName = im.MovementType switch
+            foreach (var v in vouchers)
             {
-                MovementType.GoodsReceipt => "إذن استلام",
-                MovementType.StockAddition => "إذن إضافة",
-                MovementType.GoodsIssue => "إذن صرف",
-                MovementType.StockTransfer => "تحويل مخزني",
-                MovementType.PurchaseReturn => "مرتد مشتريات",
-                MovementType.SalesReturn => "مرتد مبيعات",
-                MovementType.ShortageAdjustment => "تسوية عجز",
-                MovementType.OverageAdjustment => "تسوية فائض",
-                MovementType.OpeningBalance => "رصيد افتتاحي",
-                _ => "حركة مخزنية"
-            };
-            result.TryAdd(im.JournalEntryId, $"{mName} ({im.MovementNumber})");
-        }
+                var name = v.VoucherType == VoucherType.Receipt ? "سند قبض" : "سند صرف";
+                result.TryAdd(v.JournalEntryId, $"{name} ({v.VoucherNumber})");
+            }
 
-        var payrolls = await context.Payrolls
-            .AsNoTracking()
-            .Where(p => p.JournalEntryId.HasValue && ids.Contains(p.JournalEntryId.Value))
-            .Select(p => new { JournalEntryId = p.JournalEntryId!.Value, p.PeriodName })
-            .ToListAsync(cancellationToken);
+            var movements = await context.InventoryMovements
+                .AsNoTracking()
+                .Where(im => im.JournalEntryId.HasValue && batch.Contains(im.JournalEntryId.Value))
+                .Select(im => new { JournalEntryId = im.JournalEntryId!.Value, im.MovementType, im.MovementNumber })
+                .ToListAsync(cancellationToken);
 
-        foreach (var p in payrolls)
-        {
-            result.TryAdd(p.JournalEntryId, $"مسير رواتب ({p.PeriodName})");
-        }
+            foreach (var im in movements)
+            {
+                string mName = im.MovementType switch
+                {
+                    MovementType.GoodsReceipt => "إذن استلام",
+                    MovementType.StockAddition => "إذن إضافة",
+                    MovementType.GoodsIssue => "إذن صرف",
+                    MovementType.StockTransfer => "تحويل مخزني",
+                    MovementType.PurchaseReturn => "مرتد مشتريات",
+                    MovementType.SalesReturn => "مرتد مبيعات",
+                    MovementType.ShortageAdjustment => "تسوية عجز",
+                    MovementType.OverageAdjustment => "تسوية فائض",
+                    MovementType.OpeningBalance => "رصيد افتتاحي",
+                    _ => "حركة مخزنية"
+                };
+                result.TryAdd(im.JournalEntryId, $"{mName} ({im.MovementNumber})");
+            }
 
-        var salesInvoices = await context.SalesInvoices
-            .AsNoTracking()
-            .Where(si => si.JournalEntryId.HasValue && ids.Contains(si.JournalEntryId.Value))
-            .Select(si => new { JournalEntryId = si.JournalEntryId!.Value, si.InvoiceNumber })
-            .ToListAsync(cancellationToken);
+            var payrolls = await context.Payrolls
+                .AsNoTracking()
+                .Where(p => p.JournalEntryId.HasValue && batch.Contains(p.JournalEntryId.Value))
+                .Select(p => new { JournalEntryId = p.JournalEntryId!.Value, p.PeriodName })
+                .ToListAsync(cancellationToken);
 
-        foreach (var si in salesInvoices)
-        {
-            result.TryAdd(si.JournalEntryId, $"فاتورة مبيعات ({si.InvoiceNumber})");
-        }
+            foreach (var p in payrolls)
+            {
+                result.TryAdd(p.JournalEntryId, $"مسير رواتب ({p.PeriodName})");
+            }
 
-        var purchaseInvoices = await context.PurchaseInvoices
-            .AsNoTracking()
-            .Where(pi => pi.JournalEntryId.HasValue && ids.Contains(pi.JournalEntryId.Value))
-            .Select(pi => new { JournalEntryId = pi.JournalEntryId!.Value, pi.InvoiceNumber, pi.InvoiceType })
-            .ToListAsync(cancellationToken);
+            var salesInvoices = await context.SalesInvoices
+                .AsNoTracking()
+                .Where(si => si.JournalEntryId.HasValue && batch.Contains(si.JournalEntryId.Value))
+                .Select(si => new { JournalEntryId = si.JournalEntryId!.Value, si.InvoiceNumber })
+                .ToListAsync(cancellationToken);
 
-        foreach (var pi in purchaseInvoices)
-        {
-            result.TryAdd(pi.JournalEntryId, pi.InvoiceType == Domain.Procurement.Enums.PurchaseInvoiceType.Return
-                ? $"مرتجع مشتريات ({pi.InvoiceNumber})"
-                : $"فاتورة مشتريات ({pi.InvoiceNumber})");
-        }
+            foreach (var si in salesInvoices)
+            {
+                result.TryAdd(si.JournalEntryId, $"فاتورة مبيعات ({si.InvoiceNumber})");
+            }
 
-        var posSalesSessions = await context.PosSessions
-            .AsNoTracking()
-            .Where(ps => ps.JournalEntryId.HasValue && ids.Contains(ps.JournalEntryId.Value))
-            .Select(ps => new { JournalEntryId = ps.JournalEntryId!.Value, ps.SessionNumber })
-            .ToListAsync(cancellationToken);
+            var purchaseInvoices = await context.PurchaseInvoices
+                .AsNoTracking()
+                .Where(pi => pi.JournalEntryId.HasValue && batch.Contains(pi.JournalEntryId.Value))
+                .Select(pi => new { JournalEntryId = pi.JournalEntryId!.Value, pi.InvoiceNumber, pi.InvoiceType })
+                .ToListAsync(cancellationToken);
 
-        foreach (var ps in posSalesSessions)
-        {
-            result.TryAdd(ps.JournalEntryId, $"وردية نقاط بيع - مبيعات ({ps.SessionNumber})");
-        }
+            foreach (var pi in purchaseInvoices)
+            {
+                result.TryAdd(pi.JournalEntryId, pi.InvoiceType == Domain.Procurement.Enums.PurchaseInvoiceType.Return
+                    ? $"مرتجع مشتريات ({pi.InvoiceNumber})"
+                    : $"فاتورة مشتريات ({pi.InvoiceNumber})");
+            }
 
-        var posCogsSessions = await context.PosSessions
-            .AsNoTracking()
-            .Where(ps => ps.CogsJournalEntryId.HasValue && ids.Contains(ps.CogsJournalEntryId.Value))
-            .Select(ps => new { JournalEntryId = ps.CogsJournalEntryId!.Value, ps.SessionNumber })
-            .ToListAsync(cancellationToken);
+            var posSalesSessions = await context.PosSessions
+                .AsNoTracking()
+                .Where(ps => ps.JournalEntryId.HasValue && batch.Contains(ps.JournalEntryId.Value))
+                .Select(ps => new { JournalEntryId = ps.JournalEntryId!.Value, ps.SessionNumber })
+                .ToListAsync(cancellationToken);
 
-        foreach (var ps in posCogsSessions)
-        {
-            result.TryAdd(ps.JournalEntryId, $"وردية نقاط بيع - تكلفة ({ps.SessionNumber})");
+            foreach (var ps in posSalesSessions)
+            {
+                result.TryAdd(ps.JournalEntryId, $"وردية نقاط بيع - مبيعات ({ps.SessionNumber})");
+            }
+
+            var posCogsSessions = await context.PosSessions
+                .AsNoTracking()
+                .Where(ps => ps.CogsJournalEntryId.HasValue && batch.Contains(ps.CogsJournalEntryId.Value))
+                .Select(ps => new { JournalEntryId = ps.CogsJournalEntryId!.Value, ps.SessionNumber })
+                .ToListAsync(cancellationToken);
+
+            foreach (var ps in posCogsSessions)
+            {
+                result.TryAdd(ps.JournalEntryId, $"وردية نقاط بيع - تكلفة ({ps.SessionNumber})");
+            }
         }
 
         return result;

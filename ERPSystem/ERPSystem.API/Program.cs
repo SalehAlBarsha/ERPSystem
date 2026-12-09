@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.ResponseCompression;
+using System.IO.Compression;
 using ERPSystem.API.BackgroundServices;
 using ERPSystem.API.Health;
 using ERPSystem.Application;
@@ -29,10 +31,24 @@ builder.Services.AddControllers()
 builder.Services.AddOpenApi();
 
 // Configure EF Core with SQL Server
+// Response Compression (Brotli + Gzip) to cut JSON/Excel transfer size by 70-85%
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.Providers.Add<BrotliCompressionProvider>();
+    options.Providers.Add<GzipCompressionProvider>();
+});
+builder.Services.Configure<BrotliCompressionProviderOptions>(opt => opt.Level = CompressionLevel.Fastest);
+builder.Services.Configure<GzipCompressionProviderOptions>(opt => opt.Level = CompressionLevel.Fastest);
+
 builder.Services.AddDbContext<ERPDbContext>(options =>
     options.UseSqlServer(
         builder.Configuration.GetConnectionString("DefaultConnection"),
-        sql => sql.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
+        sql =>
+        {
+            sql.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery);
+            sql.CommandTimeout(120);
+        }));
 
 builder.Services.AddScoped<IERPDbContext>(provider => provider.GetRequiredService<ERPDbContext>());
 builder.Services.AddScoped<IJournalEntryBulkInserter, SqlBulkJournalEntryInserter>();
@@ -183,6 +199,7 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+app.UseResponseCompression();
 app.UseCors("AllowBlazorClient");
 app.UseRateLimiter();
 

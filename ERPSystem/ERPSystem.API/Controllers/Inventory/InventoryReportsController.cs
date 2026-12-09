@@ -85,7 +85,7 @@ public class InventoryReportsController : ControllerBase
             row++;
         }
 
-        worksheet.Columns().AdjustToContents();
+        worksheet.Columns().AdjustToContents(1, 50);
 
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
@@ -141,7 +141,7 @@ public class InventoryReportsController : ControllerBase
             row++;
         }
 
-        worksheet.Columns().AdjustToContents();
+        worksheet.Columns().AdjustToContents(1, 50);
 
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
@@ -185,7 +185,7 @@ public class InventoryReportsController : ControllerBase
             row++;
         }
 
-        worksheet.Columns().AdjustToContents();
+        worksheet.Columns().AdjustToContents(1, 50);
 
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);

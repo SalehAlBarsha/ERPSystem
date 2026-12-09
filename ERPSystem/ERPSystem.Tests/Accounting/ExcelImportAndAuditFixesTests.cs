@@ -1,4 +1,5 @@
 using ClosedXML.Excel;
+using ERPSystem.Application.Common.Excel;
 using ERPSystem.Application.Accounting.CostCenters.Commands;
 using ERPSystem.Application.Accounting.Customers.Commands;
 using ERPSystem.Application.Accounting.FiscalYears.Commands;
@@ -384,5 +385,32 @@ public class ExcelImportAndAuditFixesTests
 
         bulkRes.PostedCount.Should().Be(1);
         bulkRes.FailedCount.Should().Be(0);
+    }
+
+    [Fact]
+    public void FastExcelExporter_ProducesValidReadableWorkbook()
+    {
+        var columns = new[]
+        {
+            new FastExcelColumn("رقم القيد", 16),
+            new FastExcelColumn("البيان", 30),
+            new FastExcelColumn("المبلغ", 16, true)
+        };
+        var rows = new List<object?[]>
+        {
+            new object?[] { "JE-000001", "قيد تجريبي", 1250.50m },
+            new object?[] { "JE-000002", "قيد ثاني", 3000m }
+        };
+
+        var bytes = FastExcelExporter.BuildWorkbook("القيود", columns, rows, new[] { "تقرير تجريبي" });
+        bytes.Length.Should().BeGreaterThan(500);
+
+        using var ms = new MemoryStream(bytes);
+        using var wb = new XLWorkbook(ms);
+        var ws = wb.Worksheet("القيود");
+        ws.Cell(1, 1).GetString().Should().Be("تقرير تجريبي");
+        ws.Cell(3, 1).GetString().Should().Be("رقم القيد");
+        ws.Cell(4, 1).GetString().Should().Be("JE-000001");
+        ws.Cell(4, 3).GetDouble().Should().Be(1250.5);
     }
 }

@@ -1,3 +1,4 @@
+using ERPSystem.Application.Common.Excel;
 using Microsoft.AspNetCore.RateLimiting;
 using ClosedXML.Excel;
 using ERPSystem.Application.Accounting.Accounts.Queries;
@@ -274,35 +275,25 @@ public class VendorsController : ControllerBase
         if (!User.IsSystemAdmin()) query.UserId = User.GetUserIdString();
         var vendors = await _mediator.Send(query);
 
-        using var workbook = new XLWorkbook();
-        var ws = workbook.Worksheets.Add("الموردين");
-        ws.RightToLeft = true;
-
-        var headers = new[] { "الرمز", "الاسم (عربي)", "الاسم (إنجليزي)", "الجوال", "البريد الإلكتروني", "التصنيف", "رمز الحساب", "الرصيد", "الحالة" };
-        for (int i = 0; i < headers.Length; i++) ws.Cell(1, i + 1).Value = headers[i];
-        var hr = ws.Range("A1:I1");
-        hr.Style.Font.Bold = true;
-        hr.Style.Fill.BackgroundColor = XLColor.FromHtml("#3f51b5");
-        hr.Style.Font.FontColor = XLColor.White;
-
-        int row = 2;
-        foreach (var v in vendors)
+        var columns = new[]
         {
-            ws.Cell(row, 1).Value = v.Code;
-            ws.Cell(row, 2).Value = v.NameAr;
-            ws.Cell(row, 3).Value = v.NameEn;
-            ws.Cell(row, 4).Value = v.Phone ?? "";
-            ws.Cell(row, 5).Value = v.Email ?? "";
-            ws.Cell(row, 6).Value = v.CategoryName ?? "";
-            ws.Cell(row, 7).Value = v.AccountCode ?? "";
-            ws.Cell(row, 8).Value = v.Balance;
-            ws.Cell(row, 9).Value = v.IsActive ? "نشط" : "غير نشط";
-            row++;
-        }
-
-        ws.Columns().AdjustToContents();
-        using var stream = new MemoryStream();
-        workbook.SaveAs(stream);
-        return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"Vendors_{DateTime.Now:yyyyMMdd}.xlsx");
+            new FastExcelColumn("الرمز", 14),
+            new FastExcelColumn("الاسم (عربي)", 28),
+            new FastExcelColumn("الاسم (إنجليزي)", 24),
+            new FastExcelColumn("الجوال", 16),
+            new FastExcelColumn("البريد الإلكتروني", 24),
+            new FastExcelColumn("التصنيف", 18),
+            new FastExcelColumn("رمز الحساب", 14),
+            new FastExcelColumn("الرصيد", 16, true),
+            new FastExcelColumn("الحالة", 12)
+        };
+        var rows = vendors.Select(v => new object?[]
+        {
+            v.Code, v.NameAr, v.NameEn, v.Phone ?? "", v.Email ?? "",
+            v.CategoryName ?? "", v.AccountCode ?? "", v.Balance,
+            v.IsActive ? "نشط" : "غير نشط"
+        });
+        var bytes = FastExcelExporter.BuildWorkbook("الموردين", columns, rows);
+        return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"Vendors_{DateTime.Now:yyyyMMdd}.xlsx");
     }
 }

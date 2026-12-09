@@ -1,3 +1,4 @@
+using ERPSystem.Application.Common.Excel;
 using Microsoft.AspNetCore.RateLimiting;
 using ClosedXML.Excel;
 using ERPSystem.Application.Accounting.CostCenters;
@@ -183,31 +184,23 @@ public class CostCentersController : ControllerBase
         var centers = await _mediator.Send(new GetCostCentersQuery());
         var byId = centers.ToDictionary(c => c.Id);
 
-        using var workbook = new XLWorkbook();
-        var ws = workbook.Worksheets.Add("مراكز التكلفة");
-        ws.RightToLeft = true;
-
-        var headers = new[] { "الرمز", "الاسم (عربي)", "الاسم (إنجليزي)", "رمز المركز الأب", "الحالة" };
-        for (int i = 0; i < headers.Length; i++) ws.Cell(1, i + 1).Value = headers[i];
-        var hr = ws.Range("A1:E1");
-        hr.Style.Font.Bold = true;
-        hr.Style.Fill.BackgroundColor = XLColor.FromHtml("#3f51b5");
-        hr.Style.Font.FontColor = XLColor.White;
-
-        int row = 2;
-        foreach (var cc in centers)
+        var columns = new[]
         {
-            ws.Cell(row, 1).Value = cc.Code;
-            ws.Cell(row, 2).Value = cc.NameAr;
-            ws.Cell(row, 3).Value = cc.NameEn;
-            ws.Cell(row, 4).Value = cc.ParentId.HasValue && byId.TryGetValue(cc.ParentId.Value, out var parent) ? parent.Code : "";
-            ws.Cell(row, 5).Value = cc.IsActive ? "نشط" : "غير نشط";
-            row++;
-        }
-
-        ws.Columns().AdjustToContents();
-        using var stream = new MemoryStream();
-        workbook.SaveAs(stream);
-        return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"CostCenters_{DateTime.Now:yyyyMMdd}.xlsx");
+            new FastExcelColumn("الرمز", 16),
+            new FastExcelColumn("الاسم (عربي)", 30),
+            new FastExcelColumn("الاسم (إنجليزي)", 26),
+            new FastExcelColumn("رمز المركز الأب", 18),
+            new FastExcelColumn("الحالة", 12)
+        };
+        var rows = centers.Select(cc => new object?[]
+        {
+            cc.Code,
+            cc.NameAr,
+            cc.NameEn,
+            cc.ParentId.HasValue && byId.TryGetValue(cc.ParentId.Value, out var parent) ? parent.Code : "",
+            cc.IsActive ? "نشط" : "غير نشط"
+        });
+        var bytes = FastExcelExporter.BuildWorkbook("مراكز التكلفة", columns, rows);
+        return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"CostCenters_{DateTime.Now:yyyyMMdd}.xlsx");
     }
 }
