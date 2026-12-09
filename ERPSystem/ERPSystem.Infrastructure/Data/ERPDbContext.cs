@@ -613,6 +613,37 @@ public class ERPDbContext : DbContext, IERPDbContext
                   .OnDelete(DeleteBehavior.Cascade);
         });
 
+        // Optimistic Concurrency (RowVersion) & Accounting Performance Indexes
+        modelBuilder.Entity<Account>(entity =>
+        {
+            entity.Property(e => e.RowVersion).IsRowVersion();
+        });
+        modelBuilder.Entity<Customer>(entity =>
+        {
+            entity.Property(e => e.RowVersion).IsRowVersion();
+        });
+        modelBuilder.Entity<Vendor>(entity =>
+        {
+            entity.Property(e => e.RowVersion).IsRowVersion();
+        });
+        modelBuilder.Entity<Voucher>(entity =>
+        {
+            entity.Property(e => e.RowVersion).IsRowVersion();
+        });
+        modelBuilder.Entity<JournalEntry>(entity =>
+        {
+            entity.Property(e => e.RowVersion).IsRowVersion();
+            entity.HasIndex(e => new { e.Status, e.EntryDate });
+            entity.HasIndex(e => e.FiscalPeriodId);
+        });
+        modelBuilder.Entity<JournalEntryLine>(entity =>
+        {
+            entity.HasIndex(e => new { e.AccountId, e.JournalEntryId });
+            entity.HasIndex(e => e.CostCenterId);
+            entity.HasIndex(e => e.CustomerId);
+            entity.HasIndex(e => e.VendorId);
+        });
+
         // Apply all configurations from this assembly
         modelBuilder.ApplyConfigurationsFromAssembly(Assembly.GetExecutingAssembly());
     }

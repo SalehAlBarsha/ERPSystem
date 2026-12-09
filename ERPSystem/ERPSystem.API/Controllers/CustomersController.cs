@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.RateLimiting;
 using ClosedXML.Excel;
 using ERPSystem.Application.Accounting.Accounts.Queries;
 using ERPSystem.Application.Accounting.CustomerCategories.Queries;
@@ -127,6 +128,7 @@ public class CustomersController : ControllerBase
     }
 
     [HttpPost("parse-excel")]
+    [EnableRateLimiting("HeavyExportImportPolicy")]
     [Authorize(Policy = "Customers.Create")]
     public async Task<IActionResult> ParseExcel(IFormFile file)
     {
@@ -157,6 +159,7 @@ public class CustomersController : ControllerBase
     }
 
     [HttpPost("import-bulk")]
+    [EnableRateLimiting("HeavyExportImportPolicy")]
     [Authorize(Policy = "Customers.Create")]
     public async Task<IActionResult> ImportBulk([FromBody] List<ParsedCustomerDto> customers, [FromQuery] string? fileName = null)
     {
@@ -268,5 +271,47 @@ public class CustomersController : ControllerBase
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
         return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "CustomersTemplate.xlsx");
+    }
+
+    [HttpGet("export-excel")]
+    [Authorize(Policy = "Customers.View")]
+    [EnableRateLimiting("HeavyExportImportPolicy")]
+    public async Task<IActionResult> ExportExcel()
+    {
+        var query = new GetCustomersQuery();
+        if (!User.IsSystemAdmin()) query.UserId = User.GetUserIdString();
+        var customers = await _mediator.Send(query);
+
+        using var workbook = new XLWorkbook();
+        var ws = workbook.Worksheets.Add("العملاء");
+        ws.RightToLeft = true;
+
+        var headers = new[] { "الرمز", "الاسم (عربي)", "الاسم (إنجليزي)", "الجوال", "البريد الإلكتروني", "التصنيف", "رمز الحساب", "الحد الائتماني", "الرصيد", "الحالة" };
+        for (int i = 0; i < headers.Length; i++) ws.Cell(1, i + 1).Value = headers[i];
+        var hr = ws.Range("A1:J1");
+        hr.Style.Font.Bold = true;
+        hr.Style.Fill.BackgroundColor = XLColor.FromHtml("#3f51b5");
+        hr.Style.Font.FontColor = XLColor.White;
+
+        int row = 2;
+        foreach (var c in customers)
+        {
+            ws.Cell(row, 1).Value = c.Code;
+            ws.Cell(row, 2).Value = c.NameAr;
+            ws.Cell(row, 3).Value = c.NameEn;
+            ws.Cell(row, 4).Value = c.Phone ?? "";
+            ws.Cell(row, 5).Value = c.Email ?? "";
+            ws.Cell(row, 6).Value = c.CategoryName ?? "";
+            ws.Cell(row, 7).Value = c.AccountCode ?? "";
+            ws.Cell(row, 8).Value = c.CreditLimit;
+            ws.Cell(row, 9).Value = c.Balance;
+            ws.Cell(row, 10).Value = c.IsActive ? "نشط" : "غير نشط";
+            row++;
+        }
+
+        ws.Columns().AdjustToContents();
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+        return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"Customers_{DateTime.Now:yyyyMMdd}.xlsx");
     }
 }

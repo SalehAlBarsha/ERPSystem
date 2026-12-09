@@ -1,6 +1,10 @@
+using ERPSystem.API.BackgroundServices;
+using ERPSystem.API.Health;
 using ERPSystem.Application;
+using ERPSystem.Application.Common.Exceptions;
 using ERPSystem.Application.Common.Interfaces;
 using ERPSystem.Infrastructure.Data;
+using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -22,18 +26,35 @@ builder.Services.AddDbContext<ERPDbContext>(options =>
     options.UseSqlServer(
         builder.Configuration.GetConnectionString("DefaultConnection"),
         sql => sql.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
-    
+
 builder.Services.AddScoped<IERPDbContext>(provider => provider.GetRequiredService<ERPDbContext>());
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserService, ERPSystem.API.Security.HttpContextCurrentUserService>();
 builder.Services.AddApplication();
 
+// Background automation services
+builder.Services.AddHostedService<RecurringJournalBackgroundService>();
+
+// Health Checks
+builder.Services.AddHealthChecks()
+    .AddCheck<DatabaseHealthCheck>("sqlserver");
+
 // Register Custom Authorization Providers
 builder.Services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationPolicyProvider, ERPSystem.API.Security.PermissionPolicyProvider>();
 builder.Services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, ERPSystem.API.Security.PermissionAuthorizationHandler>();
 
-// JWT Authentication
-var key = Encoding.ASCII.GetBytes(builder.Configuration["Jwt:Key"] ?? "default_very_long_secret_key_for_erp_system_123");
+// JWT Authentication (require strong configured key in Production)
+var jwtKey = builder.Configuration["Jwt:Key"];
+if (string.IsNullOrWhiteSpace(jwtKey) || jwtKey.Length < 32)
+{
+    if (!builder.Environment.IsDevelopment())
+    {
+        throw new InvalidOperationException("Jwt:Key must be configured with at least 32 characters in non-Development environments.");
+    }
+    jwtKey = "default_very_long_secret_key_for_erp_system_123";
+}
+var key = Encoding.UTF8.GetBytes(jwtKey);
+
 builder.Services.AddAuthentication(options =>
 {
     options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
@@ -41,7 +62,7 @@ builder.Services.AddAuthentication(options =>
 })
 .AddJwtBearer(options =>
 {
-    options.RequireHttpsMetadata = false;
+    options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
     options.SaveToken = true;
     options.TokenValidationParameters = new TokenValidationParameters
     {
@@ -84,8 +105,15 @@ builder.Services.AddRateLimiter(options =>
 {
     options.AddFixedWindowLimiter("AuthPolicy", opt =>
     {
-        opt.PermitLimit = 5; // Max 5 requests
-        opt.Window = TimeSpan.FromMinutes(1); // per 1 minute
+        opt.PermitLimit = 5;
+        opt.Window = TimeSpan.FromMinutes(1);
+        opt.QueueLimit = 0;
+        opt.QueueProcessingOrder = System.Threading.RateLimiting.QueueProcessingOrder.OldestFirst;
+    });
+    options.AddFixedWindowLimiter("HeavyExportImportPolicy", opt =>
+    {
+        opt.PermitLimit = 15;
+        opt.Window = TimeSpan.FromMinutes(1);
         opt.QueueLimit = 0;
         opt.QueueProcessingOrder = System.Threading.RateLimiting.QueueProcessingOrder.OldestFirst;
     });
@@ -99,7 +127,7 @@ using (var scope = app.Services.CreateScope())
 {
     var services = scope.ServiceProvider;
     var context = services.GetRequiredService<ERPDbContext>();
-    
+
     try
     {
         context.Database.Migrate();
@@ -111,17 +139,31 @@ using (var scope = app.Services.CreateScope())
     }
 }
 
-// Configure the HTTP request pipeline.
+// Centralized Exception Handling
 app.UseExceptionHandler(errorApp =>
 {
     errorApp.Run(async context =>
     {
-        context.Response.StatusCode = StatusCodes.Status500InternalServerError;
         context.Response.ContentType = "application/json";
         var feature = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>();
-        var message = app.Environment.IsDevelopment()
-            ? feature?.Error.Message ?? "حدث خطأ داخلي في الخادم."
-            : "حدث خطأ داخلي في الخادم.";
+        var ex = feature?.Error;
+
+        var (statusCode, message) = ex switch
+        {
+            ValidationException vex => (StatusCodes.Status400BadRequest, vex.Message),
+            BusinessRuleException bex => (StatusCodes.Status400BadRequest, bex.Message),
+            NotFoundException nex => (StatusCodes.Status404NotFound, nex.Message),
+            ForbiddenAccessException fex => (StatusCodes.Status403Forbidden, fex.Message),
+            UnauthorizedAccessException => (StatusCodes.Status403Forbidden, "ليس لديك صلاحية للوصول إلى هذا المورد."),
+            ConflictException cex => (StatusCodes.Status409Conflict, cex.Message),
+            DbUpdateConcurrencyException => (StatusCodes.Status409Conflict, "تم تعديل السجل من قبل مستخدم آخر. يرجى تحديث الصفحة والمحاولة مرة أخرى."),
+            _ => (StatusCodes.Status500InternalServerError,
+                app.Environment.IsDevelopment()
+                    ? ex?.Message ?? "حدث خطأ داخلي في الخادم."
+                    : "حدث خطأ داخلي في الخادم.")
+        };
+
+        context.Response.StatusCode = statusCode;
         await context.Response.WriteAsJsonAsync(new { error = message });
     });
 });
@@ -151,6 +193,7 @@ app.Use(async (context, next) =>
     await next();
 });
 
+app.MapHealthChecks("/health");
 app.MapControllers();
 
 app.Run();

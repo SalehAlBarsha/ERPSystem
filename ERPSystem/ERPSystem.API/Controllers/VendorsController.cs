@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.RateLimiting;
 using ClosedXML.Excel;
 using ERPSystem.Application.Accounting.Accounts.Queries;
 using ERPSystem.Application.Accounting.VendorCategories.Queries;
@@ -127,6 +128,7 @@ public class VendorsController : ControllerBase
     }
 
     [HttpPost("parse-excel")]
+    [EnableRateLimiting("HeavyExportImportPolicy")]
     [Authorize(Policy = "Vendors.Create")]
     public async Task<IActionResult> ParseExcel(IFormFile file)
     {
@@ -157,6 +159,7 @@ public class VendorsController : ControllerBase
     }
 
     [HttpPost("import-bulk")]
+    [EnableRateLimiting("HeavyExportImportPolicy")]
     [Authorize(Policy = "Vendors.Create")]
     public async Task<IActionResult> ImportBulk([FromBody] List<ParsedVendorDto> vendors, [FromQuery] string? fileName = null)
     {
@@ -260,5 +263,46 @@ public class VendorsController : ControllerBase
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
         return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "VendorsTemplate.xlsx");
+    }
+
+    [HttpGet("export-excel")]
+    [Authorize(Policy = "Vendors.View")]
+    [EnableRateLimiting("HeavyExportImportPolicy")]
+    public async Task<IActionResult> ExportExcel()
+    {
+        var query = new GetVendorsQuery();
+        if (!User.IsSystemAdmin()) query.UserId = User.GetUserIdString();
+        var vendors = await _mediator.Send(query);
+
+        using var workbook = new XLWorkbook();
+        var ws = workbook.Worksheets.Add("الموردين");
+        ws.RightToLeft = true;
+
+        var headers = new[] { "الرمز", "الاسم (عربي)", "الاسم (إنجليزي)", "الجوال", "البريد الإلكتروني", "التصنيف", "رمز الحساب", "الرصيد", "الحالة" };
+        for (int i = 0; i < headers.Length; i++) ws.Cell(1, i + 1).Value = headers[i];
+        var hr = ws.Range("A1:I1");
+        hr.Style.Font.Bold = true;
+        hr.Style.Fill.BackgroundColor = XLColor.FromHtml("#3f51b5");
+        hr.Style.Font.FontColor = XLColor.White;
+
+        int row = 2;
+        foreach (var v in vendors)
+        {
+            ws.Cell(row, 1).Value = v.Code;
+            ws.Cell(row, 2).Value = v.NameAr;
+            ws.Cell(row, 3).Value = v.NameEn;
+            ws.Cell(row, 4).Value = v.Phone ?? "";
+            ws.Cell(row, 5).Value = v.Email ?? "";
+            ws.Cell(row, 6).Value = v.CategoryName ?? "";
+            ws.Cell(row, 7).Value = v.AccountCode ?? "";
+            ws.Cell(row, 8).Value = v.Balance;
+            ws.Cell(row, 9).Value = v.IsActive ? "نشط" : "غير نشط";
+            row++;
+        }
+
+        ws.Columns().AdjustToContents();
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+        return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"Vendors_{DateTime.Now:yyyyMMdd}.xlsx");
     }
 }

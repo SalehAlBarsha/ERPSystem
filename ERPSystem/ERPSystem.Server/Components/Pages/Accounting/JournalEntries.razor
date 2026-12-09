@@ -7,6 +7,7 @@
 @using ERPSystem.Domain.Accounting.Enums
 @using ERPSystem.Server.Components.Pages.Accounting.Dialogs
 @inject HttpClient Http
+@inject IJSRuntime JS
 @inject ISnackbar Snackbar
 @inject NavigationManager NavigationManager
 @inject IDialogService Dialog
@@ -30,6 +31,16 @@
                        Style="height: 40px;">عرض</MudButton>
         </MudItem>
         <MudItem xs="12" md="4" Class="d-flex justify-end gap-2">
+            <AuthorizeView Policy="JournalEntries.Post">
+                <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Material.Filled.DoneAll"
+                           OnClick="BulkPostVisibleDrafts">
+                    ترحيل المسودات
+                </MudButton>
+            </AuthorizeView>
+            <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.FileDownload"
+                       OnClick="ExportToExcel">
+                تصدير Excel
+            </MudButton>
             <AuthorizeView Policy="JournalEntries.Create">
                 <MudButton Variant="Variant.Filled" Color="Color.Info" StartIcon="@Icons.Material.Filled.FileUpload"
                            OnClick="OpenImportDialog">
@@ -485,6 +496,77 @@
         if (result is not null && !result.Canceled)
         {
             await LoadEntries();
+        }
+    }
+
+    private async Task ExportToExcel()
+    {
+        try
+        {
+            var qs = new List<string>();
+            if (fromDate.HasValue) qs.Add($"fromDate={fromDate.Value:yyyy-MM-dd}");
+            if (toDate.HasValue) qs.Add($"toDate={toDate.Value:yyyy-MM-dd}");
+            var url = "api/JournalEntries/export-excel" + (qs.Any() ? "?" + string.Join("&", qs) : "");
+            var resp = await Http.GetAsync(url);
+            if (resp.IsSuccessStatusCode)
+            {
+                var bytes = await resp.Content.ReadAsByteArrayAsync();
+                await JS.InvokeVoidAsync("downloadFileFromByteArray", $"JournalEntries_{DateTime.Now:yyyyMMdd}.xlsx", bytes);
+            }
+            else
+            {
+                Snackbar.Add("فشل تصدير القيود اليومية.", Severity.Error);
+            }
+        }
+        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
+    }
+
+    private async Task BulkPostVisibleDrafts()
+    {
+        try
+        {
+            var qs = new List<string> { $"status={(int)JournalEntryStatus.Draft}" };
+            if (fromDate.HasValue) qs.Add($"fromDate={fromDate.Value:yyyy-MM-dd}");
+            if (toDate.HasValue) qs.Add($"toDate={toDate.Value:yyyy-MM-dd}");
+            var drafts = await Http.GetFromJsonAsync<List<JournalEntryDto>>("api/JournalEntries?" + string.Join("&", qs)) ?? new();
+            if (!drafts.Any())
+            {
+                Snackbar.Add("لا توجد قيود مسودة في النطاق المحدد للترحيل.", Severity.Info);
+                return;
+            }
+
+            bool? confirmed = await Dialog.ShowMessageBoxAsync(
+                "ترحيل جماعي للمسودات",
+                $"هل أنت متأكد من ترحيل {drafts.Count} قيد مسودة دفعة واحدة؟",
+                yesText: "نعم، ترحيل الكل",
+                cancelText: "إلغاء");
+
+            if (confirmed != true) return;
+
+            var resp = await Http.PostAsJsonAsync("api/JournalEntries/bulk-post", new BulkPostJournalEntriesCommand
+            {
+                EntryIds = drafts.Select(d => d.Id).ToList()
+            });
+
+            if (resp.IsSuccessStatusCode)
+            {
+                var result = await resp.Content.ReadFromJsonAsync<BulkPostJournalEntriesResult>();
+                if (result != null)
+                {
+                    Snackbar.Add($"تم ترحيل {result.PostedCount} قيد بنجاح" + (result.FailedCount > 0 ? $" (فشل {result.FailedCount})" : "."),
+                        result.FailedCount > 0 ? Severity.Warning : Severity.Success);
+                }
+                await LoadEntries();
+            }
+            else
+            {
+                var err = await resp.Content.ReadAsStringAsync();
+                Snackbar.Add($"تعذر الترحيل الجماعي: {err}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"خطأ: {ex.Message}", Severity.Error);
         }
     }
 }

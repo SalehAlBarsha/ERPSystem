@@ -91,6 +91,11 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Property<int?>("ParentAccountId")
                         .HasColumnType("int");
 
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 
@@ -689,6 +694,11 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Property<int>("Points")
                         .HasColumnType("int");
 
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<string>("SecondaryPhone")
                         .HasColumnType("nvarchar(max)");
 
@@ -1118,6 +1128,11 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Property<int?>("ReversedFromEntryId")
                         .HasColumnType("int");
 
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
@@ -1193,8 +1208,6 @@ namespace ERPSystem.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("AccountId");
-
                     b.HasIndex("CostCenterId");
 
                     b.HasIndex("CustomerId");
@@ -1202,6 +1215,8 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.HasIndex("JournalEntryId");
 
                     b.HasIndex("VendorId");
+
+                    b.HasIndex("AccountId", "JournalEntryId");
 
                     b.ToTable("JournalEntryLines");
                 });
@@ -1541,6 +1556,11 @@ namespace ERPSystem.Infrastructure.Migrations
                     b.Property<string>("Phone")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<string>("TaxNumber")
                         .HasColumnType("nvarchar(max)");
 
@@ -1726,6 +1746,11 @@ namespace ERPSystem.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.Property<int?>("SafeId")
                         .HasColumnType("int");

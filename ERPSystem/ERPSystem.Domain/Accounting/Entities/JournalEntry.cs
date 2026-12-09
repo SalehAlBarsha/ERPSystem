@@ -28,4 +28,5 @@ public class JournalEntry : AuditableEntity
     public bool IsReversal { get; set; }
     
     public ICollection<JournalEntryLine> Lines { get; set; } = new List<JournalEntryLine>();
+    public byte[]? RowVersion { get; set; }
 }

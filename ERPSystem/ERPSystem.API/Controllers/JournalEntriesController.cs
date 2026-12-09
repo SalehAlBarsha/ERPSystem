@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.RateLimiting;
 using ClosedXML.Excel;
 using ERPSystem.Application.Accounting.Accounts.Queries;
 using ERPSystem.Application.Accounting.AccountStatements;
@@ -154,6 +155,7 @@ public class JournalEntriesController : ControllerBase
     }
 
     [HttpPost("parse-excel")]
+    [EnableRateLimiting("HeavyExportImportPolicy")]
     [Authorize(Policy = "JournalEntries.Create")]
     public async Task<IActionResult> ParseExcel(IFormFile file)
     {
@@ -184,6 +186,7 @@ public class JournalEntriesController : ControllerBase
     }
 
     [HttpPost("import-bulk")]
+    [EnableRateLimiting("HeavyExportImportPolicy")]
     [Authorize(Policy = "JournalEntries.Create")]
     public async Task<IActionResult> ImportBulk([FromBody] List<ParsedJournalEntryLineDto> lines, [FromQuery] string? fileName = null)
     {
@@ -331,6 +334,67 @@ public class JournalEntriesController : ControllerBase
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
         return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "JournalEntriesTemplate.xlsx");
+    }
+
+    [HttpPost("bulk-post")]
+    [Authorize(Policy = "JournalEntries.Post")]
+    public async Task<IActionResult> BulkPost([FromBody] BulkPostJournalEntriesCommand command)
+    {
+        if (command?.EntryIds == null || !command.EntryIds.Any())
+            return BadRequest(new { Error = "يرجى تحديد قيد واحد على الأقل للترحيل." });
+
+        var result = await _mediator.Send(command);
+        return Ok(result);
+    }
+
+    [HttpGet("export-excel")]
+    [Authorize(Policy = "JournalEntries.View")]
+    [EnableRateLimiting("HeavyExportImportPolicy")]
+    public async Task<IActionResult> ExportExcel([FromQuery] DateTime? fromDate, [FromQuery] DateTime? toDate, [FromQuery] int? status)
+    {
+        var query = new GetJournalEntriesQuery
+        {
+            FromDate = fromDate,
+            ToDate = toDate,
+            Status = status.HasValue ? (JournalEntryStatus)status.Value : null,
+            CurrentUserId = User.IsSystemAdmin() ? null : User.GetUserIdString()
+        };
+        var entries = await _mediator.Send(query);
+
+        using var workbook = new XLWorkbook();
+        var ws = workbook.Worksheets.Add("القيود اليومية");
+        ws.RightToLeft = true;
+
+        var headers = new[] { "رقم القيد", "التاريخ", "البيان", "المرجع", "إجمالي المدين", "إجمالي الدائن", "الحالة" };
+        for (int i = 0; i < headers.Length; i++) ws.Cell(1, i + 1).Value = headers[i];
+        var hr = ws.Range("A1:G1");
+        hr.Style.Font.Bold = true;
+        hr.Style.Fill.BackgroundColor = XLColor.FromHtml("#3f51b5");
+        hr.Style.Font.FontColor = XLColor.White;
+
+        int row = 2;
+        foreach (var e in entries)
+        {
+            ws.Cell(row, 1).Value = e.EntryNumber;
+            ws.Cell(row, 2).Value = e.EntryDate.ToString("yyyy/MM/dd");
+            ws.Cell(row, 3).Value = e.Description;
+            ws.Cell(row, 4).Value = e.Reference ?? "";
+            ws.Cell(row, 5).Value = e.TotalDebit;
+            ws.Cell(row, 6).Value = e.TotalCredit;
+            ws.Cell(row, 7).Value = e.Status switch
+            {
+                JournalEntryStatus.Draft => "مسودة",
+                JournalEntryStatus.Posted => "مرحّل",
+                JournalEntryStatus.Voided => "ملغي",
+                _ => ""
+            };
+            row++;
+        }
+
+        ws.Columns().AdjustToContents();
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+        return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"JournalEntries_{DateTime.Now:yyyyMMdd}.xlsx");
     }
 }
 

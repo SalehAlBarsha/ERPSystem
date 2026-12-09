@@ -3,6 +3,7 @@
 @using ERPSystem.Application.Accounting.CostCenters
 @using ERPSystem.Server.Components.Pages.Accounting.Dialogs
 @inject HttpClient Http
+@inject IJSRuntime JS
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
 
@@ -22,6 +23,7 @@ else
             <AuthorizeView Policy="CostCenters.Create" Context="authContext">
                 <MudButton Variant="Variant.Filled" Color="Color.Info" StartIcon="@Icons.Material.Filled.FileUpload"
                            OnClick="OpenImportDialog">استيراد من إكسيل</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Material.Filled.FileDownload" OnClick="ExportToExcel">تصدير Excel</MudButton>
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
                            OnClick="OpenAddDialog">مركز تكلفة جديد</MudButton>
             </AuthorizeView>
@@ -171,5 +173,23 @@ else
             await LoadCenters();
             StateHasChanged();
         }
+    }
+
+    private async Task ExportToExcel()
+    {
+        try
+        {
+            var resp = await Http.GetAsync("api/CostCenters/export-excel");
+            if (resp.IsSuccessStatusCode)
+            {
+                var bytes = await resp.Content.ReadAsByteArrayAsync();
+                await JS.InvokeVoidAsync("downloadFileFromByteArray", $"CostCenters_{DateTime.Now:yyyyMMdd}.xlsx", bytes);
+            }
+            else
+            {
+                Snackbar.Add("فشل تصدير مراكز التكلفة.", Severity.Error);
+            }
+        }
+        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
     }
 }

@@ -24,4 +24,5 @@ public class Account : AuditableEntity
     public CashFlowCategory CashFlowCategory { get; set; } = CashFlowCategory.Auto;
     
     public ICollection<JournalEntryLine> JournalEntryLines { get; set; } = new List<JournalEntryLine>();
+    public byte[]? RowVersion { get; set; }
 }

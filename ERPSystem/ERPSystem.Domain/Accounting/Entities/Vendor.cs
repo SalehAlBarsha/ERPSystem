@@ -21,6 +21,5 @@ public class Vendor : AuditableEntity
     public decimal Balance { get; set; }                  // الرصيد التراكمي للمورد (دائن)
     
     public bool IsActive { get; set; } = true;
+    public byte[]? RowVersion { get; set; }
 }
-
-

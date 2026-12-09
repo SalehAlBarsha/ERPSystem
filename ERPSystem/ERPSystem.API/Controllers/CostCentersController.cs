@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.RateLimiting;
 using ClosedXML.Excel;
 using ERPSystem.Application.Accounting.CostCenters;
 using ERPSystem.Application.Accounting.CostCenters.Commands;
@@ -58,6 +59,7 @@ public class CostCentersController : ControllerBase
     }
 
     [HttpPost("parse-excel")]
+    [EnableRateLimiting("HeavyExportImportPolicy")]
     [Authorize(Policy = "CostCenters.Create")]
     public async Task<IActionResult> ParseExcel(IFormFile file)
     {
@@ -88,6 +90,7 @@ public class CostCentersController : ControllerBase
     }
 
     [HttpPost("import-bulk")]
+    [EnableRateLimiting("HeavyExportImportPolicy")]
     [Authorize(Policy = "CostCenters.Create")]
     public async Task<IActionResult> ImportBulk([FromBody] List<ParsedCostCenterDto> costCenters, [FromQuery] string? fileName = null)
     {
@@ -170,5 +173,41 @@ public class CostCentersController : ControllerBase
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
         return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "CostCentersTemplate.xlsx");
+    }
+
+    [HttpGet("export-excel")]
+    [Authorize(Policy = "CostCenters.View")]
+    [EnableRateLimiting("HeavyExportImportPolicy")]
+    public async Task<IActionResult> ExportExcel()
+    {
+        var centers = await _mediator.Send(new GetCostCentersQuery());
+        var byId = centers.ToDictionary(c => c.Id);
+
+        using var workbook = new XLWorkbook();
+        var ws = workbook.Worksheets.Add("مراكز التكلفة");
+        ws.RightToLeft = true;
+
+        var headers = new[] { "الرمز", "الاسم (عربي)", "الاسم (إنجليزي)", "رمز المركز الأب", "الحالة" };
+        for (int i = 0; i < headers.Length; i++) ws.Cell(1, i + 1).Value = headers[i];
+        var hr = ws.Range("A1:E1");
+        hr.Style.Font.Bold = true;
+        hr.Style.Fill.BackgroundColor = XLColor.FromHtml("#3f51b5");
+        hr.Style.Font.FontColor = XLColor.White;
+
+        int row = 2;
+        foreach (var cc in centers)
+        {
+            ws.Cell(row, 1).Value = cc.Code;
+            ws.Cell(row, 2).Value = cc.NameAr;
+            ws.Cell(row, 3).Value = cc.NameEn;
+            ws.Cell(row, 4).Value = cc.ParentId.HasValue && byId.TryGetValue(cc.ParentId.Value, out var parent) ? parent.Code : "";
+            ws.Cell(row, 5).Value = cc.IsActive ? "نشط" : "غير نشط";
+            row++;
+        }
+
+        ws.Columns().AdjustToContents();
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+        return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"CostCenters_{DateTime.Now:yyyyMMdd}.xlsx");
     }
 }

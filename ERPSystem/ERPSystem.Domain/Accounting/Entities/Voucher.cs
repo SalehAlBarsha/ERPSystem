@@ -45,4 +45,5 @@ public class Voucher : AuditableEntity
 
     public int? JournalEntryId { get; set; }
     public JournalEntry? JournalEntry { get; set; }
+    public byte[]? RowVersion { get; set; }
 }

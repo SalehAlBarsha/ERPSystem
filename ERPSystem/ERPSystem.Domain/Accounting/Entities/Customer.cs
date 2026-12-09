@@ -27,5 +27,5 @@ public class Customer : AuditableEntity
     public int Points { get; set; }                      // نقاط الولاء للعميل
     
     public bool IsActive { get; set; } = true;
+    public byte[]? RowVersion { get; set; }
 }
-

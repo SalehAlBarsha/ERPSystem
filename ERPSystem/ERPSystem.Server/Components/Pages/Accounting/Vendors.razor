@@ -7,6 +7,7 @@
 @using ERPSystem.Server.Components.Pages.Accounting.Components
 @using ERPSystem.Server.Components.Pages.Accounting.Dialogs
 @inject HttpClient Http
+@inject IJSRuntime JS
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
 @inject NavigationManager Navigation
@@ -21,6 +22,7 @@
         <MudSpacer />
         <AuthorizeView Policy="Vendors.Create">
             <MudButton Variant="Variant.Filled" Color="Color.Info" StartIcon="@Icons.Material.Filled.FileUpload" OnClick="OpenImportDialog" Class="me-2">استيراد من إكسيل</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Material.Filled.FileDownload" OnClick="ExportToExcel" Class="me-2">تصدير Excel</MudButton>
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">إضافة مورد</MudButton>
         </AuthorizeView>
     </ToolBarContent>
@@ -206,5 +208,23 @@
         {
             await LoadData();
         }
+    }
+
+    private async Task ExportToExcel()
+    {
+        try
+        {
+            var resp = await Http.GetAsync("api/Vendors/export-excel");
+            if (resp.IsSuccessStatusCode)
+            {
+                var bytes = await resp.Content.ReadAsByteArrayAsync();
+                await JS.InvokeVoidAsync("downloadFileFromByteArray", $"Vendors_{DateTime.Now:yyyyMMdd}.xlsx", bytes);
+            }
+            else
+            {
+                Snackbar.Add("فشل تصدير الموردين.", Severity.Error);
+            }
+        }
+        catch (Exception ex) { Snackbar.Add($"خطأ: {ex.Message}", Severity.Error); }
     }
 }

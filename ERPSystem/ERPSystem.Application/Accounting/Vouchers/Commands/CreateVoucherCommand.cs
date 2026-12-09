@@ -43,6 +43,7 @@ public class CreateVoucherCommand : IRequest<int>
 
 public class CreateVoucherCommandHandler : IRequestHandler<CreateVoucherCommand, int>
 {
+    private static readonly SemaphoreSlim _voucherNumberLock = new(1, 1);
     private readonly IERPDbContext _context;
     private readonly ICurrentUserService? _currentUserService;
 
@@ -99,25 +100,38 @@ public class CreateVoucherCommandHandler : IRequestHandler<CreateVoucherCommand,
                 throw new Exception("سعر الصرف يجب أن يكون أكبر من صفر.");
         }
 
-        // 1. Determine Voucher Number
+        // 1. Determine Voucher Number (concurrency-safe)
         var prefix = request.VoucherType == VoucherType.Receipt ? "RV-" : "PV-";
         var dayPrefix = $"{prefix}{request.VoucherDate:yyyyMMdd}-";
-
-        var maxVoucherNumber = await _context.Vouchers
-            .AsNoTracking()
-            .Where(v => v.VoucherType == request.VoucherType && v.VoucherNumber.StartsWith(dayPrefix))
-            .OrderByDescending(v => v.VoucherNumber)
-            .Select(v => v.VoucherNumber)
-            .FirstOrDefaultAsync(cancellationToken);
-
-        int nextVoucherSeq = 1;
-        if (!string.IsNullOrEmpty(maxVoucherNumber))
+        string voucherNumber;
+        await _voucherNumberLock.WaitAsync(cancellationToken);
+        try
         {
-            var parts = maxVoucherNumber.Split('-');
-            if (parts.Length > 0 && int.TryParse(parts[^1], out int parsed))
-                nextVoucherSeq = parsed + 1;
+            var maxVoucherNumber = await _context.Vouchers
+                .AsNoTracking()
+                .Where(v => v.VoucherType == request.VoucherType && v.VoucherNumber.StartsWith(dayPrefix))
+                .OrderByDescending(v => v.VoucherNumber)
+                .Select(v => v.VoucherNumber)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            int nextVoucherSeq = 1;
+            if (!string.IsNullOrEmpty(maxVoucherNumber))
+            {
+                var parts = maxVoucherNumber.Split('-');
+                if (parts.Length > 0 && int.TryParse(parts[^1], out int parsed))
+                    nextVoucherSeq = parsed + 1;
+            }
+            voucherNumber = $"{dayPrefix}{nextVoucherSeq:D4}";
+            while (await _context.Vouchers.AsNoTracking().AnyAsync(v => v.VoucherNumber == voucherNumber, cancellationToken))
+            {
+                nextVoucherSeq++;
+                voucherNumber = $"{dayPrefix}{nextVoucherSeq:D4}";
+            }
         }
-        var voucherNumber = $"{dayPrefix}{nextVoucherSeq:D4}";
+        finally
+        {
+            _voucherNumberLock.Release();
+        }
 
         // 2. Create Journal Entry
         var entryNumber = await AccountingTreeHelper.GetNextJournalEntryNumberAsync(_context, cancellationToken);
