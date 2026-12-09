@@ -34,6 +34,9 @@ builder.Services.AddApplication();
 
 // Background automation services
 builder.Services.AddHostedService<RecurringJournalBackgroundService>();
+builder.Services.AddSingleton<JournalEntryImportJobQueue>();
+builder.Services.AddHostedService(serviceProvider =>
+    serviceProvider.GetRequiredService<JournalEntryImportJobQueue>());
 
 // Health Checks
 builder.Services.AddHealthChecks()

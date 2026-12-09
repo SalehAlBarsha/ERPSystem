@@ -78,7 +78,11 @@
             {
                 <div class="d-flex flex-column align-center p-6 my-4" style="border-radius: 16px; background-color: var(--mud-palette-background-grey); border: 1px solid var(--mud-palette-divider);">
                     <MudProgressLinear Color="Color.Primary" Rounded="true" Value="_importProgress" Max="100" Class="mb-4" Style="height: 12px; width: 100%;" />
-                    <MudText Typo="Typo.h5" Class="font-weight-bold mb-1" Color="Color.Primary">جاري حفظ القيود اليومية...</MudText>
+                    <MudText Typo="Typo.h5" Class="font-weight-bold mb-1" Color="Color.Primary">@_importStage</MudText>
+                    <MudText Typo="Typo.body2" Class="mt-2">
+                        تمت معالجة @_processedImportRows.ToString("N0") من @ImportTotalRows.ToString("N0") سطرًا،
+                        و @_processedImportEntries.ToString("N0") من @ImportTotalEntries.ToString("N0") قيدًا.
+                    </MudText>
                 </div>
             }
 
@@ -212,14 +216,22 @@
     private bool _isUploading;
     private bool _isImporting;
     private double _importProgress;
+    private string _importStage = "جاري تجهيز الاستيراد";
+    private int _processedImportRows;
+    private int _processedImportEntries;
+    private int _serverTotalRows;
+    private int _serverTotalEntries;
     private List<ParsedJournalEntryLineDto>? _parsedLines;
     private ExcelImportResult? _importResult;
+    private byte[]? _uploadedFileBytes;
+    private string _uploadedFileName = "JournalEntriesImport.xlsx";
     private string _searchText = "";
     private string _statusFilter = "All";
-    private string _uploadedFileName = "JournalEntriesImport.xlsx";
 
     private int ValidCount => _parsedLines?.Count(x => x.IsValid) ?? 0;
     private int InvalidCount => _parsedLines?.Count(x => !x.IsValid) ?? 0;
+    private int ImportTotalRows => _serverTotalRows > 0 ? _serverTotalRows : _parsedLines?.Count ?? 0;
+    private int ImportTotalEntries => _serverTotalEntries > 0 ? _serverTotalEntries : EntriesCount;
     private int EntriesCount => _parsedLines?
         .Where(x => !string.IsNullOrWhiteSpace(x.GroupKey))
         .Select(x => x.GroupKey.Trim())
@@ -240,6 +252,23 @@
 
     private string GetRowStyle(ParsedJournalEntryLineDto line, int index) =>
         line.IsValid ? "" : "background-color: rgba(244, 67, 54, 0.1);";
+
+    private sealed class ImportJobStarted
+    {
+        public Guid JobId { get; set; }
+    }
+
+    private sealed class ImportJobStatus
+    {
+        public string Status { get; set; } = "Queued";
+        public string Stage { get; set; } = "في قائمة الانتظار";
+        public int TotalRows { get; set; }
+        public int ProcessedRows { get; set; }
+        public int TotalEntries { get; set; }
+        public int ProcessedEntries { get; set; }
+        public ExcelImportResult? Result { get; set; }
+        public string? Error { get; set; }
+    }
 
     private async Task DownloadTemplate()
     {
@@ -269,16 +298,18 @@
         _isUploading = true;
         _parsedLines = null;
         _importResult = null;
+        _uploadedFileBytes = null;
         _uploadedFileName = file.Name;
 
         try
         {
             using var ms = new MemoryStream();
             await file.OpenReadStream(maxAllowedSize: 20 * 1024 * 1024).CopyToAsync(ms);
+            _uploadedFileBytes = ms.ToArray();
             using var content = new MultipartFormDataContent();
-            var fileContent = new ByteArrayContent(ms.ToArray());
+            var fileContent = new ByteArrayContent(_uploadedFileBytes);
             fileContent.Headers.ContentType = new MediaTypeHeaderValue("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-            content.Add(fileContent, "file", file.Name);
+            content.Add(fileContent, "file", _uploadedFileName);
 
             var response = await Http.PostAsync("api/JournalEntries/parse-excel", content);
             if (!response.IsSuccessStatusCode)
@@ -303,29 +334,87 @@
     private async Task ImportEntries()
     {
         if (_parsedLines == null || InvalidCount > 0) return;
+        var uploadedFileBytes = _uploadedFileBytes;
+        if (uploadedFileBytes == null)
+        {
+            Snackbar.Add("تعذر الوصول إلى ملف القيود. يرجى رفعه مرة أخرى.", Severity.Error);
+            return;
+        }
+
         _isImporting = true;
-        _importProgress = 50;
+        _importProgress = 0;
+        _importStage = "جاري إرسال الملف للخادم";
+        _processedImportRows = 0;
+        _processedImportEntries = 0;
+        _serverTotalRows = 0;
+        _serverTotalEntries = 0;
         _importResult = null;
 
         try
         {
-            var response = await Http.PostAsJsonAsync($"api/JournalEntries/import-bulk?fileName={Uri.EscapeDataString(_uploadedFileName)}", _parsedLines);
-            _importProgress = 100;
+            using var fileContent = new ByteArrayContent(uploadedFileBytes);
+            fileContent.Headers.ContentType = new MediaTypeHeaderValue("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            using var content = new MultipartFormDataContent();
+            content.Add(fileContent, "file", _uploadedFileName);
 
-            _importResult = await response.Content.ReadFromJsonAsync<ExcelImportResult>();
-            if (response.IsSuccessStatusCode && _importResult != null && _importResult.Success)
+            var response = await Http.PostAsync("api/JournalEntries/import-excel", content);
+            if (!response.IsSuccessStatusCode)
             {
-                Snackbar.Add($"تم استيراد {_importResult.ImportedCount} قيد يومي بنجاح (بحالة مسودة).", Severity.Success);
-                MudDialog.Close(DialogResult.Ok(true));
+                _importResult = await response.Content.ReadFromJsonAsync<ExcelImportResult>();
+                if (_importResult != null)
+                {
+                    foreach (var err in _importResult.Errors.Take(10))
+                        Snackbar.Add(err, Severity.Error);
+                }
+                else
+                {
+                    Snackbar.Add($"تعذر بدء الاستيراد: {await response.Content.ReadAsStringAsync()}", Severity.Error);
+                }
+                return;
             }
-            else if (_importResult != null)
+
+            var started = await response.Content.ReadFromJsonAsync<ImportJobStarted>();
+            if (started == null || started.JobId == Guid.Empty)
+                throw new InvalidOperationException("لم يُرجع الخادم رقم مهمة الاستيراد.");
+
+            while (true)
             {
-                foreach (var err in _importResult.Errors.Take(10))
-                    Snackbar.Add(err, Severity.Error);
-            }
-            else
-            {
-                Snackbar.Add("فشل استيراد القيود اليومية.", Severity.Error);
+                var job = await Http.GetFromJsonAsync<ImportJobStatus>($"api/JournalEntries/import-excel/{started.JobId}");
+                if (job == null)
+                    throw new InvalidOperationException("تعذر الحصول على حالة مهمة الاستيراد.");
+
+                _importStage = job.Stage;
+                _serverTotalRows = job.TotalRows;
+                _serverTotalEntries = job.TotalEntries;
+                _processedImportRows = job.ProcessedRows;
+                _processedImportEntries = job.ProcessedEntries;
+                _importProgress = job.TotalEntries > 0
+                    ? 100d * job.ProcessedEntries / job.TotalEntries
+                    : 0;
+                await InvokeAsync(StateHasChanged);
+
+                if (job.Status is "Completed" or "Failed")
+                {
+                    _importResult = job.Result;
+                    if (job.Status == "Completed" && _importResult?.Success == true)
+                    {
+                        _importProgress = 100;
+                        Snackbar.Add($"تم استيراد {_importResult.ImportedCount} قيد يومي بنجاح (بحالة مسودة).", Severity.Success);
+                        MudDialog.Close(DialogResult.Ok(true));
+                    }
+                    else if (_importResult != null)
+                    {
+                        foreach (var err in _importResult.Errors.Take(10))
+                            Snackbar.Add(err, Severity.Error);
+                    }
+                    else
+                    {
+                        Snackbar.Add($"فشل استيراد القيود: {job.Error ?? "خطأ غير معروف"}", Severity.Error);
+                    }
+                    break;
+                }
+
+                await Task.Delay(TimeSpan.FromSeconds(1));
             }
         }
         catch (Exception ex)

@@ -62,7 +62,8 @@ builder.Services.AddScoped(sp =>
     var baseUrl = builder.Configuration["ApiSettings:BaseUrl"] ?? "https://localhost:7107";
     return new HttpClient(handler)
     {
-        BaseAddress = new Uri(baseUrl)
+        BaseAddress = new Uri(baseUrl),
+        Timeout = TimeSpan.FromMinutes(10)
     };
 });
 

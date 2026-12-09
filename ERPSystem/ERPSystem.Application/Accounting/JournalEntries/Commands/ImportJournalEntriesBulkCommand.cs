@@ -17,6 +17,7 @@ public class ImportJournalEntriesBulkCommand : IRequest<ExcelImportResult>
     public List<ParsedJournalEntryLineDto> Lines { get; set; } = new();
     public string FileName { get; set; } = string.Empty;
     public string ImportedBy { get; set; } = string.Empty;
+    public Action<int, int>? ProgressCallback { get; set; }
 }
 
 public class ImportJournalEntriesBulkCommandHandler : IRequestHandler<ImportJournalEntriesBulkCommand, ExcelImportResult>
@@ -34,6 +35,7 @@ public class ImportJournalEntriesBulkCommandHandler : IRequestHandler<ImportJour
             request.Lines,
             request.FileName,
             request.ImportedBy,
+            request.ProgressCallback,
             cancellationToken);
     }
 }
@@ -53,6 +55,7 @@ public class JournalEntriesExcelImportService
         List<ParsedJournalEntryLineDto> lines,
         string fileName,
         string importedBy,
+        Action<int, int>? progressCallback = null,
         CancellationToken cancellationToken = default)
     {
         var sw = Stopwatch.StartNew();
@@ -98,6 +101,8 @@ public class JournalEntriesExcelImportService
 
         try
         {
+            var processedEntries = 0;
+            var processedRows = 0;
             foreach (var group in groups)
             {
                 var groupKey = group.Key;
@@ -194,6 +199,12 @@ public class JournalEntriesExcelImportService
                     result.Errors.Add($"خطأ في القيد '{groupKey}': {ex.Message}");
                     result.SkippedCount++;
                     _logger.LogWarning(ex, "[JournalEntries] خطأ عند استيراد القيد '{GroupKey}'", groupKey);
+                }
+                finally
+                {
+                    processedEntries++;
+                    processedRows += groupLines.Count;
+                    progressCallback?.Invoke(processedEntries, processedRows);
                 }
             }
 

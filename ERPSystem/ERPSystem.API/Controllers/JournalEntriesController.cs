@@ -9,7 +9,9 @@ using ERPSystem.Application.Accounting.JournalEntries.Commands;
 using ERPSystem.Application.Accounting.JournalEntries.DTOs;
 using ERPSystem.Application.Accounting.JournalEntries.Queries;
 using ERPSystem.Application.Accounting.Vendors;
+using ERPSystem.Application.Common.Excel;
 using ERPSystem.Application.Common.Extensions;
+using ERPSystem.API.BackgroundServices;
 using ERPSystem.Domain.Accounting.Enums;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -21,8 +23,16 @@ namespace ERPSystem.API.Controllers;
 [Route("api/[controller]")]
 public class JournalEntriesController : ControllerBase
 {
+    private const long MaxExcelFileSizeBytes = 20 * 1024 * 1024;
+
     private readonly IMediator _mediator;
-    public JournalEntriesController(IMediator mediator) => _mediator = mediator;
+    private readonly JournalEntryImportJobQueue _importJobs;
+
+    public JournalEntriesController(IMediator mediator, JournalEntryImportJobQueue importJobs)
+    {
+        _mediator = mediator;
+        _importJobs = importJobs;
+    }
 
     [HttpGet]
     [Authorize(Policy = "JournalEntries.View")]
@@ -155,12 +165,16 @@ public class JournalEntriesController : ControllerBase
     }
 
     [HttpPost("parse-excel")]
+    [RequestSizeLimit(MaxExcelFileSizeBytes + 1024 * 1024)]
     [EnableRateLimiting("HeavyExportImportPolicy")]
     [Authorize(Policy = "JournalEntries.Create")]
     public async Task<IActionResult> ParseExcel(IFormFile file)
     {
         if (file == null || file.Length == 0)
             return BadRequest("الرجاء اختيار ملف صالح.");
+
+        if (file.Length > MaxExcelFileSizeBytes)
+            return BadRequest("حجم ملف Excel يتجاوز الحد الأقصى المسموح به وهو 20 ميجابايت.");
 
         if (!file.FileName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
             return BadRequest("يجب أن يكون الملف بصيغة إكسيل (.xlsx).");
@@ -205,6 +219,49 @@ public class JournalEntriesController : ControllerBase
             return BadRequest(result);
 
         return Ok(result);
+    }
+
+    [HttpPost("import-excel")]
+    [RequestSizeLimit(MaxExcelFileSizeBytes + 1024 * 1024)]
+    [EnableRateLimiting("HeavyExportImportPolicy")]
+    [Authorize(Policy = "JournalEntries.Create")]
+    public async Task<IActionResult> ImportExcel([FromForm] IFormFile file, CancellationToken cancellationToken)
+    {
+        if (file == null || file.Length == 0)
+            return BadRequest(new ExcelImportResult { Errors = { "الرجاء اختيار ملف صالح." } });
+
+        if (file.Length > MaxExcelFileSizeBytes)
+            return BadRequest(new ExcelImportResult { Errors = { "حجم ملف Excel يتجاوز الحد الأقصى المسموح به وهو 20 ميجابايت." } });
+
+        if (!file.FileName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new ExcelImportResult { Errors = { "يجب أن يكون الملف بصيغة إكسيل (.xlsx)." } });
+
+        using var stream = new MemoryStream();
+        await file.CopyToAsync(stream, cancellationToken);
+
+        try
+        {
+            var jobId = _importJobs.Enqueue(
+                stream.ToArray(),
+                file.FileName,
+                User.GetUsername() ?? "System");
+            return Accepted(new { JobId = jobId });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                new ExcelImportResult { Errors = { ex.Message } });
+        }
+    }
+
+    [HttpGet("import-excel/{jobId:guid}")]
+    [Authorize(Policy = "JournalEntries.Create")]
+    public IActionResult GetImportStatus(Guid jobId)
+    {
+        if (!_importJobs.TryGetSnapshot(jobId, User.GetUsername() ?? "System", out var snapshot))
+            return NotFound();
+
+        return Ok(snapshot);
     }
 
     [HttpGet("download-template")]
