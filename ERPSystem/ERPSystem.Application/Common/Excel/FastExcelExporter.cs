@@ -86,7 +86,7 @@ public static class FastExcelExporter
                     foreach (var line in bannerLines)
                     {
                         writer.WriteStartElement(new Row { RowIndex = currentRow });
-                        WriteInlineStringCell(writer, line, styleIndex: 3);
+                        WriteInlineStringCell(writer, GetCellReference(0, currentRow), line, styleIndex: 3);
                         writer.WriteEndElement();
                         currentRow++;
                     }
@@ -97,7 +97,7 @@ public static class FastExcelExporter
                 writer.WriteStartElement(new Row { RowIndex = currentRow });
                 for (int c = 0; c < columns.Count; c++)
                 {
-                    WriteInlineStringCell(writer, columns[c].Header, styleIndex: 1);
+                    WriteInlineStringCell(writer, GetCellReference(c, currentRow), columns[c].Header, styleIndex: 1);
                 }
                 writer.WriteEndElement();
                 currentRow++;
@@ -109,34 +109,35 @@ public static class FastExcelExporter
                     int len = Math.Min(rowData.Length, columns.Count);
                     for (int c = 0; c < len; c++)
                     {
+                        var cellRef = GetCellReference(c, currentRow);
                         var val = rowData[c];
                         if (val == null)
                         {
-                            WriteInlineStringCell(writer, string.Empty, styleIndex: 0);
+                            WriteInlineStringCell(writer, cellRef, string.Empty, styleIndex: 0);
                         }
                         else if (val is decimal d)
                         {
-                            WriteNumericCell(writer, d.ToString(CultureInfo.InvariantCulture), styleIndex: 2);
+                            WriteNumericCell(writer, cellRef, d.ToString(CultureInfo.InvariantCulture), styleIndex: 2);
                         }
                         else if (val is double dbl)
                         {
-                            WriteNumericCell(writer, dbl.ToString(CultureInfo.InvariantCulture), styleIndex: 2);
+                            WriteNumericCell(writer, cellRef, dbl.ToString(CultureInfo.InvariantCulture), styleIndex: 2);
                         }
                         else if (val is float flt)
                         {
-                            WriteNumericCell(writer, flt.ToString(CultureInfo.InvariantCulture), styleIndex: 2);
+                            WriteNumericCell(writer, cellRef, flt.ToString(CultureInfo.InvariantCulture), styleIndex: 2);
                         }
                         else if (val is int iVal)
                         {
-                            WriteNumericCell(writer, iVal.ToString(CultureInfo.InvariantCulture), styleIndex: 0);
+                            WriteNumericCell(writer, cellRef, iVal.ToString(CultureInfo.InvariantCulture), styleIndex: 0);
                         }
                         else if (val is long lVal)
                         {
-                            WriteNumericCell(writer, lVal.ToString(CultureInfo.InvariantCulture), styleIndex: 0);
+                            WriteNumericCell(writer, cellRef, lVal.ToString(CultureInfo.InvariantCulture), styleIndex: 0);
                         }
                         else
                         {
-                            WriteInlineStringCell(writer, val.ToString() ?? string.Empty, styleIndex: 0);
+                            WriteInlineStringCell(writer, cellRef, val.ToString() ?? string.Empty, styleIndex: 0);
                         }
                     }
                     writer.WriteEndElement();
@@ -153,10 +154,11 @@ public static class FastExcelExporter
         return ms.ToArray();
     }
 
-    private static void WriteInlineStringCell(OpenXmlWriter writer, string text, uint styleIndex)
+    private static void WriteInlineStringCell(OpenXmlWriter writer, string cellReference, string text, uint styleIndex)
     {
         var cell = new Cell
         {
+            CellReference = cellReference,
             DataType = CellValues.InlineString,
             StyleIndex = styleIndex
         };
@@ -167,16 +169,38 @@ public static class FastExcelExporter
         writer.WriteEndElement();
     }
 
-    private static void WriteNumericCell(OpenXmlWriter writer, string invariantNumber, uint styleIndex)
+    private static void WriteNumericCell(OpenXmlWriter writer, string cellReference, string invariantNumber, uint styleIndex)
     {
         var cell = new Cell
         {
+            CellReference = cellReference,
             DataType = CellValues.Number,
             StyleIndex = styleIndex
         };
         writer.WriteStartElement(cell);
         writer.WriteElement(new CellValue(invariantNumber));
         writer.WriteEndElement();
+    }
+
+    private static string GetCellReference(int zeroBasedColumnIndex, uint rowIndex)
+    {
+        int col = zeroBasedColumnIndex + 1;
+        Span<char> colBuf = stackalloc char[8];
+        int pos = colBuf.Length;
+        while (col > 0)
+        {
+            col--;
+            colBuf[--pos] = (char)('A' + (col % 26));
+            col /= 26;
+        }
+        int colLen = colBuf.Length - pos;
+        Span<char> rowBuf = stackalloc char[12];
+        rowIndex.TryFormat(rowBuf, out int rowLen);
+
+        Span<char> combined = stackalloc char[colLen + rowLen];
+        colBuf[pos..].CopyTo(combined);
+        rowBuf[..rowLen].CopyTo(combined[colLen..]);
+        return new string(combined);
     }
 
     private static Stylesheet CreateStylesheet()

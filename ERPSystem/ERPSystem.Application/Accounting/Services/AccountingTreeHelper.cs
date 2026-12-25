@@ -145,31 +145,46 @@ public static class AccountingTreeHelper
         await _jeNumberLock.WaitAsync(cancellationToken);
         try
         {
-            var existingNumbers = await context.JournalEntries
-                .AsNoTracking()
-                .Where(j => j.EntryNumber.StartsWith("JE-"))
-                .OrderByDescending(j => j.EntryNumber.Length)
-                .ThenByDescending(j => j.EntryNumber)
-                .Select(j => j.EntryNumber)
-                .Take(20)
-                .ToListAsync(cancellationToken);
-
-            int maxNum = 0;
-            foreach (var num in existingNumbers)
-            {
-                var parts = num.Split('-');
-                if (parts.Length > 0 && int.TryParse(parts[^1], out int parsed) && parsed > maxNum)
-                {
-                    maxNum = parsed;
-                }
-            }
-
+            var maxNum = await GetCurrentMaxJournalEntryNumberAsync(context, cancellationToken);
             return $"JE-{(maxNum + 1):D6}";
         }
         finally
         {
             _jeNumberLock.Release();
         }
+    }
+
+    public static async Task<int> GetCurrentMaxJournalEntryNumberAsync(
+        IERPDbContext context,
+        CancellationToken cancellationToken = default)
+    {
+        var byLength = await context.JournalEntries
+            .AsNoTracking()
+            .Where(j => j.EntryNumber.StartsWith("JE-") && !j.EntryNumber.Substring(3).Contains("-"))
+            .OrderByDescending(j => j.EntryNumber.Length)
+            .ThenByDescending(j => j.EntryNumber)
+            .Select(j => j.EntryNumber)
+            .Take(50)
+            .ToListAsync(cancellationToken);
+
+        var recent = await context.JournalEntries
+            .AsNoTracking()
+            .Where(j => j.EntryNumber.StartsWith("JE-"))
+            .OrderByDescending(j => j.Id)
+            .Select(j => j.EntryNumber)
+            .Take(50)
+            .ToListAsync(cancellationToken);
+
+        int maxNum = 0;
+        foreach (var num in byLength.Concat(recent))
+        {
+            if (num.Length > 3 && int.TryParse(num.AsSpan(3), out int parsed) && parsed > maxNum)
+            {
+                maxNum = parsed;
+            }
+        }
+
+        return maxNum;
     }
 
     public static async Task<int> GetCurrencyFractionDigitsAsync(

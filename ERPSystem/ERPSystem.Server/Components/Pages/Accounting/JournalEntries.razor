@@ -370,18 +370,32 @@
         }
     }
 
+    private async Task<JournalEntryDto?> LoadFullEntryAsync(JournalEntryDto? entry)
+    {
+        if (entry == null) return null;
+        if (entry.Lines != null && entry.Lines.Any()) return entry;
+
+        var full = await Http.GetFromJsonAsync<JournalEntryDto>($"api/JournalEntries/{entry.Id}");
+        if (full == null)
+        {
+            Snackbar.Add("تعذر تحميل تفاصيل سطور القيد.", Severity.Error);
+        }
+        return full;
+    }
+
     private async Task OpenDistributionDialog(JournalEntryDto entry)
     {
-        if (entry == null || !entry.Lines.Any()) return;
+        var fullEntry = await LoadFullEntryAsync(entry);
+        if (fullEntry == null || !fullEntry.Lines.Any()) return;
         var allCCs = await Http.GetFromJsonAsync<List<CostCenterDto>>("api/CostCenters") ?? new();
 
         var parameters = new DialogParameters
         {
-            ["Entry"] = entry,
+            ["Entry"] = fullEntry,
             ["AllCostCenters"] = allCCs
         };
         var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Large, FullWidth = true };
-        var dialog = await Dialog.ShowAsync<CostCenterDistributionDialog>(entry.IsDistributed ? "تعديل توزيع مراكز التكلفة" : "توزيع مراكز التكلفة", parameters, options);
+        var dialog = await Dialog.ShowAsync<CostCenterDistributionDialog>(fullEntry.IsDistributed ? "تعديل توزيع مراكز التكلفة" : "توزيع مراكز التكلفة", parameters, options);
         var result = await dialog.Result;
         if (result != null && !result.Canceled && result.Data != null)
         {
@@ -431,7 +445,10 @@
         bool? confirm = await Dialog.ShowMessageBoxAsync("تأكيد إلغاء التوزيع", "هل أنت متأكد من إلغاء توزيع مراكز التكلفة لهذا القيد وإعادة تجميع الأسطر؟", yesText: "نعم", cancelText: "لا");
         if (confirm != true) return;
 
-        var mergedLines = entry.Lines
+        var fullEntry = await LoadFullEntryAsync(entry);
+        if (fullEntry == null || !fullEntry.Lines.Any()) return;
+
+        var mergedLines = fullEntry.Lines
             .GroupBy(l => new { l.AccountId, l.Description, l.CustomerId, l.VendorId, IsDebit = l.DebitAmount > 0 })
             .Select(g => new JournalEntryLineInput
             {
@@ -446,17 +463,17 @@
 
         var cmd = new UpdateJournalEntryCommand
         {
-            Id = entry.Id,
-            EntryDate = entry.EntryDate,
-            Description = entry.Description,
-            Reference = entry.Reference,
-            CurrencyId = entry.CurrencyId,
-            ExchangeRate = entry.ExchangeRate,
+            Id = fullEntry.Id,
+            EntryDate = fullEntry.EntryDate,
+            Description = fullEntry.Description,
+            Reference = fullEntry.Reference,
+            CurrencyId = fullEntry.CurrencyId,
+            ExchangeRate = fullEntry.ExchangeRate,
             Lines = mergedLines,
             IsCostCenterDistribution = true
         };
 
-        var res = await Http.PutAsJsonAsync($"api/JournalEntries/{entry.Id}", cmd);
+        var res = await Http.PutAsJsonAsync($"api/JournalEntries/{fullEntry.Id}", cmd);
         if (res.IsSuccessStatusCode)
         {
             Snackbar.Add("تم إلغاء التوزيع بنجاح ✅", Severity.Success);

@@ -20,10 +20,10 @@ else
             <MudText Typo="Typo.h6">قائمة مراكز التكلفة</MudText>
             <MudSpacer />
             <MudTextField @bind-Value="searchString" Placeholder="بحث بالرمز، الاسم..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Style="max-width:300px;" Immediate="true" Clearable="true" />
+            <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Material.Filled.FileDownload" OnClick="ExportToExcel">تصدير Excel</MudButton>
             <AuthorizeView Policy="CostCenters.Create" Context="authContext">
                 <MudButton Variant="Variant.Filled" Color="Color.Info" StartIcon="@Icons.Material.Filled.FileUpload"
                            OnClick="OpenImportDialog">استيراد من إكسيل</MudButton>
-                <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Material.Filled.FileDownload" OnClick="ExportToExcel">تصدير Excel</MudButton>
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
                            OnClick="OpenAddDialog">مركز تكلفة جديد</MudButton>
             </AuthorizeView>

@@ -136,7 +136,7 @@ public class JournalEntriesExcelImportService
             .ToListAsync(cancellationToken);
 
         var fractionDigits = await AccountingTreeHelper.GetCurrencyFractionDigitsAsync(_context, cancellationToken);
-        var startingMaxNum = await GetCurrentMaxJournalEntryNumberAsync(cancellationToken);
+        var startingMaxNum = await AccountingTreeHelper.GetCurrentMaxJournalEntryNumberAsync(_context, cancellationToken);
 
         var groups = validLines
             .GroupBy(l => l.GroupKey.Trim(), StringComparer.OrdinalIgnoreCase)
@@ -356,26 +356,5 @@ public class JournalEntriesExcelImportService
         }
 
         return result;
-    }
-
-    private async Task<int> GetCurrentMaxJournalEntryNumberAsync(CancellationToken cancellationToken)
-    {
-        var existingNumbers = await _context.JournalEntries
-            .AsNoTracking()
-            .Where(j => j.EntryNumber.StartsWith("JE-"))
-            .OrderByDescending(j => j.EntryNumber.Length)
-            .ThenByDescending(j => j.EntryNumber)
-            .Select(j => j.EntryNumber)
-            .Take(20)
-            .ToListAsync(cancellationToken);
-
-        int maxNum = 0;
-        foreach (var num in existingNumbers)
-        {
-            var parts = num.Split('-');
-            if (parts.Length > 0 && int.TryParse(parts[^1], out int parsed) && parsed > maxNum)
-                maxNum = parsed;
-        }
-        return maxNum;
     }
 }

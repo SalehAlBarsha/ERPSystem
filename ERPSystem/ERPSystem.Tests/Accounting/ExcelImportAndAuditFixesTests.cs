@@ -5,6 +5,7 @@ using ERPSystem.Application.Accounting.Customers.Commands;
 using ERPSystem.Application.Accounting.FiscalYears.Commands;
 using ERPSystem.Application.Accounting.JournalEntries.Commands;
 using ERPSystem.Application.Accounting.JournalEntries.Services;
+using ERPSystem.Application.Accounting.Services;
 using ERPSystem.Application.Accounting.Vendors.Commands;
 using ERPSystem.Domain.Accounting.Entities;
 using ERPSystem.Domain.Accounting.Enums;
@@ -412,5 +413,176 @@ public class ExcelImportAndAuditFixesTests
         ws.Cell(3, 1).GetString().Should().Be("رقم القيد");
         ws.Cell(4, 1).GetString().Should().Be("JE-000001");
         ws.Cell(4, 3).GetDouble().Should().Be(1250.5);
+    }
+
+    [Fact]
+    public async Task GetCurrentMaxJournalEntryNumber_IgnoresLongerNonNumericSuffixes()
+    {
+        using var ctx = AccountingTestDbHelper.CreateContext();
+        ctx.JournalEntries.Add(new JournalEntry
+        {
+            EntryNumber = "JE-000500",
+            EntryDate = new DateTime(2026, 3, 1),
+            Description = "قيد تسلسلي",
+            Status = JournalEntryStatus.Draft,
+            FiscalPeriodId = 1,
+            CurrencyId = 1,
+            ExchangeRate = 1m,
+            CreatedAt = DateTime.UtcNow
+        });
+
+        for (int i = 1; i <= 25; i++)
+        {
+            ctx.JournalEntries.Add(new JournalEntry
+            {
+                EntryNumber = $"JE-2026-SPECIAL-{i:D4}",
+                EntryDate = new DateTime(2026, 3, 1),
+                Description = "قيد مخصص",
+                Status = JournalEntryStatus.Draft,
+                FiscalPeriodId = 1,
+                CurrencyId = 1,
+                ExchangeRate = 1m,
+                CreatedAt = DateTime.UtcNow
+            });
+        }
+        await ctx.SaveChangesAsync();
+
+        var maxNum = await AccountingTreeHelper.GetCurrentMaxJournalEntryNumberAsync(ctx);
+        maxNum.Should().Be(500);
+
+        var nextNum = await AccountingTreeHelper.GetNextJournalEntryNumberAsync(ctx);
+        nextNum.Should().Be("JE-000501");
+    }
+
+    [Fact]
+    public void FastExcelExporter_EmitsCellReferences_ReadableByStreamingImporter()
+    {
+        var columns = new[]
+        {
+            new FastExcelColumn("رقم المجموعة", 14),
+            new FastExcelColumn("التاريخ", 14),
+            new FastExcelColumn("البيان", 24),
+            new FastExcelColumn("المرجع", 12),
+            new FastExcelColumn("العملة", 10),
+            new FastExcelColumn("سعر الصرف", 10, true),
+            new FastExcelColumn("الحساب", 12),
+            new FastExcelColumn("مدين", 14, true),
+            new FastExcelColumn("دائن", 14, true)
+        };
+        var rows = new List<object?[]>
+        {
+            new object?[] { "GRP-1", "2026-03-10", "اختبار", "", "", 1m, "5101", 250m, 0m },
+            new object?[] { "GRP-1", "2026-03-10", "اختبار", "", "", 1m, "1101", 0m, 250m }
+        };
+
+        var bytes = FastExcelExporter.BuildWorkbook("القيود", columns, rows);
+        using var doc = DocumentFormat.OpenXml.Packaging.SpreadsheetDocument.Open(new MemoryStream(bytes), false);
+        var wsPart = doc.WorkbookPart!.WorksheetParts.First();
+        var cells = wsPart.Worksheet!.Descendants<DocumentFormat.OpenXml.Spreadsheet.Cell>().ToList();
+        cells.Should().NotBeEmpty();
+        cells.All(c => !string.IsNullOrEmpty(c.CellReference?.Value)).Should().BeTrue();
+        cells.First().CellReference!.Value.Should().Be("A1");
+    }
+
+    [Fact]
+    public async Task BulkPost_DoesNotLeaveFailedComplexEntryInPostedState()
+    {
+        using var ctx = AccountingTestDbHelper.CreateContext();
+        ctx.AccountingSettings.Add(new AccountingSettings
+        {
+            PartyBalanceSource = PartyBalanceSource.StoredLedger
+        });
+
+        var customer = new Customer
+        {
+            Code = "C-BULK-1",
+            NameAr = "عميل اختبار الترحيل",
+            AccountId = 1101,
+            Balance = 0m,
+            IsActive = true
+        };
+        ctx.Customers.Add(customer);
+        await ctx.SaveChangesAsync();
+
+        var invoice = new Domain.Sales.Entities.SalesInvoice
+        {
+            InvoiceNumber = "INV-BULK-1",
+            InvoiceDate = new DateTime(2026, 3, 12),
+            CustomerId = customer.Id,
+            BranchId = 1,
+            WarehouseId = 1,
+            TotalAmount = 10m,
+            RemainingAmount = 10m
+        };
+        ctx.SalesInvoices.Add(invoice);
+        await ctx.SaveChangesAsync();
+
+        var validDraft = new JournalEntry
+        {
+            EntryNumber = "JE-BULK-OK",
+            EntryDate = new DateTime(2026, 3, 12),
+            Description = "قيد سليم",
+            Status = JournalEntryStatus.Draft,
+            FiscalPeriodId = 1,
+            CurrencyId = 1,
+            ExchangeRate = 1m,
+            CreatedAt = DateTime.UtcNow,
+            Lines = new List<JournalEntryLine>
+            {
+                new() { AccountId = 5101, DebitAmount = 100, BaseDebitAmount = 100, LineOrder = 1 },
+                new() { AccountId = 1101, CreditAmount = 100, BaseCreditAmount = 100, LineOrder = 2 }
+            }
+        };
+
+        var voucherDraft = new JournalEntry
+        {
+            EntryNumber = "JE-BULK-FAIL",
+            EntryDate = new DateTime(2026, 3, 12),
+            Description = "قيد سند معطل",
+            Status = JournalEntryStatus.Draft,
+            FiscalPeriodId = 1,
+            CurrencyId = 1,
+            ExchangeRate = 1m,
+            CreatedAt = DateTime.UtcNow,
+            Lines = new List<JournalEntryLine>
+            {
+                new() { AccountId = 5101, DebitAmount = 100, BaseDebitAmount = 100, LineOrder = 1 },
+                new() { AccountId = 1101, CreditAmount = 100, BaseCreditAmount = 100, CustomerId = customer.Id, LineOrder = 2 }
+            }
+        };
+        ctx.JournalEntries.AddRange(validDraft, voucherDraft);
+        await ctx.SaveChangesAsync();
+
+        var voucher = new Voucher
+        {
+            VoucherNumber = "RV-FAIL-1",
+            VoucherType = VoucherType.Receipt,
+            VoucherDate = new DateTime(2026, 3, 12),
+            Description = "سند للاختبار",
+            AccountId = 1101,
+            TotalAmount = 100m,
+            CurrencyId = 1,
+            ExchangeRate = 1m,
+            JournalEntryId = voucherDraft.Id,
+            Allocations = new List<VoucherAllocation>
+            {
+                new() { SalesInvoiceId = invoice.Id, AllocatedAmount = 100m, AllocationDate = new DateTime(2026, 3, 12) }
+            }
+        };
+        ctx.Vouchers.Add(voucher);
+        await ctx.SaveChangesAsync();
+
+        var res = await new BulkPostJournalEntriesCommandHandler(ctx).Handle(
+            new BulkPostJournalEntriesCommand { EntryIds = new List<int> { validDraft.Id, voucherDraft.Id } },
+            default);
+
+        res.PostedCount.Should().Be(1);
+        res.FailedCount.Should().Be(1);
+
+        ctx.ChangeTracker.Clear();
+        (await ctx.JournalEntries.FindAsync(validDraft.Id))!.Status.Should().Be(JournalEntryStatus.Posted);
+        (await ctx.JournalEntries.FindAsync(voucherDraft.Id))!.Status.Should().Be(JournalEntryStatus.Draft);
+        (await ctx.Customers.FindAsync(customer.Id))!.Balance.Should().Be(0m);
+        (await ctx.CustomerLedgers.CountAsync(cl => cl.CustomerId == customer.Id)).Should().Be(0);
     }
 }

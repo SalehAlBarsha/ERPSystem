@@ -549,11 +549,20 @@ public sealed class JournalEntryExportRow
 {
     public string EntryNumber { get; set; } = string.Empty;
     public DateTime EntryDate { get; set; }
-    public string Description { get; set; } = string.Empty;
-    public string? Reference { get; set; }
-    public decimal TotalDebit { get; set; }
-    public decimal TotalCredit { get; set; }
     public JournalEntryStatus Status { get; set; }
+    public string EntryDescription { get; set; } = string.Empty;
+    public string? Reference { get; set; }
+    public string CurrencyCode { get; set; } = string.Empty;
+    public decimal ExchangeRate { get; set; }
+    public int LineOrder { get; set; }
+    public string AccountCode { get; set; } = string.Empty;
+    public string AccountNameAr { get; set; } = string.Empty;
+    public decimal DebitAmount { get; set; }
+    public decimal CreditAmount { get; set; }
+    public string? LineDescription { get; set; }
+    public string? CostCenterName { get; set; }
+    public string? CustomerName { get; set; }
+    public string? VendorName { get; set; }
 }
 
 public sealed class GetJournalEntriesForExportQuery : IRequest<List<JournalEntryExportRow>>
@@ -571,31 +580,41 @@ public sealed class GetJournalEntriesForExportQueryHandler : IRequestHandler<Get
 
     public async Task<List<JournalEntryExportRow>> Handle(GetJournalEntriesForExportQuery request, CancellationToken cancellationToken)
     {
-        var query = _context.JournalEntries
+        var query = _context.JournalEntryLines
             .AsNoTracking()
             .AsQueryable();
 
         if (request.FromDate.HasValue)
-            query = query.Where(j => j.EntryDate >= request.FromDate.Value.Date);
+            query = query.Where(l => l.JournalEntry.EntryDate >= request.FromDate.Value.Date);
         if (request.ToDate.HasValue)
-            query = query.Where(j => j.EntryDate < request.ToDate.Value.Date.AddDays(1));
+            query = query.Where(l => l.JournalEntry.EntryDate < request.ToDate.Value.Date.AddDays(1));
         if (request.Status.HasValue)
-            query = query.Where(j => j.Status == request.Status.Value);
+            query = query.Where(l => l.JournalEntry.Status == request.Status.Value);
         if (!string.IsNullOrEmpty(request.CurrentUserId))
-            query = query.Where(j => j.Lines.All(l => _context.UserAccounts.Any(ua => ua.AccountId == l.AccountId && ua.UserId == request.CurrentUserId)));
+            query = query.Where(l => l.JournalEntry.Lines.All(x => _context.UserAccounts.Any(ua => ua.AccountId == x.AccountId && ua.UserId == request.CurrentUserId)));
 
         return await query
-            .OrderByDescending(j => j.EntryDate)
-            .ThenByDescending(j => j.EntryNumber)
-            .Select(j => new JournalEntryExportRow
+            .OrderByDescending(l => l.JournalEntry.EntryDate)
+            .ThenByDescending(l => l.JournalEntry.EntryNumber)
+            .ThenBy(l => l.LineOrder)
+            .Select(l => new JournalEntryExportRow
             {
-                EntryNumber = j.EntryNumber,
-                EntryDate = j.EntryDate,
-                Description = j.Description,
-                Reference = j.Reference,
-                TotalDebit = j.Lines.Sum(l => l.DebitAmount),
-                TotalCredit = j.Lines.Sum(l => l.CreditAmount),
-                Status = j.Status
+                EntryNumber = l.JournalEntry.EntryNumber,
+                EntryDate = l.JournalEntry.EntryDate,
+                Status = l.JournalEntry.Status,
+                EntryDescription = l.JournalEntry.Description,
+                Reference = l.JournalEntry.Reference,
+                CurrencyCode = l.JournalEntry.Currency != null ? l.JournalEntry.Currency.Code : "",
+                ExchangeRate = l.JournalEntry.ExchangeRate,
+                LineOrder = l.LineOrder,
+                AccountCode = l.Account.AccountCode,
+                AccountNameAr = l.Account.AccountNameAr,
+                DebitAmount = l.DebitAmount,
+                CreditAmount = l.CreditAmount,
+                LineDescription = l.Description,
+                CostCenterName = l.CostCenter != null ? (l.CostCenter.Code + " - " + l.CostCenter.NameAr) : null,
+                CustomerName = l.Customer != null ? (l.Customer.Code + " - " + l.Customer.NameAr) : null,
+                VendorName = l.Vendor != null ? (l.Vendor.Code + " - " + l.Vendor.NameAr) : null
             })
             .ToListAsync(cancellationToken);
     }

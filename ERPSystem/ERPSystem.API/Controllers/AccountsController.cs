@@ -1,4 +1,5 @@
 using ERPSystem.Application.Common.Excel;
+using Microsoft.AspNetCore.RateLimiting;
 using ERPSystem.Application.Accounting.Accounts.Commands;
 using ERPSystem.Application.Accounting.Accounts.Queries;
 using ERPSystem.Application.Accounting.Accounts.DTOs;
@@ -274,6 +275,7 @@ public class AccountsController : ControllerBase
 
     [HttpGet("export-excel")]
     [Authorize(Policy = "Accounts.View")]
+    [EnableRateLimiting("HeavyExportImportPolicy")]
     public async Task<IActionResult> ExportExcel()
     {
         var accQuery = new GetAccountsQuery();

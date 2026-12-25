@@ -274,21 +274,41 @@ public class BulkPostJournalEntriesCommandHandler : IRequestHandler<BulkPostJour
                             await VoucherAllocationHelper.ApplyByJournalEntryIdAsync(_context, entry.Id, isReversal: false, cancellationToken);
                         }
 
+                        await _context.SaveChangesAsync(cancellationToken);
                         result.PostedCount++;
                     }
                     catch (Exception ex)
                     {
+                        RevertPendingChanges();
                         AddError($"القيد #{entry.Id}: {ex.Message}");
                         _logger?.LogWarning(ex, "BulkPost failed for JournalEntry {EntryId}", entry.Id);
                     }
                 }
-
-                await _context.SaveChangesAsync(cancellationToken);
             }
         }
 
         sw.Stop();
         result.DurationSeconds = Math.Round(sw.Elapsed.TotalSeconds, 2);
         return result;
+
+        void RevertPendingChanges()
+        {
+            foreach (var changed in _context.ChangeTracker.Entries().ToList())
+            {
+                switch (changed.State)
+                {
+                    case EntityState.Added:
+                        changed.State = EntityState.Detached;
+                        break;
+                    case EntityState.Modified:
+                        changed.CurrentValues.SetValues(changed.OriginalValues);
+                        changed.State = EntityState.Unchanged;
+                        break;
+                    case EntityState.Deleted:
+                        changed.State = EntityState.Unchanged;
+                        break;
+                }
+            }
+        }
     }
 }

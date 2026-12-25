@@ -430,32 +430,48 @@ public class JournalEntriesController : ControllerBase
         var columns = new[]
         {
             new FastExcelColumn("رقم القيد", 16),
-            new FastExcelColumn("التاريخ", 14),
-            new FastExcelColumn("البيان", 42),
-            new FastExcelColumn("المرجع", 18),
-            new FastExcelColumn("إجمالي المدين", 18, true),
-            new FastExcelColumn("إجمالي الدائن", 18, true),
-            new FastExcelColumn("الحالة", 12)
+            new FastExcelColumn("تاريخ القيد", 14),
+            new FastExcelColumn("الحالة", 11),
+            new FastExcelColumn("البيان العام", 34),
+            new FastExcelColumn("المرجع", 16),
+            new FastExcelColumn("العملة", 10),
+            new FastExcelColumn("سعر الصرف", 12, true),
+            new FastExcelColumn("رمز الحساب", 15),
+            new FastExcelColumn("اسم الحساب", 28),
+            new FastExcelColumn("مدين", 16, true),
+            new FastExcelColumn("دائن", 16, true),
+            new FastExcelColumn("بيان السطر", 32),
+            new FastExcelColumn("مركز التكلفة", 22),
+            new FastExcelColumn("العميل", 22),
+            new FastExcelColumn("المورد", 22)
         };
 
-        var rows = entries.Select(e => new object?[]
+        var rows = entries.Select(l => new object?[]
         {
-            e.EntryNumber,
-            e.EntryDate.ToString("yyyy/MM/dd"),
-            e.Description,
-            e.Reference ?? "",
-            e.TotalDebit,
-            e.TotalCredit,
-            e.Status switch
+            l.EntryNumber,
+            l.EntryDate.ToString("yyyy/MM/dd"),
+            l.Status switch
             {
                 JournalEntryStatus.Draft => "مسودة",
                 JournalEntryStatus.Posted => "مرحّل",
                 JournalEntryStatus.Voided => "ملغي",
                 _ => ""
-            }
+            },
+            l.EntryDescription,
+            l.Reference ?? "",
+            l.CurrencyCode,
+            l.ExchangeRate,
+            l.AccountCode,
+            l.AccountNameAr,
+            l.DebitAmount,
+            l.CreditAmount,
+            l.LineDescription ?? "",
+            l.CostCenterName ?? "",
+            l.CustomerName ?? "",
+            l.VendorName ?? ""
         });
 
-        var bytes = FastExcelExporter.BuildWorkbook("القيود اليومية", columns, rows);
+        var bytes = FastExcelExporter.BuildWorkbook("سطور القيود اليومية", columns, rows);
         return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"JournalEntries_{DateTime.Now:yyyyMMdd}.xlsx");
     }
 }
@@ -498,6 +514,7 @@ public class AccountStatementController : ControllerBase
     }
 
     [HttpGet("excel")]
+    [EnableRateLimiting("HeavyExportImportPolicy")]
     public async Task<IActionResult> ExportExcel(
         [FromQuery] int accountId,
         [FromQuery] DateTime fromDate,

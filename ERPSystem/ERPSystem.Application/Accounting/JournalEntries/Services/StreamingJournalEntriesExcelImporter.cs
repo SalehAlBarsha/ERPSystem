@@ -312,7 +312,7 @@ public sealed class StreamingJournalEntriesExcelImporter
             Emit();
 
             // Reserve starting entry number sequence
-            var startingMaxNum = await GetCurrentMaxJournalEntryNumberAsync(cancellationToken);
+            var startingMaxNum = await AccountingTreeHelper.GetCurrentMaxJournalEntryNumberAsync(_context, cancellationToken);
             var entriesToInsert = new List<JournalEntry>(groupOrder.Count);
             var nowUtc = DateTime.UtcNow;
             int processedGroups = 0;
@@ -712,78 +712,67 @@ public sealed class StreamingJournalEntriesExcelImporter
             ? await _context.Vendors.Where(v => vendorIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, cancellationToken)
             : new Dictionary<int, Vendor>();
 
-        foreach (var entry in entries)
+        bool previousAutoDetect = _context.ChangeTracker.AutoDetectChangesEnabled;
+        _context.ChangeTracker.AutoDetectChangesEnabled = false;
+        try
         {
-            foreach (var line in entry.Lines)
+            foreach (var entry in entries)
             {
-                if (line.CustomerId.HasValue && customers.TryGetValue(line.CustomerId.Value, out var customer))
+                foreach (var line in entry.Lines)
                 {
-                    decimal debit = line.BaseDebitAmount != 0 ? line.BaseDebitAmount : line.DebitAmount;
-                    decimal credit = line.BaseCreditAmount != 0 ? line.BaseCreditAmount : line.CreditAmount;
-                    customer.Balance += (debit - credit);
-                    customer.UpdatedAt = nowUtc;
-
-                    _context.CustomerLedgers.Add(new Domain.Sales.Entities.CustomerLedger
+                    if (line.CustomerId.HasValue && customers.TryGetValue(line.CustomerId.Value, out var customer))
                     {
-                        CustomerId = customer.Id,
-                        TransactionDate = entry.EntryDate,
-                        TransactionType = "JournalEntry",
-                        ReferenceNumber = entry.EntryNumber,
-                        ReferenceId = entry.Id,
-                        Debit = debit,
-                        Credit = credit,
-                        RunningBalance = customer.Balance,
-                        Notes = string.IsNullOrWhiteSpace(line.Description) ? entry.Description : line.Description,
-                        CreatedAt = nowUtc
-                    });
-                }
+                        decimal debit = line.BaseDebitAmount != 0 ? line.BaseDebitAmount : line.DebitAmount;
+                        decimal credit = line.BaseCreditAmount != 0 ? line.BaseCreditAmount : line.CreditAmount;
+                        customer.Balance += (debit - credit);
+                        customer.UpdatedAt = nowUtc;
 
-                if (line.VendorId.HasValue && vendors.TryGetValue(line.VendorId.Value, out var vendor))
-                {
-                    decimal debit = line.BaseDebitAmount != 0 ? line.BaseDebitAmount : line.DebitAmount;
-                    decimal credit = line.BaseCreditAmount != 0 ? line.BaseCreditAmount : line.CreditAmount;
-                    vendor.Balance += (credit - debit);
-                    vendor.UpdatedAt = nowUtc;
+                        _context.CustomerLedgers.Add(new Domain.Sales.Entities.CustomerLedger
+                        {
+                            CustomerId = customer.Id,
+                            TransactionDate = entry.EntryDate,
+                            TransactionType = "JournalEntry",
+                            ReferenceNumber = entry.EntryNumber,
+                            ReferenceId = entry.Id,
+                            Debit = debit,
+                            Credit = credit,
+                            RunningBalance = customer.Balance,
+                            Notes = string.IsNullOrWhiteSpace(line.Description) ? entry.Description : line.Description,
+                            CreatedAt = nowUtc
+                        });
+                    }
 
-                    _context.VendorLedgers.Add(new VendorLedger
+                    if (line.VendorId.HasValue && vendors.TryGetValue(line.VendorId.Value, out var vendor))
                     {
-                        VendorId = vendor.Id,
-                        TransactionDate = entry.EntryDate,
-                        TransactionType = "JournalEntry",
-                        ReferenceNumber = entry.EntryNumber,
-                        ReferenceId = entry.Id,
-                        Debit = debit,
-                        Credit = credit,
-                        RunningBalance = vendor.Balance,
-                        Notes = string.IsNullOrWhiteSpace(line.Description) ? entry.Description : line.Description,
-                        CreatedAt = nowUtc
-                    });
+                        decimal debit = line.BaseDebitAmount != 0 ? line.BaseDebitAmount : line.DebitAmount;
+                        decimal credit = line.BaseCreditAmount != 0 ? line.BaseCreditAmount : line.CreditAmount;
+                        vendor.Balance += (credit - debit);
+                        vendor.UpdatedAt = nowUtc;
+
+                        _context.VendorLedgers.Add(new VendorLedger
+                        {
+                            VendorId = vendor.Id,
+                            TransactionDate = entry.EntryDate,
+                            TransactionType = "JournalEntry",
+                            ReferenceNumber = entry.EntryNumber,
+                            ReferenceId = entry.Id,
+                            Debit = debit,
+                            Credit = credit,
+                            RunningBalance = vendor.Balance,
+                            Notes = string.IsNullOrWhiteSpace(line.Description) ? entry.Description : line.Description,
+                            CreatedAt = nowUtc
+                        });
+                    }
                 }
             }
+
+            _context.ChangeTracker.DetectChanges();
+            await _context.SaveChangesAsync(cancellationToken);
         }
-
-        await _context.SaveChangesAsync(cancellationToken);
-    }
-
-    private async Task<int> GetCurrentMaxJournalEntryNumberAsync(CancellationToken cancellationToken)
-    {
-        var existingNumbers = await _context.JournalEntries
-            .AsNoTracking()
-            .Where(j => j.EntryNumber.StartsWith("JE-"))
-            .OrderByDescending(j => j.EntryNumber.Length)
-            .ThenByDescending(j => j.EntryNumber)
-            .Select(j => j.EntryNumber)
-            .Take(20)
-            .ToListAsync(cancellationToken);
-
-        int maxNum = 0;
-        foreach (var num in existingNumbers)
+        finally
         {
-            var parts = num.Split('-');
-            if (parts.Length > 0 && int.TryParse(parts[^1], out int parsed) && parsed > maxNum)
-                maxNum = parsed;
+            _context.ChangeTracker.AutoDetectChangesEnabled = previousAutoDetect;
         }
-        return maxNum;
     }
 
     private async Task<JournalBulkInsertResult> FallbackChunkedEfInsertAsync(
